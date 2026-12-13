@@ -55,9 +55,25 @@ hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd(qsIpcCall .. " brightness increme
     { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(qsIpcCall .. " brightness decrement || brightnessctl s 5%-"),
     { locked = true, repeating = true })
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5"),
+-- The volume keys go to the shell, which sets the level over the PipeWire connection it
+-- already holds (shell.qml). wpctl forks a new PipeWire client per press, which WirePlumber
+-- has to set up before the level moves; it is what the keys do when no shell is running.
+local function shellOr(global, fallback)
+    return function()
+        for _, layer in ipairs(hl.get_layers()) do
+            if layer.namespace:sub(1, 10) == "quickshell" then
+                hl.dispatch(global)
+                return
+            end
+        end
+        hl.exec_cmd(fallback)
+    end
+end
+hl.bind("XF86AudioRaiseVolume", shellOr(hl.dsp.global("quickshell:volumeUp"),
+    "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5"),
     { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"),
+hl.bind("XF86AudioLowerVolume", shellOr(hl.dsp.global("quickshell:volumeDown"),
+    "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"),
     { locked = true, repeating = true })
 
 hl.bind("CTRL + SUPER + T", hl.dsp.global("quickshell:wallpaperSelectorToggle"),
@@ -330,7 +346,8 @@ hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd(mediaPlayPauseCommand),
     { locked = true, description = "Misc: Play/pause media" })
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd(mediaPlayPauseCommand), { locked = true })
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd(mediaPlayPauseCommand), { locked = true })
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_SINK@ toggle"), { locked = true })
+hl.bind("XF86AudioMute", shellOr(hl.dsp.global("quickshell:volumeMute"),
+    "wpctl set-mute @DEFAULT_SINK@ toggle"), { locked = true })
 hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_SINK@ toggle"),
     { locked = true, description = "Misc: Toggle mute" })
 hl.bind("ALT + XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_SOURCE@ toggle"), { locked = true })

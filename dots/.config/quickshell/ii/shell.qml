@@ -143,6 +143,26 @@ ShellRoot {
         onPressed: root.cyclePanelFamily()
     }
 
+    // The volume keys (hyprland/keybinds.lua). The level is set over the PipeWire
+    // connection the shell already holds: wpctl forked a new client per press, which
+    // WirePlumber had to set up first. Here, not in Audio: the settings app runs the
+    // services too, and a second registration would step the volume twice.
+    GlobalShortcut {
+        name: "volumeUp"
+        description: "Raises the output volume"
+        onPressed: Audio.incrementVolume()
+    }
+    GlobalShortcut {
+        name: "volumeDown"
+        description: "Lowers the output volume"
+        onPressed: Audio.decrementVolume()
+    }
+    GlobalShortcut {
+        name: "volumeMute"
+        description: "Mutes or unmutes the output"
+        onPressed: Audio.toggleMute()
+    }
+
     GlobalShortcut {
         name: "settingsToggle"
         description: "Opens the settings app, or closes it when focused"

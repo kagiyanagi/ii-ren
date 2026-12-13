@@ -10,7 +10,9 @@ outright, config keys and settings rows with them.
 straight to `GlobalStates.osdVolumeOpen`: the surface was built and destroyed on the
 frame the flag flipped, so there was nothing alive to play an exit on. That is the
 same shape that deleted the drop shelf's exit, the media popup's and the notification
-stack's, and it has no symptom -- the card is supposed to disappear. Held structurally,
+stack's, and it has no symptom -- the card is supposed to disappear. The surface is now
+built on the first open and kept, unmapped while hidden, since building it again cost
+~40ms of the main thread on the first volume press after every pause. Held structurally,
 along with the `mask` on an item that must therefore move by an anchor margin rather
 than a transform (a transform freezes the input region; see check-mask-regions.py).
 
@@ -89,9 +91,28 @@ def code(src):
 
 # ------------------------------------------------------------------- the pill
 check(
-    re.search(r"active: GlobalStates\.osdVolumeOpen \|\| root\.isClosing", OSD),
-    "OnScreenDisplay's Loader is gated on the open request alone again -- the surface "
-    "is then destroyed on the frame the flag clears and the exit plays to nobody",
+    re.search(r"readonly property bool shown: GlobalStates\.osdVolumeOpen \|\| root\.isClosing\b", OSD)
+    and re.search(r"^\s*visible: root\.shown\b", OSD, re.M),
+    "OnScreenDisplay's window is shown on the open request alone again -- it is then "
+    "unmapped on the frame the flag clears and the exit plays to nobody",
+)
+check(
+    re.search(r"^\s*active: root\.built\s*$", OSD, re.M)
+    and re.search(r"onShownChanged: if \(root\.shown\) root\.built = true", OSD)
+    and not re.search(r"root\.built = false", code(OSD)),
+    "OnScreenDisplay's surface is torn down between volume presses again -- building it "
+    "anew cost ~40ms of the main thread on the first press after every pause",
+)
+check(
+    re.search(r"FirstFrameGate \{[^}]*onReady: if \(GlobalStates\.osdVolumeOpen\) osdRoot\.slideIn\(\)", OSD, re.S)
+    and len(re.findall(r"openedProgress = 1\b", code(OSD))) == 1,
+    "OnScreenDisplay starts its slide at the request again -- the window's first frame "
+    "lands a compositor round trip later, and the start of the slide plays unseen",
+)
+check(
+    re.search(r"root\.isClosing = osdRoot\.openedProgress > 0;", OSD),
+    "OnScreenDisplay marks itself closing with nothing to slide out -- closed before its "
+    "first frames, no change of progress ends the closing and an empty window stays mapped",
 )
 check(
     not re.search(r"visible: .*osdLoader\.active", OSD),

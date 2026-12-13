@@ -13,7 +13,6 @@ OutputProfile=stereo
 #   alarm-clock-elapsed  alarms/material/ogg/Timer_48k.ogg
 #   screen-capture       effects/material/ogg/camera_click_48k.ogg
 #   battery-low          effects/material/ogg/LowBattery_48k.ogg
-#   audio-volume-change  effects/ogg/Effect_Tick_48k.ogg
 #   screen-locked        effects/ogg/Lock_48k.ogg
 #   screen-unlocked      effects/ogg/Unlock_48k.ogg
 #   power-plug           effects/ogg/ChargingStarted_48k.ogg
@@ -23,3 +22,5 @@ OutputProfile=stereo
 #   screen-recording-start  effects/material/ogg/VideoRecord_48k.ogg
 #   screen-recording-stop   effects/material/ogg/VideoStop_48k.ogg
 # Android has no login, unplug or battery-full sound; those inherit freedesktop's.
+# Nor a volume sound: audio-volume-change is the shell's own (tools/make-volume-tick.py).
+# Effect_Tick, the key click it replaced, was too dull and quiet in earbuds.

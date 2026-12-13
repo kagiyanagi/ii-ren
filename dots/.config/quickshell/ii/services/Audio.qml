@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
+import qs.modules.common.utils
 import "combineStream.js" as Combine
 
 /**
@@ -19,8 +20,101 @@ Singleton {
     property PwNode sink: Pipewire.defaultAudioSink
     property PwNode source: Pipewire.defaultAudioSource
     readonly property real hardMaxValue: 2.00 // People keep joking about setting volume to 5172% so...
-    property real value: sink?.audio.volume ?? 0
-    
+
+    // The output's level, as shown and stepped from. Quickshell reports a level the moment
+    // it is set, and again when PipeWire acknowledges it on the device; a level set before
+    // that waits, and the acknowledgement of the one before lands after it, as a change
+    // back. On the earbuds the acknowledgement took ~30ms, and a held key repeats every
+    // 29ms (measured 2026-12-13): stepping from that report lost a step now and then, and
+    // the OSD bar jumped back. For a moment after a set, and while a level waits for the
+    // earbuds (below), the level is the one asked for.
+    property real askedVolume: 0
+    property bool settling: false
+    readonly property real value: (root.settling || !isNaN(root._queuedLevel)) ? root.askedVolume : (root.sink?.audio.volume ?? 0)
+    Timer {
+        id: settleTimer
+        interval: 250
+        onTriggered: root.settling = false
+    }
+
+    // Bluetooth earbuds that set their own volume (AVRCP) take one level at a time. PipeWire
+    // reports a level as set at once and hands it straight to BlueZ, which sends the earbuds
+    // one level and holds the rest until they answer (PipeWire 1.6 bluez5-dbus.c
+    // transport_set_volume, BlueZ 5.88 avctp.c process_queue). A held key repeats every
+    // 29ms, and whenever the earbuds answer slower than that the levels queue up: through a
+    // hold the earbuds fell further behind the bar, and the tick, played on PipeWire's
+    // report, kept the loudness the hold started at (2026-12-13). So a level goes to them
+    // once they have answered the one before, and it is the latest one asked for. BlueZ
+    // reports an answer as the transport's Volume; earbuds that never answer (PipeWire's
+    // software volume) and lost answers cost at most the timeout per level.
+    readonly property string _bluetoothAddress: root.sink?.properties?.["api.bluez5.address"] ?? ""
+    property bool _awaitingAnswer: false
+    property real _queuedLevel: NaN // asked for while the earbuds had a level in hand
+    property int _deviceStep: -1 // their AVRCP level (0-127), as last sent or answered
+    property real _sentAt: 0
+    property real _answerTime: -1 // the slowest answer seen from this output, in ms
+    Timer {
+        id: answerTimeout
+        interval: root._answerTime < 0 ? 150 : Math.min(1000, Math.max(150, 2 * root._answerTime))
+        onTriggered: root._answered(-1)
+    }
+
+    // PipeWire's AVRCP level for a node: its loudest channel, on Quickshell's scale, 0-127
+    function _avrcpStep(audio) {
+        const volumes = audio.volumes ?? [audio.volume];
+        let loudest = 0;
+        for (let i = 0; i < volumes.length; i++)
+            loudest = Math.max(loudest, volumes[i]);
+        return Math.round(Math.min(1, loudest) * 127);
+    }
+
+    function _send(target) {
+        const audio = root.sink.audio;
+        const before = root._deviceStep >= 0 ? root._deviceStep : root._avrcpStep(audio);
+        audio.volume = target;
+        if (root._bluetoothAddress === "") return;
+        const step = root._avrcpStep(audio);
+        if (step === before) return; // the earbuds' level stays, so PipeWire sends them nothing
+        root._deviceStep = step;
+        root._awaitingAnswer = true;
+        root._sentAt = Date.now();
+        answerTimeout.restart();
+    }
+
+    // The earbuds' answer (their level, 0-127), or -1 when none came in time
+    function _answered(step) {
+        if (step >= 0) {
+            root._deviceStep = step;
+            if (root._sentAt > 0) root._answerTime = Math.max(root._answerTime, Date.now() - root._sentAt);
+            root._sentAt = 0;
+        }
+        if (!root._awaitingAnswer) return;
+        answerTimeout.stop();
+        root._awaitingAnswer = false;
+        if (isNaN(root._queuedLevel) || !root.sink?.audio) return;
+        const next = root._queuedLevel;
+        root._queuedLevel = NaN;
+        root.settling = true; // through Quickshell's acknowledgement of it, as for any set
+        settleTimer.restart();
+        root._send(next);
+    }
+
+    // gdbus monitor's line for an answer:
+    // /org/bluez/hci0/dev_2C_00_00_00_00_06/sep2/fd0: org.freedesktop.DBus.Properties.PropertiesChanged ('org.bluez.MediaTransport1', {'Volume': <uint16 7>}, @as [])
+    function _bluezSignal(line) {
+        const found = line.match(/\/dev_((?:[0-9A-F]{2}_){5}[0-9A-F]{2})\/\S*: org\.freedesktop\.DBus\.Properties\.PropertiesChanged \('org\.bluez\.MediaTransport1', .*'Volume': <uint16 (\d+)>/);
+        if (found && found[1].replace(/_/g, ":") === root._bluetoothAddress)
+            root._answered(Number(found[2]));
+    }
+
+    KeepAliveProcess {
+        wanted: root._bluetoothAddress !== ""
+        args: ["gdbus", "monitor", "--system", "--dest", "org.bluez"]
+        stdout: SplitParser {
+            onRead: line => root._bluezSignal(line)
+        }
+    }
+
     function friendlyDeviceName(node) {
         return (node.nickname || node.description || Translation.tr("Unknown"));
     }
@@ -34,9 +128,9 @@ Singleton {
         // something to pick or show a slider for.
         return (node.isSink === isSink) && node.audio && !root.isCombineNode(node)
     }
-    // The shell's own streams: SoundService keeps corked SoundEffect streams open
-    // for low-latency clicks and chimes, and they showed in every mixer as rows of
-    // "quickshell - QtmPulseStream-<pid>-<n>". Their loudness is the system volume.
+    // The shell's own streams: SoundService's clicks and chimes showed in every
+    // mixer as rows of "quickshell - QtmPulseStream-<pid>-<n>". Their loudness is
+    // the system volume.
     function isOwnStream(node) {
         return Number(node.properties?.["application.process.id"] ?? 0) === Quickshell.processId
     }
@@ -65,7 +159,13 @@ Singleton {
         const target = Math.max(0, Math.min(maxAllowed, v));
         volumeProtection.lastUserSetTime = Date.now();
         volumeProtection.lastVolume = target;
-        sink.audio.volume = target;
+        root.askedVolume = target;
+        root.settling = true;
+        settleTimer.restart();
+        if (root._awaitingAnswer)
+            root._queuedLevel = target; // goes when the earbuds answer
+        else
+            root._send(target);
         if (sink.audio.muted && target > 0) {
             sink.audio.muted = false;
         }
@@ -91,13 +191,13 @@ Singleton {
     }
 
     function incrementVolume() {
-        const currentVolume = Audio.value;
+        const currentVolume = root.value;
         const step = currentVolume < 0.1 ? 0.01 : 0.02 || 0.2;
         root.setVolume(currentVolume + step);
     }
-    
+
     function decrementVolume() {
-        const currentVolume = Audio.value;
+        const currentVolume = root.value;
         const step = currentVolume < 0.1 ? 0.01 : 0.02 || 0.2;
         root.setVolume(currentVolume - step);
     }
@@ -302,7 +402,14 @@ Singleton {
 
     onSinkChanged: {
         volumeProtection.lastReady = false; // another device, another volume
-        volumeTick.lastVolume = NaN;
+        root.settling = false; // the level asked for was the last output's
+        settleTimer.stop();
+        answerTimeout.stop(); // and so was a level waiting for its answer
+        root._awaitingAnswer = false;
+        root._queuedLevel = NaN;
+        root._deviceStep = -1;
+        root._sentAt = 0;
+        root._answerTime = -1;
         combineSinkProcess.sync(); // the default may just have left the combined node
     }
     onSourceChanged: combineSourceProcess.sync()
@@ -343,19 +450,7 @@ Singleton {
         }
     }
 
-    // The volume tick. The sink's own level only: an app moving its stream makes
-    // no sound, and neither does a mute. NaN is the sink mid-resume, so the step
-    // out of it, like the first value at startup or on a new device, is not a
-    // change anyone made.
-    Connections {
-        id: volumeTick
-        target: root.sink?.audio ?? null
-        property real lastVolume: NaN
-        function onVolumeChanged() {
-            const volume = root.sink.audio.volume;
-            if (!isNaN(lastVolume) && !isNaN(volume) && volume !== lastVolume)
-                SoundService.playEvent("volumeChange");
-            lastVolume = volume;
-        }
-    }
+    // The volume tick is the sound helper's (scripts/sounds/player.py): it plays it when
+    // the output reports a new level, the one just set, which earbuds are sent at the same
+    // moment (see the pacing above).
 }

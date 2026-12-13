@@ -15,8 +15,9 @@ import qs.modules.common.utils
  *
  * Discovers themes from /usr/share/sounds, ~/.local/share/sounds and the ones the
  * shell ships (assets/sounds), resolves event names against the configured theme
- * with fallback to inherited themes and freedesktop, and plays them in-process
- * through Qt Multimedia.
+ * with fallback to inherited themes and freedesktop. Event sounds play in
+ * scripts/sounds/player.py, on streams that stay linked; previews and the alarm
+ * loop play in-process through Qt Multimedia.
  *
  * Playback entry points:
  *  - playEvent(category, events): gated by Config.options.sounds.enable and
@@ -24,6 +25,8 @@ import qs.modules.common.utils
  *    per-event custom file overrides (Config.options.sounds.custom). Only the
  *    shell plays these: load() is called from shell.qml alone, so the settings
  *    app, which also instantiates the services that call this, stays quiet.
+ *  - the volume tick: the helper plays it itself, when the output reports a new
+ *    level (see _tickFile).
  *  - preview(key, url): the settings page's play buttons. Ungated.
  *  - startLoop/stopLoop: continuous ring (alarms); ignores the master switch,
  *    the caller checks its own category toggle. Supports gentle fade-in.
@@ -39,24 +42,23 @@ Singleton {
     property var _soundFiles: ({})
     property var _lastPlayed: ({})
     readonly property real _initTime: Date.now()
+    // The volume tick has none: the helper never cuts one short, and of the changes made
+    // while one plays it sounds only the last, once it ends.
     readonly property var _minIntervalMs: ({
         notifications: 500,
-        volumeChange: 150,
         screenshot: 300,
         authFailed: 500,
         devices: 1000
     })
     // Suppress categories that misfire while services settle on startup:
     // UPower flips isPluggedIn once real values arrive, Bluetooth/KDE Connect
-    // report already-connected devices as "new", lock-on-startup engages late,
-    // and the sink's volume arrives as a change from 0.
+    // report already-connected devices as "new", and lock-on-startup engages late.
     readonly property var _startupGraceMs: ({
         battery: 5000,
         charging: 5000,
         devices: 10000,
         lock: 10000,
-        recording: 5000,
-        volumeChange: 5000
+        recording: 5000
     })
 
     // What each category plays, first choice first; each one is a switch on the
@@ -174,93 +176,71 @@ Singleton {
         const url = root._customUrl(category) || root.resolve(events);
         if (url === "") return;
         root._lastPlayed[category] = now;
-        // A repeat restarts its effect: rapid volume ticks cut the last one short.
-        const fx = root._fx[url];
-        if (fx?.status === SoundEffect.Ready) {
-            fx.stop();
-            fx.play();
-            return;
-        }
-        root._convert([url]);
-        root._playUrl(url, category === "volumeChange" ? "blip" : "");
+        const voice = category === "volumeChange" ? "blip" : "event";
+        if (eventPlayer.running)
+            root._send(["play", voice, FileUtils.trimFileProtocol(url)]);
+        else // the helper is starting, or cannot run here
+            root._playUrl(url, voice === "blip" ? "blip" : "");
     }
 
-    // ── Low latency ───────────────────────────────────────────────────────
-    // MediaPlayer opens a stream and decodes the file on every play, ~40ms before
-    // the first sample. A SoundEffect keeps the samples and a corked stream, so
-    // play() is an uncork (~4ms), and a corked stream still lets the sink
-    // suspend: an idle one costs nothing. It reads only WAV, so each sound is
-    // converted once into the cache; until then the MediaPlayer pool plays it.
-    property var _fx: ({}) // source url -> SoundEffect
-    property list<string> _converting: []
-    readonly property string _wavCache: FileUtils.trimFileProtocol(`${Directories.cache}/sounds`)
-    // The other half of a pair, warmed with its category; the callers own these lists.
+    // ── Event playback ────────────────────────────────────────────────────
+    // A MediaPlayer opens a new stream for every play, and WirePlumber routes and
+    // links each one first: ~50ms of its CPU and ~35ms more delay per volume tick.
+    // The helper keeps three streams linked and corked, with every sound decoded
+    // once, so a play is a write and an uncork. It sets no media.role: PipeWire
+    // files "event" under the Notification role, and WirePlumber's saved mute for
+    // that role silenced Qt's SoundEffect, and every app's event sounds, with no
+    // error anywhere (tools/check-sounds.py).
+    readonly property string _playerScript: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/sounds/player.py"))
+    readonly property string _soundCache: FileUtils.trimFileProtocol(`${Directories.cache}/sounds`)
+    // The other half of a pair, decoded with its category; the callers own these lists.
     readonly property var _secondEvents: ({
         lock: ["screen-unlocked", "service-login"],
         recording: ["screen-recording-stop", "complete"],
         charging: ["power-unplug"],
         devices: ["device-removed"]
     })
-    // Every sound an enabled category can play right now; the alarm loops on MediaPlayer.
+    // Every file an enabled category can play right now; the alarm loops on MediaPlayer.
     readonly property list<string> _wanted: {
         if (!root.live || !root.indexReady || !(root.themes.length > 0 || root.themesFailed)) return [];
         if (!Config.ready || !Config.options.sounds.enable) return [];
         const cats = Object.keys(root.events).filter(c => c !== "alarm" && Config.options.sounds[c]);
         const urls = cats.map(c => root.urlFor(c)).concat(cats.map(c => root._secondEvents[c]).filter(Boolean).map(e => root.resolve(e)));
-        return [...new Set(urls)].filter(u => u !== "");
+        return [...new Set(urls)].filter(u => u !== "").map(u => FileUtils.trimFileProtocol(u));
     }
-    on_WantedChanged: {
-        // A theme switch retires the old theme's streams, and its conversions.
-        root._converting = root._converting.filter(u => root._wanted.includes(u));
-        for (const url of Object.keys(root._fx)) {
-            if (root._wanted.includes(url)) continue;
-            root._fx[url].destroy();
-            delete root._fx[url];
-        }
-        root._convert(root._wanted);
+    on_WantedChanged: root._send(["want", ...root._wanted])
+    onVolumeChanged: root._send(["volume", root.volume])
+
+    // The volume tick, which the helper plays when the output it plays on reports a new
+    // level: by then the device has it. Quickshell reports a level the moment the shell
+    // sets it, and Bluetooth earbuds apply it ~30ms later, so a tick played on that word
+    // could sound at the level before. "" while the shell should not tick.
+    readonly property string _tickFile: {
+        if (root._sleeping || !Config.options.sounds.volumeChange) return "";
+        const file = FileUtils.trimFileProtocol(root.urlFor("volumeChange"));
+        return root._wanted.includes(file) ? file : ""; // _wanted waits for the config and the themes
+    }
+    on_TickFileChanged: root._send(["tick", root._tickFile])
+
+    function _send(command) {
+        if (eventPlayer.running) eventPlayer.write(JSON.stringify(command) + "\n");
     }
 
-    function _convert(urls) {
-        const todo = urls.filter(u => !root._fx[u] && !root._converting.includes(u));
-        if (todo.length === 0) return;
-        root._converting = root._converting.concat(todo);
-        if (!wavProc.running) root._startConverting();
-    }
-
-    function _startConverting() {
-        wavProc.batch = root._converting;
-        wavProc.running = true;
-    }
-
-    Process {
-        id: wavProc
-        property list<string> batch: []
-        // Keyed by path and mtime, so an edited file converts again.
-        command: ["bash", "-c", `
-            mkdir -p "$0" || exit
-            for f; do
-                out="$0/$(printf %s "$f" | md5sum | cut -c1-16)-$(stat -c %Y "$f").wav"
-                [ -s "$out" ] || { ffmpeg -nostdin -loglevel error -y -i "$f" -c:a pcm_s16le "$out.part.wav" && mv "$out.part.wav" "$out"; } || continue
-                printf '%s\t%s\n' "$f" "$out"
-            done
-        `, root._wavCache, ...batch.map(u => FileUtils.trimFileProtocol(u))]
-        stdout: SplitParser {
-            onRead: line => {
-                const [src, wav] = line.split("\t");
-                const url = "file://" + src;
-                if (root._fx[url] || !root._converting.includes(url)) return;
-                const players = root._ensurePlayers();
-                root._fx[url] = players.fx.createObject(players, { source: "file://" + wav });
-            }
-        }
-        onExited: {
-            // A failed conversion leaves its sound on MediaPlayer; asked again, it retries.
-            root._converting = root._converting.filter(u => !batch.includes(u));
-            if (root._converting.length > 0) root._startConverting();
+    KeepAliveProcess {
+        id: eventPlayer
+        wanted: root.live && Config.ready && Config.options.sounds.enable
+        // The shell's pid, so Audio.isOwnStream keeps these streams out of the mixer.
+        args: ["python3", root._playerScript, String(Quickshell.processId), root._soundCache]
+        stdinEnabled: true
+        onStarted: {
+            root._send(["volume", root.volume]);
+            root._send(["want", ...root._wanted]);
+            root._send(["tick", root._tickFile]);
         }
     }
 
     property int _poolIndex: 0
+    // A repeat on the blip player restarts it: rapid volume ticks cut the last one short.
     function _playUrl(url, dedicatedPlayerName) {
         const players = root._ensurePlayers();
         let player = dedicatedPlayerName === "blip" ? players.blipPlayer : null;
@@ -324,7 +304,7 @@ Singleton {
 
     // Instantiating MediaPlayer/MediaDevices links QtMultimedia's backend — ffmpeg, VA-API and
     // libpulse — and starts an audio thread, none of which is needed while every sound is off.
-    // The pool is therefore built when the first effect is warmed or played, then kept.
+    // The pool is therefore built when the first preview, alarm or fallback plays, then kept.
     component EventPlayer: MediaPlayer {
         id: eventPlayer
 
@@ -344,12 +324,6 @@ Singleton {
         readonly property MediaPlayer blipPlayer: blip
         readonly property MediaPlayer loopPlayer: loop
         readonly property NumberAnimation loopFadeAnim: loopFade
-        readonly property Component fx: Component {
-            SoundEffect {
-                audioDevice: mediaDevices.defaultAudioOutput
-                volume: root.volume
-            }
-        }
 
         MediaDevices {
             id: mediaDevices

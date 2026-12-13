@@ -14,7 +14,7 @@ AndroidSliderWidgetBase {
         if (vol <= 0.66) return "volume_down";
         return "volume_up";
     }
-    sliderValue: (Audio.sink && Audio.sink.audio) ? Audio.sink.audio.volume : 0
+    sliderValue: Audio.value
     onMoved: function(value) {
         Audio.setVolume(value);
     }

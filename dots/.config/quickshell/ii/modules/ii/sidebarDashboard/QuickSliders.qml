@@ -54,13 +54,13 @@ Rectangle {
                 setVal: (v) => root.brightnessMonitor?.setBrightness(v) },
                 { show: showVolume, getIcon: (val) => {
                     const muted = Audio.sink?.audio?.muted ?? false;
-                    const v = (val !== undefined) ? val : (Audio.sink?.audio?.volume ?? 0);
+                    const v = (val !== undefined) ? val : Audio.value;
                     if (muted) return "volume_off";
                     if (v <= 0.33) return "volume_mute";
                     if (v <= 0.66) return "volume_down";
                     return "volume_up";
                 }, 
-                getVal: () => Audio.sink?.audio?.volume ?? 0, 
+                getVal: () => Audio.value, 
                 setVal: (v) => {
                     Audio.setVolume(v);
                 } },

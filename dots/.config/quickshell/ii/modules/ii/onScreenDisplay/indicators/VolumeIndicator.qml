@@ -7,7 +7,7 @@ import qs.modules.common
 OsdMaterialValueIndicator {
     id: root
 
-    value: Audio.sink?.audio.volume ?? 0
+    value: Audio.value
     icon: {
         const muted = (Audio.sink && Audio.sink.audio) ? Audio.sink.audio.muted : false;
         const vol = root.value;

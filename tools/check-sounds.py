@@ -9,6 +9,13 @@ login sounds shipped like that -- SoundService fired them, Config.qml never decl
 caller to SoundService.events, to a bool in Config.qml's sounds block, and to a row on
 the Sounds page, and each custom-file key to a category with a file button. It also
 holds the bundled Android theme to freedesktop names the shell actually asks for.
+
+And it keeps event sounds off the "event" stream role. PipeWire files media.role=event
+under its Notification role, and WirePlumber restores a saved mute per role: one mute on
+one such stream, in any mixer, silences every later one, from every app, with no error and
+with Qt reporting Ready and playing. That is how the volume tick went silent. Qt's
+SoundEffect sets that role and QML cannot unset it, so it stays out; event sounds play in
+scripts/sounds/player.py, which sets none. tools/probe-sounds.py records what it outputs.
 """
 import pathlib, re
 
@@ -58,5 +65,14 @@ assert files, "the aosp theme has no sounds"
 for name in files:
     assert name in asked, f"aosp/stereo/{name} is a sound no part of the shell asks for"
 assert (theme / "LICENSE").exists(), "the AOSP sounds are Apache-2.0: keep the LICENSE beside them"
+
+for f in SHELL.rglob("*.qml"):
+    if "user_widgets" in f.parts:
+        continue
+    assert not re.search(r"^\s*SoundEffect\s*\{", f.read_text(), re.M), \
+        f"{f.relative_to(SHELL)} plays through SoundEffect, whose streams carry media.role=event; use SoundService"
+player = (SHELL / "scripts/sounds/player.py").read_text()
+assert not re.search(r"media_role\s*=|b?[\"']media\.role[\"']", player), \
+    "scripts/sounds/player.py sets media.role: a saved mute for that role silences it"
 
 print(f"ok: {len(events)} sound categories wired to config and the Sounds page, {len(files)} bundled Android sounds")

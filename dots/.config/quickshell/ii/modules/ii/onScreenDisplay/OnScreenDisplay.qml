@@ -161,10 +161,15 @@ Scope {
     // on -- `active` bound straight to `osdVolumeOpen` destroys it on the frame the flag
     // clears, which is why this OSD has never had an animation of any kind.
     property bool isClosing: false
+    readonly property bool shown: GlobalStates.osdVolumeOpen || root.isClosing
+    // Built on the first open and kept, unmapped while hidden: building it again cost
+    // ~40ms of the main thread on every volume press after a pause.
+    property bool built: false
+    onShownChanged: if (root.shown) root.built = true
 
     Loader {
         id: osdLoader
-        active: GlobalStates.osdVolumeOpen || root.isClosing
+        active: root.built
 
         sourceComponent: PanelWindow {
             id: osdRoot
@@ -191,29 +196,50 @@ Scope {
                     root.isClosing = false;
             }
 
+            function slideIn(): void {
+                osdRoot.openSpec = Appearance.animation.elementMoveEnter;
+                osdRoot.openedProgress = 1;
+            }
+
+            // The window maps when the request comes, but its first frame reaches the
+            // screen a compositor round trip later, so a slide started at the request
+            // runs its start before anything shows. Parked behind the bar the pill draws
+            // nothing, so the slide waits out those first frames (about two) while hidden,
+            // and every frame of it from the bar edge on reaches the screen (measured at
+            // 60fps). Caught mid-exit, the window is drawing already and turns straight round.
+            function enter(): void {
+                if (osdRoot.openedProgress > 0)
+                    osdRoot.slideIn();
+                else
+                    firstFrames.hold();
+            }
+
+            FirstFrameGate {
+                id: firstFrames
+                item: osdValuesWrapper
+                onReady: if (GlobalStates.osdVolumeOpen) osdRoot.slideIn()
+            }
+
             Connections {
                 target: GlobalStates
                 function onOsdVolumeOpenChanged() {
                     if (GlobalStates.osdVolumeOpen) {
                         root.isClosing = false;
-                        osdRoot.openSpec = Appearance.animation.elementMoveEnter;
-                        osdRoot.openedProgress = 1;
+                        osdRoot.enter();
                     } else {
-                        root.isClosing = true;
+                        firstFrames.cancel();
+                        // Closed before the gate let it in, there is nothing to slide
+                        // out, and no change of progress would ever end the closing.
+                        root.isClosing = osdRoot.openedProgress > 0;
                         osdRoot.openSpec = Appearance.animation.elementMoveExit;
                         osdRoot.openedProgress = 0;
                     }
                 }
             }
 
-            onVisibleChanged: {
-                // From Component.onCompleted most of the slide plays before the first
-                // frame is on screen.
-                if (visible && GlobalStates.osdVolumeOpen) {
-                    osdRoot.openSpec = Appearance.animation.elementMoveEnter;
-                    osdRoot.openedProgress = 1;
-                }
-            }
+            // The first open builds this window after the request, so no change
+            // reaches the Connections above.
+            Component.onCompleted: if (GlobalStates.osdVolumeOpen) osdRoot.enter()
 
             Connections {
                 target: root
@@ -241,7 +267,7 @@ Scope {
 
             implicitWidth: osdValuesWrapper.implicitWidth
             implicitHeight: osdValuesWrapper.implicitHeight
-            visible: Quickshell.screens.length > 0
+            visible: root.shown && Quickshell.screens.length > 0
 
             // Grows out of the bar it sits under, by the anchor margin rather than a
             // transform -- `mask` recomputes its region from this item's *geometry*,
@@ -266,17 +292,23 @@ Scope {
                     id: osdHover
                 }
 
-                Column {
+                // The pill against the bar, the warning card past it: a card that turns up
+                // grows the window away from the bar, and the pill stays where it is. Read
+                // top-down as a column, a bottom bar had the card between the two, and the
+                // pill jumped up the screen by the card's height.
+                Item {
                     id: contentColumnLayout
-                    anchors {
-                        top: parent.top
-                        left: parent.left
-                        right: parent.right
-                    }
-                    spacing: 0
+                    anchors.fill: parent
+                    implicitWidth: Math.max(osdIndicatorLoader.implicitWidth,
+                        protectionMessageWrapper.visible ? protectionMessageWrapper.implicitWidth : 0)
+                    implicitHeight: osdIndicatorLoader.implicitHeight
+                        + (protectionMessageWrapper.visible ? protectionMessageWrapper.implicitHeight : 0)
 
                     Loader {
                         id: osdIndicatorLoader
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: Config.options.bar.bottom ? undefined : parent.top
+                        anchors.bottom: Config.options.bar.bottom ? parent.bottom : undefined
                         source: root.indicators.find(i => i.id === root.currentIndicator)?.sourceUrl
                         onLoaded: {
                             if (root.currentIndicator === "playerVolume")
@@ -287,11 +319,15 @@ Scope {
                     Item {
                         id: protectionMessageWrapper
                         anchors.horizontalCenter: parent.horizontalCenter
-                        implicitHeight: protectionMessageBackground.implicitHeight
-                        implicitWidth: protectionMessageBackground.implicitWidth
+                        anchors.top: Config.options.bar.bottom ? undefined : osdIndicatorLoader.bottom
+                        anchors.bottom: Config.options.bar.bottom ? osdIndicatorLoader.top : undefined
+                        // Room for the card's shadow inside the clip, on the far side and
+                        // at both ends; toward the pill, the pill's own margin gives it room.
+                        implicitHeight: protectionMessageBackground.implicitHeight + Appearance.sizes.elevationMargin
+                        implicitWidth: protectionMessageBackground.implicitWidth + 2 * Appearance.sizes.elevationMargin
 
                         // Without `visible`, an empty message still reserved its card's
-                        // height in the column and pushed the indicator up the screen.
+                        // height and grew the window.
                         property AnimSpec fadeSpec: Appearance.animation.elementMoveFast
                         opacity: {
                             const shown = root.protectionMessage !== "";
@@ -313,7 +349,9 @@ Scope {
                         }
                         Rectangle {
                             id: protectionMessageBackground
-                            anchors.centerIn: parent
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: Config.options.bar.bottom ? undefined : parent.top
+                            anchors.bottom: Config.options.bar.bottom ? parent.bottom : undefined
                             color: Appearance.colors.colError
                             property real padding: 10
                             implicitHeight: protectionMessageRowLayout.implicitHeight + padding * 2
@@ -323,6 +361,7 @@ Scope {
                             RowLayout {
                                 id: protectionMessageRowLayout
                                 anchors.centerIn: parent
+                                spacing: 8
                                 MaterialSymbol {
                                     id: protectionMessageIcon
                                     text: "dangerous"
@@ -331,6 +370,8 @@ Scope {
                                 }
                                 StyledText {
                                     id: protectionMessageTextWidget
+                                    // Wraps at the pill's width rather than widening past it.
+                                    Layout.maximumWidth: Appearance.sizes.osdWidth
                                     horizontalAlignment: Text.AlignHCenter
                                     color: Appearance.colors.colOnError
                                     wrapMode: Text.Wrap
