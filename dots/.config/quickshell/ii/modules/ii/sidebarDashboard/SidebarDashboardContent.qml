@@ -97,7 +97,7 @@ Item {
             SystemButtonRow {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
-                Layout.topMargin: 5
+                Layout.topMargin: 4
                 Layout.bottomMargin: 0
             }
 

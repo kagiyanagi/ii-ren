@@ -400,6 +400,7 @@ AbstractQuickPanel {
                             width: root.currentPage === index ? 16 : 8
                             height: 8
                             radius: height / 2
+                            // design-ok: an inactive page dot, not a divider
                             color: root.currentPage === index ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
                             opacity: root.currentPage === index ? 1.0 : 0.5
 

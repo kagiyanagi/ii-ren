@@ -46,7 +46,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 5
+            spacing: 4
 
             CalendarHeaderButton {
                 clip: true

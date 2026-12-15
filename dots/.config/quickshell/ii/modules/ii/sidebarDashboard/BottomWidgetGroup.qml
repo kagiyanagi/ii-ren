@@ -127,7 +127,7 @@ Rectangle {
             FadeThrough { owner: collapsedFade }
         }
 
-        spacing: 15
+        spacing: 16
 
         CalendarHeaderButton {
             Layout.margins: 10
@@ -196,7 +196,7 @@ Rectangle {
                 visible: root.tabs.length > 1
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
-                anchors.leftMargin: 5
+                anchors.leftMargin: 4
                 currentIndex: root.selectedTab
                 expanded: false
                 Repeater {

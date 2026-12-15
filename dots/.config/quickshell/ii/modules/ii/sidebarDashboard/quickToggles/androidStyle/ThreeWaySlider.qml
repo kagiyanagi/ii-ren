@@ -115,7 +115,7 @@ Item {
             id: dotLeft
             width: 6
             height: 6
-            radius: 3
+            radius: width / 2
             color: ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.4)
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.left
@@ -130,7 +130,7 @@ Item {
             id: dotCenter
             width: 6
             height: 6
-            radius: 3
+            radius: width / 2
             color: ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.4)
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
@@ -144,7 +144,7 @@ Item {
             id: dotRight
             width: 6
             height: 6
-            radius: 3
+            radius: width / 2
             color: ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.4)
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.right

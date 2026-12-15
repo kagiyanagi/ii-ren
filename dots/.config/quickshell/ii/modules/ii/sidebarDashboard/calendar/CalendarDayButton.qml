@@ -38,7 +38,7 @@ Rectangle {
     StyledText {
         anchors.centerIn: parent
         text: root.cell.day
-        color: root.isToday ? Appearance.colors.colOnPrimary : root.cell.today === 0 ? Appearance.colors.colOnLayer1 : Appearance.colors.colOutlineVariant
+        color: root.isToday ? Appearance.colors.colOnPrimary : root.cell.today === 0 ? Appearance.colors.colOnLayer1 : Appearance.colors.colOnLayer1Inactive
     }
 
     // M3's small badge: 6dp
