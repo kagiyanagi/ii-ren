@@ -8,6 +8,8 @@ import "./cards"
 MouseArea {
     id: indicator
     property bool vertical: false
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
 
     // Held one step behind the service: the chips have to stay on screen while
     // the pill closes over them, or the exit is just a blank box shrinking.
@@ -85,8 +87,8 @@ MouseArea {
     // toggleVisible writes the bar layout back to disk, so only call it on a
     // real change.
     function setVisible(shown) {
-        if (rootItem.visible !== shown)
-            rootItem.toggleVisible(shown);
+        if (indicator.barCell && indicator.barCell.visible !== shown)
+            indicator.barCell.toggleVisible(shown);
     }
 
     Component.onCompleted: {

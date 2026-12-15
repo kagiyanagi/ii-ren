@@ -11,6 +11,8 @@ import "./cards"
 Item {
     id: indicator
     property bool vertical: false
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
 
     property bool minimal: Config.options.bar.indicators.record.minimal
     property bool activelyRecording: Persistent.states.screenRecord.active
@@ -60,10 +62,10 @@ Item {
     }
 
     Component.onCompleted: {
-        if (typeof rootItem !== "undefined") {
-            rootItem.isolated = true;
-            rootItem.customHighlightColor = "transparent";
-            rootItem.toggleHighlight(true);
+        if (indicator.barCell) {
+            indicator.barCell.isolated = true;
+            indicator.barCell.customHighlightColor = "transparent";
+            indicator.barCell.toggleHighlight(true);
         }
         updateVisibility();
     }
@@ -74,9 +76,7 @@ Item {
         indicator.updateVisibility()
 
     function updateVisibility() {
-        if (typeof rootItem !== "undefined") {
-            rootItem.toggleVisible(activelyRecording);
-        }
+        indicator.barCell?.toggleVisible(activelyRecording);
     }
 
     function formatTime(totalSeconds) {

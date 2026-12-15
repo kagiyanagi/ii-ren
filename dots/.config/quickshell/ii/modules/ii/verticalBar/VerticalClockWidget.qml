@@ -8,17 +8,16 @@ import qs.modules.ii.bar as Bar
 
 Item {
     id: root
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
+    readonly property bool highlighted: root.barCell?.highlighted ?? false
     implicitHeight: clockColumn.implicitHeight + 10
     implicitWidth: Appearance.sizes.verticalBarWidth
 
     Connections {
         target: LocalSend
         function onDroppedFilesChanged() {
-            if (LocalSend.droppedFiles.length > 0) {
-                rootItem.toggleHighlight(true)
-            } else {
-                rootItem.toggleHighlight(false)
-            }
+            root.barCell?.toggleHighlight(LocalSend.droppedFiles.length > 0)
         }
     }
 
@@ -42,7 +41,7 @@ Item {
         anchors.leftMargin: 4
         anchors.rightMargin: 4
         radius: Appearance.rounding.full
-        contentColor: rootItem.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+        contentColor: root.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
         hover: mouseArea.containsMouse
         press: mouseArea.pressed
     }
@@ -60,7 +59,7 @@ Item {
                 font.pixelSize: modelData.match(/am|pm/i) ? 
                     Appearance.font.pixelSize.smaller // Smaller "am"/"pm" text
                     : Appearance.font.pixelSize.large
-                color: dropArea.containsDrag ? Appearance.colors.colPrimary : rootItem.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                color: dropArea.containsDrag ? Appearance.colors.colPrimary : root.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
                 text: modelData.length <= 2 ? modelData.padStart(2, "0") : modelData
             }
         }

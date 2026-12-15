@@ -7,6 +7,9 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
+    readonly property bool highlighted: root.barCell?.highlighted ?? false
     readonly property bool showDate: (Config.options.bar.clock.showDate ?? true) && Config.options.bar.verbose
     // Show seconds applies to a picked format too, not only the General one.
     readonly property string timeFormat: {
@@ -26,19 +29,15 @@ Item {
     // Material style draws the clock as its own pill (BarMaterialPill); a
     // LocalSend highlight turns the whole group colPrimary, so it falls back
     // to the plain row for that.
-    readonly property bool material: Config.options.bar.barGroupStyle === 3 && !rootItem.highlighted
+    readonly property bool material: Config.options.bar.barGroupStyle === 3 && !root.highlighted
     implicitWidth: root.material ? (materialPill.item?.implicitWidth ?? 0) : rowLayout.implicitWidth + rowLayout.spacing * 10
     implicitHeight: Appearance.sizes.barHeight
-    property color colText: dropArea.containsDrag ? Appearance.colors.colPrimary : rootItem.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+    property color colText: dropArea.containsDrag ? Appearance.colors.colPrimary : root.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
 
     Connections {
         target: LocalSend
         function onDroppedFilesChanged() {
-            if (LocalSend.droppedFiles.length > 0) {
-                rootItem.toggleHighlight(true)
-            } else {
-                rootItem.toggleHighlight(false)
-            }
+            root.barCell?.toggleHighlight(LocalSend.droppedFiles.length > 0)
         }
     }
 
@@ -49,7 +48,7 @@ Item {
         anchors.topMargin: 4
         anchors.bottomMargin: 4
         radius: Appearance.rounding.full
-        contentColor: rootItem.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+        contentColor: root.highlighted ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
         hover: mouseArea.containsMouse
         press: mouseArea.pressed
     }

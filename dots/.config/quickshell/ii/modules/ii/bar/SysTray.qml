@@ -12,6 +12,9 @@ Item {
     implicitWidth: gridLayout.implicitWidth
     implicitHeight: gridLayout.implicitHeight
     property bool vertical: false
+    // The bar cell this widget sits in: BarComponent passes itself.
+    // Null for the lock screen's tray, which sits outside any bar.
+    property Item barCell: null
     property bool invertSide: false
     property bool trayOverflowOpen: false
     property bool showOverflowMenu: true
@@ -24,11 +27,7 @@ Item {
 
     function updateVisibility() {
         const hasAnyItems = pinnedItems.length > 0 || unpinnedItems.length > 0;
-        // `rootItem` is BarComponent's id, and the lock screen uses this tray
-        // outside one -- so every tray change while locked threw here and took
-        // the overflow close below with it. NetworkSpeed guards the same access.
-        if (typeof rootItem !== "undefined")
-            rootItem.toggleVisible(hasAnyItems);
+        root.barCell?.toggleVisible(hasAnyItems);
 
         if (unpinnedItems.length === 0) {
             root.closeOverflowMenu();
