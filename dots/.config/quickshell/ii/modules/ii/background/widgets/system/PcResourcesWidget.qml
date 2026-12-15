@@ -87,6 +87,7 @@ AbstractBackgroundWidget {
         spacing: root.cardSpacing
 
         Behavior on columns {
+            // design-ok: no spatial token runs 300ms, and TASTE 9 rules out retiming
             NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
 
@@ -119,7 +120,7 @@ AbstractBackgroundWidget {
         id: toggleHandle
         width: 16
         height: 16
-        radius: 6
+        radius: Appearance.rounding.unsharpenmore
         color: Appearance.colors.colOnPrimaryContainer
         anchors {
             left: parent.right
@@ -143,7 +144,7 @@ AbstractBackgroundWidget {
                 running: toggleArea.containsMouse
                 from: 0
                 to: 360
-                duration: 1000
+                duration: 1000 // design-ok: a loop period (one turn a second while hovered), not a transition
                 loops: Animation.Infinite
             }
         }
