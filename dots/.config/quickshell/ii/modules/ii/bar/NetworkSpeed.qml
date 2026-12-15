@@ -9,6 +9,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property bool vertical: false
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
     readonly property bool autoHide: Config.options.bar.networkSpeed.autoHide ?? true
     readonly property int threshold: 125 // 1 Kbps = 1000 bits/s = 125 bytes/s
     readonly property bool hasActivity: {
@@ -47,8 +49,8 @@ Item {
     // The bar cell still has to be told, because a zero-width child leaves the
     // group's padding behind.
     onVisibleChanged: {
-        if (typeof rootItem !== "undefined")
-            rootItem.visible = root.visible;
+        if (root.barCell)
+            root.barCell.visible = root.visible;
     }
 
     onHasActivityChanged: {

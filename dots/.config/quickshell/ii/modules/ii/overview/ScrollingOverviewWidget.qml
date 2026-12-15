@@ -80,7 +80,6 @@ Item {
     onScrollWindowChanged: scrollX = scrollWindow * workspaceImplicitWidth
 
     Component.onCompleted: {
-        // console.log("monitorIndex:", monitorIndex, "workspaceMap:", workspaceMap, "workspaceOffset:", workspaceOffset)
         updateScrollProps()
         HyprlandData.windowListChanged()
     }
@@ -203,7 +202,6 @@ Item {
             contentWidth: parent.implicitWidth
             contentHeight: parent.implicitHeight
             contentY: root.scrollY
-            //contentX: root.scrollX
 
             Repeater {
                 model: root.workspacesShown
@@ -232,7 +230,7 @@ Item {
                     StyledText {
                         text: wsId
                         anchors.centerIn: parent
-                        font.pixelSize: 64
+                        font.pixelSize: Appearance.font.pixelSize.displayLarge
                         color: ColorUtils.transparentize(Appearance.colors.colSecondaryContainer,0.5)
                         
                         // text flashes over windowses for a split second if we dont put this animation
@@ -397,6 +395,7 @@ Item {
                             implicitWidth: window.hovering ? window.width / 2 : 0
                             implicitHeight: window.height
 
+                            // design-ok: a faint drop-side highlight on the window, not a divider
                             color: ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.8)
                             opacity: window.hovering ? 1 : 0
                             radius: root.windowRounding
@@ -468,7 +467,6 @@ Item {
                             window.Drag.source = window
                             window.Drag.hotSpot.x = mouse.x
                             window.Drag.hotSpot.y = mouse.y
-                            // console.log(`[OverviewWindow] Dragging window ${windowData?.address} from position (${window.x}, ${window.y})`)
                         }
                         onReleased: { // Dropping Event
 

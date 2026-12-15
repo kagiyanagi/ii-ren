@@ -36,6 +36,16 @@ Window {
     // dp scale (AOSP mDp = displayMetrics.density)
     readonly property real dp: Math.min(width, height) / 360.0
 
+    // PlatLogoActivity's own timings, transcribed from AOSP rather than tokens:
+    // this window is a port of that activity, not a surface of the shell.
+    readonly property int popInDuration: 500 // AOSP: logo pop-in
+    readonly property int bounceDuration: 200 // AOSP: press bounce, both ways
+    readonly property int wobbleCycleDuration: 400 // AOSP: rotation keyframes, 8 legs
+    readonly property int shakeCycleDuration: 300 // AOSP: translationX keyframes, 7 legs
+    readonly property int fadeOutDuration: 300 // AOSP: logo exit fade
+    readonly property int wobbleLeg: wobbleCycleDuration / 8
+    readonly property int shakeLeg: Math.round(shakeCycleDuration / 7)
+
     // Press Escape to dismiss on desktop
     Shortcut {
         sequence: "Escape"
@@ -109,15 +119,15 @@ Window {
     // Phase 1 – pop-in (scale with Overshoot 3.0, opacity with OutCubic so it never overshoots 1.0)
     ParallelAnimation {
         id: logoPopIn
-        NumberAnimation { target: logo; property: "scale";   from: 0; to: 1.0; duration: 500; easing.type: Easing.OutBack; easing.overshoot: 3.0 }
-        NumberAnimation { target: logo; property: "opacity"; from: 0; to: 1.0; duration: 500; easing.type: Easing.OutCubic }
+        NumberAnimation { target: logo; property: "scale";   from: 0; to: 1.0; duration: root.popInDuration; easing.type: Easing.OutBack; easing.overshoot: 3.0 }
+        NumberAnimation { target: logo; property: "opacity"; from: 0; to: 1.0; duration: root.popInDuration; easing.type: Easing.OutCubic }
     }
 
     // Phase 2 – press scale-up (OvershootInterpolator(2.0), 200ms)
     NumberAnimation {
         id: pressBounce
         target: logo; property: "scale"
-        from: 1.0; to: 1.2; duration: 200
+        from: 1.0; to: 1.2; duration: root.bounceDuration
         easing.type: Easing.OutBack; easing.overshoot: 2.0
     }
 
@@ -125,7 +135,7 @@ Window {
     NumberAnimation {
         id: releaseBounce
         target: logo; property: "scale"
-        to: 1.0; duration: 200
+        to: 1.0; duration: root.bounceDuration
         easing.type: Easing.OutBack; easing.overshoot: 2.0
     }
 
@@ -145,14 +155,14 @@ Window {
         id: wobbleAnim
         loops: Animation.Infinite
         running: false
-        NumberAnimation { target: logoRotation; property: "angle"; to: -7; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  7; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to: -5; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  5; duration: 50; easing.type: Easing.Linear }
-        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: 50; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to: -7; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  7; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to: -5; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  5; duration: root.wobbleLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoRotation; property: "angle"; to:  0; duration: root.wobbleLeg; easing.type: Easing.Linear }
     }
 
     // Phase 3b – X shake (independent animator, creates lissajous motion combined with rotation)
@@ -161,13 +171,13 @@ Window {
         id: shakeAnim
         loops: Animation.Infinite
         running: false
-        NumberAnimation { target: logoShake; property: "x"; to: -8 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to:  8 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to: -6 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to:  6 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to: -4 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to:  4 * root.dp; duration: 43; easing.type: Easing.Linear }
-        NumberAnimation { target: logoShake; property: "x"; to:  0;           duration: 42; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to: -8 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to:  8 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to: -6 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to:  6 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to: -4 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to:  4 * root.dp; duration: root.shakeLeg; easing.type: Easing.Linear }
+        NumberAnimation { target: logoShake; property: "x"; to:  0;           duration: root.shakeCycleDuration - 6 * root.shakeLeg; easing.type: Easing.Linear }
     }
 
     // Phase 6 – launch timer (3000ms, then logo fades + game opens)
@@ -186,7 +196,7 @@ Window {
     // Logo exit fade (AccelerateInterpolator, 300ms)
     SequentialAnimation {
         id: logoFadeOut
-        NumberAnimation { target: logo; property: "opacity"; from: 1.0; to: 0.0; duration: 300; easing.type: Easing.InQuad }
+        NumberAnimation { target: logo; property: "opacity"; from: 1.0; to: 0.0; duration: root.fadeOutDuration; easing.type: Easing.InQuad }
         ScriptAction {
             script: {
                 root.visible = false

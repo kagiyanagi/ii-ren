@@ -134,9 +134,9 @@ Singleton {
             enabled: monitor.animateChanges && monitor.ready && !monitor.applyingReading
             NumberAnimation {
                 id: brightnessAnimation
-                duration: 200
+                duration: Appearance.animation.elementMoveFast.duration
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
             }
         }
         onMultipliedBrightnessChanged: {

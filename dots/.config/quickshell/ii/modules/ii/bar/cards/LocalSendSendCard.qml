@@ -161,13 +161,13 @@ SectionCard {
                             iconSize: 16
                             color: LocalSend.scanning ? Appearance.colors.colPrimary : Appearance.colors.colPrimary
 
-                            // design-ok: one turn per second is a scan rate, not
-                            // a motion token -- this spins for as long as the scan runs.
+                            // One turn per second is a scan rate, not a motion
+                            // token -- this spins for as long as the scan runs.
                             RotationAnimation on rotation {
                                 loops: Animation.Infinite
                                 from: 0
                                 to: 360
-                                duration: 1000
+                                duration: 1000 // design-ok: a scan rate, not a transition
                                 running: LocalSend.scanning
                             }
                         }

@@ -16,7 +16,7 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: footer.top
-        anchors.bottomMargin: 5
+        anchors.bottomMargin: 4
 
         clip: true
         layer.enabled: true

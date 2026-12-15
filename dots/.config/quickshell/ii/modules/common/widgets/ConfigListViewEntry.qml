@@ -285,7 +285,7 @@ Item {
                             { text: Translation.tr("Empty"), value: "empty", icon: "space_bar" }
                         ]
                         currentIndex: {
-                            const s = (modelData.style ?? "pipe").toLowerCase()
+                            const s = (modelData.style ?? "empty").toLowerCase()
                             if (s === "dot") return 1
                             if (s === "dash") return 2
                             if (s === "empty") return 3

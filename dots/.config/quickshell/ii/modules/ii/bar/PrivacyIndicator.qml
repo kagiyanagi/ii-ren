@@ -8,6 +8,8 @@ import "./cards"
 MouseArea {
     id: indicator
     property bool vertical: false
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
 
     // Held one step behind the service: the chips have to stay on screen while
     // the pill closes over them, or the exit is just a blank box shrinking.
@@ -25,11 +27,13 @@ MouseArea {
 
     // Fixed like Android's own chip: green for what is recording you, blue for
     // location, so the meaning doesn't shift when the wallpaper theme does.
+    readonly property var recordingChipColors: ["#10DB5C", "#00450E"] // design-ok: Android 17 privacy chip
+    readonly property var locationChipColors: ["#1589FA", "#00136E"] // design-ok: Android 17 privacy chip
     readonly property var chipColors: ({
-            "microphone": ["#10DB5C", "#00450E"],
-            "camera": ["#10DB5C", "#00450E"],
-            "screen": ["#10DB5C", "#00450E"],
-            "location": ["#1589FA", "#00136E"]
+            "microphone": recordingChipColors,
+            "camera": recordingChipColors,
+            "screen": recordingChipColors,
+            "location": locationChipColors
         })
     readonly property var chipIcons: ({
             "microphone": "mic",
@@ -83,8 +87,8 @@ MouseArea {
     // toggleVisible writes the bar layout back to disk, so only call it on a
     // real change.
     function setVisible(shown) {
-        if (rootItem.visible !== shown)
-            rootItem.toggleVisible(shown);
+        if (indicator.barCell && indicator.barCell.visible !== shown)
+            indicator.barCell.toggleVisible(shown);
     }
 
     Component.onCompleted: {

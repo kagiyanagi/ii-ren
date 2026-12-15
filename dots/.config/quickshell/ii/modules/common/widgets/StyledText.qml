@@ -1,7 +1,7 @@
 import qs.modules.common
 import QtQuick
 
-Text {
+Text { // design-ok: the Text every StyledText is
     id: root
     property bool animateChange: false
     property real animationDistanceX: 0

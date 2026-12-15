@@ -47,7 +47,6 @@ ApplicationWindow {
         command: ["bash", "-c", Quickshell.shellPath("scripts/colors/random/random_konachan_wall.sh")]
         stdout: SplitParser {
             onRead: data => {
-                console.log(`Konachan wall proc output: ${data}`);
                 konachanWallProc.status = data.trim();
             }
         }
@@ -246,7 +245,6 @@ ApplicationWindow {
                             materialIcon: "ifl"
                             mainText: konachanWallProc.running ? Translation.tr("Be patient...") : Translation.tr("Random: Konachan")
                             onClicked: {
-                                console.log(konachanWallProc.command.join(" "));
                                 konachanWallProc.running = true;
                             }
                             StyledToolTip {
@@ -270,7 +268,7 @@ ApplicationWindow {
                                         color: Appearance.colors.colOnSecondaryContainer
                                     }
                                     RowLayout {
-                                        spacing: 3
+                                        spacing: 4
                                         KeyboardKey {
                                             key: "Ctrl"
                                         }
@@ -338,7 +336,7 @@ ApplicationWindow {
 
                     Flow {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: 6
 
                         RippleButtonWithIcon {
                             materialIcon: "keyboard_alt"
@@ -354,7 +352,7 @@ ApplicationWindow {
                                         color: Appearance.colors.colOnSecondaryContainer
                                     }
                                     RowLayout {
-                                        spacing: 3
+                                        spacing: 4
                                         KeyboardKey {
                                             key: "󰖳"
                                         }
@@ -393,7 +391,7 @@ ApplicationWindow {
 
                     Flow {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: 6
 
                         RippleButtonWithIcon {
                             nerdIcon: "󰊤"

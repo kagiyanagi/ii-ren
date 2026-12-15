@@ -57,16 +57,14 @@ Singleton {
         onFileChanged: this.reload()
         onLoaded: {
             root.list = Md.parse(todoFileView.text())
-            console.log("[To Do] File loaded")
         }
         onLoadFailed: (error) => {
             if (error == FileViewError.FileNotFound) {
                 // Not created here: writing an empty file would clobber the note
                 // if its folder just isn't mounted yet. The first task writes it.
-                console.log("[To Do] No file at " + root.filePath)
                 root.list = []
             } else {
-                console.log("[To Do] Error loading file: " + error)
+                console.warn("[To Do] Error loading file: " + error)
             }
         }
     }

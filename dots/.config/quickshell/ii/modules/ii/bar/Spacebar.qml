@@ -22,6 +22,7 @@ Item {
 
     readonly property real leftPadding: Math.max(0, Number(modelData && modelData.leftPadding !== undefined ? modelData.leftPadding : (modelData && modelData.paddingLeft !== undefined ? modelData.paddingLeft : 4)))
     readonly property real rightPadding: Math.max(0, Number(modelData && modelData.rightPadding !== undefined ? modelData.rightPadding : (modelData && modelData.paddingRight !== undefined ? modelData.paddingRight : 4)))
+    // design-ok: drawn only for a pipe/dot/dash the user's config picked (TASTE.md 9)
     readonly property color color: Appearance.colors.colOutlineVariant
     readonly property real marginScale: 0.3
     readonly property real thickness: 3

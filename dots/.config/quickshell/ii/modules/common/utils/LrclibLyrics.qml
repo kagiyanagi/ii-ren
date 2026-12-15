@@ -420,7 +420,6 @@ Item {
     }
 
     function saveCache() {
-        // console.log("[Lyrics] Sacing, total songs:", Object.keys(root._cache).length);
         lyricFileView.setText(JSON.stringify(root._cache, null, 2)); 
     }
 
@@ -434,7 +433,6 @@ Item {
                 try {
                     const loaded = JSON.parse(lyricFileView.text() || "{}");
                     root._cache = root.trimCache(loaded);
-                    // console.log("[Cache] Loaded, total songs:", Object.keys(loaded).length);
                 } catch (e) {
                     root._cache = {};
                 }

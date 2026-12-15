@@ -16,8 +16,7 @@ AbstractQuickPanel {
 
     ButtonGroup {
         id: buttonGroup
-        spacing: 5
-        padding: 5
+        padding: 4
         color: Appearance.colors.colLayer1
 
         NetworkToggle {

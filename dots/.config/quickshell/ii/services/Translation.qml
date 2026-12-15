@@ -95,7 +95,6 @@ Singleton {
         
         // Normal cases
         var translation = root.translations[key] || root.generatedTranslations[key] || key;
-        // print(key, "-> [", root.translations[key], root.generatedTranslations[key], key, "] ->", translation);
         if (translation.endsWith(root.translationKeepSuffix)) {
             translation = translation.substring(0, translation.length - root.translationKeepSuffix.length).trim();
         }
@@ -147,7 +146,7 @@ Singleton {
                 var jsonData = JSON.parse(textContent);
                 translationReader.contentLoaded(jsonData);
             } catch (e) {
-                console.log("[Translation] Failed to load translations:", e);
+                console.warn("[Translation] Failed to load translations:", e);
                 translationReader.contentLoaded({});
             }
         }

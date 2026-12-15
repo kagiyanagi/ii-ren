@@ -768,6 +768,8 @@ ApplicationWindow {
                             properties: "opacity"
                             from: 1
                             to: 0
+                            // design-ok: M3 MotionTokens DurationShort2; a page change is
+                            // curve-based motion on the ladder (DESIGN.md 2.4)
                             duration: 100
                             easing.type: Appearance.animation.elementMoveExit.type
                             easing.bezierCurve: Appearance.animationCurves.emphasizedFirstHalf
@@ -795,7 +797,7 @@ ApplicationWindow {
                                 properties: "opacity"
                                 from: 0
                                 to: 1
-                                duration: 200
+                                duration: 200 // design-ok: M3 MotionTokens DurationShort4
                                 easing.type: Appearance.animation.elementMoveEnter.type
                                 easing.bezierCurve: Appearance.animationCurves.emphasizedLastHalf
                             }
@@ -803,7 +805,7 @@ ApplicationWindow {
                                 target: pageLoader
                                 properties: "anchors.topMargin"
                                 to: 0
-                                duration: 200
+                                duration: 200 // design-ok: M3 MotionTokens DurationShort4
                                 easing.type: Appearance.animation.elementMoveEnter.type
                                 easing.bezierCurve: Appearance.animationCurves.emphasizedLastHalf
                             }

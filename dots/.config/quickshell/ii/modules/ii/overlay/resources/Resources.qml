@@ -96,8 +96,6 @@ StyledOverlayWidget {
             StyledText {
                 text: Translation.tr("of %1").arg(resourceSummary.maxAvailableString)
                 font {
-                    // family: Appearance.font.family.numbers
-                    // variableAxes: Appearance.font.variableAxes.numbers
                     pixelSize: Appearance.font.pixelSize.smallie
                 }
                 color: Appearance.colors.colSubtext

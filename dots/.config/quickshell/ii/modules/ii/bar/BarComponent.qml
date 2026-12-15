@@ -224,12 +224,12 @@ Item {
 
     Component { id: weatherComp; WeatherBar { vertical: rootItem.vertical } }
 
-    Component { id: timerComp; TimerWidget {} }
-    Component { id: timerCompVert; Vertical.VerticalTimerWidget {} }
+    Component { id: timerComp; TimerWidget { barCell: rootItem } }
+    Component { id: timerCompVert; Vertical.VerticalTimerWidget { barCell: rootItem } }
 
-    Component { id: privacyIndicatorComp; PrivacyIndicator { vertical: rootItem.vertical } }
+    Component { id: privacyIndicatorComp; PrivacyIndicator { vertical: rootItem.vertical; barCell: rootItem } }
 
-    Component { id: recordIndicatorComp; RecordIndicator { vertical: rootItem.vertical } }
+    Component { id: recordIndicatorComp; RecordIndicator { vertical: rootItem.vertical; barCell: rootItem } }
 
     Component { id: activeWindowComp; ActiveWindow { vertical: rootItem.vertical } }
 
@@ -244,10 +244,10 @@ Item {
     Component { id: batteryComp; BatteryIndicator {} }
     Component { id: batteryCompVert; Vertical.BatteryIndicator {} }
 
-    Component { id: clockCompVert; Vertical.VerticalClockWidget {} }
-    Component { id: clockComp; ClockWidget {} }
+    Component { id: clockCompVert; Vertical.VerticalClockWidget { barCell: rootItem } }
+    Component { id: clockComp; ClockWidget { barCell: rootItem } }
 
-    Component { id: systemTrayComp; SysTray { vertical: rootItem.vertical } }
+    Component { id: systemTrayComp; SysTray { vertical: rootItem.vertical; barCell: rootItem } }
 
     Component { id: dateCompVert; Vertical.VerticalDateWidget {} }
 
@@ -256,7 +256,7 @@ Item {
     Component { id: policiesPanelButton; PoliciesPanelButton {} }
     
     Component { id: dashboardPanelButton; DashboardPanelButton {} }
-    Component { id: networkSpeedComp; NetworkSpeed { vertical: rootItem.vertical } }
+    Component { id: networkSpeedComp; NetworkSpeed { vertical: rootItem.vertical; barCell: rootItem } }
     Component { id: visualizerComp; Visualizer { vertical: rootItem.vertical } }
     Component { id: spacebarComp; Spacebar { vertical: rootItem.vertical; modelData: rootItem.modelData } }
     Component { id: dashboardPanelButtonVert; DashboardPanelButton { vertical: true } }

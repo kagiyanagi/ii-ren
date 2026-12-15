@@ -118,7 +118,6 @@ WChoiceButton {
 
     MouseArea {
         anchors.fill: parent
-        // hoverEnabled: true
         acceptedButtons: Qt.NoButton
         cursorShape: Qt.PointingHandCursor
     }

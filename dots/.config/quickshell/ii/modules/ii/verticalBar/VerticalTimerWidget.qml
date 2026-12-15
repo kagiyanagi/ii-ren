@@ -20,6 +20,9 @@ Item {
     readonly property bool timerActive: hasPomo && showPomodoro
     property bool compVisible: stopwatchActive || timerActive
 
+    // The bar cell this widget sits in: BarComponent passes itself.
+    property Item barCell: null
+
     // TimerWidget's metrics, turned 90 degrees.
     property int pillWidth: 24
     property int pillPadding: 10
@@ -28,19 +31,15 @@ Item {
     implicitWidth: root.pillWidth
     implicitHeight: pillContainer.implicitHeight
 
-    onCompVisibleChanged: {
-        if (typeof rootItem !== "undefined") {
-            rootItem.toggleVisible(compVisible);
-        }
-    }
+    onCompVisibleChanged: root.barCell?.toggleVisible(compVisible)
 
     Component.onCompleted: {
-        if (typeof rootItem !== "undefined") {
-            rootItem.isolated = true;
-            rootItem.customHighlightColor = "transparent";
-            rootItem.toggleHighlight(true);
-            rootItem.toggleVisible(compVisible);
-        }
+        if (!root.barCell)
+            return;
+        root.barCell.isolated = true;
+        root.barCell.customHighlightColor = "transparent";
+        root.barCell.toggleHighlight(true);
+        root.barCell.toggleVisible(compVisible);
     }
 
     // No Behavior on the height: the Revealers below already animate what it

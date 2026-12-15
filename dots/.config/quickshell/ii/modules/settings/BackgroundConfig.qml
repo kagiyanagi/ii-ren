@@ -502,7 +502,7 @@ ContentPage {
 
                 WallpaperEffectPreview {
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: parent.border.width
                     // Previews are cheap but there are a lot of them; hold off
                     // until the page itself has settled.
                     visible: page.allowHeavyLoads
@@ -809,17 +809,17 @@ ContentPage {
                 visible: fxSection.opt.blur.enable
 
                 Repeater {
-                    // Glass and Frosted are the ROMs' two styles, radius 50 and 9.
+                    // Glass and Frosted are the ROMs' two styles, blur radius 50 and 9.
                     model: [
-                        { value: "glass",   name: Translation.tr("Glass"),  radius: 50 },
-                        { value: "frosted", name: Translation.tr("Frosted"), radius: 9 },
-                        { value: "custom",  name: Translation.tr("Custom"), radius: -1 }
+                        { value: "glass",   name: Translation.tr("Glass"),  blur: 50 },
+                        { value: "frosted", name: Translation.tr("Frosted"), blur: 9 },
+                        { value: "custom",  name: Translation.tr("Custom"), blur: -1 }
                     ]
                     EffectCard {
                         required property var modelData
                         label: modelData.name
                         selected: fxSection.opt.blur.style === modelData.value
-                        previewBlur: modelData.radius < 0 ? fxSection.opt.blur.radius : modelData.radius
+                        previewBlur: modelData.blur < 0 ? fxSection.opt.blur.radius : modelData.blur
                         filterPreset: ({ filter: "none", saturation: 100, dim: 0, vignette: 0, grain: 0 })
                         onClicked: {
                             fxSection.opt.blur.style = modelData.value;

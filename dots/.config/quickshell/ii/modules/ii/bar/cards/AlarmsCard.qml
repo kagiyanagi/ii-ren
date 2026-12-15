@@ -846,7 +846,6 @@ Rectangle {
                         let m = parseInt(minuteInput.text);
 
                         if (isNaN(h) || h < 0 || h > 23 || isNaN(m) || m < 0 || m > 59) {
-                            console.log("Invalid alarm time input:", hourInput.text, ":", minuteInput.text);
                             return;
                         }
 

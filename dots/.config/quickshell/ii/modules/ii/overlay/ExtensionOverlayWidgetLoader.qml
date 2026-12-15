@@ -75,14 +75,14 @@ Item {
         if (comp.status === Component.Ready) {
             createWidget(comp)
         } else if (comp.status === Component.Error) {
-            console.log("Extension overlay widget error:", comp.errorString())
+            console.warn("Extension overlay widget error:", comp.errorString())
         } else {
             comp.statusChanged.connect(() => {
                 if (!root._active) return
                 if (comp.status === Component.Ready) {
                     createWidget(comp)
                 } else if (comp.status === Component.Error) {
-                    console.log("Extension overlay widget error:", comp.errorString())
+                    console.warn("Extension overlay widget error:", comp.errorString())
                 }
             })
         }
