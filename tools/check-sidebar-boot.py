@@ -17,6 +17,10 @@ II = Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii"
 frame = (II / "modules/ii/sidebarPolicies/SidebarPolicies.qml").read_text()
 page = (II / "modules/ii/sidebarPolicies/Agent.qml").read_text()
 service = (II / "services/AgentService.qml").read_text()
+connection = (II / "services/agent/AgentConnection.qml").read_text()
+# The singleton is built at shell start, and with it what it was split into.
+moved = ["AgentConnection", "AgentTranscript", "AgentComposer", "AgentRouter", "ReadAloud", "AgentNotices", "AgentDictation"]
+at_load = {"AgentService.qml": service} | {f"agent/{n}.qml": (II / f"services/agent/{n}.qml").read_text() for n in moved}
 
 
 def body(src, header):
@@ -58,22 +62,23 @@ const root = {{
     backendsProbed: false, _startWhenProbed: false, missing: false, backend: null, starting: false, lastError: "",
     backends: [], knownBackends: [{{ id: "claude" }}, {{ id: "codex" }}],
 }};
-root.setBackend = function (id) {{ {body(service, "function setBackend(id: string): void")} }};
-root.ensureStarted = function () {{ {body(service, "function ensureStarted(): void")} }};
+root.setBackend = function (id) {{ {body(connection, "function setBackend(id: string): void")} }};
+root.ensureStarted = function () {{ {body(connection, "function ensureStarted(): void")} }};
 root.setBackend("codex");
 const beforeOpen = started.slice();
 root.ensureStarted();
 console.log(JSON.stringify({{ beforeOpen, chosen: Persistent.states.agent.backend, open: started, waiting: root._startWhenProbed }}));""")
-assert started["beforeOpen"] == [], f"AgentService: a backend switched before the first open started {started['beforeOpen']}"
-assert started["chosen"] == "codex", "AgentService: a backend switched before the first open is forgotten"
+assert started["beforeOpen"] == [], f"AgentConnection: a backend switched before the first open started {started['beforeOpen']}"
+assert started["chosen"] == "codex", "AgentConnection: a backend switched before the first open is forgotten"
 assert started["open"] == ["probe"] and started["waiting"], \
-    "AgentService: the first start looks for the agents, then starts the one picked"
+    "AgentConnection: the first start looks for the agents, then starts the one picked"
 
-probe = re.search(r"id: backendProbe\s*\n\s*running: (\w+)", service)
-assert probe and probe.group(1) == "false", "AgentService: the agent probe runs at shell start"
-assert not re.search(r"running: true", re.sub(r"//.*", "", service)), \
-    "AgentService: a process starts with the singleton, which is built at shell start"
-assert "Component.onCompleted" not in service, "AgentService: work at singleton load is work at shell start"
+probe = re.search(r"id: backendProbe\s*\n\s*running: (\w+)", connection)
+assert probe and probe.group(1) == "false", "AgentConnection: the agent probe runs at shell start"
+for name, src in at_load.items():
+    assert not re.search(r"running: true", re.sub(r"//.*", "", src)), \
+        f"{name}: a process starts with the singleton, which is built at shell start"
+    assert "Component.onCompleted" not in src, f"{name}: work at singleton load is work at shell start"
 
 starts = body(page, "function startBackends(): void").strip().splitlines()
 assert starts[0].strip() == "if (!root.onScreen)" and starts[1].strip() == "return;", \

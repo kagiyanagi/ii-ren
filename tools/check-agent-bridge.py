@@ -756,7 +756,8 @@ assert replies[2].get("error", {}).get("code") == -32601
 
 # ── 7. the page offers only what the agent can do ────────────────────────────
 
-svc = (QS / "services/AgentService.qml").read_text()
+# The service is a facade over services/agent/: read as one.
+svc = "\n".join(f.read_text() for f in [QS / "services/AgentService.qml", *sorted((QS / "services/agent").glob("*.qml"))])
 page = (QS / "modules/ii/sidebarPolicies/Agent.qml").read_text()
 message = (QS / "modules/ii/sidebarPolicies/agent/AgentMessage.qml").read_text()
 assert 'root.can("retry")' in svc and 'root.can("undo")' in svc, "AgentService: retry/undo run for an agent that cannot"

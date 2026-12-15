@@ -74,7 +74,7 @@ assert out != "" and not out.startswith("file://"), f"a uri-list with no local f
 out, _ = run("", listed="5951\tsome copied text")
 assert out == "", f"nothing to attach must print nothing: {out!r}"
 
-service = (ROOT / "services/AgentService.qml").read_text()
+service = "\n".join(f.read_text() for f in [ROOT / "services/AgentService.qml", *sorted((ROOT / "services/agent").glob("*.qml"))])
 assert '"clipboard.paste"' not in service, \
     "AgentService: the attach goes through an agent-side live-only clipboard.paste again"
 page = (ROOT / "modules/ii/sidebarPolicies/Agent.qml").read_text()

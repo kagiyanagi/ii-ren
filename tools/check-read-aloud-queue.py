@@ -3,10 +3,10 @@
 
 Read-aloud asks the synth server for a reply in parts (sentences) and plays each
 as it comes back; the bar under the transcript is the whole reply, to drag or
-click anywhere in. None of it shows in a still frame, so
-services/AgentService.qml's reading logic -- asking for parts, taking replies,
-the player's loading and ends, pausing, seeking, dragging -- is lifted out and
-run under node on a virtual clock, against a stand-in server and a stand-in
+click anywhere in. None of it shows in a still frame, so the reading logic of
+services/agent/ReadAloud.qml and ReadingPlayer.qml -- asking for parts, taking
+replies, the player's loading and ends, pausing, seeking, dragging -- is lifted
+out and run under node on a virtual clock, against a stand-in server and a stand-in
 player that behaves as Qt's was measured to (Qt 6.12, FFmpeg backend): a seek
 issued while a clip loads is dropped, a source changed mid-play first reports
 the old clip loaded, a clip loads in about 20 ms.
@@ -35,28 +35,28 @@ import subprocess
 from pathlib import Path
 
 II = Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii"
-SERVICE = (II / "services/AgentService.qml").read_text()
+SERVICE = (II / "services/agent/ReadAloud.qml").read_text()
+READER = (II / "services/agent/ReadingPlayer.qml").read_text()
 
 
-def block(header):
+def block(header, src=SERVICE):
     """The brace-balanced block after `header`, braces included."""
-    start = SERVICE.index(header)
-    i = SERVICE.index("{", start + len(header) - 1)
+    start = src.index(header)
+    i = src.index("{", start + len(header) - 1)
     depth = 0
-    for j in range(i, len(SERVICE)):
-        depth += {"{": 1, "}": -1}.get(SERVICE[j], 0)
+    for j in range(i, len(src)):
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
         if depth == 0:
-            return SERVICE[i:j + 1]
+            return src[i:j + 1]
     raise AssertionError(f"no end to {header}")
 
 
-def function(name, within=0):
-    """`function name(...)` as plain JS, QML's type annotations dropped: the
-    first one past `within`."""
-    m = re.compile(rf"function {name}\(([^)]*)\)(?::\s*\w+)?\s*\{{").search(SERVICE, within)
+def function(name, src=SERVICE):
+    """`function name(...)` as plain JS, QML's type annotations dropped."""
+    m = re.compile(rf"function {name}\(([^)]*)\)(?::\s*\w+)?\s*\{{").search(src)
     assert m, f"`{name}` is gone"
     params = ", ".join(p.split(":")[0].strip() for p in m.group(1).split(",") if p.strip())
-    return f"function ({params}) " + block(m.group(0))
+    return f"function ({params}) " + block(m.group(0), src)
 
 
 def binding(name):
@@ -73,7 +73,7 @@ lifted = {
     "PLAYING": binding("readingPlaying"),
     "PASSAGE": block("readonly property string speakingPassage: {"),
     "OFFSET": block("readonly property int speakingOffset: {"),
-    "STATUS": block("onMediaStatusChanged: {"),
+    "STATUS": block("onMediaStatusChanged: {", READER),
 }
 service_functions = ["speak", "_askForParts", "_onSpoken", "_playing", "_goTo", "_partEnded", "_seek", "beginScrub",
                      "scrubTo", "endScrub", "seekReading", "pauseSpeaking", "resumeSpeaking", "stopSpeaking",
@@ -86,6 +86,9 @@ const MediaPlayer = { StoppedState: 0, PlayingState: 1, PausedState: 2,
     NoMedia: 0, LoadingMedia: 1, LoadedMedia: 2, EndOfMedia: 6 };
 const Config = { options: { agent: { ttsEngine: "kokoro" } } };
 const Translation = { tr: s => s };
+// A part a sentence: the parts below are named by it.
+const SpeechChunks = { split: text => text.split(/(?<=[.!?])\s+/) };
+const SpeechMatch = { formulaPattern: () => null };
 
 // ── Clock ──
 let now = 0;
@@ -237,7 +240,7 @@ const pauseFade = fade(130, () => readerPlayer.pause());
 const resumeFade = fade(200, () => { readerOutput.volume = 1; });
 
 const reader = { loadedIndex: -1, startAt: 0, playOnLoad: false, fadeIn: false, loading: false,
-    player: readerPlayer, markClock: readerMarks };
+    player: readerPlayer, markClock: readerMarks, partEnded: index => root._partEnded(index) };
 const readerLoader = { active: false, item: reader };
 const onStatus = () => __STATUS__;
 
@@ -251,9 +254,7 @@ const root = {
     get readingPlaying() { return __PLAYING__; },
     get speakingPassage() __PASSAGE__,
     get speakingOffset() __OFFSET__,
-    interfaceRole: "interface",
-    addMessage: text => log.errors.push(text),
-    _splitForSpeech: text => text.split(/(?<=[.!?])\s+/),
+    notice: text => log.errors.push(text),
     _removeFiles: paths => log.removed.push(...paths),
     _ttsRequest(text, callback) {
         const id = `r${nextId++}`;
@@ -383,8 +384,7 @@ script = script.replace("__TIMELINE__", json.dumps(str(II / "services/readingTim
 for name, src in lifted.items():
     script = script.replace(f"__{name}__", src)
 script = script.replace("__SERVICE_FUNCTIONS__", "\n".join(f"root.{n} = ({function(n)});" for n in service_functions))
-player = SERVICE.index("id: readerLoader")
-script = script.replace("__READER_FUNCTIONS__", "\n".join(f"reader.{n} = ({function(n, player)});" for n in reader_functions))
+script = script.replace("__READER_FUNCTIONS__", "\n".join(f"reader.{n} = ({function(n, READER)});" for n in reader_functions))
 
 out = subprocess.run(["node", "-e", script], capture_output=True, text=True)
 assert out.returncode == 0, out.stderr[-3000:]
