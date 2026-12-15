@@ -5,7 +5,6 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 import qs.services
 import Quickshell
-import Quickshell.Services.Mpris
 import qs.modules.common.models
 import qs.modules.ii.background.widgets
 
@@ -20,35 +19,17 @@ AbstractBackgroundWidget {
     implicitWidth: 492 * contentScale
     implicitHeight: 240 * contentScale
 
-    // --- Mpris ---
-    property MprisPlayer player: MprisController.activePlayer
+    readonly property bool albumColorsEnabled: Config.options.background.widgets.compact_media.dynamicAlbumColors ?? false
+    readonly property bool useDynamicColors: root.albumColorsEnabled && playback.artSource !== ""
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
 
-    // ── Dynamic album colors pipeline ──
-    readonly property bool useDynamicColors: (Config.options.background.widgets.compact_media.dynamicAlbumColors ?? false) && root.artSource !== ""
-    readonly property string artUrl: MprisController.artUrl
-
-    readonly property string artSource: CoverArt.source(artUrl)
-
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.artSource
-        depth: 0
-        rescaleSize: 1
+    MediaPlaybackState {
+        id: playback
+        albumColors: root.albumColorsEnabled
     }
 
-    readonly property color artDominantColor: {
-        if (!root.useDynamicColors) return Appearance.colors.colPrimary;
-        let raw = colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary;
-        let mixed = ColorUtils.mix(raw, Appearance.colors.colPrimaryContainer, 0.8);
-        return mixed || Appearance.m3colors.m3secondaryContainer;
-    }
-
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: root.artDominantColor
-    }
-
-    readonly property string trackTitle: player?.trackTitle || Translation.tr("No media")
-    readonly property string trackArtist: player?.trackArtist || Translation.tr("Unknown artist")
+    readonly property string trackTitle: playback.title || Translation.tr("No media")
+    readonly property string trackArtist: playback.artist || Translation.tr("Unknown artist")
 
     // --- Colors (WidgetColorScheme with dynamic album colors support) ---
     readonly property color colSectionOne: useDynamicColors ? blendedColors.colPrimaryContainer : WidgetColorScheme.cardBgColor
@@ -99,13 +80,13 @@ AbstractBackgroundWidget {
                 spacing: 4
 
                 // Song title — variable axis font, heavy weight + wide, max 3 lines
-                Text {
+                StyledText {
                     id: titleText
                     Layout.fillWidth: true
                     text: root.trackTitle
                     color: root.colTextOnOne
                     font.family: Appearance.font.family.main
-                    font.pixelSize: 34
+                    font.pixelSize: Appearance.font.pixelSize.display
                     font.weight: Font.Black
                     font.variableAxes: ({ "wght": 900, "wdth": 145 })
                     elide: Text.ElideRight
@@ -117,12 +98,12 @@ AbstractBackgroundWidget {
                 }
 
                 // Artist name — thinner, smaller, right below title
-                Text {
+                StyledText {
                     Layout.fillWidth: true
                     text: root.trackArtist
                     color: root.colSubtextOnOne
                     font.family: Appearance.font.family.main
-                    font.pixelSize: 14
+                    font.pixelSize: 14 // M3 bodyMedium
                     font.weight: Font.Light
                     font.variableAxes: ({ "wght": 300 })
                     elide: Text.ElideRight
@@ -159,12 +140,12 @@ AbstractBackgroundWidget {
             }
 
             Behavior on color {
-                ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
+                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
             }
 
             MaterialSymbol {
                 anchors.centerIn: parent
-                text: root.player?.isPlaying ? "pause" : "play_arrow"
+                text: playback.isPlaying ? "pause" : "play_arrow"
                 iconSize: 32
                 color: root.colIconOnTwo
                 fill: 1
@@ -175,7 +156,7 @@ AbstractBackgroundWidget {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.player?.togglePlaying()
+                onClicked: playback.togglePlaying()
             }
         }
 
@@ -201,7 +182,7 @@ AbstractBackgroundWidget {
             }
 
             Behavior on color {
-                ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
+                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
             }
 
             MaterialSymbol {
@@ -217,7 +198,7 @@ AbstractBackgroundWidget {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.player?.next()
+                onClicked: playback.next()
             }
         }
     }

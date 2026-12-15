@@ -1,6 +1,5 @@
 import Quickshell
 import Quickshell.Widgets
-import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -29,36 +28,32 @@ AbstractBackgroundWidget {
     implicitHeight: 240 * contentScale
 
     readonly property bool useAlbumColors: Config.ready ? (Config.options.background.widgets.circular_media.useAlbumColors ?? true) : true
-    readonly property MprisPlayer player: MprisController.activePlayer
-    readonly property bool playing: player ? player.playbackState === MprisPlaybackState.Playing : false
-    readonly property string artUrl: player?.trackArtUrl ?? ""
-    readonly property string trackTitle: StringUtils.cleanMusicTitle(player?.trackTitle) || Translation.tr("No media")
-    readonly property string trackArtist: player?.trackArtist || Translation.tr("Unknown artist")
 
-    readonly property string artSource: CoverArt.source(artUrl)
-
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.artSource
-        depth: 2 // Extract 4 colors so we get a better color representation
-        rescaleSize: 1
+    MediaPlaybackState {
+        id: playback
+        albumColors: root.useAlbumColors
+        albumColorDepth: 2 // Extract 4 colors so we get a better color representation
+        schemeColor: root.artDominantColor
+        ticking: true
+        tickInterval: Config.options.resources.updateInterval ?? 1000
     }
 
-    readonly property color rawExtractedColor: colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary
+    readonly property bool playing: playback.isPlaying
+    readonly property string trackTitle: StringUtils.cleanMusicTitle(playback.title) || Translation.tr("No media")
+    readonly property string trackArtist: playback.artist || Translation.tr("Unknown artist")
+    readonly property string artSource: playback.artSource
 
     // Elevate saturation and adjust lightness of the extracted color to get a highly vibrant palette
-    property color artDominantColor: {
+    readonly property color artDominantColor: {
         if (!root.useDynamicColors)
             return Appearance.colors.colPrimary;
-        let h = rawExtractedColor.hslHue;
-        let s = Math.max(0.45, rawExtractedColor.hslSaturation);
-        let l = Math.max(0.58, Math.min(0.65, rawExtractedColor.hslLightness));
-        return Qt.hsla(h, s, l, 1.0);
+        const raw = playback.artColor;
+        const s = Math.max(0.45, raw.hslSaturation);
+        const l = Math.max(0.58, Math.min(0.65, raw.hslLightness));
+        return Qt.hsla(raw.hslHue, s, l, 1.0);
     }
 
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: root.artDominantColor
-    }
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
 
     readonly property bool useDynamicColors: root.useAlbumColors && root.artSource !== ""
 
@@ -68,26 +63,12 @@ AbstractBackgroundWidget {
     readonly property color activeOnPrimary: root.useDynamicColors ? blendedColors.colOnPrimary : Appearance.colors.colOnPrimary
 
     // Text colors are blended with white (neutral tinting) to prevent extremely vibrant/hard-to-read text, matching reference watch displays
+    // design-ok: the text sits on the fixed black bezel, so it tints from white rather than a scheme role
     readonly property color activeTextColor: root.useDynamicColors ? ColorUtils.mix("#FFFFFF", root.artDominantColor, 0.90) : Appearance.colors.colOnSurface
+    // design-ok: as above
     readonly property color activeSubtextColor: root.useDynamicColors ? ColorUtils.mix("#FFFFFF", root.artDominantColor, 0.80) : Appearance.colors.colOnSurfaceVariant
 
-    // Trigger position updates for the progress bar
-    Timer {
-        running: root.playing
-        interval: Config.options.resources.updateInterval ?? 1000
-        repeat: true
-        onTriggered: {
-            if (root.player) {
-                root.player.positionChanged();
-            }
-        }
-    }
-
-    readonly property real progressValue: {
-        if (!root.player || root.player.length <= 0)
-            return 0.0;
-        return Math.max(0.0, Math.min(1.0, root.player.position / root.player.length));
-    }
+    readonly property real progressValue: playback.progress
 
     // Outer bezel shadow support
     StyledDropShadow {
@@ -142,7 +123,7 @@ AbstractBackgroundWidget {
 
                     layer.enabled: true
                     layer.effect: FastBlur {
-                        radius: 4 // light blur
+                        radius: 4 // design-ok: a light blur, not a corner
                     }
                 }
 
@@ -181,7 +162,7 @@ AbstractBackgroundWidget {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: parent.width * 0.02 // minimized margins
-                spacing: 1 // minimized spacing
+                spacing: 2 // minimized spacing
                 z: 2
 
                 // Spacer top
@@ -205,11 +186,11 @@ AbstractBackgroundWidget {
                         Loader {
                             id: appIconLoader
                             anchors.fill: parent
-                            active: root.player && root.player.desktopEntry !== ""
+                            active: playback.hasPlayer && playback.player.desktopEntry !== ""
                             sourceComponent: IconImage {
                                 implicitSize: parent.width
                                 anchors.centerIn: parent
-                                source: Quickshell.iconPath(root.player ? root.player.desktopEntry : "audio-x-generic", "audio-x-generic")
+                                source: Quickshell.iconPath(playback.player?.desktopEntry ?? "audio-x-generic", "audio-x-generic")
                             }
                         }
 
@@ -285,10 +266,7 @@ AbstractBackgroundWidget {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            onClicked: {
-                                if (root.player)
-                                    root.player.previous();
-                            }
+                            onClicked: playback.previous()
                         }
 
                         // Play/Pause central button wrapper (includes thickness for progress border)
@@ -304,7 +282,7 @@ AbstractBackgroundWidget {
                                 anchors.fill: parent
                                 shapeString: "Cookie9Sided"
                                 color: "transparent"
-                                borderColor: ColorUtils.mix("#000000", root.activeAccentColor, 0.70)
+                                borderColor: ColorUtils.mix(Appearance.m3colors.m3shadow, root.activeAccentColor, 0.70)
                                 borderWidth: 0.055
                             }
 
@@ -377,10 +355,7 @@ AbstractBackgroundWidget {
                                     verticalAlignment: Text.AlignVCenter
                                 }
 
-                                onClicked: {
-                                    if (root.player)
-                                        root.player.togglePlaying();
-                                }
+                                onClicked: playback.togglePlaying()
                             }
                         }
 
@@ -402,10 +377,7 @@ AbstractBackgroundWidget {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            onClicked: {
-                                if (root.player)
-                                    root.player.next();
-                            }
+                            onClicked: playback.next()
                         }
                     }
                 }
@@ -507,7 +479,7 @@ AbstractBackgroundWidget {
                     FastBlur {
                         anchors.fill: parent
                         source: outerMaskBase
-                        radius: 3 // soft feather on the bezel mask boundary
+                        radius: 3 // design-ok: blur feathering the bezel mask, not a corner
                     }
                 }
             }
@@ -518,7 +490,7 @@ AbstractBackgroundWidget {
                 anchors.fill: parent
                 layer.enabled: true
                 layer.effect: FastBlur {
-                    radius: 28 // increased blur/dispersion for a softer, broader premium glass glow
+                    radius: 28 // design-ok: blur dispersing the glass glow, not a corner
                 }
 
                 // Crescent Mask Shape
@@ -557,7 +529,9 @@ AbstractBackgroundWidget {
                     cached: true
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
+                        // design-ok: a white highlight on glass, not a scheme role
                         GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
+                        // design-ok: as above
                         GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
                         GradientStop { position: 1.0; color: "transparent" }
                     }
@@ -574,7 +548,7 @@ AbstractBackgroundWidget {
                 anchors.fill: parent
                 layer.enabled: true
                 layer.effect: FastBlur {
-                    radius: 28 // increased blur/dispersion for a softer, broader premium glass glow
+                    radius: 28 // design-ok: blur dispersing the glass glow, not a corner
                 }
 
                 // Crescent Mask Shape
@@ -613,7 +587,9 @@ AbstractBackgroundWidget {
                     cached: true
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
+                        // design-ok: a white highlight on glass, not a scheme role
                         GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
+                        // design-ok: as above
                         GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
                         GradientStop { position: 1.0; color: "transparent" }
                     }

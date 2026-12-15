@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Services.Mpris
 import qs
 import qs.modules.common
+import qs.modules.common.models
 import qs.modules.common.widgets
 import qs.modules.ii.background.widgets
 import qs.services
@@ -16,13 +16,14 @@ AbstractBackgroundWidget {
     readonly property color textColorOnBg: WidgetColorScheme.textColorOnBg
     readonly property color subtextColorOnBg: WidgetColorScheme.subtextColorOnBg
     readonly property color accentColor: WidgetColorScheme.accentColor
-    // Media State
-    readonly property var player: MprisController.activePlayer
-    readonly property bool hasMedia: player !== null && (player.trackTitle || "").length > 0
-    readonly property bool isPlaying: MprisController.isPlaying
-    readonly property real position: player ? (player.position ?? 0) : 0
-    readonly property real length: player ? (player.length ?? 0) : 0
-    readonly property real progress: (hasMedia && length > 0) ? Math.min(1, Math.max(0, position / length)) : 0
+    // Media State. The ring shows the position, so it asks for one while playing:
+    // MPRIS sends none on its own, and the ring stood still between seeks.
+    MediaPlaybackState {
+        id: playback
+        ticking: true
+    }
+    readonly property bool hasMedia: playback.hasTrack
+    readonly property real progress: root.hasMedia ? playback.progress : 0
     readonly property int percentInt: Math.round(progress * 100)
 
     configEntryName: "nothing_ring_media"
