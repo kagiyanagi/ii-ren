@@ -53,14 +53,14 @@ AbstractBackgroundWidget {
             id: flipAnim
             NumberAnimation {
                 target: flipScale; property: "xScale"
-                to: 0; duration: 150; easing.type: Easing.InQuad
+                to: 0; duration: 150; easing.type: Easing.InQuad // design-ok: no 150ms token, and TASTE 9 rules out retiming
             }
             ScriptAction {
                 script: root.mode = (root.mode === "list" ? "edit" : "list")
             }
             NumberAnimation {
                 target: flipScale; property: "xScale"
-                to: 1; duration: 150; easing.type: Easing.OutQuad
+                to: 1; duration: 150; easing.type: Easing.OutQuad // design-ok: as above
             }
         }
 
