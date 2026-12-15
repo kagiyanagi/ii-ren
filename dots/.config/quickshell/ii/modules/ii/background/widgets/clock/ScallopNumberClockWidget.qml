@@ -103,7 +103,7 @@ AbstractBackgroundWidget {
                 anchors.centerIn: parent
                 spacing: -2 * root.contentScale
 
-                Text {
+                StyledText {
                     Layout.alignment: Qt.AlignHCenter
                     text: Qt.locale().toString(DateTime.clock.date, "dd")
                     font.pixelSize: Math.round(centerBadge.width * 0.32)
@@ -112,11 +112,12 @@ AbstractBackgroundWidget {
                     color: WidgetColorScheme.textColorOnPillFill
                 }
 
-                Text {
+                StyledText {
                     Layout.alignment: Qt.AlignHCenter
                     text: Qt.locale().toString(DateTime.clock.date, "ddd").toUpperCase()
                     font.pixelSize: Math.round(centerBadge.width * 0.20)
                     font.weight: Font.Bold
+                    font.variableAxes: ({ "wght": 700 }) // StyledText's own wght would thin it
                     font.family: Appearance.font.family.main
                     color: WidgetColorScheme.textColorOnPillFill
                 }

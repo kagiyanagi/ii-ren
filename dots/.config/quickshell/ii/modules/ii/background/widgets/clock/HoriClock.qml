@@ -117,6 +117,8 @@ AbstractBackgroundWidget {
         width: root.designW
         height: root.designH
 
+        // design-ok: a mask stencil, built again for every fringe sample. It takes
+        // glyphFont's whole font; StyledText would add its family, axes, elide and swap animation.
         component GlyphTile: Text {
             width: root.tileW
             height: root.tileH
