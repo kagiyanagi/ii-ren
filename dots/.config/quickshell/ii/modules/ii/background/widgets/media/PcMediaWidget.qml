@@ -802,7 +802,7 @@ AbstractBackgroundWidget {
 
                         // Controls
                         RowLayout { 
-                            spacing: 2 // There were buttons here but I removed them.
+                            spacing: 2
 
                             PlayButton {
                                 player: playback
