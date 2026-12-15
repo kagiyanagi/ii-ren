@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.models
 import qs.modules.common.widgets
 
@@ -43,21 +44,40 @@ Rectangle {
                 elide: Text.ElideRight
             }
 
-            RippleButton {
+            // The row keeps its 24px slot; the button overhangs it into the card's
+            // padding, so the hit area reaches the 32px minimum (DESIGN.md 3.4).
+            Item {
                 implicitWidth: 24
                 implicitHeight: 24
-                buttonRadius: Appearance.rounding.full
-                colBackground: "transparent"
-                colBackgroundHover: Qt.rgba(0, 0, 0, 0.1)
 
-                MaterialSymbol {
+                RippleButton {
+                    id: deleteButton
                     anchors.centerIn: parent
-                    text: "delete"
-                    iconSize: 16
-                    color: WidgetColorScheme.subtextColorOnBg
-                }
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    buttonRadius: Appearance.rounding.full
+                    // Films of the card's content colour, which is the widget's own.
+                    colBackground: "transparent"
+                    colBackgroundHover: "transparent"
+                    colRipple: ColorUtils.transparentize(WidgetColorScheme.textColorOnBg, 0.9)
+                    colStateLayer: WidgetColorScheme.textColorOnBg
 
-                onClicked: root.notes.deleteNote(root.index)
+                    StateOverlay {
+                        anchors.fill: parent
+                        radius: deleteButton.buttonRadius
+                        hover: deleteButton.hovered && !deleteButton.down
+                        contentColor: WidgetColorScheme.textColorOnBg
+                    }
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: "delete"
+                        iconSize: 16
+                        color: WidgetColorScheme.subtextColorOnBg
+                    }
+
+                    onClicked: root.notes.deleteNote(root.index)
+                }
             }
         }
 

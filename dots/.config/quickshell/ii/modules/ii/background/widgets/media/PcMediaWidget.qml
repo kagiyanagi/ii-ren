@@ -77,6 +77,39 @@ AbstractBackgroundWidget {
 
     property bool showLyrics: false
 
+    // The cookie play button every layout has. A MaterialShape is a canvas, so no
+    // film can be clipped to it; its fill steps to the shared primary hover and
+    // pressed colours instead (DESIGN.md 3.1).
+    component PlayButton: MaterialShapeWrappedMaterialSymbol {
+        id: playButton
+        required property MediaPlaybackState player
+        // Right click skips, in the layout with no next button of its own.
+        property bool rightClickSkips: false
+
+        shape: MaterialShape.Shape.Cookie12Sided
+        color: playArea.pressed ? Appearance.colors.colPrimaryActive : playArea.containsMouse ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimary
+        Behavior on color {
+            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+        }
+        colSymbol: Appearance.colors.colOnPrimary
+        text: playButton.player.isPlaying ? "pause" : "play_arrow"
+        fill: 1
+
+        MouseArea {
+            id: playArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: playButton.rightClickSkips ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton)
+                    playButton.player.next();
+                else
+                    playButton.player.togglePlaying();
+            }
+        }
+    }
+
     readonly property string displayedArtFilePath: playback.artSource
 
     implicitHeight: card.implicitHeight
@@ -185,19 +218,10 @@ AbstractBackgroundWidget {
                         }
                     }
 
-                    MaterialShapeWrappedMaterialSymbol {
-                        shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
-                        text: playback.isPlaying ? "pause" : "play_arrow"
+                    PlayButton {
+                        player: playback
                         iconSize: 18
-                        fill: 1
                         padding: 6
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: playback.togglePlaying()
-                        }
                     }
 
                     RippleButton {
@@ -329,19 +353,10 @@ AbstractBackgroundWidget {
                             }
                         }
 
-                        MaterialShapeWrappedMaterialSymbol {
-                            shape: MaterialShape.Shape.Cookie12Sided
-                            color: Appearance.colors.colPrimary
-                            colSymbol: Appearance.colors.colOnPrimary
-                            text: playback.isPlaying ? "pause" : "play_arrow"
+                        PlayButton {
+                            player: playback
                             iconSize: root.buttonIconSize + 4
-                            fill: 1
                             padding: 8
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: playback.togglePlaying()
-                            }
                         }
 
                         RippleButton {
@@ -469,19 +484,10 @@ AbstractBackgroundWidget {
                         }
                     }
 
-                    MaterialShapeWrappedMaterialSymbol {
-                        shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
-                        text: playback.isPlaying ? "pause" : "play_arrow"
+                    PlayButton {
+                        player: playback
                         iconSize: root.buttonIconSize + 6
-                        fill: 1
                         padding: 8
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: playback.togglePlaying()
-                        }
                     }
 
                     RippleButton {
@@ -634,19 +640,10 @@ AbstractBackgroundWidget {
                                     }
                                 }
 
-                                MaterialShapeWrappedMaterialSymbol {
-                                    shape: MaterialShape.Shape.Cookie12Sided
-                                    color: Appearance.colors.colPrimary
-                                    colSymbol: Appearance.colors.colOnPrimary
-                                    text: playback.isPlaying ? "pause" : "play_arrow"
+                                PlayButton {
+                                    player: playback
                                     iconSize: root.buttonIconSize + 12
-                                    fill: 1
                                     padding: 8
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: playback.togglePlaying()
-                                    }
                                 }
 
                                 RippleButton {
@@ -807,26 +804,11 @@ AbstractBackgroundWidget {
                         RowLayout { 
                             spacing: 2 // There were buttons here but I removed them.
 
-                            MaterialShapeWrappedMaterialSymbol {
-                                shape: MaterialShape.Shape.Cookie12Sided
-                                color: Appearance.colors.colPrimary
-                                colSymbol: Appearance.colors.colOnPrimary
-                                text: playback.isPlaying ? "pause" : "play_arrow"
+                            PlayButton {
+                                player: playback
+                                rightClickSkips: true
                                 iconSize: root.buttonIconSize + 10
-                                fill: 1
                                 padding: 6
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onClicked: (mouse) => {
-                                        if (mouse.button === Qt.RightButton) {
-                                            playback.next()
-                                        } else {
-                                            playback.togglePlaying()
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
