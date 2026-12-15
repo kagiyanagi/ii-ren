@@ -19,7 +19,7 @@ page = (II / "modules/ii/sidebarPolicies/Agent.qml").read_text()
 service = (II / "services/AgentService.qml").read_text()
 connection = (II / "services/agent/AgentConnection.qml").read_text()
 # The singleton is built at shell start, and with it what it was split into.
-moved = ["AgentConnection", "AgentTranscript", "AgentComposer", "AgentRouter", "ReadAloud", "AgentNotices"]
+moved = ["AgentConnection", "AgentTranscript", "AgentComposer", "AgentRouter", "ReadAloud", "AgentNotices", "AgentDictation"]
 at_load = {"AgentService.qml": service} | {f"agent/{n}.qml": (II / f"services/agent/{n}.qml").read_text() for n in moved}
 
 

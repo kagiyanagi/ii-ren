@@ -1,7 +1,6 @@
 pragma Singleton
 import qs
 import qs.modules.common
-import qs.modules.common.functions
 import qs.services.agent
 import Quickshell
 import Quickshell.Io
@@ -166,18 +165,7 @@ Singleton {
     property alias streamingMessage: transcript.streamingMessage
     property alias messageComponent: transcript.messageComponent
 
-    // ── Voice ──────────────────────────────────────────────────────
-    //
-    // Both ends are the shell's own: dictation records with pw-record and
-    // transcribes with whisper.cpp (or, opted into, Groq's hosted Whisper),
-    // read-aloud synthesizes with edge-tts. Neither is required -- each control
-    // shows only when its engine is there.
-    readonly property bool dictationAvailable: root.speech.available || root.speech.downloading
-    // whisper.cpp is on this machine at all, or dictation is online; the mic is
-    // offered only then.
-    readonly property bool dictationInstalled: root.speech.online || root.speech.binary.length > 0
-    readonly property string voiceState: root.speech.recording ? "listening" : root.speech.transcribing ? "transcribing" : "idle"
-    readonly property bool dictating: root.voiceState !== "idle"
+    // ── For the composer ─────────────────────────────────────────────────
 
     // Emitted with a finished transcript so the page can put it in the input box.
     signal dictationTranscript(string text)
@@ -434,7 +422,7 @@ Singleton {
 
     AgentComposer {
         id: composer
-        connection: root
+        connection: agentConnection
         sessionId: root.sessionId
         onInserted: token => root.composerInsert(token)
         onRemoved: token => root.composerRemove(token)
@@ -666,39 +654,6 @@ Singleton {
         });
     }
 
-    // ── Voice ──────────────────────────────────────────────────────
-
-    /*
-     * Dictation runs on the shell's own recorder (pw-record) and transcribes with
-     * whisper.cpp; nothing is sent anywhere unless the user chose online
-     * dictation (Groq). A recorder subprocess this service
-     * owns is also what makes stop genuinely close the device -- a held mic drags a
-     * Bluetooth headset from A2DP down to HSP.
-     */
-    function startDictation(): void {
-        root.speech.startRecording();
-    }
-
-    /** Stop the capture and transcribe what was said. */
-    function stopDictation(): void {
-        root.speech.stopRecording();
-    }
-
-    /** Drop what is being recorded without transcribing it. */
-    function cancelDictation(): void {
-        root.speech.cancelRecording();
-    }
-
-    function toggleDictation(): void {
-        // Mid-transcription there is nothing useful to toggle; let it land.
-        if (root.voiceState === "transcribing")
-            return;
-        if (root.voiceState === "listening")
-            root.stopDictation();
-        else
-            root.startDictation();
-    }
-
     // ── Approvals ────────────────────────────────────────────────────────
 
     function respondToApproval(choice: string, all = false): void {
@@ -888,35 +843,33 @@ Singleton {
         }
     }
 
-    // ── Dictation ──────────────────────────────────────────────────
-    //
-    // The mic button and Super+Shift+B record with pw-record and transcribe with
-    // whisper.cpp, or online with Groq; the settings below choose which, and the
-    // local model.
+    // ── Dictation (services/agent/AgentDictation.qml) ───────────────
 
-    readonly property var sttPresets: ({
-        "fast":     { "file": "ggml-tiny.en.bin" },              //  78MB, ~2s per 11s of audio
-        "balanced": { "file": "ggml-base.en.bin" },              // 148MB, ~4s
-        "accurate": { "file": "ggml-small.en-q5_1.bin" },        // 190MB, ~12s
-        "best":     { "file": "ggml-large-v3-turbo-q5_0.bin" }   // 574MB, slow without a GPU backend
-    })
-    readonly property string sttQuality: {
-        const stored = Config.options.agent.sttQuality;
-        return root.sttPresets[stored] ? stored : "balanced";
+    AgentDictation {
+        id: dictation
+        // Handed to the composer to review rather than sent: STT mishears and a
+        // send cannot be undone.
+        onTranscribed: text => root.dictationTranscript(text)
+        onFailed: reason => root.addMessage(reason, root.interfaceRole)
     }
-    readonly property string sttModelDir: FileUtils.trimFileProtocol(`${Directories.home}/.local/share/vynx-conduit/models`)
 
-    // An explicit path always wins, so a hand-picked model is never overridden.
-    readonly property string sttModel: {
-        const stored = Config.options.agent.sttModel;
-        if (stored.length > 0) return stored.replace(/^~/, FileUtils.trimFileProtocol(Directories.home));
-        return `${root.sttModelDir}/${root.sttPresets[root.sttQuality].file}`;
-    }
-    readonly property string sttModelUrl: {
-        const stored = Config.options.agent.sttModel;
-        if (stored.length > 0) return ""; // Manual path: the user owns fetching it.
-        return `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${root.sttPresets[root.sttQuality].file}`;
-    }
+    property alias speech: dictation.speech
+    readonly property alias sttPresets: dictation.sttPresets
+    readonly property alias sttQuality: dictation.sttQuality
+    readonly property alias sttModelDir: dictation.sttModelDir
+    readonly property alias sttModel: dictation.sttModel
+    readonly property alias sttModelUrl: dictation.sttModelUrl
+    readonly property alias dictationAvailable: dictation.available
+    readonly property alias dictationInstalled: dictation.installed
+    readonly property alias voiceState: dictation.voiceState
+    readonly property alias dictating: dictation.dictating
+
+    function startDictation(): void { dictation.start(); }
+    function stopDictation(): void { dictation.stop(); }
+    function cancelDictation(): void { dictation.cancel(); }
+    function toggleDictation(): void { dictation.toggle(); }
+
+    // ── Commands the user runs ─────────────────────────────────────
 
     /**
      * Shell commands the user runs themselves -- `!` in the composer, Run on a
@@ -942,26 +895,6 @@ Singleton {
         const body = (output ?? "").trim();
         const status = exitCode === 0 ? "" : `\n(exit ${exitCode})`;
         root.composerAppend("```console\n$ " + command + "\n" + (body.length > 0 ? body : "(no output)") + status + "\n```");
-    }
-
-    property SpeechToText speech: SpeechToText {
-        engine: Config.options.agent.sttEngine
-        modelPath: root.sttModel
-        modelUrl: root.sttModelUrl
-        language: Config.options.agent.sttLanguage
-        prompt: Config.options.agent.sttPrompt
-        source: Config.options.agent.sttSource
-
-        onModelDownloaded: console.log("[Agent] dictation voice model ready:", root.sttQuality)
-
-        onTranscribed: text => {
-            // Handed to the composer to review rather than sent: STT mishears and a
-            // send cannot be undone.
-            root.dictationTranscript(text);
-        }
-        onFailed: reason => {
-            root.addMessage(reason, root.interfaceRole);
-        }
     }
 
     // ── Read-aloud (services/agent/ReadAloud.qml) ────────────────────

@@ -104,6 +104,14 @@ ShellRoot {
         if (speaking.n !== 2 || svc.speakingMessageId !== "" || svc.readingDuration !== 0 || svc.speakingPassage !== "")
             shell.fail(`speakingMessageId is not live through the facade: ${speaking.n} changes`);
 
+        // Dictation: the recorder's state, through two layers to the mic button.
+        const voice = shell.count(svc.voiceStateChanged);
+        svc.speech.recording = true;
+        const listening = [svc.voiceState, svc.dictating];
+        svc.speech.recording = false;
+        if (voice.n !== 2 || listening[0] !== "listening" || !listening[1] || svc.dictating)
+            shell.fail(`the recorder's state does not reach voiceState live: ${voice.n} changes, ${listening}`);
+
         // A run: two model turns around a tool call are one card, through the
         // service's own event handling.
         const event = (type, payload) => svc._handleEvent({ type, payload });
