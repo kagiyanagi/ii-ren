@@ -33,6 +33,11 @@ AbstractWidget {
     property var widgetListModel: null
     property var widgetSizes: ({})
     property int widgetSizesVersion: 0
+    // The desktop's shared WidgetStateManager, set by WidgetDelegate. Null for
+    // extension widgets and settings previews, which share no size map.
+    property QtObject widgetStateManager: null
+    // Whether the screen is locking or locked; WidgetDelegate wires Background's.
+    property bool lockAnimationActive: GlobalStates.lockAnimationActive
     property var configEntry: widgetInstance !== null ? widgetInstance : (Config.options.background.widgets[configEntryName] || null)
     property string placementStrategy: isPreview ? "free" : (widgetInstance !== null ? (widgetInstance.placementStrategy || "free") : (configEntry ? configEntry.placementStrategy : "free"))
     property string lockBehavior: widgetInstance ? (widgetInstance.lockBehavior || "hide") : "hide"
@@ -54,12 +59,9 @@ AbstractWidget {
     }
 
     readonly property var centeredWidgetsList: {
-        // backgroundScope is Background.qml's id, reached through the context; a
-        // widget built anywhere else (and every one mid-teardown) has none, and a
-        // bare read threw a ReferenceError. Line 168 already asked this way.
-        if (typeof backgroundScope !== "undefined" && backgroundScope.widgetSyncVersion !== undefined) {
-            backgroundScope.widgetSyncVersion; // dependency to force re-evaluation
-        }
+        // ListModel rows change in place; the sync counter is the only edge.
+        if (root.widgetStateManager)
+            root.widgetStateManager.syncVersion;
         return getCenteredWidgetsList() ?? [];
     }
     readonly property int centeredWidgetCount: (centeredWidgetsList ?? []).length
@@ -168,14 +170,16 @@ AbstractWidget {
             "scale": root.scale
         };
         // Bump the version counter on widgetStateManager to trigger binding re-evaluation
-        if (typeof backgroundScope !== 'undefined' && backgroundScope.widgetStateManager) {
-            backgroundScope.widgetStateManager.widgetSizesVersion++;
-        }
+        if (root.widgetStateManager)
+            root.widgetStateManager.widgetSizesVersion++;
     }
     onWidthChanged: _registerOwnSize()
     onHeightChanged: _registerOwnSize()
     onScaleChanged: _registerOwnSize()
     onWidgetInstanceChanged: _registerOwnSize()
+    // The delegate's bindings land in no fixed order: register again once the
+    // manager arrives, or a size recorded before it would never be announced.
+    onWidgetStateManagerChanged: _registerOwnSize()
 
     onForceCenterChanged: {
         root.animDuration = Math.round(450 * Appearance.animMultiplier);
@@ -833,7 +837,7 @@ AbstractWidget {
     Behavior on opacity {
         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
     }
-    readonly property real lockScaleFactor: lockBehavior === "center" ? 1.0 : (GlobalStates.lockAnimationActive ? 0.85 : 1.0)
+    readonly property real lockScaleFactor: lockBehavior === "center" ? 1.0 : (root.lockAnimationActive ? 0.85 : 1.0)
     // Lift while dragging: the widget rises a little off the wallpaper, which is
     // the only feedback that the grab took.
     property real dragLift: isDragging ? 1.03 : 1.0

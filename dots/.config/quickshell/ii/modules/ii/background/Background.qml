@@ -30,7 +30,6 @@ Scope {
         id: widgetState
     }
     readonly property alias widgetStateManager: widgetState
-    readonly property alias widgetSyncVersion: widgetState.syncVersion
 
 // Left at its original indentation on purpose: re-indenting the whole file would
 // turn every future upstream merge of Background.qml into a conflict.
@@ -981,6 +980,7 @@ Variants {
                         widgetListModel: backgroundScope.widgetStateManager.model
                         widgetSizes: backgroundScope.widgetStateManager.widgetSizes
                         widgetSizesVersion: backgroundScope.widgetStateManager.widgetSizesVersion
+                        widgetStateManager: backgroundScope.widgetStateManager
                         screenWidth: bgRoot.screen.width
                         screenHeight: bgRoot.screen.height
                         wallpaperScale: bgRoot.effectiveWallpaperScale

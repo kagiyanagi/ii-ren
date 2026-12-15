@@ -45,6 +45,7 @@ Item {
     required property bool lockAnimationActive
     required property var widgetSizes
     required property int widgetSizesVersion
+    required property QtObject widgetStateManager
     required property int staggerDelay
     // Set by WidgetStateManager one animation before the model entry is dropped,
     // so the widget has something to animate out with.
@@ -1144,6 +1145,24 @@ Item {
             property: "staggerDelay"
             value: delegateRoot.staggerDelay
             when: widgetLoader.status == Loader.Ready
+        }
+
+        Binding {
+            target: widgetLoader.item
+            property: "widgetStateManager"
+            value: delegateRoot.widgetStateManager
+            when: widgetLoader.status == Loader.Ready
+                && widgetLoader.item !== null
+                && widgetLoader.item.hasOwnProperty("widgetStateManager")
+        }
+
+        Binding {
+            target: widgetLoader.item
+            property: "lockAnimationActive"
+            value: delegateRoot.lockAnimationActive
+            when: widgetLoader.status == Loader.Ready
+                && widgetLoader.item !== null
+                && widgetLoader.item.hasOwnProperty("lockAnimationActive")
         }
 
         Binding {
