@@ -86,7 +86,7 @@ AbstractBackgroundWidget {
 
                 StyledText {
                     text: root.titlePart1
-                    font.pixelSize: 22
+                    font.pixelSize: Appearance.font.pixelSize.huge
                     font.weight: Font.DemiBold
                     color: root.colPrimaryText
                     opacity: root.isConnected ? 1.0 : 0.60
@@ -94,7 +94,7 @@ AbstractBackgroundWidget {
 
                 StyledText {
                     text: root.titlePart2
-                    font.pixelSize: 22
+                    font.pixelSize: Appearance.font.pixelSize.huge
                     font.weight: Font.Bold
                     color: root.colPrimaryText
                     opacity: root.isConnected ? 1.0 : 0.60
@@ -180,7 +180,7 @@ AbstractBackgroundWidget {
             }
 
             // Bottom-Right Large Battery Percentage Text (Hidden when disconnected)
-            Text {
+            StyledText {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 4
@@ -189,7 +189,7 @@ AbstractBackgroundWidget {
                 text: root.batteryPercent + "%"
                 color: root.colPrimaryText
                 font {
-                    pixelSize: 44
+                    pixelSize: 44 // design-ok: hero percentage; no type token near 44 (display 36, displayLarge 57)
                     weight: Font.Bold
                     bold: true
                     family: "Google Sans Flex"

@@ -59,7 +59,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         text: Qt.locale().toString(DateTime.clock.date, "MMMM")
                         font {
-                            pixelSize: 18
+                            pixelSize: Appearance.font.pixelSize.large
                             weight: Font.Medium
                             family: Appearance.font.family.main
                         }
@@ -69,7 +69,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         text: Qt.locale().toString(DateTime.clock.date, "dddd")
                         font {
-                            pixelSize: 22
+                            pixelSize: Appearance.font.pixelSize.huge
                             weight: Font.Bold
                             family: Appearance.font.family.main
                         }
@@ -85,7 +85,7 @@ AbstractBackgroundWidget {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Qt.locale().toString(DateTime.clock.date, "dd")
                             font {
-                                pixelSize: 84
+                                pixelSize: 84 // design-ok: hero day number; no type token near 84 (largest is displayLarge 57)
                                 weight: Font.Black
                                 bold: true
                                 family: "Google Sans Flex"
@@ -145,7 +145,7 @@ AbstractBackgroundWidget {
                             anchors.centerIn: parent
                             text: modelData
                             font {
-                                pixelSize: 13
+                                pixelSize: Appearance.font.pixelSize.smallie
                                 weight: Font.Bold
                                 family: Appearance.font.family.main
                             }
@@ -195,7 +195,7 @@ AbstractBackgroundWidget {
                             anchors.centerIn: parent
                             text: isValidDay ? dayNumber.toString() : ""
                             font {
-                                pixelSize: 13
+                                pixelSize: Appearance.font.pixelSize.smallie
                                 weight: isToday ? Font.Bold : Font.Medium
                                 family: Appearance.font.family.main
                             }
@@ -264,7 +264,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

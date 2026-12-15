@@ -45,7 +45,7 @@ DELEGATE = re.compile(r"\bdelegate\s*:\s*\w*\s*\{")
 KNOWN = {
     ("modules/common/widgets/Carousel.qml", "OpacityMask"),
     ("modules/common/widgets/Carousel.qml", "layer.enabled"),
-    ("modules/ii/background/widgets/DateWidget/CalendarAgendaWidget.qml", "DropShadow"),
+    ("modules/ii/background/widgets/date/CalendarAgendaWidget.qml", "DropShadow"),
     ("modules/ii/background/widgets/bluetooth/BluetoothFillCardsWidget.qml", "OpacityMask"),
     ("modules/ii/background/widgets/bluetooth/BluetoothFillCardsWidget.qml", "StyledDropShadow"),
     ("modules/ii/background/widgets/bluetooth/BluetoothFillCardsWidget.qml", "layer.enabled"),

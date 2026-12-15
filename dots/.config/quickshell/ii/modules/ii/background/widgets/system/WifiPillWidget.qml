@@ -43,10 +43,7 @@ AbstractBackgroundWidget {
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: 64
             implicitHeight: 64
-            topLeftRadius: 37
-            topRightRadius: 37
-            bottomLeftRadius: 37
-            bottomRightRadius: 37
+            buttonRadius: height / 2
             colBackground: "transparent"
             colBackgroundHover: Qt.rgba(root.contentColor.r, root.contentColor.g, root.contentColor.b, 0.15)
             colRipple: Qt.rgba(root.contentColor.r, root.contentColor.g, root.contentColor.b, 0.3)
@@ -62,7 +59,7 @@ AbstractBackgroundWidget {
 
                 Behavior on color {
                     ColorAnimation {
-                        duration: 200
+                        duration: Appearance.animation.elementMoveFast.duration
                     }
 
                 }
@@ -79,14 +76,14 @@ AbstractBackgroundWidget {
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             text: root.isActive ? ((Network.active && Network.active.ssid) ? Network.active.ssid : Translation.tr("Wi-Fi")) : Translation.tr("Off")
-            font.pixelSize: 24
+            font.pixelSize: Appearance.font.pixelSize.hugeass
             font.weight: Font.Bold
             color: root.contentColor
             elide: Text.ElideRight
 
             Behavior on color {
                 ColorAnimation {
-                    duration: 200
+                    duration: Appearance.animation.elementMoveFast.duration
                 }
 
             }
@@ -95,7 +92,7 @@ AbstractBackgroundWidget {
 
         Behavior on color {
             ColorAnimation {
-                duration: 200
+                duration: Appearance.animation.elementMoveFast.duration
                 easing.type: Easing.InOutQuad
             }
 

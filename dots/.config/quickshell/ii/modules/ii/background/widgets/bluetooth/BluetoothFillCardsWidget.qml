@@ -130,7 +130,7 @@ AbstractBackgroundWidget {
                             color: ColorUtils.applyAlpha(deviceCard.accentColor, 0.30)
 
                             Behavior on height {
-                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic } // design-ok: no 400ms token, and TASTE 9 rules out retiming
                             }
                         }
 
@@ -166,7 +166,7 @@ AbstractBackgroundWidget {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: deviceCard.deviceName
-                                font.pixelSize: 17
+                                font.pixelSize: Appearance.font.pixelSize.large
                                 font.weight: Font.DemiBold
                                 color: deviceCard.accentColor
                                 elide: Text.ElideRight
@@ -175,19 +175,19 @@ AbstractBackgroundWidget {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: deviceCard.isConnected ? Translation.tr("Connected") : Translation.tr("Discharged")
-                                font.pixelSize: 15
+                                font.pixelSize: Appearance.font.pixelSize.small
                                 font.weight: Font.Normal
                                 color: ColorUtils.applyAlpha(deviceCard.accentColor, 0.80)
                                 elide: Text.ElideRight
                             }
 
                             // Large Fill Percentage Text
-                            Text {
+                            StyledText {
                                 Layout.topMargin: 4
                                 text: deviceCard.batteryPercent + "%"
                                 color: deviceCard.accentColor
                                 font {
-                                    pixelSize: 46
+                                    pixelSize: 46 // design-ok: hero percentage; no type token near 46 (display 36, displayLarge 57)
                                     weight: Font.Black
                                     bold: true
                                     family: "Google Sans Flex"

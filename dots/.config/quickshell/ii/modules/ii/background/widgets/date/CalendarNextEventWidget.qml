@@ -127,7 +127,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         text: Qt.locale().toString(root.currDate, "ddd")
                         font {
-                            pixelSize: 22
+                            pixelSize: Appearance.font.pixelSize.huge
                             weight: Font.Medium
                             family: Appearance.font.family.main
                         }
@@ -137,7 +137,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         text: Qt.locale().toString(root.currDate, "dd")
                         font {
-                            pixelSize: 84
+                            pixelSize: 84 // design-ok: hero day number; no type token near 84 (largest is displayLarge 57)
                             weight: Font.ExtraBold
                             bold: true
                             family: "Google Sans Flex"
@@ -165,7 +165,7 @@ AbstractBackgroundWidget {
                             StyledText {
                                 text: root.timeUntilNextEvent
                                 font {
-                                    pixelSize: 15
+                                    pixelSize: Appearance.font.pixelSize.small
                                     weight: Font.Medium
                                     family: Appearance.font.family.main
                                 }
@@ -219,7 +219,7 @@ AbstractBackgroundWidget {
                             StyledText {
                                 text: modelData.content || modelData.summary || Translation.tr("Event")
                                 font {
-                                    pixelSize: 15
+                                    pixelSize: Appearance.font.pixelSize.small
                                     weight: Font.Bold
                                     family: Appearance.font.family.main
                                 }
@@ -236,7 +236,7 @@ AbstractBackgroundWidget {
                                     return st + " - " + et;
                                 }
                                 font {
-                                    pixelSize: 13
+                                    pixelSize: Appearance.font.pixelSize.smallie
                                     weight: Font.Normal
                                     family: Appearance.font.family.main
                                 }
@@ -271,7 +271,7 @@ AbstractBackgroundWidget {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: Translation.tr("No events scheduled today")
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: Appearance.font.pixelSize.smallie
                                         weight: Font.Medium
                                         family: Appearance.font.family.main
                                     }
@@ -373,7 +373,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

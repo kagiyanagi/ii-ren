@@ -22,9 +22,7 @@ AbstractBackgroundWidget {
     readonly property real timeRemainingSec: isCharging ? (Battery.timeToFull ?? 7200) : (Battery.timeToEmpty ?? 7200)
     readonly property int hoursRemaining: Math.floor(timeRemainingSec / 3600)
 
-    // Color definitions per spec:
-    // Charging background: Hardcoded light green (#c4f3a6) per request.
-    // All accents, text, and bars use strict Appearance design tokens.
+    // design-ok: the widget's fixed charging green; the m3success roles are another hue and tone
     readonly property color lightGreenCharging: "#c4f3a6"
 
     readonly property color activeCardBg: root.isCharging ? root.lightGreenCharging : WidgetColorScheme.cardBgColor
@@ -59,11 +57,11 @@ AbstractBackgroundWidget {
                     color: root.activeAccentColor
                 }
 
-                Text {
+                StyledText {
                     text: root.batteryPct + "%"
                     color: root.activeAccentColor
                     font {
-                        pixelSize: 34
+                        pixelSize: 34 // design-ok: no type token within 1px of 34 (display 36)
                         weight: Font.Normal
                         bold: false
                         family: "Google Sans Flex"
@@ -79,7 +77,7 @@ AbstractBackgroundWidget {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 170
                 Layout.preferredHeight: 76
-                radius: 18
+                radius: Appearance.rounding.windowRounding
                 color: ColorUtils.applyAlpha(root.activeAccentColor, 0.12)
 
                 RowLayout {
@@ -110,7 +108,7 @@ AbstractBackgroundWidget {
                             // Background Track for Bar
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 8
+                                radius: Appearance.rounding.verysmall
                                 color: ColorUtils.applyAlpha(root.activeAccentColor, 0.15)
                             }
 
@@ -120,11 +118,11 @@ AbstractBackgroundWidget {
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 height: parent.height * barDelegate.fillRatio
-                                radius: 8
+                                radius: Appearance.rounding.verysmall
                                 color: root.activeAccentColor
 
                                 Behavior on height {
-                                    NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: 400; easing.type: Easing.OutCubic } // design-ok: no 400ms token, and TASTE 9 rules out retiming
                                 }
                             }
                         }
@@ -135,14 +133,15 @@ AbstractBackgroundWidget {
             Item { Layout.fillHeight: true }
 
             // Bottom Estimated Time Text
-            Text {
+            StyledText {
                 Layout.alignment: Qt.AlignHCenter
                 text: root.hoursRemaining > 0 ? ("~ " + root.hoursRemaining + " " + Translation.tr("hours")) : Translation.tr("Calculating…")
                 color: ColorUtils.applyAlpha(root.activeAccentColor, 0.70)
                 font {
-                    pixelSize: 17
+                    pixelSize: Appearance.font.pixelSize.large
                     weight: Font.Medium
                     family: "Google Sans Flex"
+                    variableAxes: ({ "wght": 500 })
                 }
             }
         }

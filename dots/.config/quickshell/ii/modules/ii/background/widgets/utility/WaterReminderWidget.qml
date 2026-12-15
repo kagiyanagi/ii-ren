@@ -66,7 +66,7 @@ AbstractBackgroundWidget {
         layer.enabled: Config.options.background.widgets.enableInnerShadow ?? false
         layer.effect: InnerShadow {
             color: Qt.rgba(0, 0, 0, 0.15)
-            radius: 8.0
+            radius: 8.0 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 16
             horizontalOffset: 0
             verticalOffset: 1
@@ -122,8 +122,8 @@ AbstractBackgroundWidget {
                         SequentialAnimation {
                             running: true
                             ParallelAnimation {
-                                NumberAnimation { target: dp; property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                                NumberAnimation { target: dp; property: "scale"; from: 0.4; to: 1.0; duration: 320; easing.type: Easing.OutBack }
+                                NumberAnimation { target: dp; property: "opacity"; from: 0.0; to: 1.0; duration: Appearance.animation.elementMoveFast.duration; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: dp; property: "scale"; from: 0.4; to: 1.0; duration: 320; easing.type: Easing.OutBack } // design-ok: no 320ms token, and TASTE 9 rules out retiming
                             }
                         }
                     }
@@ -153,12 +153,12 @@ AbstractBackgroundWidget {
         ColumnLayout {
             id: bottomText
             anchors.left: parent.left
-            anchors.leftMargin: 18
+            anchors.leftMargin: 18 // design-ok: the labels' inset from the card edge; 16 or 20 would move them 2px
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 18
+            anchors.bottomMargin: 18 // design-ok: as above
             anchors.right: waterButton.left
             anchors.rightMargin: 10
-            spacing: 1
+            spacing: 1 // design-ok: the two label lines sit 1px apart; 0 or 2 would move the second
 
             StyledText {
                 Layout.fillWidth: true

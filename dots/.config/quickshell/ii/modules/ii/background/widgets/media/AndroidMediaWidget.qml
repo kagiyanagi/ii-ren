@@ -521,8 +521,16 @@ AbstractBackgroundWidget {
                         implicitHeight: 32
                         buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
-                        colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+                        colBackgroundHover: "transparent"
                         colRipple: root.pillFillColor
+                        colStateLayer: root.textColorOnBg
+
+                        StateOverlay {
+                            anchors.fill: parent
+                            radius: prevBtn.buttonRadius
+                            hover: prevBtn.hovered && !prevBtn.down
+                            contentColor: root.textColorOnBg
+                        }
 
                         onClicked: playback.previous()
 
@@ -585,8 +593,16 @@ AbstractBackgroundWidget {
                         implicitHeight: 32
                         buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
-                        colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+                        colBackgroundHover: "transparent"
                         colRipple: root.pillFillColor
+                        colStateLayer: root.textColorOnBg
+
+                        StateOverlay {
+                            anchors.fill: parent
+                            radius: nextBtn.buttonRadius
+                            hover: nextBtn.hovered && !nextBtn.down
+                            contentColor: root.textColorOnBg
+                        }
 
                         onClicked: playback.next()
 

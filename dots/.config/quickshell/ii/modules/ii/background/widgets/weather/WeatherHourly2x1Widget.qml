@@ -57,7 +57,7 @@ AbstractBackgroundWidget {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 18
+            anchors.margins: 18 // design-ok: inset equal to the card's windowRounding corner; 16 or 20 would shift every row 2px
             spacing: 16
 
             RowLayout {

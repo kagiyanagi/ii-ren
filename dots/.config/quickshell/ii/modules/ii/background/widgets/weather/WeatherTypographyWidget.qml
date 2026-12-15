@@ -54,8 +54,8 @@ AbstractBackgroundWidget {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 18
-            spacing: 3
+            anchors.margins: 18 // design-ok: the card's own inset; 16 or 20 would shift every line 2px
+            spacing: 3 // design-ok: the stacked lines are set tight; 2 or 4 would move the last one up to 4px
 
             RowLayout {
                 spacing: 10
@@ -63,14 +63,14 @@ AbstractBackgroundWidget {
                 StyledText {
                     text: root.currentData?.temp || ""
                     color: root.boldTextColor
-                    font.pixelSize: 32
+                    font.pixelSize: 32 // design-ok: lead line of a type-only card; no type token near 32 (hugeass 23, display 36)
                     font.weight: Font.Bold
                 }
 
                 StyledText {
                     text: Translation.tr("now")
                     color: root.mutedTextColor
-                    font.pixelSize: 32
+                    font.pixelSize: 32 // design-ok: lead line of a type-only card; no type token near 32 (hugeass 23, display 36)
                     font.weight: Font.Bold
                 }
             }
@@ -102,14 +102,14 @@ AbstractBackgroundWidget {
                 StyledText {
                     text: Translation.tr("feels")
                     color: root.mutedTextColor
-                    font.pixelSize: 24
+                    font.pixelSize: Appearance.font.pixelSize.hugeass
                     font.weight: Font.Bold
                 }
 
                 StyledText {
                     text: root.currentData?.tempFeelsLike || ""
                     color: root.boldTextColor
-                    font.pixelSize: 24
+                    font.pixelSize: Appearance.font.pixelSize.hugeass
                     font.weight: Font.Bold
                 }
             }
@@ -136,7 +136,7 @@ AbstractBackgroundWidget {
             StyledText {
                 text: Translation.tr("today")
                 color: root.mutedTextColor
-                font.pixelSize: 22
+                font.pixelSize: Appearance.font.pixelSize.huge
                 font.weight: Font.Bold
             }
         }

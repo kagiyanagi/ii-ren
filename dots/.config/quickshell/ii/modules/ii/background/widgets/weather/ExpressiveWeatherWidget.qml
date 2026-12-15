@@ -57,7 +57,7 @@ AbstractBackgroundWidget {
                 InnerShadow {
                     id: innerShadow
                     anchors.fill: parent
-                    radius: 24 // balanced radius for expressive shape
+                    radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
                     samples: 49
                     color: Qt.rgba(0, 0, 0, 0.35) // deep soft shadow
                     source: bgShape
@@ -83,7 +83,7 @@ AbstractBackgroundWidget {
                 anchors.centerIn: parent
                 text: root.tempText
                 color: root.expressive ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnSurfaceVariant
-                font.pixelSize: 42
+                font.pixelSize: 42 // design-ok: temperature filling its 48px pill; no type token near 42 (display 36, displayLarge 57)
                 font.weight: Font.Bold
             }
         }

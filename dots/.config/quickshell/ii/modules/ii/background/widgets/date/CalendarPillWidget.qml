@@ -1,92 +1,87 @@
 import QtQuick
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.background.widgets
-import Qt5Compat.GraphicalEffects
 
 AbstractBackgroundWidget {
     id: root
 
-    configEntryName: "date"
+    configEntryName: "calendar_pill"
 
     implicitWidth: 240
-    implicitHeight: 240
+    implicitHeight: 120
 
-    readonly property color expressiveMonthRect: WidgetColorScheme.innerShapeColor
-    readonly property color expressiveDayNumber: WidgetColorScheme.accentColor
+    readonly property color cardBgColor: WidgetColorScheme.cardBgColor
+    readonly property color textColorOnBg: WidgetColorScheme.textColorOnBg
+    readonly property color circleBgColor: WidgetColorScheme.accentColor
+    readonly property color circleTextColor: WidgetColorScheme.onAccentColor
 
     StyledRectangularShadow {
-        id: bgShadow
-        target: bgRect
+        id: shadowEffect
+        target: mainContainer
         visible: Config.options.background.widgets.enableShadows ?? true
     }
 
     Rectangle {
-        id: bgRect
+        id: mainContainer
         anchors.fill: parent
-        color: WidgetColorScheme.cardBgColor
-        radius: Appearance.rounding.windowRounding
+        radius: Appearance.rounding.full
+        color: root.cardBgColor
 
         clip: true
 
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 0
+            anchors.leftMargin: 20
+            anchors.rightMargin: 12
+            spacing: 8
 
-            Rectangle {
-                id: monthRect
-                Layout.fillWidth: true
-                Layout.preferredHeight: 70
-                color: root.expressive ? root.expressiveMonthRect : WidgetColorScheme.innerShapeColor
-                radius: Appearance.rounding.normal
-
-                StyledText {
-                    anchors.centerIn: parent
-                    text: {
-                        let monthStr = Qt.locale().toString(DateTime.clock.date, "MMM");
-                        monthStr = monthStr.replace(".", "");
-                        return monthStr.substring(0, 3).toUpperCase();
-                    }
-                    font {
-                        pixelSize: 42
-                        bold: true
-                        family: Appearance.font.family.main
-                    }
-                    color: root.expressive ? WidgetColorScheme.onAccentColor : WidgetColorScheme.subtextColorOnBg
+            StyledText {
+                Layout.alignment: Qt.AlignVCenter
+                text: Qt.locale().toString(DateTime.clock.date, "dddd")
+                color: root.textColorOnBg
+                font {
+                    pixelSize: Appearance.font.pixelSize.huge
+                    weight: Font.DemiBold
+                    family: Appearance.font.family.main
                 }
             }
 
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+            Item { Layout.fillWidth: true }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: mainContainer.height - 16
+                implicitHeight: implicitWidth
+                radius: implicitWidth / 2
+                color: root.circleBgColor
 
                 StyledText {
                     anchors.centerIn: parent
                     text: DateTime.clock.date.getDate().toString()
+                    color: root.circleTextColor
                     font {
-                        pixelSize: 98
+                        pixelSize: 28 // design-ok: day number filling its circle; no type token near 28 (hugeass 23, display 36)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
-                        variableAxes: ({ "ROND": 100, "wght": 800 })
+                        variableAxes: ({ "wght": 800 })
                     }
-                    color: root.expressive ? root.expressiveDayNumber : WidgetColorScheme.textColorOnBg
                 }
             }
         }
 
-        // Moldura do Canvas com recorte (furo) para projetar a sombra para dentro
         Canvas {
             id: shadowMaskCanvas
             x: -80
             y: -80
-            width: bgRect.width + 160
-            height: bgRect.height + 160
+            width: mainContainer.width + 160
+            height: mainContainer.height + 160
             visible: false
 
             onPaint: {
@@ -95,14 +90,14 @@ AbstractBackgroundWidget {
                 ctx.fillStyle = "black";
                 ctx.beginPath();
                 ctx.rect(0, 0, width, height);
-                
+
                 var rx = 80;
                 var ry = 80;
-                var rw = bgRect.width;
-                var rh = bgRect.height;
-                // Reduzimos o raio do cutout na moldura para compensar a sobreposição da sombra nos cantos
-                var r = Math.max(0, bgRect.radius - 8);
-                
+                var rw = mainContainer.width;
+                var rh = mainContainer.height;
+                // Cap radius to half the smallest dimension for valid arcTo paths (pill shapes)
+                var r = Math.min(mainContainer.radius, Math.min(rw, rh) / 2);
+
                 ctx.moveTo(rx + r, ry);
                 ctx.arcTo(rx, ry, rx, ry + r, r);
                 ctx.lineTo(rx, ry + rh - r);
@@ -112,7 +107,7 @@ AbstractBackgroundWidget {
                 ctx.lineTo(rx + rw, ry + r);
                 ctx.arcTo(rx + rw, ry, rx + rw - r, ry, r);
                 ctx.lineTo(rx + r, ry);
-                
+
                 ctx.closePath();
                 ctx.fill("evenodd");
             }
@@ -128,7 +123,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24 // Soft blur equilibrado para o tamanho do widget
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

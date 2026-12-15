@@ -52,7 +52,7 @@ AbstractBackgroundWidget {
             InnerShadow {
                 id: innerShadow
                 anchors.fill: parent
-                radius: 20
+                radius: 20 // design-ok: blur extent of the inner shadow, not a corner radius
                 samples: 41
                 color: Qt.rgba(0, 0, 0, 0.40)
                 source: cookieBg

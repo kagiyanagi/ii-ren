@@ -11,68 +11,76 @@ import qs.modules.ii.background.widgets
 AbstractBackgroundWidget {
     id: root
 
-    configEntryName: "calendar_pill"
+    configEntryName: "calendar_minimal"
 
     implicitWidth: 240
-    implicitHeight: 120
+    implicitHeight: 240
 
     readonly property color cardBgColor: WidgetColorScheme.cardBgColor
-    readonly property color textColorOnBg: WidgetColorScheme.textColorOnBg
-    readonly property color circleBgColor: WidgetColorScheme.accentColor
-    readonly property color circleTextColor: WidgetColorScheme.onAccentColor
+    readonly property color weekdayColor: WidgetColorScheme.textColorOnBg
+    readonly property color numberColor: WidgetColorScheme.accentColor
+    readonly property color monthColor: WidgetColorScheme.textColorOnBg
 
     StyledRectangularShadow {
-        id: shadowEffect
-        target: mainContainer
+        id: bgShadow
+        target: bgRect
         visible: Config.options.background.widgets.enableShadows ?? true
     }
 
     Rectangle {
-        id: mainContainer
+        id: bgRect
         anchors.fill: parent
-        radius: Appearance.rounding.full
         color: root.cardBgColor
+        radius: Appearance.rounding.windowRounding
 
         clip: true
 
-        RowLayout {
+        ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 12
-            spacing: 8
+            anchors.topMargin: 20
+            anchors.bottomMargin: 20
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            spacing: 0
 
             StyledText {
-                Layout.alignment: Qt.AlignVCenter
+                Layout.alignment: Qt.AlignHCenter
                 text: Qt.locale().toString(DateTime.clock.date, "dddd")
-                color: root.textColorOnBg
                 font {
-                    pixelSize: 22
-                    weight: Font.DemiBold
+                    pixelSize: Appearance.font.pixelSize.huge
+                    weight: Font.Medium
                     family: Appearance.font.family.main
                 }
+                color: root.weekdayColor
             }
 
-            Item { Layout.fillWidth: true }
-
-            Rectangle {
-                Layout.alignment: Qt.AlignVCenter
-                implicitWidth: mainContainer.height - 16
-                implicitHeight: implicitWidth
-                radius: implicitWidth / 2
-                color: root.circleBgColor
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
 
                 StyledText {
                     anchors.centerIn: parent
                     text: DateTime.clock.date.getDate().toString()
-                    color: root.circleTextColor
                     font {
-                        pixelSize: 28
+                        pixelSize: 96 // design-ok: hero day number; no type token near 96 (largest is displayLarge 57)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
-                        variableAxes: ({ "wght": 800 })
+                        variableAxes: ({ "wght": 900 })
                     }
+                    color: root.numberColor
                 }
+            }
+
+            StyledText {
+                Layout.alignment: Qt.AlignHCenter
+                text: Qt.locale().toString(DateTime.clock.date, "MMMM")
+                font {
+                    pixelSize: Appearance.font.pixelSize.huge
+                    weight: Font.Medium
+                    family: Appearance.font.family.main
+                }
+                color: root.monthColor
             }
         }
 
@@ -80,8 +88,8 @@ AbstractBackgroundWidget {
             id: shadowMaskCanvas
             x: -80
             y: -80
-            width: mainContainer.width + 160
-            height: mainContainer.height + 160
+            width: bgRect.width + 160
+            height: bgRect.height + 160
             visible: false
 
             onPaint: {
@@ -93,10 +101,9 @@ AbstractBackgroundWidget {
 
                 var rx = 80;
                 var ry = 80;
-                var rw = mainContainer.width;
-                var rh = mainContainer.height;
-                // Cap radius to half the smallest dimension for valid arcTo paths (pill shapes)
-                var r = Math.min(mainContainer.radius, Math.min(rw, rh) / 2);
+                var rw = bgRect.width;
+                var rh = bgRect.height;
+                var r = Math.max(0, bgRect.radius - 8);
 
                 ctx.moveTo(rx + r, ry);
                 ctx.arcTo(rx, ry, rx, ry + r, r);
@@ -123,7 +130,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

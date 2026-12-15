@@ -140,7 +140,7 @@ AbstractBackgroundWidget {
                             color: hasItem ? itemData.accent : root.pillFillColor
 
                             Behavior on width {
-                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic } // design-ok: no 400ms token, and TASTE 9 rules out retiming
                             }
                         }
 
@@ -163,7 +163,7 @@ AbstractBackgroundWidget {
                                 Layout.fillWidth: true
                                 visible: rowSlot.hasItem
                                 text: rowSlot.hasItem ? rowSlot.itemData.name : ""
-                                font.pixelSize: 12
+                                font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Medium
                                 color: hasItem ? itemData.onContainer : Appearance.colors.colOnSurfaceVariant
                                 elide: Text.ElideRight
@@ -171,14 +171,15 @@ AbstractBackgroundWidget {
 
                             Item { Layout.fillWidth: true; visible: !rowSlot.hasItem }
 
-                            Text {
+                            StyledText {
                                 visible: rowSlot.hasItem
                                 text: rowSlot.displayPercent + "%"
                                 color: hasItem ? itemData.onContainer : Appearance.colors.colOnSurfaceVariant
                                 font {
-                                    pixelSize: 12
+                                    pixelSize: Appearance.font.pixelSize.smaller
                                     weight: Font.Medium
                                     family: "Google Sans Flex"
+                                    variableAxes: ({ "wght": 500 })
                                 }
                             }
 
@@ -230,7 +231,7 @@ AbstractBackgroundWidget {
                                 Layout.fillWidth: true
                                 visible: rowSlot.hasItem
                                 text: rowSlot.hasItem ? rowSlot.itemData.name : ""
-                                font.pixelSize: 12
+                                font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Medium
                                 color: itemData ? itemData.onAccent : Appearance.colors.colOnPrimary
                                 elide: Text.ElideRight
@@ -238,14 +239,15 @@ AbstractBackgroundWidget {
 
                             Item { Layout.fillWidth: true; visible: !rowSlot.hasItem }
 
-                            Text {
+                            StyledText {
                                 visible: rowSlot.hasItem
                                 text: rowSlot.displayPercent + "%"
                                 color: itemData ? itemData.onAccent : Appearance.colors.colOnPrimary
                                 font {
-                                    pixelSize: 12
+                                    pixelSize: Appearance.font.pixelSize.smaller
                                     weight: Font.Medium
                                     family: "Google Sans Flex"
+                                    variableAxes: ({ "wght": 500 })
                                 }
                             }
 

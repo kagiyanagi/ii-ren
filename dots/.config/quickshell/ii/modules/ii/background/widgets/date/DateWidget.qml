@@ -1,25 +1,23 @@
 import QtQuick
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.background.widgets
+import Qt5Compat.GraphicalEffects
 
 AbstractBackgroundWidget {
     id: root
 
-    configEntryName: "calendar_minimal"
+    configEntryName: "date"
 
     implicitWidth: 240
     implicitHeight: 240
 
-    readonly property color cardBgColor: WidgetColorScheme.cardBgColor
-    readonly property color weekdayColor: WidgetColorScheme.textColorOnBg
-    readonly property color numberColor: WidgetColorScheme.accentColor
-    readonly property color monthColor: WidgetColorScheme.textColorOnBg
+    readonly property color expressiveMonthRect: WidgetColorScheme.innerShapeColor
+    readonly property color expressiveDayNumber: WidgetColorScheme.accentColor
 
     StyledRectangularShadow {
         id: bgShadow
@@ -30,28 +28,37 @@ AbstractBackgroundWidget {
     Rectangle {
         id: bgRect
         anchors.fill: parent
-        color: root.cardBgColor
+        color: WidgetColorScheme.cardBgColor
         radius: Appearance.rounding.windowRounding
 
         clip: true
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.topMargin: 20
-            anchors.bottomMargin: 20
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
+            anchors.margins: 10
             spacing: 0
 
-            StyledText {
-                Layout.alignment: Qt.AlignHCenter
-                text: Qt.locale().toString(DateTime.clock.date, "dddd")
-                font {
-                    pixelSize: 22
-                    weight: Font.Medium
-                    family: Appearance.font.family.main
+            Rectangle {
+                id: monthRect
+                Layout.fillWidth: true
+                Layout.preferredHeight: 70
+                color: root.expressive ? root.expressiveMonthRect : WidgetColorScheme.innerShapeColor
+                radius: Appearance.rounding.normal
+
+                StyledText {
+                    anchors.centerIn: parent
+                    text: {
+                        let monthStr = Qt.locale().toString(DateTime.clock.date, "MMM");
+                        monthStr = monthStr.replace(".", "");
+                        return monthStr.substring(0, 3).toUpperCase();
+                    }
+                    font {
+                        pixelSize: 42 // design-ok: month label sized to its 70px band; no type token near 42 (display 36, displayLarge 57)
+                        bold: true
+                        family: Appearance.font.family.main
+                    }
+                    color: root.expressive ? WidgetColorScheme.onAccentColor : WidgetColorScheme.subtextColorOnBg
                 }
-                color: root.weekdayColor
             }
 
             Item {
@@ -62,28 +69,18 @@ AbstractBackgroundWidget {
                     anchors.centerIn: parent
                     text: DateTime.clock.date.getDate().toString()
                     font {
-                        pixelSize: 96
+                        pixelSize: 98 // design-ok: hero day number; no type token near 98 (largest is displayLarge 57)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
-                        variableAxes: ({ "wght": 900 })
+                        variableAxes: ({ "ROND": 100, "wght": 800 })
                     }
-                    color: root.numberColor
+                    color: root.expressive ? root.expressiveDayNumber : WidgetColorScheme.textColorOnBg
                 }
-            }
-
-            StyledText {
-                Layout.alignment: Qt.AlignHCenter
-                text: Qt.locale().toString(DateTime.clock.date, "MMMM")
-                font {
-                    pixelSize: 22
-                    weight: Font.Medium
-                    family: Appearance.font.family.main
-                }
-                color: root.monthColor
             }
         }
 
+        // A frame with the card cut out of it, so its shadow falls inward
         Canvas {
             id: shadowMaskCanvas
             x: -80
@@ -98,13 +95,14 @@ AbstractBackgroundWidget {
                 ctx.fillStyle = "black";
                 ctx.beginPath();
                 ctx.rect(0, 0, width, height);
-
+                
                 var rx = 80;
                 var ry = 80;
                 var rw = bgRect.width;
                 var rh = bgRect.height;
+                // A smaller cut-out radius, so the shadow does not pile up in the corners
                 var r = Math.max(0, bgRect.radius - 8);
-
+                
                 ctx.moveTo(rx + r, ry);
                 ctx.arcTo(rx, ry, rx, ry + r, r);
                 ctx.lineTo(rx, ry + rh - r);
@@ -114,7 +112,7 @@ AbstractBackgroundWidget {
                 ctx.lineTo(rx + rw, ry + r);
                 ctx.arcTo(rx + rw, ry, rx + rw - r, ry, r);
                 ctx.lineTo(rx + r, ry);
-
+                
                 ctx.closePath();
                 ctx.fill("evenodd");
             }
@@ -130,7 +128,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

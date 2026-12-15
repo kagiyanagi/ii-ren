@@ -2,7 +2,7 @@ import QtQuick
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.ii.background.widgets
-import qs.modules.ii.background.widgets.DateWidget
+import qs.modules.ii.background.widgets.date
 import qs.modules.ii.background.widgets.bluetooth
 import qs.modules.ii.background.widgets.clock
 import qs.modules.ii.background.widgets.media
@@ -11,10 +11,6 @@ import qs.modules.ii.background.widgets.photo
 import qs.modules.ii.background.widgets.system
 import qs.modules.ii.background.widgets.utility
 import qs.modules.ii.background.widgets.weather
-
-import "pc_widgets/notes" as PcNotesDir
-import "pc_widgets/resources" as PcResourcesDir
-import "pc_widgets/media" as PcMediaDir
 
 import qs.services
 
@@ -1203,8 +1199,8 @@ Item {
         }
     }
 
-    Component { id: component_pc_notes; PcNotesDir.NotesWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
-    Component { id: component_pc_resources; PcResourcesDir.ResourcesWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
-    Component { id: component_pc_media; PcMediaDir.MediaWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
+    Component { id: component_pc_notes; PcNotesWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
+    Component { id: component_pc_resources; PcResourcesWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
+    Component { id: component_pc_media; PcMediaWidget { screenWidth: delegateRoot.screenWidth; screenHeight: delegateRoot.screenHeight; scaledScreenWidth: delegateRoot.screenWidth; scaledScreenHeight: delegateRoot.screenHeight; wallpaperScale: delegateRoot.wallpaperScale } }
 
 }

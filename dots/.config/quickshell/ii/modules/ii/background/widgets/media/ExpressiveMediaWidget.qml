@@ -16,25 +16,8 @@ AbstractBackgroundWidget {
 
     configEntryName: "media"
 
-    property real lastStaticWidth: 400
-    property real lastStaticHeight: 240
-
-    readonly property real computedWidth: cardPadding * 2 + albumContainerSize + cardSpacing + 350
-    readonly property real computedHeight: 240
-
-    implicitWidth: (typeof bgRoot !== 'undefined' && bgRoot.lockAnimationActive) ? lastStaticWidth : computedWidth
-    implicitHeight: (typeof bgRoot !== 'undefined' && bgRoot.lockAnimationActive) ? lastStaticHeight : computedHeight
-
-    onComputedWidthChanged: {
-        if (typeof bgRoot === 'undefined' || !bgRoot.lockAnimationActive) {
-            lastStaticWidth = computedWidth;
-        }
-    }
-    onComputedHeightChanged: {
-        if (typeof bgRoot === 'undefined' || !bgRoot.lockAnimationActive) {
-            lastStaticHeight = computedHeight;
-        }
-    }
+    implicitWidth: cardPadding * 2 + albumContainerSize + cardSpacing + 350
+    implicitHeight: 240
 
     readonly property bool albumColorsEnabled: Config.options.background.widgets.media.dynamicAlbumColors ?? false
     readonly property bool useDynamicColors: root.albumColorsEnabled && playback.artSource !== ""

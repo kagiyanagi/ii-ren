@@ -35,7 +35,7 @@ AbstractBackgroundWidget {
         layer.enabled: Config.options.background.widgets.enableInnerShadow ?? false
         layer.effect: InnerShadow {
             color: Qt.rgba(0, 0, 0, 0.15)
-            radius: 8.0
+            radius: 8.0 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 16
             horizontalOffset: 0
             verticalOffset: 1

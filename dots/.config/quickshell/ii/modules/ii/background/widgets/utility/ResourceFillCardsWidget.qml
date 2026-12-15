@@ -169,7 +169,7 @@ AbstractBackgroundWidget {
                             color: ColorUtils.applyAlpha(cardItem.accentColor, 0.30)
 
                             Behavior on height {
-                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: 400; easing.type: Easing.OutCubic } // design-ok: no 400ms token, and TASTE 9 rules out retiming
                             }
                         }
 
@@ -200,7 +200,7 @@ AbstractBackgroundWidget {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: cardItem.cardTitle
-                                font.pixelSize: 17 * root.contentScale
+                                font.pixelSize: Appearance.font.pixelSize.large * root.contentScale
                                 font.weight: Font.DemiBold
                                 color: cardItem.accentColor
                                 elide: Text.ElideRight
@@ -209,19 +209,19 @@ AbstractBackgroundWidget {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: cardItem.cardSubtitle
-                                font.pixelSize: 15 * root.contentScale
+                                font.pixelSize: Appearance.font.pixelSize.small * root.contentScale
                                 font.weight: Font.Normal
                                 color: ColorUtils.applyAlpha(cardItem.accentColor, 0.80)
                                 elide: Text.ElideRight
                             }
 
                             // Large Fill Value Text
-                            Text {
+                            StyledText {
                                 Layout.topMargin: 4 * root.contentScale
                                 text: cardItem.cardValueText
                                 color: cardItem.accentColor
                                 font {
-                                    pixelSize: 42 * root.contentScale
+                                    pixelSize: 42 * root.contentScale // design-ok: hero value; no type token near 42 (display 36, displayLarge 57)
                                     weight: Font.Black
                                     bold: true
                                     family: "Google Sans Flex"

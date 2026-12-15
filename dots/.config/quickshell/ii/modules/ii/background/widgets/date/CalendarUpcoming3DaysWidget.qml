@@ -123,7 +123,7 @@ AbstractBackgroundWidget {
                         StyledText {
                             text: modelData.dateString
                             font {
-                                pixelSize: 18
+                                pixelSize: Appearance.font.pixelSize.large
                                 weight: Font.Bold
                                 family: "Google Sans Flex"
                             }
@@ -152,7 +152,7 @@ AbstractBackgroundWidget {
                                 anchors.centerIn: parent
                                 text: "+"
                                 font {
-                                    pixelSize: 20
+                                    pixelSize: Appearance.font.pixelSize.larger
                                     weight: Font.Bold
                                     family: "Google Sans Flex"
                                 }
@@ -190,7 +190,7 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: modelData.content || modelData.summary || Translation.tr("Event")
                                     font {
-                                        pixelSize: 16
+                                        pixelSize: Appearance.font.pixelSize.normal
                                         weight: Font.Normal
                                         family: "Google Sans Flex"
                                     }
@@ -209,7 +209,7 @@ AbstractBackgroundWidget {
                                         return st + " - " + et;
                                     }
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: Appearance.font.pixelSize.smallie
                                         weight: Font.ExtraBold
                                         bold: true
                                         family: "Google Sans Flex"
@@ -239,7 +239,7 @@ AbstractBackgroundWidget {
                             anchors.centerIn: parent
                             text: Translation.tr("No events")
                             font {
-                                pixelSize: 13
+                                pixelSize: Appearance.font.pixelSize.smallie
                                 weight: Font.Medium
                                 family: Appearance.font.family.main
                             }
@@ -298,7 +298,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

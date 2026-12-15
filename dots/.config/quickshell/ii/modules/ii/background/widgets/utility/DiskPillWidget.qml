@@ -96,7 +96,7 @@ AbstractBackgroundWidget {
 
                     StyledText {
                         text: root.titleText
-                        font.pixelSize: 13 * root.contentScale
+                        font.pixelSize: Appearance.font.pixelSize.smallie * root.contentScale
                         font.weight: Font.Bold
                         font.family: Appearance.font.family.main
                         color: WidgetColorScheme.textColorOnPillTrack
@@ -107,7 +107,7 @@ AbstractBackgroundWidget {
 
                     StyledText {
                         text: root.valueText
-                        font.pixelSize: 13 * root.contentScale
+                        font.pixelSize: Appearance.font.pixelSize.smallie * root.contentScale
                         font.weight: Font.Bold
                         font.family: Appearance.font.family.main
                         color: WidgetColorScheme.textColorOnPillTrack
@@ -127,7 +127,7 @@ AbstractBackgroundWidget {
 
                     Behavior on width {
                         NumberAnimation {
-                            duration: 350
+                            duration: Appearance.animation.elementResize.duration
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -148,7 +148,7 @@ AbstractBackgroundWidget {
 
                         StyledText {
                             text: root.titleText
-                            font.pixelSize: 13 * root.contentScale
+                            font.pixelSize: Appearance.font.pixelSize.smallie * root.contentScale
                             font.weight: Font.Bold
                             font.family: Appearance.font.family.main
                             color: WidgetColorScheme.textColorOnPillFill
@@ -159,7 +159,7 @@ AbstractBackgroundWidget {
 
                         StyledText {
                             text: root.valueText
-                            font.pixelSize: 13 * root.contentScale
+                            font.pixelSize: Appearance.font.pixelSize.smallie * root.contentScale
                             font.weight: Font.Bold
                             font.family: Appearance.font.family.main
                             color: WidgetColorScheme.textColorOnPillFill

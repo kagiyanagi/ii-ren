@@ -56,8 +56,8 @@ for path in (
     group[parts[-1]] = config_default(path)
 
 android = (WIDGETS / "media/AndroidMediaWidget.qml").read_text()
-pc_media = (WIDGETS / "pc_widgets/media/MediaWidget.qml").read_text()
-resources = (WIDGETS / "pc_widgets/resources/ResourcesWidget.qml").read_text()
+pc_media = (WIDGETS / "media/PcMediaWidget.qml").read_text()
+resources = (WIDGETS / "system/PcResourcesWidget.qml").read_text()
 assert "locked: root._desktopPositionsLocked" in pc_media, "PC media bypasses the desktop lock"
 assert "visible: opacity > 0 && !root._desktopPositionsLocked" in resources, "Resources bypasses the desktop lock"
 for path in WIDGETS.rglob("*.qml"):
