@@ -65,7 +65,7 @@ AbstractBackgroundWidget {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 48
                     height: 32
-                    radius: 6
+                    radius: Appearance.rounding.unsharpenmore
                     color: root.fgColor
                 }
 
@@ -76,7 +76,7 @@ AbstractBackgroundWidget {
                     anchors.leftMargin: -6
                     width: 22
                     height: 22
-                    radius: 6
+                    radius: Appearance.rounding.unsharpenmore
                     color: "transparent"
                     border.color: root.fgColor
                     border.width: 1
@@ -98,16 +98,16 @@ AbstractBackgroundWidget {
             ColumnLayout {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.rightMargin: 18
+                anchors.rightMargin: 18 // design-ok: the readout's inset from the card edge; 16 or 20 would move it 2px
                 anchors.bottomMargin: 16
                 spacing: 0
 
-                Text {
+                StyledText {
                     Layout.alignment: Qt.AlignRight
                     text: root.batteryPct + "%"
                     color: root.fgColor
                     font {
-                        pixelSize: 42
+                        pixelSize: 42 // design-ok: hero percentage; no type token near 42 (display 36, displayLarge 57)
                         weight: Font.DemiBold
                         bold: false
                         family: "Google Sans Flex"

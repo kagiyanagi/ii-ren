@@ -62,12 +62,12 @@ AbstractBackgroundWidget {
                     anchors.fill: parent
                     visible: false
 
-                    Text {
+                    StyledText {
                         anchors.centerIn: parent
                         text: root.batteryPercent + "%"
                         color: root.textColorOnBg
                         font {
-                            pixelSize: 100
+                            pixelSize: 100 // design-ok: hero percentage; no type token near 100 (largest is displayLarge 57)
                             weight: Font.Black
                             bold: true
                             family: "Google Sans Flex"
@@ -81,7 +81,7 @@ AbstractBackgroundWidget {
                     id: blurredTextSource
                     anchors.fill: parent
                     source: textSourceItem
-                    radius: 28
+                    radius: 28 // design-ok: blur extent, not a corner radius
                     visible: false
                 }
 
@@ -145,7 +145,7 @@ AbstractBackgroundWidget {
                 opacity: root.isConnected ? 1.0 : 0.35
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 300 }
+                    NumberAnimation { duration: 300 } // design-ok: no effects token runs 300ms, and TASTE 9 rules out retiming
                 }
 
                 // Dynamic image source without hardcoded absolute string
@@ -188,14 +188,14 @@ AbstractBackgroundWidget {
                 FastBlur {
                     anchors.fill: parent
                     source: rawBudsComposition
-                    radius: 2
+                    radius: 2 // design-ok: blur extent, not a corner radius
                 }
 
                 // Drop Shadow for the earbuds (Soft offset shadow matching reference image)
                 DropShadow {
                     anchors.fill: parent
                     source: sharpBudsContainer
-                    radius: 20
+                    radius: 20 // design-ok: blur extent, not a corner radius
                     samples: 41
                     color: Qt.rgba(0, 0, 0, 0.40)
                     horizontalOffset: 0
@@ -283,7 +283,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0
