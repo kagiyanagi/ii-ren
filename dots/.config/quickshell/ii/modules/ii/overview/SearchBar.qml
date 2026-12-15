@@ -142,6 +142,7 @@ RowLayout {
         background: MaterialShape {
             RotationAnimation on rotation {
                 running: songRecButton.toggled
+                // design-ok: an idle spin rate (5 rpm) while SongRec listens, not a transition
                 duration: 12000
                 easing.type: Easing.Linear
                 loops: Animation.Infinite
