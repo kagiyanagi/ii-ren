@@ -1,8 +1,8 @@
 #!/bin/sh
 # Render every shader branch and assert each one actually changed the image.
 # Catches a stale .qsb, a renamed uniform, or a branch gone no-op - none of
-# which Qt reports as an error. Needs a running compositor.
-#   ./check.sh
+# which Qt reports as an error. Needs a running compositor; without a desktop:
+#   kwin_wayland --virtual --exit-with-session tools/shaders/check.sh
 set -e
 cd "$(dirname "$0")"
 here=$(pwd)

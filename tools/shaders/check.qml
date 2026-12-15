@@ -100,7 +100,7 @@ Window {
         property real waviness: 0.6
         property int pattern: win.current.pattern ?? 0
         property int profile: win.current.profile ?? 0
-        fragmentShader: Qt.resolvedUrl("flutedGlass.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/flutedGlass.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("flutedGlass FAILED TO COMPILE:", log);
             win.failures++;
@@ -121,7 +121,7 @@ Window {
         property real chromatic: win.current.chromatic ?? 5
         property real radialBlur: win.current.radialBlur ?? 0.05
         property int filterMode: win.current.f ?? 0
-        fragmentShader: Qt.resolvedUrl("wallpaperFilter.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/wallpaperFilter.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("wallpaperFilter FAILED TO COMPILE:", log);
             win.failures++;
