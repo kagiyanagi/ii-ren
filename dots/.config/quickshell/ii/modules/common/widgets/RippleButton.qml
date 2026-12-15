@@ -19,7 +19,7 @@ Button {
     // glitch, not feedback. Opt in per widget with buttonRadiusPressed instead.
     property real buttonRadiusPressed: buttonRadius
     property real buttonEffectiveRadius: root.down ? root.buttonRadiusPressed : root.buttonRadius
-    property int rippleDuration: 225
+    property int rippleDuration: 225 // Compose RippleAnimation radius expansion (DESIGN.md 3.2)
     property bool rippleEnabled: true
     property var downAction // When left clicking (down)
     property var releaseAction // When left clicking (release)

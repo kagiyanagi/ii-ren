@@ -22,7 +22,7 @@ import Quickshell.Wayland
 Scope {
     id: root
 
-    // RippleView.duration
+    // AOSP RippleView.duration
     readonly property int duration: 1750
     property real t: 0
     readonly property bool running: rippleAnim.running

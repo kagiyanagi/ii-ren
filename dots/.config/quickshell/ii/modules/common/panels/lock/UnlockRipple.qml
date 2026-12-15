@@ -21,7 +21,7 @@ Scope {
     id: root
     required property LockContext context
 
-    // AuthRippleController.RIPPLE_ANIMATION_DURATION
+    // AOSP AuthRippleController.RIPPLE_ANIMATION_DURATION
     readonly property int duration: 800
     // AuthRippleView.setLockScreenColor: wallpaperTextColorAccent (system
     // primary90 on the dark keyguard) at alpha 62.
