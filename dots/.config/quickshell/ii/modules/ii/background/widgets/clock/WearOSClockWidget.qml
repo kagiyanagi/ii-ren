@@ -38,7 +38,7 @@ AbstractBackgroundWidget {
     readonly property bool cfgShowDate: Config.ready ? (Config.options.background.widgets.wearos_clock.showDateComplication ?? true) : true
     readonly property bool cfgShowMinuteHand: Config.ready ? (Config.options.background.widgets.wearos_clock.showMinuteHand ?? true) : true
 
-    // Smartwatch dials are always dark, so text and ticks must always be light/white for readability
+    // design-ok: light ink on the always-black dial (m3shadow), whatever the scheme
     readonly property color activeTextColor: "#FFFFFF"
     readonly property color activeSubtextColor: "#A0A0A0"
     readonly property color activeAccentColor: Appearance.colors.colPrimary
@@ -89,6 +89,8 @@ AbstractBackgroundWidget {
 
         Behavior on opacity {
             NumberAnimation {
+                // design-ok: the bezel's own 300ms fade; no effects token runs
+                // 300ms, and existing motion is not retimed (TASTE.md 9)
                 duration: 300
             }
         }
@@ -365,7 +367,7 @@ AbstractBackgroundWidget {
                 // Inner filled pill with spacing (gap)
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 3.5
+                    anchors.margins: 3.5 // design-ok: the gap between the outlined pill and its fill, as drawn
                     radius: height / 2
                     color: Appearance.colors.colPrimaryContainer
 
@@ -491,7 +493,7 @@ AbstractBackgroundWidget {
                 Rectangle {
                     width: 4
                     height: 4
-                    radius: 2
+                    radius: width / 2
                     color: root.activeTextColor
                     anchors.centerIn: parent
                 }
@@ -605,7 +607,7 @@ AbstractBackgroundWidget {
                             return days[root.currentTime.getDay()];
                         }
                         color: Appearance.colors.colOnPrimaryContainer
-                        font.pixelSize: 8
+                        font.pixelSize: 8 // design-ok: sized to its 32x14 weekday chip on the face
                         font.weight: Font.DemiBold
                         anchors.centerIn: parent
                     }
@@ -615,14 +617,15 @@ AbstractBackgroundWidget {
                 Rectangle {
                     width: 32
                     height: 18
-                    radius: 4
+                    // design-ok: the date chip's 4px corner, flat in sharp mode like the pill above
+                    radius: 4 * Appearance.rounding.scale
                     color: Appearance.colors.colPrimary
                     anchors.horizontalCenter: parent.horizontalCenter
 
                     StyledText {
                         text: root.date
                         color: Appearance.colors.colOnPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: Appearance.font.pixelSize.smallie
                         font.weight: Font.Bold
                         anchors.centerIn: parent
                     }
@@ -692,7 +695,7 @@ AbstractBackgroundWidget {
                 FastBlur {
                     anchors.fill: parent
                     source: outerMaskBase
-                    radius: 3 // soft feather on the bezel mask boundary
+                    radius: 3 // design-ok: blur feathering the bezel mask, not a corner
                 }
             }
         }
@@ -703,7 +706,7 @@ AbstractBackgroundWidget {
             anchors.fill: parent
             layer.enabled: true
             layer.effect: FastBlur {
-                radius: 28 // increased blur/dispersion for a softer, broader premium glass glow
+                radius: 28 // design-ok: blur dispersing the glass glow, not a corner
             }
 
             // Crescent Mask Shape
@@ -747,11 +750,11 @@ AbstractBackgroundWidget {
                     }
                     GradientStop {
                         position: 0.3
-                        color: ColorUtils.applyAlpha("#FFFFFF", 0.42)
+                        color: ColorUtils.applyAlpha("#FFFFFF", 0.42) // design-ok: a white highlight on glass, not a scheme role
                     }
                     GradientStop {
                         position: 0.7
-                        color: ColorUtils.applyAlpha("#FFFFFF", 0.42)
+                        color: ColorUtils.applyAlpha("#FFFFFF", 0.42) // design-ok: a white highlight on glass, not a scheme role
                     }
                     GradientStop {
                         position: 1.0
@@ -771,7 +774,7 @@ AbstractBackgroundWidget {
             anchors.fill: parent
             layer.enabled: true
             layer.effect: FastBlur {
-                radius: 28 // increased blur/dispersion for a softer, broader premium glass glow
+                radius: 28 // design-ok: blur dispersing the glass glow, not a corner
             }
 
             // Crescent Mask Shape
@@ -815,11 +818,11 @@ AbstractBackgroundWidget {
                     }
                     GradientStop {
                         position: 0.3
-                        color: ColorUtils.applyAlpha("#FFFFFF", 0.28)
+                        color: ColorUtils.applyAlpha("#FFFFFF", 0.28) // design-ok: a white highlight on glass, not a scheme role
                     }
                     GradientStop {
                         position: 0.7
-                        color: ColorUtils.applyAlpha("#FFFFFF", 0.28)
+                        color: ColorUtils.applyAlpha("#FFFFFF", 0.28) // design-ok: a white highlight on glass, not a scheme role
                     }
                     GradientStop {
                         position: 1.0

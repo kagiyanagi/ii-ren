@@ -41,41 +41,32 @@ Item {
             anchors.verticalCenterOffset: root.implicitSize * 0.12
             spacing: 4
 
-            Text {
+            NagasakiDigit {
                 text: mainRect.hour[0]
-                font.family: nagasakiFont.name
-                font.pixelSize: root.implicitSize * 0.8
                 color: mainRect.color1
-                height: contentHeight
-                verticalAlignment: Text.AlignTop
             }
 
-            Text {
+            NagasakiDigit {
                 text: mainRect.hour[1]
-                font.family: nagasakiFont.name
-                font.pixelSize: root.implicitSize * 0.8
                 color: mainRect.color2
-                height: contentHeight
-                verticalAlignment: Text.AlignTop
             }
 
-            Text {
+            NagasakiDigit {
                 text: mainRect.minute[0]
-                font.family: nagasakiFont.name
-                font.pixelSize: root.implicitSize * 0.8
                 color: mainRect.color3
-                height: contentHeight
-                verticalAlignment: Text.AlignTop
             }
 
-            Text {
+            NagasakiDigit {
                 text: mainRect.minute[1]
-                font.family: nagasakiFont.name
-                font.pixelSize: root.implicitSize * 0.8
                 color: mainRect.color4
-                height: contentHeight
-                verticalAlignment: Text.AlignTop
             }
         }
+    }
+
+    component NagasakiDigit: StyledText {
+        font.family: nagasakiFont.name
+        font.pixelSize: root.implicitSize * 0.8
+        height: contentHeight
+        verticalAlignment: Text.AlignTop
     }
 }

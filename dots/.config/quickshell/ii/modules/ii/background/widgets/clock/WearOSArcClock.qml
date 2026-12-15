@@ -27,12 +27,12 @@ Item {
     readonly property string cfgBottomComp: cfg ? (cfg.bottomComplication ?? "calendar") : "calendar"
     readonly property bool cfgShadows: cfg ? (cfg.enableShadows ?? false) : false
 
-    // Color tokens (Strictly dynamic via Appearance & WidgetColorScheme)
-    readonly property color cardBgColor: cfgBlackBg ? "#000000" : WidgetColorScheme.cardBgColor
-    readonly property color textColor: cfgBlackBg ? "#FFFFFF" : WidgetColorScheme.textColorOnBg
-    readonly property color subtextColor: cfgBlackBg ? "#A0A0A0" : WidgetColorScheme.subtextColorOnBg
+    // Scheme colours, or the black face's fixed palette
+    readonly property color cardBgColor: cfgBlackBg ? Appearance.m3colors.m3shadow : WidgetColorScheme.cardBgColor
+    readonly property color textColor: cfgBlackBg ? "#FFFFFF" : WidgetColorScheme.textColorOnBg // design-ok: the black face's fixed palette
+    readonly property color subtextColor: cfgBlackBg ? "#A0A0A0" : WidgetColorScheme.subtextColorOnBg // design-ok: the black face's fixed palette
     readonly property color accentColor: WidgetColorScheme.accentColor
-    readonly property color trackColor: cfgBlackBg ? "#242424" : WidgetColorScheme.innerShapeColor
+    readonly property color trackColor: cfgBlackBg ? "#242424" : WidgetColorScheme.innerShapeColor // design-ok: the black face's fixed palette
 
     // DateTime binding
     readonly property var currentTime: DateTime.clock.date
@@ -206,6 +206,8 @@ Item {
         clip: true
 
         Behavior on color {
+            // design-ok: the face's own 250ms swap to and from black; no effects
+            // token runs 250ms, and existing motion is not retimed (TASTE.md 9)
             ColorAnimation { duration: 250 }
         }
 
@@ -484,7 +486,7 @@ Item {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: -parent.width * 0.25
             anchors.verticalCenterOffset: parent.height * 0.20
-            spacing: 1
+            spacing: 1 // design-ok: value and icon stacked tight inside the arc gauge, as drawn
             z: 2
             visible: root.cfgLeftComp !== "none"
 
@@ -527,7 +529,7 @@ Item {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: parent.width * 0.27
             anchors.verticalCenterOffset: -parent.height * 0.02
-            spacing: 1
+            spacing: 1 // design-ok: value and icon stacked tight inside the arc gauge, as drawn
             z: 2
             visible: root.cfgRightComp !== "none"
 
@@ -592,7 +594,7 @@ Item {
                 FastBlur {
                     anchors.fill: parent
                     source: outerMaskBase
-                    radius: 3
+                    radius: 3 // design-ok: blur feathering the bezel mask, not a corner
                 }
             }
         }
@@ -603,7 +605,7 @@ Item {
             anchors.fill: parent
             layer.enabled: true
             layer.effect: FastBlur {
-                radius: 28
+                radius: 28 // design-ok: blur dispersing the glass glow, not a corner
             }
 
             Shapes.Shape {
@@ -641,7 +643,7 @@ Item {
                 cached: true
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
+                    GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) } // design-ok: a white highlight on glass, not a scheme role
                     GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
                     GradientStop { position: 1.0; color: "transparent" }
                 }
@@ -658,7 +660,7 @@ Item {
             anchors.fill: parent
             layer.enabled: true
             layer.effect: FastBlur {
-                radius: 28
+                radius: 28 // design-ok: blur dispersing the glass glow, not a corner
             }
 
             Shapes.Shape {
@@ -696,7 +698,7 @@ Item {
                 cached: true
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
+                    GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) } // design-ok: a white highlight on glass, not a scheme role
                     GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
                     GradientStop { position: 1.0; color: "transparent" }
                 }

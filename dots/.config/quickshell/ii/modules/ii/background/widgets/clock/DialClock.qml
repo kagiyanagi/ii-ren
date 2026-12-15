@@ -106,7 +106,7 @@ Item {
                 width: shadowMaskCanvas.width
                 height: shadowMaskCanvas.height
                 source: shadowMaskCanvas
-                radius: 24
+                radius: 24 // design-ok: the inner shadow's blur, not a corner
                 samples: 49
                 color: Qt.rgba(0, 0, 0, 0.35)
                 horizontalOffset: 0
@@ -165,16 +165,8 @@ Item {
         }
 
         // Bigger background digits (12, 3, 6, 9) — configurable via showNumberRing
-        Text {
+        DialNumber {
             text: "12"
-            font.family: Appearance.font.family.main
-            font.pixelSize: parent.width * 0.28
-            font.weight: Font.ExtraBold
-            font.bold: true
-            font.variableAxes: ({ "wght": 1000 })
-            color: root.colNumbers
-            opacity: root.showNumberRing ? 0.8 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             anchors {
                 top: parent.top
                 topMargin: parent.height * 0.05
@@ -182,16 +174,8 @@ Item {
             }
         }
 
-        Text {
+        DialNumber {
             text: "6"
-            font.family: Appearance.font.family.main
-            font.pixelSize: parent.width * 0.28
-            font.weight: Font.ExtraBold
-            font.bold: true
-            font.variableAxes: ({ "wght": 1000 })
-            color: root.colNumbers
-            opacity: root.showNumberRing ? 0.8 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             anchors {
                 bottom: parent.bottom
                 bottomMargin: parent.height * 0.05
@@ -199,16 +183,8 @@ Item {
             }
         }
 
-        Text {
+        DialNumber {
             text: "3"
-            font.family: Appearance.font.family.main
-            font.pixelSize: parent.width * 0.28
-            font.weight: Font.ExtraBold
-            font.bold: true
-            font.variableAxes: ({ "wght": 1000 })
-            color: root.colNumbers
-            opacity: root.showNumberRing ? 0.8 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             anchors {
                 right: parent.right
                 rightMargin: parent.width * 0.07
@@ -216,16 +192,8 @@ Item {
             }
         }
 
-        Text {
+        DialNumber {
             text: "9"
-            font.family: Appearance.font.family.main
-            font.pixelSize: parent.width * 0.28
-            font.weight: Font.ExtraBold
-            font.bold: true
-            font.variableAxes: ({ "wght": 1000 })
-            color: root.colNumbers
-            opacity: root.showNumberRing ? 0.8 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             anchors {
                 left: parent.left
                 leftMargin: parent.width * 0.07
@@ -275,5 +243,18 @@ Item {
                 color: WidgetColorScheme.successColor
             }
         }
+    }
+
+    component DialNumber: StyledText {
+        font.family: Appearance.font.family.main
+        font.pixelSize: parent.width * 0.28
+        font.weight: Font.ExtraBold
+        font.bold: true
+        font.variableAxes: ({ "wght": 1000 })
+        color: root.colNumbers
+        opacity: root.showNumberRing ? 0.8 : 0.0
+        // design-ok: the ring's own 300ms fade; no effects token runs 300ms, and
+        // existing motion is not retimed (TASTE.md 9)
+        Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     }
 }

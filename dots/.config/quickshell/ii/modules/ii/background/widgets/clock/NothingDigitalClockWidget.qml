@@ -74,7 +74,7 @@ AbstractBackgroundWidget {
             id: topHeader
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.margins: 18
+            anchors.margins: 18 // design-ok: the same 18 as the card's windowRounding corner
             spacing: 6
 
             // AM/PM Chip
@@ -85,36 +85,30 @@ AbstractBackgroundWidget {
                 radius: Appearance.rounding.full
                 color: root.pillFillColor
 
-                Text {
+                NdotText {
                     id: chipText
                     anchors.centerIn: parent
                     text: root.amPmString
-                    font.family: ndotFont.name
-                    font.pixelSize: 12
+                    font.pixelSize: Appearance.font.pixelSize.smaller
                     color: root.textColorOnPillFill
-                    renderType: Text.QtRendering
                 }
             }
 
             // Top Label ("TIME")
-            Text {
+            NdotText {
                 visible: root.showTopLabel && (root.use24h || !root.showAmPmChip)
                 text: "TIME"
-                font.family: ndotFont.name
-                font.pixelSize: 14
+                font.pixelSize: Appearance.font.pixelSize.smallie
                 color: root.subtextColorOnBg
-                renderType: Text.QtRendering
             }
         }
 
         // Dummy text item to measure the standard full-width digit ("0") in Ndot 57
-        Text {
+        NdotText {
             id: sampleDigit
             visible: false
             text: "0"
-            font.family: ndotFont.name
             font.pixelSize: Math.round(root.height * 0.38)
-            renderType: Text.QtRendering
         }
 
         // Center: Stacked Digital Time (Hours / Minutes)
@@ -131,24 +125,20 @@ AbstractBackgroundWidget {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
 
-                Text {
+                NdotText {
                     width: timeColumn.digitWidth
                     horizontalAlignment: Text.AlignHCenter
                     text: root.hourString.charAt(0)
-                    font.family: ndotFont.name
                     font.pixelSize: timeColumn.fontSize
                     color: root.useAccentColor ? root.accentColor : root.textColorOnBg
-                    renderType: Text.QtRendering
                 }
 
-                Text {
+                NdotText {
                     width: timeColumn.digitWidth
                     horizontalAlignment: Text.AlignHCenter
                     text: root.hourString.charAt(1)
-                    font.family: ndotFont.name
                     font.pixelSize: timeColumn.fontSize
                     color: root.useAccentColor ? root.accentColor : root.textColorOnBg
-                    renderType: Text.QtRendering
                 }
             }
 
@@ -156,40 +146,41 @@ AbstractBackgroundWidget {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
 
-                Text {
+                NdotText {
                     width: timeColumn.digitWidth
                     horizontalAlignment: Text.AlignHCenter
                     text: root.minuteString.charAt(0)
-                    font.family: ndotFont.name
                     font.pixelSize: timeColumn.fontSize
                     color: root.textColorOnBg
-                    renderType: Text.QtRendering
                 }
 
-                Text {
+                NdotText {
                     width: timeColumn.digitWidth
                     horizontalAlignment: Text.AlignHCenter
                     text: root.minuteString.charAt(1)
-                    font.family: ndotFont.name
                     font.pixelSize: timeColumn.fontSize
                     color: root.textColorOnBg
-                    renderType: Text.QtRendering
                 }
             }
         }
 
         // Bottom: Date (e.g., "SAT, 8 AUG")
-        Text {
+        NdotText {
             id: dateText
             visible: root.showDate
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: 16
             text: root.dateString
-            font.family: ndotFont.name
-            font.pixelSize: 14
+            font.pixelSize: Appearance.font.pixelSize.smallie
             color: root.subtextColorOnBg
-            renderType: Text.QtRendering
         }
+    }
+
+    // Ndot 57 draws every label here. Digits sit in fixed-width cells, so
+    // nothing is elided.
+    component NdotText: StyledText {
+        font.family: ndotFont.name
+        elide: Text.ElideNone
     }
 }

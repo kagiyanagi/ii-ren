@@ -44,7 +44,7 @@ AbstractBackgroundWidget {
 
     readonly property color textColor: WidgetColorScheme.cardBgColor
 
-    Text {
+    StyledText {
         id: timeLabel
         // Line box shifted so the digits' ink lands on the widget's box, with
         // the time centred across it so a narrow hour does not drift.
@@ -56,6 +56,8 @@ AbstractBackgroundWidget {
         font.pixelSize: root.glyphSize
         color: root.textColor
         horizontalAlignment: Text.AlignHCenter
+        // The box is the ink, narrower than the line's advance: never elide.
+        elide: Text.ElideNone
     }
 
     StyledDropShadow {

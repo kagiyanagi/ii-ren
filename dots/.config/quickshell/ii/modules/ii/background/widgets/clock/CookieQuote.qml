@@ -18,7 +18,7 @@ Item {
         anchors.fill: quoteBox
         horizontalOffset: 0
         verticalOffset: 2
-        radius: 12
+        radius: 12 // design-ok: the shadow's blur, not a corner
         samples: radius * 2 + 1
         color: Appearance.colors.colShadow
         transparentBorder: true

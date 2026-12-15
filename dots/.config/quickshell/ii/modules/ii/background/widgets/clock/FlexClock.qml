@@ -120,7 +120,8 @@ AbstractBackgroundWidget {
         width: root.designW
         height: root.designH
 
-        // Reusable Digit template
+        // design-ok: a mask stencil, built again for every fringe sample. It takes
+        // glyphFont's whole font; StyledText would add its family, axes, elide and swap animation.
         component Digit: Text {
             width: root.cellW
             height: root.cellH

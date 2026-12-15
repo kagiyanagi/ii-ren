@@ -110,7 +110,7 @@ AbstractBackgroundWidget {
             Item {
                 anchors.fill: parent
                 layer.enabled: true
-                layer.effect: FastBlur { radius: 28 }
+                layer.effect: FastBlur { radius: 28 } // design-ok: blur dispersing the glass glow, not a corner
 
                 Shapes.Shape {
                     id: topMaskShape
@@ -146,7 +146,7 @@ AbstractBackgroundWidget {
                     cached: true
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
+                        GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) } // design-ok: a white highlight on glass, not a scheme role
                         GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.42) }
                         GradientStop { position: 1.0; color: "transparent" }
                     }
@@ -159,7 +159,7 @@ AbstractBackgroundWidget {
             Item {
                 anchors.fill: parent
                 layer.enabled: true
-                layer.effect: FastBlur { radius: 28 }
+                layer.effect: FastBlur { radius: 28 } // design-ok: blur dispersing the glass glow, not a corner
 
                 Shapes.Shape {
                     id: bottomMaskShape
@@ -195,7 +195,7 @@ AbstractBackgroundWidget {
                     cached: true
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
+                        GradientStop { position: 0.3; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) } // design-ok: a white highlight on glass, not a scheme role
                         GradientStop { position: 0.7; color: ColorUtils.applyAlpha("#FFFFFF", 0.28) }
                         GradientStop { position: 1.0; color: "transparent" }
                     }

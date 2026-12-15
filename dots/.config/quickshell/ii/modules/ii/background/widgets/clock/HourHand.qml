@@ -23,6 +23,8 @@ Item {
     Behavior on rotation {
         animation: RotationAnimation {
             direction: RotationAnimation.Clockwise
+            // design-ok: the hand's own 300ms step; no AnimSpec pairs 300ms with
+            // emphasized, and existing motion is not retimed (TASTE.md 9)
             duration: 300
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Appearance.animationCurves.emphasized

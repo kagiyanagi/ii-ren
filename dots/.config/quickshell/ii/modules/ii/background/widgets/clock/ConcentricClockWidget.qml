@@ -278,7 +278,7 @@ AbstractBackgroundWidget {
                 sourceComponent: Rectangle {
                     implicitWidth: 6
                     implicitHeight: 6
-                    radius: 3
+                    radius: width / 2
                     color: WidgetColorScheme.pillFillColor
                 }
             }
@@ -307,7 +307,7 @@ AbstractBackgroundWidget {
                         FastBlur {
                             anchors.fill: parent
                             source: outerMaskBase
-                            radius: 3
+                            radius: 3 // design-ok: blur feathering the bezel mask, not a corner
                         }
                     }
                 }
@@ -318,7 +318,7 @@ AbstractBackgroundWidget {
                     anchors.fill: parent
                     layer.enabled: true
                     layer.effect: FastBlur {
-                        radius: 28
+                        radius: 28 // design-ok: blur dispersing the glass glow, not a corner
                     }
 
                     Shapes.Shape {
@@ -361,11 +361,11 @@ AbstractBackgroundWidget {
                             }
                             GradientStop {
                                 position: 0.3
-                                color: ColorUtils.applyAlpha("#FFFFFF", 0.42)
+                                color: ColorUtils.applyAlpha("#FFFFFF", 0.42) // design-ok: a white highlight on glass, not a scheme role
                             }
                             GradientStop {
                                 position: 0.7
-                                color: ColorUtils.applyAlpha("#FFFFFF", 0.42)
+                                color: ColorUtils.applyAlpha("#FFFFFF", 0.42) // design-ok: a white highlight on glass, not a scheme role
                             }
                             GradientStop {
                                 position: 1.0
@@ -385,7 +385,7 @@ AbstractBackgroundWidget {
                     anchors.fill: parent
                     layer.enabled: true
                     layer.effect: FastBlur {
-                        radius: 28
+                        radius: 28 // design-ok: blur dispersing the glass glow, not a corner
                     }
 
                     Shapes.Shape {
@@ -428,11 +428,11 @@ AbstractBackgroundWidget {
                             }
                             GradientStop {
                                 position: 0.3
-                                color: ColorUtils.applyAlpha("#FFFFFF", 0.28)
+                                color: ColorUtils.applyAlpha("#FFFFFF", 0.28) // design-ok: a white highlight on glass, not a scheme role
                             }
                             GradientStop {
                                 position: 0.7
-                                color: ColorUtils.applyAlpha("#FFFFFF", 0.28)
+                                color: ColorUtils.applyAlpha("#FFFFFF", 0.28) // design-ok: a white highlight on glass, not a scheme role
                             }
                             GradientStop {
                                 position: 1.0

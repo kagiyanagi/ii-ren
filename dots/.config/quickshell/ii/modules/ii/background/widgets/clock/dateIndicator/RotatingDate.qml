@@ -28,7 +28,7 @@ Item {
     Repeater {
         model: root.dateText.length 
 
-        delegate: Text {
+        delegate: StyledText {
             required property int index
             property real angle: index * root.angleStep - Math.PI / 2
             x: root.width / 2 + root.radius * Math.cos(angle) - width / 2
@@ -38,7 +38,7 @@ Item {
             color: root.color
             font {
                 family: Appearance.font.family.title
-                pixelSize: 30
+                pixelSize: 30 // design-ok: letters set 12° apart on a 90px ring, the ring's geometry
                 variableAxes: Appearance.font.variableAxes.title
             }
 
