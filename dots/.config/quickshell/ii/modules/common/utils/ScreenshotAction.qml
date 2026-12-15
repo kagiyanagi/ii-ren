@@ -25,7 +25,14 @@ Singleton {
     }
 
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
+    // Lens fetches the crop from a public URL, so it has to be uploaded
+    // somewhere first. Free anonymous hosts come and go (uguu.se's DNS went
+    // dark in Dec 2026, 0x0.st closed uploads, litterbox blocks some IPs), so
+    // the search tries each in turn and says so when none answers.
     property string fileUploadApiEndpoint: "https://uguu.se/upload"
+    // freeimage.host's documented public API key; uploads expire after 5 min,
+    // long enough for Lens to fetch the image once.
+    property string fallbackUploadApiEndpoint: "https://freeimage.host/api/1/upload?key=6d207e02198a847aa98d0a2a901485a5"
 
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", previewPath = "") {
         // Set command for action
@@ -46,8 +53,12 @@ Singleton {
         const cleanup = `rm '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
         const slurpRegion = `${rx},${ry} ${rw}x${rh}`
         const uploadAndGetUrl = (filePath) => {
-            return `curl -sf -F 'files[]=@${StringUtils.shellSingleQuoteEscape(filePath)};type=image/png' `
-                + `${root.fileUploadApiEndpoint} | jq -r '.files[0].url // empty'`
+            const file = StringUtils.shellSingleQuoteEscape(filePath)
+            // Each host gets 20s; the first one that hands back an http URL wins.
+            return `{ curl -sf -m 20 -F 'files[]=@${file};type=image/png' `
+                + `'${root.fileUploadApiEndpoint}' | jq -r '.files[0].url // empty' | grep -m1 '^https\\?://' `
+                + `|| curl -sf -m 20 -F 'source=@${file};type=image/png' -F format=txt -F expiration=PT5M `
+                + `'${root.fallbackUploadApiEndpoint}' | grep -m1 '^https\\?://'; }`
         }
         const annotationCommand = `${Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy"} -f -`;
         // Both families' snip surfaces build their command here at the moment of
@@ -111,12 +122,14 @@ Singleton {
                  */
                 const searchPath = `${screenshotPath}.png`
                 const searchFile = `'${StringUtils.shellSingleQuoteEscape(searchPath)}'`
+                const failedTitle = StringUtils.shellSingleQuoteEscape(Translation.tr("Image search failed"))
+                const failedBody = StringUtils.shellSingleQuoteEscape(Translation.tr("Couldn't upload the selection for Lens. Check your connection and try again"))
                 return ["bash", "-c",
                     `${cropBase} ${searchFile} && `
-                    + `imageUrl=$(${uploadAndGetUrl(searchPath)}) && `
-                    + `[ -n "$imageUrl" ] && `
-                    + `xdg-open "${root.imageSearchEngineBaseUrl}$imageUrl"; `
-                    + `rm -f ${searchFile} '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`]
+                    + `imageUrl=$(${uploadAndGetUrl(searchPath)}); `
+                    + `rm -f ${searchFile} '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'; `
+                    + `if [ -n "$imageUrl" ]; then xdg-open "${root.imageSearchEngineBaseUrl}$imageUrl"; `
+                    + `else notify-send -a Shell '${failedTitle}' '${failedBody}'; fi`]
             }
             case ScreenshotAction.Action.CharRecognition:
                 return ["bash", "-c", `${cropInPlace} && tesseract '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\n' '+' | sed 's/\\+$/\\n/') | wl-copy && ${cleanup}`]
