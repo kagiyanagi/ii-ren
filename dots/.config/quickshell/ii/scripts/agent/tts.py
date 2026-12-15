@@ -156,6 +156,16 @@ def _download(url: str, dest: str) -> None:
     os.replace(part, dest)
 
 
+def _default_model_dir() -> str:
+    """Where Kokoro lives when a request names no `modelDir`. Models fetched
+    under the sidebar's old name stay in use rather than being fetched again."""
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    legacy = os.path.join(data, "vynx-conduit", "models")
+    if any(os.path.isfile(os.path.join(legacy, name)) for name, _, _ in KOKORO_FILES):
+        return legacy
+    return os.path.join(data, "ii-ren", "models")
+
+
 _kokoro = None
 
 
@@ -288,7 +298,7 @@ def _serve(req: dict) -> dict:
     try:
         text, out, voice = str(req.get("text", "")), str(req.get("out", "")), str(req.get("voice") or "")
         if req.get("engine") == "kokoro":
-            model_dir = str(req.get("modelDir") or os.path.expanduser("~/.local/share/vynx-conduit/models"))
+            model_dir = str(req.get("modelDir") or _default_model_dir())
             reply = synthesize_kokoro(text, out, voice, model_dir)
         else:
             reply = synthesize(text, out, voice)

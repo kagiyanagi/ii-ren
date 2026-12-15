@@ -153,7 +153,7 @@ Singleton {
                 property string sttQuality: "balanced" // fast | balanced | accurate | best
                 property string sttModel: ""           // explicit path wins over the preset
                 property string sttLanguage: "en"      // en | auto
-                property string sttPrompt: "Terms: QML, Quickshell, Hyprland, ii-ren, LaTeX, extension, sidebar, attachment, transcript."
+                property string sttPrompt: "Terms: QML, Quickshell, Hyprland, ii-ren, Claude Code, Codex, Antigravity, LaTeX, extension, sidebar, attachment, transcript."
                 property string sttSource: ""
                 // Read-aloud: "edge" is Microsoft's online voices, "kokoro" Kokoro-82M
                 // on this computer (scripts/agent/tts.py). Each keeps its own voice.
