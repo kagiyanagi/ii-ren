@@ -12,7 +12,7 @@ MPRIS page-url map was never pruned: each was one Object.fromEntries call.
 
 The list was taken from the engine itself: each name was called inside
 `qs -p` and threw. Grow it the same way, never from a compatibility table.
-Tests that run only under node (`*.test.js`, `test_*.js`) are exempt.
+Tests that run only under node (`*.test.js`) are exempt.
 
 Run: python3 tools/check-js-engine.py
 """
@@ -34,7 +34,7 @@ MISSING = re.compile(
 
 
 def node_only(path):
-    return path.name.endswith(".test.js") or path.name.startswith("test_")
+    return path.name.endswith(".test.js")
 
 
 def code_lines(text):
