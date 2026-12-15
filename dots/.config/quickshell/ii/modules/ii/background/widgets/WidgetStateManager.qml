@@ -8,9 +8,8 @@ QtObject {
 
     property ListModel model: ListModel {
         id: widgetListModel
-        onCountChanged: console.log("[Background] widgetListModel count changed to: " + count)
     }
-    property var widgetSizes: ({})  // instanceId → {width, height} — mutated in-place by widgets
+    property var widgetSizes: ({})  // instanceId → {width, height, scale} — mutated in-place by widgets
     property int widgetSizesVersion: 0  // bumped by widgets after mutating widgetSizes
     property int syncVersion: 0
     property bool staggerTransitionActive: false
@@ -47,7 +46,6 @@ QtObject {
 
     function syncActiveWidgets() {
         let configList = Config.options.background.activeWidgets || [];
-        console.log("[Background] syncActiveWidgets called. Config activeWidgets count: " + configList.length + ", current model count: " + widgetListModel.count);
 
         let addCount = 0;
         let moveCount = 0;
@@ -174,7 +172,6 @@ QtObject {
         if (!Persistent.ready || Persistent.states.background.widgetsMigrated)
             return;
 
-        console.log("[Background] Migrating legacy desktop widgets configuration...");
         let migrated = [];
         let centerWidget = "none";
 
@@ -319,7 +316,6 @@ QtObject {
 
         Config.options.background.activeWidgets = migrated;
         Persistent.states.background.widgetsMigrated = true;
-        console.log("[Background] Widget migration complete. Migrated widgets count: " + migrated.length);
     }
 
     property Connections activeWidgetsConn: Connections {
