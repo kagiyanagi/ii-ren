@@ -53,7 +53,7 @@ AbstractBackgroundWidget {
                         return monthStr.substring(0, 3).toUpperCase();
                     }
                     font {
-                        pixelSize: 42
+                        pixelSize: 42 // design-ok: month label sized to its 70px band; no type token near 42 (display 36, displayLarge 57)
                         bold: true
                         family: Appearance.font.family.main
                     }
@@ -69,7 +69,7 @@ AbstractBackgroundWidget {
                     anchors.centerIn: parent
                     text: DateTime.clock.date.getDate().toString()
                     font {
-                        pixelSize: 98
+                        pixelSize: 98 // design-ok: hero day number; no type token near 98 (largest is displayLarge 57)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
@@ -80,7 +80,7 @@ AbstractBackgroundWidget {
             }
         }
 
-        // Moldura do Canvas com recorte (furo) para projetar a sombra para dentro
+        // A frame with the card cut out of it, so its shadow falls inward
         Canvas {
             id: shadowMaskCanvas
             x: -80
@@ -100,7 +100,7 @@ AbstractBackgroundWidget {
                 var ry = 80;
                 var rw = bgRect.width;
                 var rh = bgRect.height;
-                // Reduzimos o raio do cutout na moldura para compensar a sobreposição da sombra nos cantos
+                // A smaller cut-out radius, so the shadow does not pile up in the corners
                 var r = Math.max(0, bgRect.radius - 8);
                 
                 ctx.moveTo(rx + r, ry);
@@ -128,7 +128,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24 // Soft blur equilibrado para o tamanho do widget
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

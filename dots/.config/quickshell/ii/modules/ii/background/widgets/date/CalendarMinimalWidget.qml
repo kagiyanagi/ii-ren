@@ -47,7 +47,7 @@ AbstractBackgroundWidget {
                 Layout.alignment: Qt.AlignHCenter
                 text: Qt.locale().toString(DateTime.clock.date, "dddd")
                 font {
-                    pixelSize: 22
+                    pixelSize: Appearance.font.pixelSize.huge
                     weight: Font.Medium
                     family: Appearance.font.family.main
                 }
@@ -62,7 +62,7 @@ AbstractBackgroundWidget {
                     anchors.centerIn: parent
                     text: DateTime.clock.date.getDate().toString()
                     font {
-                        pixelSize: 96
+                        pixelSize: 96 // design-ok: hero day number; no type token near 96 (largest is displayLarge 57)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
@@ -76,7 +76,7 @@ AbstractBackgroundWidget {
                 Layout.alignment: Qt.AlignHCenter
                 text: Qt.locale().toString(DateTime.clock.date, "MMMM")
                 font {
-                    pixelSize: 22
+                    pixelSize: Appearance.font.pixelSize.huge
                     weight: Font.Medium
                     family: Appearance.font.family.main
                 }
@@ -130,7 +130,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

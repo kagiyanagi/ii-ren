@@ -110,7 +110,7 @@ AbstractBackgroundWidget {
                 anchors.topMargin: 16
                 text: Qt.locale().toString(root.currDate, "MMM yyyy")
                 font {
-                    pixelSize: 18
+                    pixelSize: Appearance.font.pixelSize.large
                     weight: Font.Bold
                     family: Appearance.font.family.main
                 }
@@ -153,7 +153,7 @@ AbstractBackgroundWidget {
                             anchors.centerIn: parent
                             text: modelData
                             font {
-                                pixelSize: 12
+                                pixelSize: Appearance.font.pixelSize.smaller
                                 weight: Font.Medium
                                 family: Appearance.font.family.main
                             }
@@ -183,7 +183,7 @@ AbstractBackgroundWidget {
                             DropShadow {
                                 anchors.fill: highlightCircle
                                 source: highlightCircle
-                                radius: 8
+                                radius: 8 // design-ok: blur extent of the highlight's shadow, not a corner radius
                                 samples: 17
                                 color: Qt.rgba(0, 0, 0, 0.18)
                                 verticalOffset: 2
@@ -202,7 +202,7 @@ AbstractBackgroundWidget {
                             anchors.verticalCenterOffset: modelData.isToday ? 0 : -2
                             text: modelData.dayNum.toString()
                             font {
-                                pixelSize: 13
+                                pixelSize: Appearance.font.pixelSize.smallie
                                 weight: modelData.isToday ? Font.Bold : Font.Normal
                                 family: Appearance.font.family.main
                             }
@@ -212,11 +212,11 @@ AbstractBackgroundWidget {
                         // Event Indicator Dot below non-today days
                         Rectangle {
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 1
+                            anchors.bottomMargin: 1 // design-ok: optical nudge that keeps the 3px dot off the cell's edge
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 3
                             height: 3
-                            radius: 1.5
+                            radius: width / 2
                             color: root.subtextColorOnBg
                             visible: !modelData.isToday && modelData.hasEvents
                         }
@@ -260,7 +260,7 @@ AbstractBackgroundWidget {
                             StyledText {
                                 text: modelData.content || modelData.summary || Translation.tr("Event")
                                 font {
-                                    pixelSize: 13
+                                    pixelSize: Appearance.font.pixelSize.smallie
                                     weight: Font.DemiBold
                                     family: Appearance.font.family.main
                                 }
@@ -277,7 +277,7 @@ AbstractBackgroundWidget {
                                     return st + " - " + et;
                                 }
                                 font {
-                                    pixelSize: 11
+                                    pixelSize: Appearance.font.pixelSize.smaller
                                     weight: Font.Normal
                                     family: Appearance.font.family.main
                                 }
@@ -315,7 +315,7 @@ AbstractBackgroundWidget {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: Translation.tr("No events today")
                                     font {
-                                        pixelSize: 12
+                                        pixelSize: Appearance.font.pixelSize.smaller
                                         weight: Font.Medium
                                         family: Appearance.font.family.main
                                     }
@@ -388,7 +388,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0

@@ -46,7 +46,7 @@ AbstractBackgroundWidget {
                 text: Qt.locale().toString(DateTime.clock.date, "dddd")
                 color: root.textColorOnBg
                 font {
-                    pixelSize: 22
+                    pixelSize: Appearance.font.pixelSize.huge
                     weight: Font.DemiBold
                     family: Appearance.font.family.main
                 }
@@ -66,7 +66,7 @@ AbstractBackgroundWidget {
                     text: DateTime.clock.date.getDate().toString()
                     color: root.circleTextColor
                     font {
-                        pixelSize: 28
+                        pixelSize: 28 // design-ok: day number filling its circle; no type token near 28 (hugeass 23, display 36)
                         weight: Font.Black
                         bold: true
                         family: "Google Sans Flex"
@@ -123,7 +123,7 @@ AbstractBackgroundWidget {
             width: shadowMaskCanvas.width
             height: shadowMaskCanvas.height
             source: shadowMaskCanvas
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             horizontalOffset: 0
