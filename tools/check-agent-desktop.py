@@ -24,14 +24,17 @@ None of what follows has a symptom you can see in a screenshot.
     wrong window on the first try.
 """
 import importlib.util
+import json
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 QS = ROOT / "dots/.config/quickshell/ii"
 SCRIPT = QS / "scripts/agent/desktop.py"
 SERVICE = QS / "services/AgentService.qml"
+ROUTER = QS / "services/agent/AgentRouter.qml"
 
 spec = importlib.util.spec_from_file_location("desktop_ctl", SCRIPT)
 D = importlib.util.module_from_spec(spec)
@@ -220,26 +223,67 @@ for bad in re.finditer(r'hypr\(\s*[fr]?["\']([^"\']+)', src):
 # ── 4. the sidebar wiring cannot swallow a message ───────────────────────────
 
 qml = SERVICE.read_text()
+router = ROUTER.read_text()
 
-assert "_tryRoute" in qml and "_sendOrDefer" in qml, "the fast path is not wired in"
-assert re.search(r'command\s*=\s*\["timeout"', qml), \
-    "the router must run under `timeout` -- a wedged helper would eat the message"
+
+def body(src, header):
+    """The brace-balanced block after `header`, without its braces."""
+    i = src.index("{", src.index(header))
+    depth = 0
+    for j in range(i, len(src)):
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
+        if depth == 0:
+            return src[i + 1:j]
+    raise AssertionError(f"unbalanced block after {header!r}")
+
+
+assert re.search(r"onFallThrough:\s*text\s*=>\s*root\._sendOrDefer\(text\)", body(qml, "AgentRouter {")), \
+    "a message the router does not take never reaches the agent"
+assert "router.route(sent)" in body(qml, "function sendMessage("), "a sent message skips the fast path"
 # Two settle paths, because neither alone is enough: onStreamFinished is the
 # only point where the output is complete, and a helper that never starts
 # produces no stream at all -- that message would hang forever.
-assert "onStreamFinished: root._finishRoute" in qml, \
+assert "onStreamFinished: root._finishRoute(this.text)" in router, \
     "the routed result must be read where the output is known to be complete"
-assert re.search(r"onExited:\s*Qt\.callLater\(\(\)\s*=>\s*root\._finishRoute", qml), \
+assert re.search(r"onExited:\s*Qt\.callLater\(\(\)\s*=>\s*root\._finishRoute\(\"\"\)\)", router), \
     "process exit must settle the message too, or a helper that never starts eats it"
+assert "scripts/agent/desktop.py" in router, "the router must point at the helper"
 
-settle = qml[qml.index("function _finishRoute"):]
-settle = settle[:settle.index("\n    }")]
-assert "_sendOrDefer(text)" in settle, "a non-routed message must still reach the agent"
-assert "routed === true" in settle and "ok === true" in settle, \
-    "only a confirmed, successful route may replace the agent's turn"
-assert '_routingText = ""' in settle, \
-    "the guard that makes the second settle path a no-op is gone -- one message, two sends"
-assert "scripts/agent/desktop.py" in qml, "the service must point at the helper"
+got = json.loads(subprocess.run(["node", "-e", f"""
+const out = [];
+const routeProc = {{ running: false, command: [] }};
+const root = {{ desktopScript: "/d.py", _routingText: "",
+    routed: action => out.push(["routed", action]), fallThrough: text => out.push(["agent", text]) }};
+root.route = function (text) {{ {body(router, "function route(")} }};
+root._finishRoute = function (output) {{ {body(router, "function _finishRoute(")} }};
+const run = (text, ...settles) => {{
+    out.length = 0;
+    routeProc.running = false;
+    root.route(text);
+    const command = routeProc.command.slice();
+    routeProc.running = false;
+    settles.forEach(output => root._finishRoute(output));
+    return {{ out: out.slice(), command }};
+}};
+const result = {{
+    ran: run("mute", JSON.stringify({{ routed: true, ok: true, action: "mute" }}), ""),
+    failed: run("mute", JSON.stringify({{ routed: true, ok: false }}), ""),
+    declined: run("what is this", JSON.stringify({{ routed: false }}), ""),
+    garbage: run("mute", "Traceback", ""),
+    neverStarted: run("mute", ""),
+}};
+routeProc.running = true;
+out.length = 0;
+root.route("second");
+result.busy = out.slice();
+console.log(JSON.stringify(result));
+"""], capture_output=True, text=True, check=True).stdout)
+assert got["ran"]["out"] == [["routed", "mute"]], f"a route the helper ran must replace the agent's turn, once: {got['ran']}"
+assert got["ran"]["command"][:2] == ["timeout", "5"], "the router must run under `timeout` -- a wedged helper would eat the message"
+for case in ("failed", "declined", "garbage", "neverStarted"):
+    assert got[case]["out"] == [["agent", "mute" if case != "declined" else "what is this"]], \
+        f"{case}: only a confirmed, successful route may replace the agent's turn, and the message reaches the agent once: {got[case]}"
+assert got["busy"] == [["agent", "second"]], "a message while one is routing must go straight to the agent"
 
 
 print(f"OK  router: {len(MUST_ROUTE)} routed, {len(MUST_ESCALATE)} escalated, "
