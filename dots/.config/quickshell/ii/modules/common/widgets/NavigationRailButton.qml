@@ -72,7 +72,6 @@ TabButton {
     // The navigation item’s target area always spans the full width of the
     // nav rail, even if the item container hugs its contents.
     Layout.fillWidth: true
-    // implicitWidth: contentItem.implicitWidth
     implicitHeight: baseSize
 
     background: null

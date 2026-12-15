@@ -384,7 +384,6 @@ Singleton {
 
         const url = constructRequestUrl(tags, nsfw, limit, page)
         const send = (attempt) => {
-            console.log("[Booru] Making request to " + url)
             const xhr = new XMLHttpRequest()
             xhr.open("GET", url)
             xhr.onreadystatechange = function() {
@@ -392,12 +391,12 @@ Singleton {
                     return
                 if (xhr.status === 0 && attempt < root.maxRetries) {
                     // yande.re's edge resets about half its connections from some networks
-                    console.log("[Booru] Connection failed, retrying")
+                    console.warn("[Booru] Connection failed, retrying")
                     send(attempt + 1)
                     return
                 }
                 if (xhr.status !== 200) {
-                    console.log("[Booru] Request failed with status: " + xhr.status)
+                    console.warn("[Booru] Request failed with status: " + xhr.status)
                     if (xhr.status === 403 && xhr.responseText.includes("<title>Just a moment...</title>"))
                         finish(root.challengeMessage.arg(providers[provider].name))
                     else if (provider === "gelbooru" && xhr.status === 401)
@@ -416,7 +415,7 @@ Singleton {
                     newResponse.images = response
                     finish(response.length > 0 ? "" : root.failMessage)
                 } catch (e) {
-                    console.log("[Booru] Failed to parse response: " + e)
+                    console.warn("[Booru] Failed to parse response: " + e)
                     finish(root.failMessage)
                 }
             }
@@ -458,17 +457,15 @@ Singleton {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 currentTagRequest = null
                 try {
-                    // console.log("[Booru] Raw response: " + xhr.responseText)
                     var response = JSON.parse(xhr.responseText)
                     response = provider.tagMapFunc(response, query)
-                    // console.log("[Booru] Mapped response: " + JSON.stringify(response))
                     root.tagSuggestion(query, response)
                 } catch (e) {
-                    console.log("[Booru] Failed to parse response: " + e)
+                    console.warn("[Booru] Failed to parse response: " + e)
                 }
             }
             else if (xhr.readyState === XMLHttpRequest.DONE) {
-                console.log("[Booru] Request failed with status: " + xhr.status)
+                console.warn("[Booru] Request failed with status: " + xhr.status)
             }
         }
 
@@ -479,7 +476,7 @@ Singleton {
             }
             xhr.send()
         } catch (error) {
-            console.log("Could not set User-Agent:", error)
+            console.warn("[Booru] Could not set User-Agent:", error)
         } 
     }
 }

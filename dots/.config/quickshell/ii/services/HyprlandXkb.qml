@@ -71,7 +71,7 @@ Singleton {
             onStreamFinished: {
                 const lines = layoutCollector.text.split("\n");
                 const targetDescription = root.currentLayoutName;
-                const foundLine = lines.find(line => {
+                lines.find(line => {
                     // Skip comment lines and empty lines
                     if (!line.trim() || line.trim().startsWith('!'))
                         return false;
@@ -95,9 +95,6 @@ Singleton {
                     
                     return false;
                 });
-                // console.log("[HyprlandXkb] Found line:", foundLine);
-                // console.log("[HyprlandXkb] Layout:", root.currentLayoutName, "| Code:", root.currentLayoutCode);
-                // console.log("[HyprlandXkb] Cached layout codes:", JSON.stringify(root.cachedLayoutCodes, null, 2));
             }
         }
     }
@@ -136,8 +133,6 @@ Singleton {
                 root.layoutCodes = layoutValue.length > 0 ? layoutValue.split(",") : [];
                 root.layoutVariants = variantValue.length > 0 ? variantValue.split(",") : [];
                 root.currentLayoutName = String(hyprlandKeyboard["active_keymap"] ?? "");
-                // console.log("[HyprlandXkb] Fetched | Layouts (multiple: " + (root.layoutCodes.length > 1) + "): "
-                //     + root.layoutCodes.join(", ") + " | Active: " + root.currentLayoutName);
             }
         }
     }

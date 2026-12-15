@@ -99,7 +99,7 @@ NestableObject {
                         currentMode: `${m.width}x${m.height}@${m.refreshRate.toFixed(2)}Hz`
                     }));
                 } catch (e) {
-                    console.log(`[MonitorConfigOption] Failed to parse monitors: ${e}`);
+                    console.warn(`[MonitorConfigOption] Failed to parse monitors: ${e}`);
                 }
             }
         }

@@ -235,7 +235,6 @@ Singleton {
         active: root.serverStarted
         component: NotificationServer {
             id: server
-            // actionIconsSupported: true
             actionsSupported: true
             bodyHyperlinksSupported: true
             bodyImagesSupported: true
@@ -379,7 +378,6 @@ Singleton {
         // Dismissing the server's notification below nulls the wrapper's, and its
         // onNotificationChanged calls back in here for one already gone.
         if (index === -1 && notifServerIndex === -1) return;
-        console.log("[Notifications] Discarding notification with ID: " + id);
         if (index !== -1) {
             root._release(root.list.splice(index, 1));
             notifFileView.setText(stringifyList(root.list));
@@ -436,7 +434,6 @@ Singleton {
     }
 
     function attemptInvokeAction(id, notifIdentifier) {
-        console.log("[Notifications] Attempting to invoke action with identifier: " + notifIdentifier + " for notification ID: " + id);
         const notification = root.trackedNotifications.find((notif) => notif.id + root.idOffset === id);
         const action = notification?.actions.find((action) => action.identifier === notifIdentifier);
         if (!action) return;
@@ -524,7 +521,6 @@ Singleton {
                 console.warn("[Notifications] History file is not valid JSON, starting empty:", e);
                 saved = [];
             }
-            console.log("[Notifications] File loaded")
             root.restoreNotifications(saved);
         }
         onLoadFailed: (error) => {
@@ -532,10 +528,9 @@ Singleton {
             // Missing or unreadable history must still release queued arrivals.
             root.restoreNotifications([]);
             if(error == FileViewError.FileNotFound) {
-                console.log("[Notifications] File not found, creating new file.")
                 notifFileView.setText(stringifyList(root.list));
             } else {
-                console.log("[Notifications] Error loading file: " + error)
+                console.warn("[Notifications] Error loading file: " + error)
             }
         }
     }

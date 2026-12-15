@@ -72,7 +72,7 @@ NestableObject {
                     }
                     root.loaded = true;
                 } catch (e) {
-                    console.log(`[HyprlandConfigOption] Failed to fetch option "${root.key}":\n  - Output: ${text.trim()}\n  - Error: ${e}`);
+                    console.warn(`[HyprlandConfigOption] Failed to fetch option "${root.key}":\n  - Output: ${text.trim()}\n  - Error: ${e}`);
                 }
             }
         }

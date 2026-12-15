@@ -300,11 +300,6 @@ Singleton {
           String(StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]).replace("file://", "") + "/.local/share/khal/khal.db",
           "DELETE FROM events WHERE item LIKE '%SUMMARY:" + taskToDelete + "%';"
           ]
-
-        
           khalRemoveProcess.running = true
-          console.log(khalRemoveProcess.command)
-
-
     }
 }

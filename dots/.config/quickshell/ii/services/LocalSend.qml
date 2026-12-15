@@ -163,7 +163,6 @@ Singleton {
             onStreamFinished: {
                 if (this.text === "") return
                 const action = this.text.trim()
-                console.log("[LocalSend] Notification action received:", action)
                 if (action === "accept") {
                     root.acceptTransfer()
                 } else if (action === "deny") {
@@ -215,7 +214,7 @@ Singleton {
 
         stderr: SplitParser {
             onRead: line => {
-                console.log("[LocalSend] stderr:", line)
+                console.warn("[LocalSend] stderr:", line)
             }
         }
     }
@@ -228,7 +227,6 @@ Singleton {
         stdout: SplitParser {
             onRead: line => {
                 if (!line || line.trim().length === 0) return
-                console.log("[LocalSend] Send progress:", line)
                 try {
                     const event = JSON.parse(line)
                     if (event.event === "completed" || event.event === "saved" || event.event === "done") {
@@ -238,14 +236,14 @@ Singleton {
                         root.sendFailed(event.error || "Transfer cancelled")
                     }
                 } catch (e) {
-                    console.log("[LocalSend] Failed to parse send line:", line, e)
+                    console.warn("[LocalSend] Failed to parse send line:", line, e)
                 }
             }
         }
 
         stderr: SplitParser {
             onRead: line => {
-                console.log("[LocalSend] Send stderr:", line)
+                console.warn("[LocalSend] Send stderr:", line)
             }
         }
 
@@ -268,11 +266,9 @@ Singleton {
             return
         }
         if (!event.event) return
-        console.log("[LocalSend] Event:", JSON.stringify(event))
 
         switch (event.event) {
             case "device":
-                console.log("[LocalSend] Device registered:", event.alias, event.ip)
                 if (event.ip) {
                     const newList = root.discoveredDevices.slice()
                     const device = {
@@ -302,7 +298,6 @@ Singleton {
                 break
 
             case "prompt":
-                console.log("[LocalSend] Prompt received, showing notification")
                 if (root.currentTransfer) {
                     root.showIncomingNotification(root.currentTransfer)
                 }
@@ -327,7 +322,6 @@ Singleton {
                 break
 
             case "saved":
-                console.log("[LocalSend] File saved:", event.path || "unknown path")
                 const fileTransfer = {
                     sender: event.sender || "Unknown",
                     fileName: event.name || "",
@@ -367,13 +361,11 @@ Singleton {
     }
 
     function acceptTransfer(): void {
-        console.log("[LocalSend] Accepting transfer...")
         receiveProc.write("y\n")
         root.currentTransfer = null
     }
 
     function denyTransfer(): void {
-        console.log("[LocalSend] Denying transfer...")
         root.currentTransfer = null
         receiveProc.write("n\n")
     }

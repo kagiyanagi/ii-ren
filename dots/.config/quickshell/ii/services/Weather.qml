@@ -275,7 +275,6 @@ Singleton {
         
         temp.lastRefresh = DateTime.time + " • " + DateTime.date;
         root.data = temp;
-        console.info(`[WeatherService] Successfully fetched weather for ${cityName}: ${temp.temp}, ${temp.wDesc}`);
 
         // Parse forecastData (daily)
         let forecastList = [];
@@ -475,7 +474,6 @@ Singleton {
 
     Component.onCompleted: {
         if (root.gpsActive) {
-            console.info("[WeatherService] Requesting a position fix.");
             positionSource.update(root.fixTimeout);
             fallbackTimer.start();
         } else {
@@ -489,7 +487,7 @@ Singleton {
         repeat: false
         onTriggered: {
             if (!root.location.valid) {
-                console.info("[WeatherService] GPS timed out or invalid. Falling back to IP-based location.");
+                console.warn("[WeatherService] GPS timed out or invalid. Falling back to IP-based location.");
                 root.stopPositionFix();
                 root.gpsActive = false;
                 root.getData(true);

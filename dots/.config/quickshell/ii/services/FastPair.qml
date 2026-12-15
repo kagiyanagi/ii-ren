@@ -137,7 +137,6 @@ Singleton {
 
     // Ends the attempt. Only reached once the link has actually held.
     function finishConnect() {
-        console.log("FastPair: connected", root.candidate?.name ?? "device");
         root.busy = false;
         root.releaseAgent();
         root.dismiss(0);
@@ -250,7 +249,6 @@ Singleton {
         interval: 5000
         triggeredOnStart: true
         onTriggered: {
-            console.log("FastPair: pairing", root.candidate.name);
             root.candidate.pair();
         }
     }
@@ -266,7 +264,6 @@ Singleton {
         interval: 2000
         triggeredOnStart: true
         onTriggered: {
-            console.log("FastPair: connecting", root.candidate.name);
             root.candidate.connect();
         }
     }

@@ -163,7 +163,6 @@ Singleton {
             '"$1" --size "$3" --machine_progress -d "$4" || "$2" --size "$3" -d "$4"',
             "_", thumbgenScriptPath, generateThumbnailsMagickScriptPath, size, FileUtils.trimFileProtocol(root.directory)
         ]
-        // console.log("[Wallpapers] Updating thumbnails with command ", thumbgenProc.command.join(" "))
         root.thumbnailGenerationProgress = 0
         thumbgenProc.running = true
     }
@@ -172,7 +171,6 @@ Singleton {
         property string directory
         stdout: SplitParser {
             onRead: data => {
-                // print("thumb gen proc:", data)
                 let match = data.match(/PROGRESS (\d+)\/(\d+)/)
                 if (match) {
                     const completed = parseInt(match[1])
@@ -187,7 +185,6 @@ Singleton {
             }
         }
         onExited: (exitCode, exitStatus) => {
-            // print("[Wallpapers] Thumbnail generation completed with exit code", exitCode)
             root.thumbnailGenerated(thumbgenProc.directory)
         }
     }

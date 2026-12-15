@@ -586,7 +586,7 @@ Singleton {
             onStreamFinished: root.processLocalExtensionReload(reloadLocalProc._pendingExtId, this.text)
         }
         stderr: StdioCollector {
-            onStreamFinished: if (this.text) { console.log("Local extension reload error:", this.text) }
+            onStreamFinished: if (this.text) { console.warn("Local extension reload error:", this.text) }
         }
     }
 

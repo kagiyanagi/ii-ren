@@ -22,10 +22,6 @@ Singleton {
         root.dismissed();
     }
 
-    Component.onCompleted: {
-        console.log("[GlobalFocusGrab] Initialized");
-    }
-
     function _addTo(list, window) {
         if (list.indexOf(window) === -1) list.push(window);
     }
