@@ -3,7 +3,8 @@
 
 A turn parked on an approval or a question goes nowhere until it is answered, and
 only replies used to notify: with the panel shut, the agent sat waiting and nothing
-said so. The waiting notification is lifted out of AgentService and run under node:
+said so. The waiting notification is lifted out of services/agent/AgentNotices.qml
+and run under node:
 
 - It is sent only when the card is not on screen, and closes once the request is
   answered, replaced, or its card comes on screen -- including the answer that
@@ -18,7 +19,9 @@ import re
 import subprocess
 from pathlib import Path
 
-svc = (Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii/services/AgentService.qml").read_text()
+SERVICES = Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii/services"
+svc = (SERVICES / "AgentService.qml").read_text()
+notices = (SERVICES / "agent/AgentNotices.qml").read_text()
 
 
 def block(src, head):
@@ -37,14 +40,18 @@ for method, flag in (("approval", "true"), ("clarify", "false")):
     case = handler[handler.index(f'case "{method}":'):]
     case = case[:case.index("break;")]
     assert f"root.notifyWaiting(request, {flag})" in case, f"a {method} request no longer notifies"
-for prop in ("PendingApproval", "PendingClarify", "ViewingAgent"):
-    assert re.search(rf"on{prop}Changed:\s*root\._closeAnsweredNotices\(\)", svc), \
-        f"on{prop}Changed no longer closes the waiting notification"
-read = block(block(svc, "property Component waitingNotice:"), "onRead: line =>")
+# The notices see the requests and the tab as they change, and close on each change.
+wiring = block(svc, "AgentNotices {")
+for prop in ("pendingApproval", "pendingClarify", "viewingAgent"):
+    assert re.search(rf"\b{prop}: root\.{prop}\b", wiring), f"AgentNotices.{prop} is not bound to the service's"
+    assert re.search(rf"on{prop[0].upper() + prop[1:]}Changed:\s*root\._closeAnsweredNotices\(\)", notices), \
+        f"on{prop[0].upper() + prop[1:]}Changed no longer closes the waiting notification"
+assert "root.focusAgentTab()" in block(wiring, "onOpenRequested:"), "the notification's Open no longer shows the agent"
+read = block(block(notices, "property Component waitingNotice:"), "onRead: line =>")
 assert "root._closeAnsweredNotices()" in read, "the id arriving no longer closes an already answered request"
 
-notify = block(svc, "function notifyWaiting(")
-close = block(svc, "function _closeAnsweredNotices(")
+notify = block(notices, "function notifyWaiting(")
+close = block(notices, "function _closeAnsweredNotices(")
 got = json.loads(subprocess.run(["node", "-e", f"""
 const discarded = [];
 const Notifications = {{ idOffset: 100, discardNotification: id => discarded.push(id) }};
