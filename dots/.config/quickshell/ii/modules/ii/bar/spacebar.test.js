@@ -1,4 +1,4 @@
-// Self-check: node modules/ii/bar/test_spacebar.js
+// node modules/ii/bar/spacebar.test.js
 const assert = require("assert");
 
 function getItemStyle(modelData) {

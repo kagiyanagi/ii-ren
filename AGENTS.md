@@ -30,8 +30,8 @@ here. Some run the shell's JS under `node`; `check-floating-mode.py` also needs 
 
 - **Always:** `python3 tools/check-design.py --diff` — design law on added lines
 - **What you touched:** `grep -l <FileName> tools/check-*.py`, then run each hit
-- **JS logic:** a `<name>.test.js` or `test_<name>.js` beside the file; its first line is
-  the `node` command, run from `dots/.config/quickshell/ii`
+- **JS logic:** a `<name>.test.js` beside the file; its first line is `// node <path>`,
+  run from `dots/.config/quickshell/ii`. Python beside the code: `test_<name>.py`
 - **Boots at all:** `bash tools/smoke.sh` (`pkill`s every quickshell, the desktop included);
   `bash tools/smoke-settings.sh` for the settings app;
   `bash tools/probe-settings-pages.sh` after touching `modules/settings/widgets/`

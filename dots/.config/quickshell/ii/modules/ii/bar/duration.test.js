@@ -1,4 +1,4 @@
-// Self-check: qmljs/node modules/ii/bar/test_duration.js
+// node modules/ii/bar/duration.test.js
 const src = require("fs").readFileSync(__dirname + "/duration.js", "utf8").replace(".pragma library", "");
 eval(src);
 

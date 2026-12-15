@@ -1,4 +1,4 @@
-// Self-check: node modules/ii/bar/test_visualizer.js
+// node modules/ii/bar/visualizer.test.js
 const src = require("fs").readFileSync(__dirname + "/Visualizer.qml", "utf8");
 const CavaService = { visualizerPoints: [] };
 const root = { barCount: 14, maxValue: 1000, active: true };
