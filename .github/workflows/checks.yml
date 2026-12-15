@@ -1,0 +1,74 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the design diff needs the push's or PR's base
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # the shell venv's (sdata/lib/package-installers.sh)
+          cache: pip
+          cache-dependency-path: sdata/uv/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.4 pkg-config \
+            libgirepository-2.0-dev gir1.2-glib-2.0 libcairo2-dev libxkbcommon-dev
+          # The Lua checks call plain `lua` and `luac`.
+          for tool in lua luac; do
+            command -v "$tool" || sudo ln -s "$(command -v "${tool}5.4")" "/usr/local/bin/$tool"
+          done
+          lua -v
+
+      # Versions the shell venv pins, where it pins them.
+      - name: Python packages
+        run: |
+          python -m pip install -c sdata/uv/requirements.txt \
+            fonttools evdev xkbcommon pygobject numpy kokoro-onnx
+
+      - name: Run checks
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # Design-law diff base: the PR base, else what the branch was before this push.
+          # A new branch or a force push has no usable `before`: fall back to where the
+          # branch left the default branch, then to the previous commit.
+          ref=HEAD
+          if [ "$EVENT" = pull_request ]; then
+            ref=$PR_BASE
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            ref=$BEFORE
+          else
+            base=$(git merge-base HEAD "origin/$DEFAULT_BRANCH" 2>/dev/null || true)
+            if [ -n "$base" ] && [ "$base" != "$(git rev-parse HEAD)" ]; then
+              ref=$base
+            elif git rev-parse -q --verify HEAD~1 >/dev/null; then
+              ref=HEAD~1
+            fi
+          fi
+          echo "design diff against $ref"
+          python tools/run-checks.py "$ref"
