@@ -56,7 +56,6 @@ Item {
     function setClockPreset(category) {
         if (!Config.options.background.widgets.clock_cookie.aiStyling) return;
         if (category === "") return;
-        print("[Cookie clock] Setting clock preset for category: " + category)
         // "abstract", "anime", "city", "minimalist", "landscape", "plants", "person", "space"
         if (category == "abstract") {
             applyStyle(9, "none", "fill", "medium", "dot", "bubble")
