@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.overlay.notes
 
@@ -19,12 +20,17 @@ Scope {
     id: root
 
     property bool opened: false
+    // Intent and mapping are separate, as in Cheatsheet: unloading the window on
+    // `opened` would destroy it before its exit could render (DESIGN.md 2.5).
+    property bool rendered: false
+    // AltTab's settle-in, for a card of about its size: screen-centred, with
+    // nothing on the overlay layer for it to grow out of (DESIGN.md 2.6).
+    readonly property real closedScale: 0.92
     property string namespace: "quickshell:notesPopup"
     property color colCard: Appearance.m3colors.m3surfaceContainerHigh
     property color colIcon: Appearance.colors.colPrimary
     property color colTitle: Appearance.colors.colOnSurface
     property color colClose: Appearance.colors.colOnSurfaceVariant
-    property color colCloseHover: Appearance.m3colors.m3surfaceContainerHighest
 
     function open(tabIndex): void {
         if (tabIndex !== undefined && tabIndex >= 0)
@@ -37,10 +43,18 @@ Scope {
     }
 
     onOpenedChanged: {
-        if (root.opened)
+        if (root.opened) {
+            root.rendered = true;
             return;
-        NotesService.reload();
+        }
         GlobalStates.notesOpen = false;
+    }
+
+    // Re-read only once the editor is gone: during the exit it is still mounted,
+    // and a reload then would overwrite its unsaved text before its last save.
+    onRenderedChanged: {
+        if (!root.rendered)
+            NotesService.reload();
     }
 
     Connections {
@@ -52,17 +66,26 @@ Scope {
     }
 
     LazyLoader {
-        active: root.opened
+        active: root.rendered
 
         component: PanelWindow {
             id: notesWin
-            color: Qt.rgba(0, 0, 0, 0.4)
+            // Flipped after creation, so the reveal's Behavior is live when it
+            // changes; a Behavior skips the initial binding.
+            property bool shown: false
+            readonly property bool entering: notesWin.shown && root.opened
+
+            color: "transparent"
             visible: true
             screen: Quickshell.screens.find(s => s.name === (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")) ?? Quickshell.screens[0] ?? null
 
             WlrLayershell.namespace: root.namespace
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            // Keyboard and pointer are let go as the exit starts, not when it ends.
+            WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            mask: Region {
+                item: root.opened ? scrim : null
+            }
             exclusionMode: ExclusionMode.Ignore
             exclusiveZone: 0
 
@@ -74,15 +97,42 @@ Scope {
             }
 
             Component.onCompleted: {
+                notesWin.shown = true;
                 Qt.callLater(() => {
                     notesContentComp.focusAtEnd();
                 });
             }
 
-            // Backdrop click to dismiss
-            MouseArea {
+            // Unmapped once both the card and the scrim have finished leaving. Also
+            // checked on the close itself, for one that lands before either moved.
+            function finishExit(): void {
+                if (!root.opened && dialogCard.reveal === 0 && scrim.color.a === 0)
+                    root.rendered = false;
+            }
+            onEnteringChanged: notesWin.finishExit()
+
+            Rectangle {
+                id: scrim
                 anchors.fill: parent
-                onClicked: root.close()
+                color: notesWin.entering ? Appearance.colors.colScrim : ColorUtils.transparentize(Appearance.colors.colScrim)
+                Behavior on color {
+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                }
+                onColorChanged: notesWin.finishExit()
+
+                // Backdrop click to dismiss
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.close()
+                }
+            }
+
+            // Elevation 3, a dialog's (DESIGN.md 6.2); a sibling, so it follows the card's scale by hand.
+            StyledRectangularShadow {
+                target: dialogCard
+                visible: Config.options.background.widgets.enableShadows ?? true
+                scale: dialogCard.scale
+                opacity: dialogCard.opacity
             }
 
             Rectangle {
@@ -97,17 +147,35 @@ Scope {
                 width: Math.min(680, parent.width * 0.9)
                 height: Math.min(560, parent.height * 0.85)
                 color: root.colCard
-                radius: Appearance.rounding.windowRounding
+                radius: Appearance.rounding.verylarge
+                transformOrigin: Item.Center
+
+                // Scale and opacity ride one driver whose spec is set inside the
+                // binding that writes it (DESIGN.md 2.9): enter decelerates, exit
+                // accelerates at half the duration (2.5), as AltTab's card does.
+                property int revealDuration: Appearance.animation.elementMoveFast.duration
+                property list<real> revealCurve: Appearance.animationCurves.emphasizedDecel
+                property real reveal: {
+                    dialogCard.revealDuration = notesWin.entering ? Appearance.animation.elementMoveFast.duration : Math.round(Appearance.animation.elementMoveFast.duration / 2);
+                    dialogCard.revealCurve = notesWin.entering ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel;
+                    return notesWin.entering ? 1 : 0;
+                }
+                Behavior on reveal {
+                    NumberAnimation {
+                        duration: dialogCard.revealDuration
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: dialogCard.revealCurve
+                    }
+                }
+                onRevealChanged: notesWin.finishExit()
+
+                scale: root.closedScale + (1 - root.closedScale) * dialogCard.reveal
+                opacity: dialogCard.reveal
 
                 // Stop click propagation to backdrop
                 MouseArea {
                     anchors.fill: parent
                     onClicked: mouse => mouse.accepted = true
-                }
-
-                StyledDropShadow {
-                    target: dialogCard
-                    visible: Config.options.background.widgets.enableShadows ?? true
                 }
 
                 ColumnLayout {
@@ -134,11 +202,23 @@ Scope {
                         }
 
                         RippleButton {
+                            id: closeButton
                             implicitWidth: 32
                             implicitHeight: 32
                             buttonRadius: Appearance.rounding.full
+                            // The card is the widget's colour, so its states are films of
+                            // the card's content colour, as PlayerControl's art button does.
                             colBackground: "transparent"
-                            colBackgroundHover: root.colCloseHover
+                            colBackgroundHover: "transparent"
+                            colRipple: ColorUtils.transparentize(root.colTitle, 0.9)
+                            colStateLayer: root.colTitle
+
+                            StateOverlay {
+                                anchors.fill: parent
+                                radius: closeButton.buttonRadius
+                                hover: closeButton.hovered && !closeButton.down
+                                contentColor: root.colTitle
+                            }
 
                             MaterialSymbol {
                                 anchors.centerIn: parent

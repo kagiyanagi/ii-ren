@@ -35,7 +35,6 @@ AbstractBackgroundWidget {
         colIcon: root.accentColor
         colTitle: root.textColorOnBg
         colClose: root.subtextColorOnBg
-        colCloseHover: Qt.rgba(root.textColorOnBg.r, root.textColorOnBg.g, root.textColorOnBg.b, 0.1)
     }
 
     StyledRectangularShadow {
