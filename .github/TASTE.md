@@ -58,7 +58,7 @@ answer to Windows 11, but §3, §4, §6 and §7 apply to it unchanged.
 3. **Allow one loud thing.** "Only one thing on screen is `colPrimary`, and it is round:
    the focused tile" [ii-sessionScreen]. The lock screen's confirm circle is the only
    saturated thing on it [ii-lock]. When the agent is blocked, the approval card is the
-   only loud thing on the page [ii-sidebarPolicies-hermes-composer]. Accent is a budget of
+   only loud thing on the page [ii-sidebarPolicies-agent-composer]. Accent is a budget of
    one.
 4. **Order things the way the task happens.** The translator runs top to bottom: the
    language bar, then the source, then the result. It used to read backwards
@@ -85,7 +85,7 @@ answer to Windows 11, but §3, §4, §6 and §7 apply to it unchanged.
 8. **Merge what belongs together; un-nest what does not.** Keep one level of subsection
    everywhere [settings-BarConfig, settings-HyprlandConfig]. General went from ten
    sections to eight [settings-GeneralConfig]. A section holding one switch folds into its
-   neighbour, and two places called Hermes became one [settings-HyprlandConfig,
+   neighbour, and two sections for the sidebar agent became one [settings-HyprlandConfig,
    settings-ServicesConfig]. Three sections pulled together with negative margins became
    one section [settings-QuickConfig].
 9. **Cut chrome down to what the reference has.** The power menu's title, instructions,
@@ -99,14 +99,14 @@ answer to Windows 11, but §3, §4, §6 and §7 apply to it unchanged.
     OSK rail bar, the line under the search field, the `---` rail entry and the `•` dots.
     The 2px seams between separately rounded rectangles counted too
     [cw-dialogs, ii-bar-cards, ii-dock, ii-onScreenKeyboard, ii-overview,
-    ii-sidebarPolicies-hermes-thread].
+    ii-sidebarPolicies-agent-thread].
 11. **Siblings read as one family.** Things that do the same job look and behave the same
     everywhere. The five sidebar dialogs share one row, one switch row and one status line
     [ii-sidebarDashboard-*]. The two freeze-the-screen surfaces put their FAB in the same
     place [ii-screenTranslator]. The three corner cards swipe away identically
     [ii-regionSelector]. The lock screen and the polkit dialog explain a failed password in
     the same order [ii-polkit]. Three in-file copies of one icon button became
-    `AgentIconButton` [ii-sidebarPolicies-hermes-panels]. For the vertical bar: "where the
+    `AgentIconButton` [ii-sidebarPolicies-agent-panels]. For the vertical bar: "where the
     two differ and the vertical one is not forced by its axis, the vertical one is wrong"
     [ii-verticalBar].
     The same applies to text fields and empty states [cohesion].
@@ -183,7 +183,7 @@ answer to Windows 11, but §3, §4, §6 and §7 apply to it unchanged.
 2. **Lists survive a poll.** A list fed by a service that replaces its array gets a keyed
    `ScriptModel`. Without one, every row rebuilds: carets drop, expanded rows fold shut and
    entrances replay [ii-sidebarDashboard-todo, ii-sidebarPolicies-continuity,
-   ii-sidebarPolicies-hermes-panels, ii-sidebarDashboard-wifiNetworks: keyed on SSID].
+   ii-sidebarPolicies-agent-panels, ii-sidebarDashboard-wifiNetworks: keyed on SSID].
 3. **Hover tints; it never takes focus.** A resting pointer must never show two
    "selected" things [ii-sessionScreen, ii-wallpaperSelector]. The one exception is Alt+Tab,
    where hovering a tile selects it, because that is exactly what the keyboard does there
@@ -222,7 +222,7 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
      the card's midpoint, not with where the edge clamp left the card
      [ii-desktopMenu, ii-dropover].
    - A card that gets clamped hangs off a zero-size pivot at the opener
-     [ii-sidebarDashboard-calendar, ii-sidebarPolicies-hermes-composer].
+     [ii-sidebarDashboard-calendar, ii-sidebarPolicies-agent-composer].
    - Bar popups grow from the bar edge, and dock menus from the dock edge.
    - Use the screen centre only when a keybind opened it and nothing on screen did
      [ii-sessionScreen, ii-cheatsheet, ii-overlay].
@@ -358,7 +358,7 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
 | Job | Use | Precedent |
 |---|---|---|
 | Empty state | `PagePlaceholder` | ii-sidebarPolicies-translator |
-| Fold or disclosure | `Revealer`, content built on first open and kept | ii-sidebarPolicies-hermes |
+| Fold or disclosure | `Revealer`, content built on first open and kept | ii-sidebarPolicies-agent |
 | Popover or menu | `ArrowPopupMotion` on a zero-size pivot | ii-sidebarDashboard-calendar |
 | Corner card dismissal | `SwipeToDismiss` | ii-fastPair |
 | Dialog | `WindowDialog`, `WindowDialogTitle`, `WindowDialogButtonRow`, `DialogButton` | ii-polkit |
