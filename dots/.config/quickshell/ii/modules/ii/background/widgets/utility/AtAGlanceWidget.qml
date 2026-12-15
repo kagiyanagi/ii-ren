@@ -51,7 +51,7 @@ AbstractBackgroundWidget {
     readonly property var dualData: AtAGlanceService.getTargetData(dualServiceKey)
 
     Behavior on implicitWidth {
-        NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 250; easing.type: Easing.OutCubic } // design-ok: no spatial token runs 250ms, and TASTE 9 rules out retiming
     }
 
     function triggerAction(serviceName) {
@@ -201,13 +201,14 @@ AbstractBackgroundWidget {
                     spacing: 2 * root.contentScale
 
                     // Line 1: Headline
-                    Text {
+                    StyledText {
                         Layout.fillWidth: true
                         text: root.currentData.title
                         color: Appearance.colors.colOnLayer0
                         font.family: Appearance.font.family.main
                         font.pixelSize: Math.round(19 * root.contentScale)
                         font.weight: Font.Bold
+                        font.variableAxes: ({ "wght": 700 })
                         elide: Text.ElideRight
                     }
 
@@ -238,13 +239,14 @@ AbstractBackgroundWidget {
                             }
                         }
 
-                        Text {
+                        StyledText {
                             Layout.fillWidth: true
                             text: root.currentData.subtitle
                             color: Appearance.colors.colOnLayer0
                             font.family: Appearance.font.family.main
                             font.pixelSize: Math.round(15 * root.contentScale)
                             font.weight: Font.DemiBold
+                            font.variableAxes: ({ "wght": 600 })
                             elide: Text.ElideRight
                             opacity: 0.90
                         }
@@ -274,13 +276,14 @@ AbstractBackgroundWidget {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 2 * root.contentScale
 
-                    Text {
+                    StyledText {
                         Layout.fillWidth: true
                         text: root.dualData.title
                         color: Appearance.colors.colOnLayer0
                         font.family: Appearance.font.family.main
                         font.pixelSize: Math.round(19 * root.contentScale)
                         font.weight: Font.Bold
+                        font.variableAxes: ({ "wght": 700 })
                         elide: Text.ElideRight
                     }
 
@@ -294,13 +297,14 @@ AbstractBackgroundWidget {
                             color: Appearance.colors.colOnLayer0
                         }
 
-                        Text {
+                        StyledText {
                             Layout.fillWidth: true
                             text: root.dualData.subtitle
                             color: Appearance.colors.colOnLayer0
                             font.family: Appearance.font.family.main
                             font.pixelSize: Math.round(15 * root.contentScale)
                             font.weight: Font.DemiBold
+                            font.variableAxes: ({ "wght": 600 })
                             elide: Text.ElideRight
                             opacity: 0.90
                         }

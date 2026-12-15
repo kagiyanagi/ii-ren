@@ -65,22 +65,20 @@ AbstractBackgroundWidget {
             RowLayout {
                 Layout.fillWidth: true
 
-                Text {
+                StyledText {
                     text: Translation.tr("MEMORY")
                     font.family: ndotFont.name
                     font.pixelSize: Math.round(13 * root.contentScale)
                     color: WidgetColorScheme.subtextColorOnBg
-                    renderType: Text.QtRendering
                 }
 
                 Item { Layout.fillWidth: true }
 
-                Text {
+                StyledText {
                     text: Math.round(root.ramUsagePct * 100) + "%"
                     font.family: ndotFont.name
                     font.pixelSize: Math.round(18 * root.contentScale)
                     color: root.useAccentColor ? WidgetColorScheme.accentColor : WidgetColorScheme.textColorOnBg
-                    renderType: Text.QtRendering
                 }
             }
 
@@ -118,7 +116,7 @@ AbstractBackgroundWidget {
 
                             Behavior on color {
                                 ColorAnimation {
-                                    duration: 250
+                                    duration: 250 // design-ok: no effects token runs 250ms, and TASTE 9 rules out retiming
                                     easing.type: Easing.OutCubic
                                 }
                             }
@@ -130,12 +128,11 @@ AbstractBackgroundWidget {
             Item { Layout.fillHeight: true }
 
             // Bottom Detail: e.g., "4.2 / 16.0 GB"
-            Text {
+            StyledText {
                 text: root.ramUsedGb + " / " + root.ramTotalGb + " GB"
                 font.family: ndotFont.name
                 font.pixelSize: Math.round(13 * root.contentScale)
                 color: WidgetColorScheme.subtextColorOnBg
-                renderType: Text.QtRendering
             }
         }
     }
