@@ -40,7 +40,8 @@ Item {
         anchors.verticalCenterOffset: -3
         width: 22
         height: 22
-        radius: 7
+        // The same token as LockSurface's proxy of this grip, so the two match.
+        radius: Appearance.rounding.verysmall
         color: resizeDragArea.dragging || resizeDragArea.containsMouse
             ? Appearance.colors.colPrimary
             : Appearance.colors.colSecondaryContainer
