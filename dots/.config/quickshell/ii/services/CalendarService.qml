@@ -292,14 +292,16 @@ Singleton {
         running: false
       }
 
-      function removeItem(item){
-        let taskToDelete =  item['content']
-
-        khalRemoveProcess.command = [ // currently only this hack is possible to delte without interactive shell issue:https://github.com/pimutils/khal/issues/603
-          "sqlite3",
-          String(StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]).replace("file://", "") + "/.local/share/khal/khal.db",
-          "DELETE FROM events WHERE item LIKE '%SUMMARY:" + taskToDelete + "%';"
-          ]
-          khalRemoveProcess.running = true
+    // khal cannot delete without a TTY (pimutils/khal#603), so the row goes from its db.
+    // Match the whole iCal SUMMARY line as a quoted literal: a LIKE pattern also hit
+    // "Meeting" when deleting "Meet", and a quote in the title broke out of the SQL.
+    function removeItem(item) {
+        const summary = "SUMMARY:" + String(item.content ?? "").replace(/\\/g, "\\\\")
+            .replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+        const line = "char(10) || '" + summary.replace(/'/g, "''") + "'";
+        khalRemoveProcess.command = ["sqlite3",
+            String(StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]).replace("file://", "") + "/.local/share/khal/khal.db",
+            `DELETE FROM events WHERE instr(item, ${line} || char(13, 10)) > 0 OR instr(item, ${line} || char(10)) > 0;`];
+        khalRemoveProcess.running = true;
     }
 }
