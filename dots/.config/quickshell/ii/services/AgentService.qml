@@ -354,89 +354,6 @@ Singleton {
     signal composerInsert(string text)
     signal composerRemove(string text)
 
-    /*
-     * Composer token -> { kind, name, send, paths, icon, thumb }. kind is image,
-     * file or folder; paths are the images it staged on the session; thumb is the
-     * picture a tile shows, empty for a file. A token is the name bracketed
-     * with U+2063, led by figure spaces the chip's icon sits on, and made of
-     * non-breaking characters so it never wraps; AgentAttachmentChips draws the
-     * chip behind it. Sending swaps it for `send`, which is what the model reads.
-     */
-    property var composerMarkers: ({})
-
-    function _addMarker(kind: string, name: string, send: string, paths: var): void {
-        const shown = name.length > 28 ? name.slice(0, 27) + "…" : name;
-        // Four figure spaces hold the icon and the gap after it; the one at the end is
-        // the chip's right padding. Spaces are U+202F, not U+00A0: a plain TextArea
-        // hands U+00A0 back as a plain space, which read as an edit inside the token
-        // and deleted it, so a second paste of one name never stayed.
-        const base = "\u2063\u2007\u2007\u2007\u2007" + shown.replace(/ /g, "\u202f").replace(/-/g, "\u2011");
-        let token = base + "\u2007\u2063";
-        for (let n = 2; root.composerMarkers[token]; n++)
-            token = `${base}\u2007${n}\u2007\u2063`;
-        root.composerMarkers = Object.assign({}, root.composerMarkers, { [token]: root._marker(kind, name, send, paths) });
-        root.attachedImages = [...root.attachedImages, ...paths];
-        root.composerInsert(token);
-    }
-
-    function _marker(kind: string, name: string, send: string, paths: var): var {
-        const icon = kind === "folder" ? "folder" : FileUtils.iconForFile(name);
-        const thumb = kind === "image" ? (paths[0] ?? "") : "";
-        return { kind, name, send, paths, icon, thumb };
-    }
-
-    /**
-     * A stored user turn, back as { text, attachments }: the text is what was sent,
-     * which is each chip's `send` -- `[Image: name]`, `@file:path`, `@folder:path`
-     * -- so the chips come back from the text alone. An image's pixels went to the
-     * agent, not into the text, so a restored image chip has no thumbnail.
-     * tools/check-agent-composer.py runs this.
-     */
-    function _restoredTurn(body: string): var {
-        const text = body.trim();
-        const attachments = [];
-        // An exec loop: the shell's JS engine has no matchAll
-        const refs = /\[Image: ([^\]\n]+)\]|@(file|folder):("[^"\n]+"|`[^`\n]+`|'[^'\n]+'|\S+)/g;
-        for (let match = refs.exec(text); match !== null; match = refs.exec(text)) {
-            if (attachments.some(item => item.send === match[0]))
-                continue;
-            if (match[1]) {
-                attachments.push(root._marker("image", match[1], match[0], []));
-            } else {
-                const path = match[3].replace(/^["'`]|["'`]$/g, "");
-                attachments.push(root._marker(match[2], match[2] === "folder" ? FileUtils.folderNameForPath(path) : FileUtils.fileNameForPath(path), match[0], []));
-            }
-        }
-        return { text, attachments };
-    }
-
-    /** The chip's text is gone from the composer: unstage what it carried. */
-    function dropMarker(token: string): void {
-        const marker = root.composerMarkers[token];
-        if (!marker)
-            return;
-        const next = Object.assign({}, root.composerMarkers);
-        delete next[token];
-        root.composerMarkers = next;
-        // The bridge detaches every copy of a path, so one pasted twice stays
-        // staged while the other chip holds it
-        const kept = Object.values(next).reduce((all, item) => all.concat(item.paths), []);
-        marker.paths.filter(path => !kept.includes(path))
-            .forEach(path => root.call("image.detach", { session_id: root.sessionId, path: path }, null));
-        root.attachedImages = root.attachedImages.filter(item => !marker.paths.includes(item) || kept.includes(item));
-    }
-
-    /** A tile's X: the chip leaves the composer, and what it carried the session. */
-    function removeMarker(token: string): void {
-        root.composerRemove(token);
-        root.dropMarker(token);
-    }
-
-    /** `text` with each chip swapped for what the model reads. */
-    function _expandMarkers(text: string): string {
-        return text.replace(/\u2063[^\u2063]*\u2063/g, token => root.composerMarkers[token]?.send ?? "");
-    }
-
     // ── Approvals ────────────────────────────────────────────────────────
 
     // Non-null while the agent is parked waiting for the user to allow a tool.
@@ -714,7 +631,7 @@ Singleton {
                 return; // No empty bubbles for rows that carry no prose.
 
             if (role === "user") {
-                const turn = root._restoredTurn(body);
+                const turn = composer.restoredTurn(body);
                 const userId = restored("user", turn.text);
                 root.messageByID[userId].attachments = turn.attachments;
                 root.messageByID[userId].done = true;
@@ -870,94 +787,26 @@ Singleton {
         root.rewindTo(userTurns[Math.max(0, userTurns.length - Math.max(1, count))], true);
     }
 
-    // ── Attachments ────────────────────────────────────────────────
-    //
-    // Images are staged with the bridge and go out with the next prompt.submit;
-    // anything else (a PDF included) is referenced by path, and the agent reads it
-    // with its own tools.
+    // ── Attachments (services/agent/AgentComposer.qml) ─────────────
 
-    property var attachedImages: []
-
-    function attachImage(path: string): void {
-        const clean = FileUtils.trimFileProtocol((path ?? "").trim());
-        if (clean.length === 0)
-            return;
-        if (root.sessionId.length === 0) {
-            root.addMessage(Translation.tr("Still connecting — try the attachment again in a moment."), root.interfaceRole);
-            return;
-        }
-        root.call("image.attach", { session_id: root.sessionId, path: clean }, (result, error) => {
-            if (error) {
-                // A non-image goes to file.attach instead, which hands back an
-                // @file: ref.
-                root._attachAsFile(clean, error.message ?? "");
-                return;
-            }
-            // A paste is written to a timestamped temp file, a name nobody chose
-            const file = FileUtils.fileNameForPath(clean);
-            const name = file.startsWith("agent-clip-") ? "image" + file.slice(file.lastIndexOf(".")) : file;
-            root._addMarker("image", name, `[Image: ${name}]`, [result.path ?? clean]);
-        });
+    AgentComposer {
+        id: composer
+        connection: root
+        sessionId: root.sessionId
+        onInserted: token => root.composerInsert(token)
+        onRemoved: token => root.composerRemove(token)
+        onNotice: text => root.addMessage(text, root.interfaceRole)
     }
 
-    function _attachAsFile(path: string, imageError: string): void {
-        root.call("file.attach", { session_id: root.sessionId, path: path }, (result, error) => {
-            // A folder fails both attaches. Asked here, it goes in as an @folder:
-            // reference, which the agent lists with its own tools.
-            if (error) {
-                const probe = root._isFolderProbe.createObject(root, { command: ["test", "-d", path] });
-                probe.exited.connect(code => {
-                    probe.destroy();
-                    if (code === 0) {
-                        const quoted = /[\s`"']/.test(path) ? `"${path}"` : path;
-                        root._addMarker("folder", FileUtils.folderNameForPath(path), `@folder:${quoted}`, []);
-                    } else {
-                        root.addMessage(imageError.length > 0 ? imageError : (error.message ?? Translation.tr("Could not attach that file")), root.interfaceRole);
-                    }
-                });
-                probe.running = true;
-                return;
-            }
-            // A staged file is referenced by text, not held as an attachment.
-            root._addMarker("file", FileUtils.fileNameForPath(path), (result.ref_text ?? result.path ?? "").toString(), []);
-        });
-    }
+    property alias composerMarkers: composer.markers
+    property alias attachedImages: composer.attachedImages
+    readonly property alias clipboardImageScript: composer.clipboardImageScript
 
-    property Component _isFolderProbe: Process {}
-
-    function detachAll(): void {
-        Object.keys(root.composerMarkers).forEach(token => root.removeMarker(token));
-    }
-
-    /**
-     * Attach the image on the clipboard; `onText` runs instead when it holds text.
-     * scripts/agent/clipboard-image.sh says which source wins and why.
-     */
-    function attachClipboardImage(onText: var): void {
-        if (clipboardImageProc.running)
-            return;
-        clipboardImageProc.onText = onText ?? null;
-        clipboardImageProc.command = [root.clipboardImageScript, Directories.tempImages, Cliphist.cliphistBinary];
-        clipboardImageProc.running = true;
-    }
-
-    readonly property string clipboardImageScript: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/agent/clipboard-image.sh"))
-
-    Process {
-        id: clipboardImageProc
-        property var onText: null
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const result = this.text.trim();
-                if (result === "text")
-                    clipboardImageProc.onText?.();
-                else if (result.length > 0)
-                    result.split("\n").forEach(line => root.attachImage(line.startsWith("file://") ? decodeURIComponent(line) : line));
-                else
-                    root.addMessage(Translation.tr("No image found in clipboard"), root.interfaceRole);
-            }
-        }
-    }
+    function dropMarker(token: string): void { composer.dropMarker(token); }
+    function removeMarker(token: string): void { composer.removeMarker(token); }
+    function attachImage(path: string): void { composer.attachImage(path); }
+    function detachAll(): void { composer.detachAll(); }
+    function attachClipboardImage(onText: var): void { composer.attachClipboardImage(onText); }
 
     // ── Sending ──────────────────────────────────────────────────────────
 
@@ -967,7 +816,7 @@ Singleton {
             return;
 
         // Expanded here, while the composer's clear cannot yet have unstaged them
-        const sent = root._expandMarkers(trimmed).trim();
+        const sent = composer.expand(trimmed).trim();
         root._newUserMessage(sent);
         root.composerMarkers = ({});
         if (sent.length > 0)

@@ -273,19 +273,21 @@ assert got["mid"].startswith('se<span style="letter-spacing:4px;">e</span> \u206
 
 # A plain TextArea hands U+00A0 back as a space, so a token holding one read as
 # an edit inside it and was deleted: a second paste of one name never stayed.
-assert "\\u00a0" not in block((H.parents[3] / "services/AgentService.qml").read_text(), "function _addMarker("), \
-    "AgentService._addMarker: a token holds U+00A0, which the composer reads back as a plain space"
+assert "\\u00a0" not in block((H.parents[3] / "services/agent/AgentComposer.qml").read_text(), "function _addMarker("), \
+    "AgentComposer._addMarker: a token holds U+00A0, which the composer reads back as a plain space"
 
 # node runs these, but the shell's JS engine has no matchAll, flatMap, flat,
 # replaceAll or at: one of them threw on every resumed chat and emptied it.
-for name in ("services/AgentService.qml", "modules/ii/sidebarPolicies/agent/AgentAttachmentChips.qml",
+service_files = ["services/AgentService.qml"] + sorted(str(f.relative_to(H.parents[3])) for f in (H.parents[3] / "services/agent").iterdir()
+                                                     if f.suffix in (".qml", ".js") and not f.name.endswith(".test.js"))
+for name in (*service_files, "modules/ii/sidebarPolicies/agent/AgentAttachmentChips.qml",
              "modules/ii/sidebarPolicies/agent/AgentAttachmentStrip.qml", "modules/ii/sidebarPolicies/agent/AgentMessage.qml"):
     found = re.findall(r"\.(matchAll|flatMap|flat|replaceAll|at)\(", (H.parents[3] / name).read_text())
     assert not found, f"{name}: {sorted(set(found))} do not exist in the shell's JS engine"
 
 # A resumed turn rebuilds its chips from the text that was sent, which is each
 # chip's `send` -- the agent stores exactly what it was given.
-svc_text = (H.parents[3] / "services/AgentService.qml").read_text()
+svc_text = (H.parents[3] / "services/agent/AgentComposer.qml").read_text()
 got = node(f"""
 const FileUtils = {{
     fileNameForPath: p => p.split("/").pop(),
@@ -294,15 +296,15 @@ const FileUtils = {{
 }};
 const root = {{}};
 root._marker = function (kind, name, send, paths) {{ {block(svc_text, "function _marker(")} }};
-root._restoredTurn = function (body) {{ {block(svc_text, "function _restoredTurn(")} }};
+root.restoredTurn = function (body) {{ {block(svc_text, "function restoredTurn(")} }};
 const body = "look [Image: shot.png] at @file:/x/tool-5.py and @file:/x/tool-5.py @folder:\\"/tmp/my dir\\" now\\n";
-console.log(JSON.stringify(root._restoredTurn(body)));
+console.log(JSON.stringify(root.restoredTurn(body)));
 """)
 assert got["text"] == 'look [Image: shot.png] at @file:/x/tool-5.py and @file:/x/tool-5.py @folder:"/tmp/my dir" now', \
-    f"AgentService._restoredTurn: the bubble is not the text that was sent: {got['text']!r}"
+    f"AgentComposer.restoredTurn: the bubble is not the text that was sent: {got['text']!r}"
 kinds = [(a["kind"], a["name"], a["thumb"]) for a in got["attachments"]]
 assert kinds == [("image", "shot.png", ""), ("file", "tool-5.py", ""), ("folder", "my dir", "")], \
-    f"AgentService._restoredTurn: a chip is missing, doubled or misread: {kinds}"
+    f"AgentComposer.restoredTurn: a chip is missing, doubled or misread: {kinds}"
 
 # Each file type's icon must exist in the older Material Symbols build, the one Qt
 # resolves the family to; a missing ligature renders as its name, not an icon.

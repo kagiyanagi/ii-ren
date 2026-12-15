@@ -33,7 +33,8 @@ used, handled = set(), set()
 for path in SHELL.rglob("*.qml"):
     if path in OWN:
         continue
-    text = path.read_text(errors="ignore")
+    # Code, not comments: a comment naming a private helper is not a use of it.
+    text = re.sub(r"/\*[\s\S]*?\*/|^\s*//.*$", "", path.read_text(errors="ignore"), flags=re.M)
     used.update(re.findall(r"\bAgentService\.(\w+)", text))
     # AssistContent holds the service as `service` and reads it through that.
     if re.search(r"property var service: AgentService\b", text):
