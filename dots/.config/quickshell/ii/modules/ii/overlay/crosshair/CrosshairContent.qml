@@ -32,20 +32,13 @@ Item {
         "1t": "outerLineThickness",
         "1o": "outerLineOffset",
     })
-    property var colorMap: ({
-        0: "#FFFFFF",
-        1: "#00FF00",
-        2: "#7FFF00",
-        3: "#DFFF00",
-        4: "#FFFF00",
-        5: "#00FFFF",
-        6: "#FF00FF",
-        7: "#FF0000"
-    })
+    // The crosshair code's colour indices 0-7; 8 means the code's own `u` colour.
+    // A game crosshair has to stay these exact colours over any scene, whatever the theme.
+    property var colorMap: ["#FFFFFF", "#00FF00", "#7FFF00", "#DFFF00", "#FFFF00", "#00FFFF", "#FF00FF", "#FF0000"] // design-ok: crosshair code palette
 
     // Raw props
     property int color: 0
-    property string colorCode: "#FFFFFF"
+    property string colorCode: root.colorMap[0]
     property bool outline: true
     property real outlineOpacity: 0.5
     property int outlineThickness: 1
@@ -111,7 +104,7 @@ Item {
     property color crosshairColor: {
         if (colorMap[color] !== undefined) return root.colorMap[color];
         if (color === 8) return colorCode;
-        return "#FFFFFF";
+        return root.colorMap[0];
     }
     property int borderWidth: outline ? outlineThickness : 0
     property color borderColor: ColorUtils.transparentize("black", 1 - root.outlineOpacity)
@@ -124,8 +117,6 @@ Item {
     property real outerLineTotalSize: (outerLineTotalOffset + root.outerLineLength + root.borderWidth) * 2
     implicitWidth: Math.max(centerDotTotalSize, innerLineTotalSize, outerLineTotalSize) + 2 // 2 for pixel correction
     implicitHeight: implicitWidth
-    // width: implicitWidth
-    // height: implicitHeight
 
     Rectangle {
         id: centerDot

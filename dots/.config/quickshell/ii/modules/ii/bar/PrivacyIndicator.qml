@@ -25,11 +25,13 @@ MouseArea {
 
     // Fixed like Android's own chip: green for what is recording you, blue for
     // location, so the meaning doesn't shift when the wallpaper theme does.
+    readonly property var recordingChipColors: ["#10DB5C", "#00450E"] // design-ok: Android 17 privacy chip
+    readonly property var locationChipColors: ["#1589FA", "#00136E"] // design-ok: Android 17 privacy chip
     readonly property var chipColors: ({
-            "microphone": ["#10DB5C", "#00450E"],
-            "camera": ["#10DB5C", "#00450E"],
-            "screen": ["#10DB5C", "#00450E"],
-            "location": ["#1589FA", "#00136E"]
+            "microphone": recordingChipColors,
+            "camera": recordingChipColors,
+            "screen": recordingChipColors,
+            "location": locationChipColors
         })
     readonly property var chipIcons: ({
             "microphone": "mic",
