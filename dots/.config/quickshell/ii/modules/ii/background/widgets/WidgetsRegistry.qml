@@ -24,7 +24,7 @@ Singleton {
             "widgetId": "pc_notes",
             "name": Translation.tr("Legacy notes (PC)"),
             "category": "Utility",
-            "qmlPath": Qt.resolvedUrl("pc_widgets/notes/NotesWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("utility/PcNotesWidget.qml"),
             "icon": "edit_note",
             "description": Translation.tr("Legacy end4-pC notes"),
             "configPage": ""
@@ -33,7 +33,7 @@ Singleton {
             "widgetId": "pc_resources",
             "name": Translation.tr("Legacy resources (PC)"),
             "category": "System",
-            "qmlPath": Qt.resolvedUrl("pc_widgets/resources/ResourcesWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("system/PcResourcesWidget.qml"),
             "icon": "memory",
             "description": Translation.tr("Legacy end4-pC resources"),
             "configPage": ""
@@ -42,7 +42,7 @@ Singleton {
             "widgetId": "pc_media",
             "name": Translation.tr("Legacy media (PC)"),
             "category": "Media",
-            "qmlPath": Qt.resolvedUrl("pc_widgets/media/MediaWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("media/PcMediaWidget.qml"),
             "icon": "play_circle",
             "description": Translation.tr("Legacy end4-pC media"),
             "configPage": ""
@@ -412,7 +412,7 @@ Singleton {
             "widgetId": "date_default",
             "name": Translation.tr("Date card"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/DateWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/DateWidget.qml"),
             "icon": "calendar_today",
             "description": Translation.tr("A simple card showing current month and day."),
             "configPage": "widgets/DateDesktopWidgetConfig.qml"
@@ -421,7 +421,7 @@ Singleton {
             "widgetId": "calendar_minimal",
             "name": Translation.tr("Calendar minimal 1x1"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarMinimalWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarMinimalWidget.qml"),
             "icon": "calendar_month",
             "description": Translation.tr("A clean 1x1 calendar widget with weekday, day number, and month name."),
             "configPage": "widgets/DesktopCalendarMinimalWidgetConfig.qml"
@@ -430,7 +430,7 @@ Singleton {
             "widgetId": "calendar_grid",
             "name": Translation.tr("Calendar month grid 2x1"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarGrid2x1Widget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarGrid2x1Widget.qml"),
             "icon": "calendar_month",
             "description": Translation.tr("A 2x1 calendar widget with date hero on left and full month grid on right."),
             "configPage": "widgets/DesktopCalendarGrid2x1Config.qml"
@@ -439,7 +439,7 @@ Singleton {
             "widgetId": "calendar_agenda",
             "name": Translation.tr("Calendar agenda 1x1"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarAgendaWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarAgendaWidget.qml"),
             "icon": "event",
             "description": Translation.tr("A 1x1 agenda calendar widget displaying week strip, khal events list, and bottom vertical fade."),
             "configPage": "widgets/DesktopCalendarAgendaConfig.qml"
@@ -448,7 +448,7 @@ Singleton {
             "widgetId": "calendar_next_event",
             "name": Translation.tr("Calendar next event 2x1"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarNextEventWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarNextEventWidget.qml"),
             "icon": "event",
             "description": Translation.tr("A 2x1 calendar widget with day info, time until next event, event cards, and IPC floating add button."),
             "configPage": "widgets/DesktopCalendarNextEventConfig.qml"
@@ -457,7 +457,7 @@ Singleton {
             "widgetId": "calendar_pill",
             "name": Translation.tr("Calendar pill 1x0.5"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarPillWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarPillWidget.qml"),
             "icon": "calendar_today",
             "description": Translation.tr("A 1x0.5 compact pill calendar widget displaying weekday name and day number in colPrimary circle."),
             "configPage": "widgets/DesktopCalendarPillConfig.qml"
@@ -466,7 +466,7 @@ Singleton {
             "widgetId": "calendar_upcoming_3days",
             "name": Translation.tr("Calendar upcoming 3 days 1x1"),
             "category": "Date",
-            "qmlPath": Qt.resolvedUrl("DateWidget/CalendarUpcoming3DaysWidget.qml"),
+            "qmlPath": Qt.resolvedUrl("date/CalendarUpcoming3DaysWidget.qml"),
             "icon": "calendar_view_day",
             "description": Translation.tr("A 1x1 calendar widget listing events for the next 3 days with (+) add button on current day."),
             "configPage": "widgets/DesktopCalendarUpcoming3DaysConfig.qml"
