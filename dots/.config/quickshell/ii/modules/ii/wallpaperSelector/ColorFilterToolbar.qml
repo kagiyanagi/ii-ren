@@ -35,55 +35,18 @@ Toolbar {
         onSelected: newValue => {
             wallpaperSelectorContent.activeColorFilter = newValue
         }
-        options: [ 
-            {
-                displayName: "",
-                shape: "Pill",
-                value: "#ed3802", // we use different values for the filters than the actual colors shown on the buttons 
-                color: "#c63c1f"  // to have warmer colors on the UI, but still have the filters work correctly 
-            }, 
-            {
-                displayName: "",
-                shape: "Pentagon",
-                value: "#f4a40e",
-                color: "#c88a1a"
-            }, 
-            {
-                displayName: "",
-                shape: "Sunny",
-                value: "#f8e115",
-                color: "#c6b21a"
-            }, 
-            {
-                displayName: "",
-                shape: "Bun",
-                value: "#8CD65E",
-                color: "#3fa34d"
-            }, 
-            {
-                displayName: "",
-                shape: "PixelCircle",
-                value: "#2c94fa",
-                color: "#3a7bd5"
-            }, 
-            {
-                displayName: "",
-                shape: "Arch",
-                value: "#831cd7",
-                color: "#6e3ac7"
-            },
-            {
-                displayName: "",
-                shape: "Heart",
-                value: "#f454b1",
-                color: "#c94a8a"
-            },
-            {
-                displayName: "",
-                shape: "Cookie7Sided",
-                value: "#a7a7a9",
-                color: "#8c8c8f"
-            }
+        // Fixed hues, not theme roles: filtering by colour needs a real red, green and
+        // blue. `value` is what wallpapers are matched against; `color` is the swatch
+        // drawn, a warmer take on it so the row sits better in the UI.
+        options: [
+            { displayName: "", shape: "Pill", value: "#ed3802", color: "#c63c1f" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Pentagon", value: "#f4a40e", color: "#c88a1a" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Sunny", value: "#f8e115", color: "#c6b21a" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Bun", value: "#8CD65E", color: "#3fa34d" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "PixelCircle", value: "#2c94fa", color: "#3a7bd5" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Arch", value: "#831cd7", color: "#6e3ac7" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Heart", value: "#f454b1", color: "#c94a8a" }, // design-ok: a hue to filter by
+            { displayName: "", shape: "Cookie7Sided", value: "#a7a7a9", color: "#8c8c8f" } // design-ok: a hue to filter by
         ]
-    }       
+    }
 }

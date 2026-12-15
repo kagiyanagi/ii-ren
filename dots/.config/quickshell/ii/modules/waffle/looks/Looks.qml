@@ -29,66 +29,64 @@ Singleton {
     function applyContentTransparency(col) {
         return ColorUtils.applyAlpha(col, 1 - root.contentTransparency)
     }
-    // design-ok: Windows 11 Fluent design token
+    // Waffle's token source: the Windows 11 Fluent palette, which Appearance
+    // cannot express. Tagged per line because the design check reads one line.
     lightColors: QtObject {
         id: lightColors
-        // design-ok: Windows 11 Fluent light color palette
-        property color bgPanelBody: "#F2F2F2"
-        property color bgPanelSeparator: "#E0E0E0"
-        property color bg0: "#EEEEEE"
-        property color bg0Border: '#BEBEBE'
-        property color bg1Base: "#F7F7F7"
-        property color bg1: "#F7F7F7"
-        property color bg1Hover: "#F7F7F7"
-        property color bg1Active: '#EFEFEF'
-        property color bg1Border: '#E9E9E9'
-        property color bg2: "#FBFBFB"
-        property color bg2Base: "#FBFBFB"
-        property color bg2Hover: '#ffffff'
-        property color bg2Active: '#eeeeee'
-        property color bg2Border: '#E0E0E0'
+        property color bgPanelBody: "#F2F2F2" // design-ok: Fluent palette
+        property color bgPanelSeparator: "#E0E0E0" // design-ok: Fluent palette
+        property color bg0: "#EEEEEE" // design-ok: Fluent palette
+        property color bg0Border: '#BEBEBE' // design-ok: Fluent palette
+        property color bg1Base: "#F7F7F7" // design-ok: Fluent palette
+        property color bg1: "#F7F7F7" // design-ok: Fluent palette
+        property color bg1Hover: "#F7F7F7" // design-ok: Fluent palette
+        property color bg1Active: '#EFEFEF' // design-ok: Fluent palette
+        property color bg1Border: '#E9E9E9' // design-ok: Fluent palette
+        property color bg2: "#FBFBFB" // design-ok: Fluent palette
+        property color bg2Base: "#FBFBFB" // design-ok: Fluent palette
+        property color bg2Hover: '#ffffff' // design-ok: Fluent palette
+        property color bg2Active: '#eeeeee' // design-ok: Fluent palette
+        property color bg2Border: '#E0E0E0' // design-ok: Fluent palette
         property color subfg: "#9E000000" // design-ok: WinUI TextFillColorSecondary
         property color fg: "#E4000000" // design-ok: WinUI TextFillColorPrimary
-        property color fg1: "#626262"
-        property color inactiveIcon: "#C4C4C4"
-        property color controlBgInactive: '#555458'
-        property color controlBg: '#807F85'
-        property color controlBgHover: '#57575B'
-        property color controlFg: "#FFFFFF"
-        property color accentUnfocused: "#848484"
-        property color link: "#235CCF"
+        property color fg1: "#626262" // design-ok: Fluent palette
+        property color inactiveIcon: "#C4C4C4" // design-ok: Fluent palette
+        property color controlBgInactive: '#555458' // design-ok: Fluent palette
+        property color controlBg: '#807F85' // design-ok: Fluent palette
+        property color controlBgHover: '#57575B' // design-ok: Fluent palette
+        property color controlFg: "#FFFFFF" // design-ok: Fluent palette
+        property color accentUnfocused: "#848484" // design-ok: Fluent palette
+        property color link: "#235CCF" // design-ok: Fluent palette
         property color critical: "#C42B1C" // design-ok: WinUI SystemFillColorCritical
         property color caution: "#9D5D00" // design-ok: WinUI SystemFillColorCaution
         property color inputBg: ColorUtils.transparentize(bg0, 0.4)
     }
-    // design-ok: Windows 11 Fluent design token
     darkColors: QtObject {
         id: darkColors
-        // design-ok: Windows 11 Fluent dark color palette
-        property color bgPanelBody: '#242424'
-        property color bgPanelSeparator: "#191919"
-        property color bg0: "#1C1C1C"
-        property color bg0Border: "#404040"
-        property color bg1Base: '#2C2C2C'
-        property color bg1: '#2C2C2C'
-        property color bg1Hover: "#292929"
-        property color bg1Active: '#252525'
-        property color bg1Border: '#bebebe'
-        property color bg2Base: "#313131"
-        property color bg2: '#313131'
-        property color bg2Hover: '#363636'
-        property color bg2Active: '#2B2B2B'
-        property color bg2Border: '#404040'
+        property color bgPanelBody: '#242424' // design-ok: Fluent palette
+        property color bgPanelSeparator: "#191919" // design-ok: Fluent palette
+        property color bg0: "#1C1C1C" // design-ok: Fluent palette
+        property color bg0Border: "#404040" // design-ok: Fluent palette
+        property color bg1Base: '#2C2C2C' // design-ok: Fluent palette
+        property color bg1: '#2C2C2C' // design-ok: Fluent palette
+        property color bg1Hover: "#292929" // design-ok: Fluent palette
+        property color bg1Active: '#252525' // design-ok: Fluent palette
+        property color bg1Border: '#bebebe' // design-ok: Fluent palette
+        property color bg2Base: "#313131" // design-ok: Fluent palette
+        property color bg2: '#313131' // design-ok: Fluent palette
+        property color bg2Hover: '#363636' // design-ok: Fluent palette
+        property color bg2Active: '#2B2B2B' // design-ok: Fluent palette
+        property color bg2Border: '#404040' // design-ok: Fluent palette
         property color subfg: "#C5FFFFFF" // design-ok: WinUI TextFillColorSecondary
         property color fg: "#FFFFFF" // design-ok: WinUI TextFillColorPrimary
-        property color fg1: "#D1D1D1"
-        property color inactiveIcon: "#494949"
-        property color controlBgInactive: "#CDCECF"
-        property color controlBg: "#9B9B9B"
-        property color controlBgHover: "#CFCED1"
-        property color controlFg: "#454545"
-        property color accentUnfocused: "#989898"
-        property color link: "#A7C9FC"
+        property color fg1: "#D1D1D1" // design-ok: Fluent palette
+        property color inactiveIcon: "#494949" // design-ok: Fluent palette
+        property color controlBgInactive: "#CDCECF" // design-ok: Fluent palette
+        property color controlBg: "#9B9B9B" // design-ok: Fluent palette
+        property color controlBgHover: "#CFCED1" // design-ok: Fluent palette
+        property color controlFg: "#454545" // design-ok: Fluent palette
+        property color accentUnfocused: "#989898" // design-ok: Fluent palette
+        property color link: "#A7C9FC" // design-ok: Fluent palette
         property color critical: "#FF99A4" // design-ok: WinUI SystemFillColorCritical
         property color caution: "#FCE100" // design-ok: WinUI SystemFillColorCaution
         property color inputBg: ColorUtils.transparentize(darkColors.bg0, 0.5)
