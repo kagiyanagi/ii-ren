@@ -74,7 +74,7 @@ AbstractBackgroundWidget {
             id: topHeader
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.margins: 18
+            anchors.margins: 18 // design-ok: the same 18 as the card's windowRounding corner
             spacing: 6
 
             // AM/PM Chip

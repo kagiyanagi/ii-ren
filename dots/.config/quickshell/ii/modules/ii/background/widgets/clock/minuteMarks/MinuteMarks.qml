@@ -9,6 +9,9 @@ Item {
     property string style: Config.options.background.widgets.clock_cookie.dialNumberStyle // "dots", "numbers", "full", "hide"
     property string dateStyle : Config.options.background.widgets.clock_cookie.dateStyle
 
+    // Dots, lines and shapes rest 12px inside their loader and start 34px
+    // further in, so they grow outward as they fade in.
+
     // 12 Dots
     FadeLoader {
         id: dotsLoader
@@ -19,7 +22,7 @@ Item {
         shown: root.style === "dots"
         sourceComponent: Dots {
             color: root.color
-            margins: 46 - dotsLoader.opacity * 34
+            margins: 12 + 34 * (1 - dotsLoader.opacity)
         }
     }
 
@@ -45,7 +48,7 @@ Item {
         shown: root.style === "full"
         sourceComponent: Lines {
             color: root.color
-            margins: 46 - linesLoader.opacity * 34
+            margins: 12 + 34 * (1 - linesLoader.opacity)
         }
     }
 
@@ -59,7 +62,7 @@ Item {
         shown: root.style === "shapes"
         sourceComponent: Shapes {
             color: root.color
-            margins: 46 - shapesLoader.opacity * 34
+            margins: 12 + 34 * (1 - shapesLoader.opacity)
         }
     }
     

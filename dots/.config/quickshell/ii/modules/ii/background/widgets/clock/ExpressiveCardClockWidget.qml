@@ -148,7 +148,7 @@ AbstractBackgroundWidget {
                 Layout.alignment: Qt.AlignLeft
 
                 Row {
-                    spacing: 1
+                    spacing: 1 // design-ok: a kerning nudge between the temperature and its degree sign
                     StyledText {
                         text: root.tempStr
                         font.pixelSize: Math.round(root.height * 0.20)

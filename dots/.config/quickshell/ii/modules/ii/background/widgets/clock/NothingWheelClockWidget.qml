@@ -80,7 +80,7 @@ AbstractBackgroundWidget {
             anchors.top: parent.top
             anchors.leftMargin: 20
             anchors.rightMargin: 20
-            anchors.topMargin: 18
+            anchors.topMargin: 18 // design-ok: the face's own top inset, 2px under its 20px sides
             spacing: 0
 
             DayColumn {
@@ -114,7 +114,7 @@ AbstractBackgroundWidget {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
-                spacing: 5
+                spacing: 5 // design-ok: the page dots' own pitch, as drawn
 
                 Rectangle {
                     width: 6

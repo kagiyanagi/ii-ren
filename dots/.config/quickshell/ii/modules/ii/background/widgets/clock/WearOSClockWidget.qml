@@ -367,7 +367,7 @@ AbstractBackgroundWidget {
                 // Inner filled pill with spacing (gap)
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 3.5
+                    anchors.margins: 3.5 // design-ok: the gap between the outlined pill and its fill, as drawn
                     radius: height / 2
                     color: Appearance.colors.colPrimaryContainer
 

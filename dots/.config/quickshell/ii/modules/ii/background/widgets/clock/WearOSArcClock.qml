@@ -486,7 +486,7 @@ Item {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: -parent.width * 0.25
             anchors.verticalCenterOffset: parent.height * 0.20
-            spacing: 1
+            spacing: 1 // design-ok: value and icon stacked tight inside the arc gauge, as drawn
             z: 2
             visible: root.cfgLeftComp !== "none"
 
@@ -529,7 +529,7 @@ Item {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: parent.width * 0.27
             anchors.verticalCenterOffset: -parent.height * 0.02
-            spacing: 1
+            spacing: 1 // design-ok: value and icon stacked tight inside the arc gauge, as drawn
             z: 2
             visible: root.cfgRightComp !== "none"
 

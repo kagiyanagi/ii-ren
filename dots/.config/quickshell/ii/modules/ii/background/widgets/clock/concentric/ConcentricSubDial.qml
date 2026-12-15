@@ -45,7 +45,7 @@ Item {
 
         Row {
             anchors.centerIn: parent
-            spacing: 3
+            spacing: 3 // design-ok: icon-to-label gap inside the small complication, as drawn
 
             MaterialSymbol {
                 text: "sunny"
