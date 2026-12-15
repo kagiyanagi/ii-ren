@@ -14,8 +14,10 @@ Item {
     }
     readonly property bool isVertical: dockEffectivePosition === "left" || dockEffectivePosition === "right"
     property real marginScale: 0.3
+    // design-ok: drawn only for a Line/Dot the user's config picked (TASTE.md 9)
     property color color: Appearance.colors.colOutlineVariant
-    readonly property string style: Config.options?.dock?.separatorStyle ?? "Line"
+    // Empty, like Config's own default: whitespace unless a style was chosen.
+    readonly property string style: Config.options?.dock?.separatorStyle ?? "Empty"
 
     Rectangle {
         id: line

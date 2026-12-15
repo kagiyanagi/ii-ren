@@ -45,9 +45,9 @@ TabBar {
 
         // The active indicator's track, not a section divider: M3's tab anatomy
         // draws the full-width line the indicator rides on, and 5.5 is about
-        // separators between content groups. It stays 1px colOutlineVariant.
+        // separators between content groups.
         Rectangle {
-            id: tabBarBottomBorder
+            id: indicatorTrack
             z: 9998
             anchors.bottom: parent.bottom
             height: 1
@@ -55,7 +55,7 @@ TabBar {
                 left: parent.left
                 right: parent.right
             }
-            color: Appearance.colors.colOutlineVariant
+            color: Appearance.colors.colOutlineVariant // design-ok: the tab indicator's track
         }
     }
 }
