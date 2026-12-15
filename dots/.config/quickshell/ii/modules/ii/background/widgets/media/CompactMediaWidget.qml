@@ -86,7 +86,7 @@ AbstractBackgroundWidget {
                     text: root.trackTitle
                     color: root.colTextOnOne
                     font.family: Appearance.font.family.main
-                    font.pixelSize: Appearance.font.pixelSize.display
+                    font.pixelSize: 34 // design-ok: hero track title; no step fits (hugeass 23, display 36)
                     font.weight: Font.Black
                     font.variableAxes: ({ "wght": 900, "wdth": 145 })
                     elide: Text.ElideRight
@@ -103,7 +103,7 @@ AbstractBackgroundWidget {
                     text: root.trackArtist
                     color: root.colSubtextOnOne
                     font.family: Appearance.font.family.main
-                    font.pixelSize: 14 // M3 bodyMedium
+                    font.pixelSize: Appearance.font.pixelSize.small
                     font.weight: Font.Light
                     font.variableAxes: ({ "wght": 300 })
                     elide: Text.ElideRight

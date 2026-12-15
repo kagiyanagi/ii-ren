@@ -145,7 +145,7 @@ AbstractBackgroundWidget {
                 text: root.trackTitle.toUpperCase()
                 color: root.colText
                 font.family: ledFont.name
-                font.pixelSize: 28 // M3 headlineMedium
+                font.pixelSize: 28 // design-ok: decorative LED dot-matrix title, not a type role
                 font.weight: Font.Light
                 elide: Text.ElideRight
                 Layout.bottomMargin: -6
@@ -186,6 +186,7 @@ AbstractBackgroundWidget {
                         Image {
                             id: albumArtImage
                             anchors.fill: parent
+                            anchors.margins: 1 // design-ok: optical inset under the half-transparent ring
                             source: playback.artSource
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true

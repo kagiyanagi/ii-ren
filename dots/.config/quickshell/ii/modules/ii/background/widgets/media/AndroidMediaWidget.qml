@@ -408,7 +408,7 @@ AbstractBackgroundWidget {
                                 visible: !LyricsService.hasSyncedLines
                                 anchors.fill: parent
                                 font.family: Appearance.font.family.main
-                                font.pixelSize: 24 // M3 headlineSmall
+                                font.pixelSize: Appearance.font.pixelSize.hugeass
                                 font.weight: Font.Black
                                 font.styleName: "Rounded"
                                 color: root.artTextColor
@@ -471,7 +471,7 @@ AbstractBackgroundWidget {
                                     StyledText {
                                         Layout.fillWidth: true
                                         font.family: Appearance.font.family.main
-                                        font.pixelSize: 14 // M3 bodyMedium
+                                        font.pixelSize: Appearance.font.pixelSize.small
                                         font.weight: Font.Normal
                                         color: root.subtextColorOnBg
                                         text: Translation.tr("Play music or video to start")
