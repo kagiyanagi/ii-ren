@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The read-aloud player goes where it is told, in Qt itself.
 
-AgentService's reader holds one part's clip at a time and is moved about the
-reading: a clip loaded to start mid-way, a seek back within it, a hold and a
-release, a switch to another clip while one plays. Qt's MediaPlayer drops a
-seek issued while a clip is loading and, switching sources mid-play, reports
+services/agent/ReadingPlayer.qml holds one part's clip at a time and is moved
+about the reading: a clip loaded to start mid-way, a seek back within it, a hold
+and a release, a switch to another clip while one plays. Qt's MediaPlayer drops
+a seek issued while a clip is loading and, switching sources mid-play, reports
 the old clip loaded first (measured, Qt 6.12), so none of that can be taken on
-trust from tools/check-read-aloud-queue.py's stand-in player. This lifts the
-reader component out of services/AgentService.qml as it is, mutes its output,
-drives it through a real MediaPlayer over two generated tones, and asserts:
+trust from tools/check-read-aloud-queue.py's stand-in player. This builds the
+component itself, muted, drives it through a real MediaPlayer over two
+generated tones, and asserts:
 
 - a clip loaded to start at 1200 ms plays from there, and its MarkClock marks
   the word there;
@@ -35,16 +35,7 @@ import wave
 from pathlib import Path
 
 SHELL = Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii"
-SERVICE = (SHELL / "services/AgentService.qml").read_text()
 probe = SHELL / f".probe-reading-player-{os.getpid()}.qml"
-
-start = SERVICE.index("        sourceComponent: Item {\n            id: reader")
-end = SERVICE.index("\n    }\n", SERVICE.index("id: resumeFade", start))
-reader = SERVICE[start + len("        sourceComponent: "):end].rstrip()
-assert reader.endswith("}"), "the reader component no longer ends where expected"
-# Muted: the check must not be heard.
-reader, n = re.subn(r"(id: readerOutput\n)", r"\1muted: true\n", reader)
-assert n == 1, "the reader's AudioOutput is gone"
 
 with tempfile.TemporaryDirectory() as tmp:
     tones = []
@@ -69,19 +60,18 @@ ShellRoot {
     id: shell
     property var log: []
     property var ended: []
-    // What the reader asks of the service.
-    QtObject {
-        id: root
-        // A word every 500 ms in each clip.
-        property var _speakClips: [
-            { path: "TONE_A", marks: [[0, 0], [500, 10], [1000, 20], [1500, 30], [2000, 40], [2500, 50]] },
-            { path: "TONE_B", marks: [[0, 0], [1000, 7], [2000, 14]] }
-        ]
-        function _partEnded(index) { shell.ended.push([Date.now(), index]); }
-    }
     Loader {
         id: host
-        sourceComponent: READER
+        sourceComponent: ReadingPlayer {
+            // Muted: the check must not be heard.
+            muted: true
+            // A word every 500 ms in each clip.
+            clips: [
+                { path: "TONE_A", marks: [[0, 0], [500, 10], [1000, 20], [1500, 30], [2000, 40], [2500, 50]] },
+                { path: "TONE_B", marks: [[0, 0], [1000, 7], [2000, 14]] }
+            ]
+            onPartEnded: index => shell.ended.push([Date.now(), index])
+        }
     }
     function note(label) {
         const r = host.item;
@@ -124,7 +114,7 @@ ShellRoot {
         }
     }
 }
-""".replace("READER", reader).replace("TONE_A", tones[0]).replace("TONE_B", tones[1]))
+""".replace("TONE_A", tones[0]).replace("TONE_B", tones[1]))
     try:
         out = subprocess.run(["timeout", "30", "qs", "-p", str(probe), "--no-color"], capture_output=True, text=True).stdout
     finally:
