@@ -206,6 +206,8 @@ Item {
         clip: true
 
         Behavior on color {
+            // design-ok: the face's own 250ms swap to and from black; no effects
+            // token runs 250ms, and existing motion is not retimed (TASTE.md 9)
             ColorAnimation { duration: 250 }
         }
 

@@ -95,7 +95,7 @@ Item {
 
         RotationAnimation on rotation {
             running: Config.options.background.widgets.clock_cookie.constantlyRotate
-            duration: 30000
+            duration: 30000 // design-ok: one turn every 30s, a rotation rate, not a transition
             easing.type: Easing.Linear
             loops: Animation.Infinite
             from: 360

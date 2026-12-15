@@ -89,6 +89,8 @@ AbstractBackgroundWidget {
 
         Behavior on opacity {
             NumberAnimation {
+                // design-ok: the bezel's own 300ms fade; no effects token runs
+                // 300ms, and existing motion is not retimed (TASTE.md 9)
                 duration: 300
             }
         }

@@ -22,7 +22,7 @@ Item {
         enabled: Config.options.background.widgets.clock_cookie.constantlyRotate // Animating every second is expensive...
         animation: RotationAnimation {
             direction: RotationAnimation.Clockwise
-            duration: 1000 // 1 second
+            duration: 1000 // design-ok: one tick a second, so the hand sweeps from tick to tick
             easing.type: Easing.InOutQuad
         }
     }
