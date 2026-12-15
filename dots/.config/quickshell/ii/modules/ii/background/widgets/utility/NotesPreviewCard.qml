@@ -20,8 +20,18 @@ Rectangle {
     radius: Appearance.rounding.windowRounding
     color: WidgetColorScheme.innerShapeColor
 
-    MouseArea {
+    StateOverlay {
         anchors.fill: parent
+        radius: root.radius
+        hover: cardArea.containsMouse && !cardArea.pressed
+        press: cardArea.pressed
+        contentColor: WidgetColorScheme.textColorOnBg
+    }
+
+    MouseArea {
+        id: cardArea
+        anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: root.openRequested(root.index)
     }

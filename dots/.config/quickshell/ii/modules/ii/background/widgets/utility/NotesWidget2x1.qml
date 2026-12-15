@@ -92,6 +92,7 @@ AbstractBackgroundWidget {
                     }
 
                     RippleButton {
+                        id: newNoteButton
                         implicitWidth: 32
                         implicitHeight: 32
                         buttonRadius: Appearance.rounding.small
@@ -106,7 +107,7 @@ AbstractBackgroundWidget {
                             color: root.onAccentColor
                         }
 
-                        onClicked: popup.open()
+                        onClicked: popup.open(undefined, newNoteButton)
                     }
                 }
 
@@ -122,10 +123,11 @@ AbstractBackgroundWidget {
                     model: notesList.tabs
 
                     delegate: NotesPreviewCard {
+                        id: previewCard
                         width: notesListView.width
                         height: notesListView.height * 0.75
                         notes: notesList
-                        onOpenRequested: index => popup.open(index)
+                        onOpenRequested: index => popup.open(index, previewCard)
                     }
                 }
             }

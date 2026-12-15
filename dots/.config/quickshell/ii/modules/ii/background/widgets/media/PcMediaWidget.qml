@@ -95,9 +95,12 @@ AbstractBackgroundWidget {
         text: playButton.player.isPlaying ? "pause" : "play_arrow"
         fill: 1
 
+        // Never under the 32px minimum, without growing the shape (DESIGN.md 3.4).
         MouseArea {
             id: playArea
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: Math.max(parent.width, 32)
+            height: Math.max(parent.height, 32)
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: playButton.rightClickSkips ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
@@ -198,23 +201,37 @@ AbstractBackgroundWidget {
                     spacing: 4
                     visible: playback.hasPlayer
 
-                    RippleButton {
+                    // A 26px slot; the button overhangs it to the 32px minimum (DESIGN.md 3.4).
+                    Item {
                         implicitWidth: 26
                         implicitHeight: 26
-                        buttonRadius: Appearance.rounding?.full ?? 999
-                        colBackground: "transparent"
-                        // design-ok: a white state layer over the darkened art, not a scheme role
-                        colBackgroundHover: ColorUtils.transparentize("#ffffff", 0.8)
-                        // design-ok: as above
-                        colRipple: ColorUtils.transparentize("#ffffff", 0.7)
-                        downAction: () => playback.previous()
 
-                        MaterialSymbol {
+                        RippleButton {
+                            id: previousButton
                             anchors.centerIn: parent
-                            text: "skip_previous"
-                            iconSize: 16
-                            fill: 1
-                            color: Appearance.colors.colPrimary
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: "transparent"
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.9)
+                            colStateLayer: Appearance.colors.colPrimary
+                            downAction: () => playback.previous()
+
+                            StateOverlay {
+                                anchors.fill: parent
+                                radius: previousButton.buttonRadius
+                                hover: previousButton.hovered && !previousButton.down
+                                contentColor: Appearance.colors.colPrimary
+                            }
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "skip_previous"
+                                iconSize: 16
+                                fill: 1
+                                color: Appearance.colors.colPrimary
+                            }
                         }
                     }
 
@@ -224,23 +241,37 @@ AbstractBackgroundWidget {
                         padding: 6
                     }
 
-                    RippleButton {
+                    // A 26px slot; the button overhangs it to the 32px minimum (DESIGN.md 3.4).
+                    Item {
                         implicitWidth: 26
                         implicitHeight: 26
-                        buttonRadius: Appearance.rounding?.full ?? 999
-                        colBackground: "transparent"
-                        // design-ok: a white state layer over the darkened art, not a scheme role
-                        colBackgroundHover: ColorUtils.transparentize("#ffffff", 0.8)
-                        // design-ok: as above
-                        colRipple: ColorUtils.transparentize("#ffffff", 0.7)
-                        downAction: () => playback.next()
 
-                        MaterialSymbol {
+                        RippleButton {
+                            id: nextButton
                             anchors.centerIn: parent
-                            text: "skip_next"
-                            iconSize: 16
-                            fill: 1
-                            color: Appearance.colors.colPrimary
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: "transparent"
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.9)
+                            colStateLayer: Appearance.colors.colPrimary
+                            downAction: () => playback.next()
+
+                            StateOverlay {
+                                anchors.fill: parent
+                                radius: nextButton.buttonRadius
+                                hover: nextButton.hovered && !nextButton.down
+                                contentColor: Appearance.colors.colPrimary
+                            }
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "skip_next"
+                                iconSize: 16
+                                fill: 1
+                                color: Appearance.colors.colPrimary
+                            }
                         }
                     }
                 }
@@ -669,25 +700,11 @@ AbstractBackgroundWidget {
                     }
                 }
 
-                // Divisor
+                // Whitespace, not a divider, above the lyrics (DESIGN.md 5.5).
                 Item {
                     width: parent.width
-                    height: root.showLyrics ? 2 : 0
+                    height: root.showLyrics ? 12 : 0
                     visible: root.showLyrics
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width - 48
-                        height: 1
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 0.2; color: Appearance.colors.colOnPrimaryContainer }
-                            GradientStop { position: 0.8; color: Appearance.colors.colOnPrimaryContainer }
-                            GradientStop { position: 1.0; color: "transparent" }
-                        }
-                        opacity: 0.15
-                    }
                 }
 
                 Item {

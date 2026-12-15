@@ -91,10 +91,11 @@ AbstractBackgroundWidget {
                 model: notesList.tabs
 
                 delegate: NotesPreviewCard {
+                    id: previewCard
                     width: notesListView.width
                     height: notesListView.height * 0.7
                     notes: notesList
-                    onOpenRequested: index => popup.open(index)
+                    onOpenRequested: index => popup.open(index, previewCard)
                 }
             }
 
@@ -118,7 +119,7 @@ AbstractBackgroundWidget {
                     color: root.onAccentColor
                 }
 
-                onClicked: popup.open()
+                onClicked: popup.open(undefined, createNoteFab)
             }
         }
     }

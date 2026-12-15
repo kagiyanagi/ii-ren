@@ -23,18 +23,26 @@ Scope {
     // Intent and mapping are separate, as in Cheatsheet: unloading the window on
     // `opened` would destroy it before its exit could render (DESIGN.md 2.5).
     property bool rendered: false
-    // AltTab's settle-in, for a card of about its size: screen-centred, with
-    // nothing on the overlay layer for it to grow out of (DESIGN.md 2.6).
+    // AltTab's settle-in, for a card of about its size. It grows out of the widget
+    // that opened it; only the keybind, which has no opener, grows from the centre.
     readonly property real closedScale: 0.92
+    property point openOrigin: Qt.point(-1, -1)
+    property var openScreen: null
     property string namespace: "quickshell:notesPopup"
     property color colCard: Appearance.m3colors.m3surfaceContainerHigh
     property color colIcon: Appearance.colors.colPrimary
     property color colTitle: Appearance.colors.colOnSurface
     property color colClose: Appearance.colors.colOnSurfaceVariant
 
-    function open(tabIndex): void {
+    // `from` is the item that was clicked; the card opens on its screen, out of it.
+    function open(tabIndex, from): void {
         if (tabIndex !== undefined && tabIndex >= 0)
             Persistent.states.overlay.notes.tabIndex = tabIndex;
+        if (!root.rendered) {
+            const p = from ? from.mapToItem(null, from.width / 2, from.height / 2) : null;
+            root.openOrigin = p ? Qt.point(p.x, p.y) : Qt.point(-1, -1);
+            root.openScreen = from?.QsWindow?.window?.screen ?? null;
+        }
         root.opened = true;
     }
 
@@ -77,7 +85,7 @@ Scope {
 
             color: "transparent"
             visible: true
-            screen: Quickshell.screens.find(s => s.name === (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")) ?? Quickshell.screens[0] ?? null
+            screen: root.openScreen ?? Quickshell.screens.find(s => s.name === (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")) ?? Quickshell.screens[0] ?? null
 
             WlrLayershell.namespace: root.namespace
             WlrLayershell.layer: WlrLayer.Overlay
@@ -127,119 +135,128 @@ Scope {
                 }
             }
 
-            // Elevation 3, a dialog's (DESIGN.md 6.2); a sibling, so it follows the card's scale by hand.
-            StyledRectangularShadow {
-                target: dialogCard
-                visible: Config.options.background.widgets.enableShadows ?? true
-                scale: dialogCard.scale
-                opacity: dialogCard.opacity
-            }
-
-            Rectangle {
-                id: dialogCard
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        root.close();
-                        event.accepted = true;
-                    }
-                }
-                anchors.centerIn: parent
-                width: Math.min(680, parent.width * 0.9)
-                height: Math.min(560, parent.height * 0.85)
-                color: root.colCard
-                radius: Appearance.rounding.verylarge
-                transformOrigin: Item.Center
-
-                // Scale and opacity ride one driver whose spec is set inside the
-                // binding that writes it (DESIGN.md 2.9): enter decelerates, exit
-                // accelerates at half the duration (2.5), as AltTab's card does.
-                property int revealDuration: Appearance.animation.elementMoveFast.duration
-                property list<real> revealCurve: Appearance.animationCurves.emphasizedDecel
-                property real reveal: {
-                    dialogCard.revealDuration = notesWin.entering ? Appearance.animation.elementMoveFast.duration : Math.round(Appearance.animation.elementMoveFast.duration / 2);
-                    dialogCard.revealCurve = notesWin.entering ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel;
-                    return notesWin.entering ? 1 : 0;
-                }
-                Behavior on reveal {
-                    NumberAnimation {
-                        duration: dialogCard.revealDuration
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: dialogCard.revealCurve
-                    }
-                }
-                onRevealChanged: notesWin.finishExit()
-
-                scale: root.closedScale + (1 - root.closedScale) * dialogCard.reveal
+            // Card and shadow scale as one about the opener's centre (DESIGN.md 2.6).
+            Item {
+                id: cardScene
+                anchors.fill: parent
                 opacity: dialogCard.reveal
-
-                // Stop click propagation to backdrop
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: mouse => mouse.accepted = true
+                transform: Scale {
+                    id: cardScale
+                    origin.x: root.openOrigin.x >= 0 ? root.openOrigin.x : cardScene.width / 2
+                    origin.y: root.openOrigin.y >= 0 ? root.openOrigin.y : cardScene.height / 2
+                    xScale: root.closedScale + (1 - root.closedScale) * dialogCard.reveal
+                    yScale: cardScale.xScale
                 }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 12
+                // Elevation 3, a dialog's (DESIGN.md 6.2).
+                StyledRectangularShadow {
+                    target: dialogCard
+                    visible: Config.options.background.widgets.enableShadows ?? true
+                }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        MaterialSymbol {
-                            text: "note_stack"
-                            iconSize: 22
-                            color: root.colIcon
+                Rectangle {
+                    id: dialogCard
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Escape) {
+                            root.close();
+                            event.accepted = true;
                         }
+                    }
+                    anchors.centerIn: parent
+                    width: Math.min(680, parent.width * 0.9)
+                    height: Math.min(560, parent.height * 0.85)
+                    color: root.colCard
+                    radius: Appearance.rounding.verylarge
 
-                        StyledText {
-                            text: Translation.tr("Notes")
-                            font.pixelSize: Appearance.font.pixelSize.large
-                            font.weight: Font.DemiBold
-                            color: root.colTitle
+                    // Scale and opacity ride one driver whose spec is set inside the
+                    // binding that writes it (DESIGN.md 2.9): enter decelerates, exit
+                    // accelerates at half the duration (2.5), as AltTab's card does.
+                    property int revealDuration: Appearance.animation.elementMoveFast.duration
+                    property list<real> revealCurve: Appearance.animationCurves.emphasizedDecel
+                    property real reveal: {
+                        dialogCard.revealDuration = notesWin.entering ? Appearance.animation.elementMoveFast.duration : Math.round(Appearance.animation.elementMoveFast.duration / 2);
+                        dialogCard.revealCurve = notesWin.entering ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel;
+                        return notesWin.entering ? 1 : 0;
+                    }
+                    Behavior on reveal {
+                        NumberAnimation {
+                            duration: dialogCard.revealDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: dialogCard.revealCurve
+                        }
+                    }
+                    onRevealChanged: notesWin.finishExit()
+
+
+                    // Stop click propagation to backdrop
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: mouse => mouse.accepted = true
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 12
+
+                        RowLayout {
                             Layout.fillWidth: true
-                        }
-
-                        RippleButton {
-                            id: closeButton
-                            implicitWidth: 32
-                            implicitHeight: 32
-                            buttonRadius: Appearance.rounding.full
-                            // The card is the widget's colour, so its states are films of
-                            // the card's content colour, as PlayerControl's art button does.
-                            colBackground: "transparent"
-                            colBackgroundHover: "transparent"
-                            colRipple: ColorUtils.transparentize(root.colTitle, 0.9)
-                            colStateLayer: root.colTitle
-
-                            StateOverlay {
-                                anchors.fill: parent
-                                radius: closeButton.buttonRadius
-                                hover: closeButton.hovered && !closeButton.down
-                                contentColor: root.colTitle
-                            }
+                            spacing: 8
 
                             MaterialSymbol {
-                                anchors.centerIn: parent
-                                text: "close"
-                                iconSize: 18
-                                color: root.colClose
+                                text: "note_stack"
+                                iconSize: 22
+                                color: root.colIcon
                             }
 
-                            onClicked: root.close()
+                            StyledText {
+                                text: Translation.tr("Notes")
+                                font.pixelSize: Appearance.font.pixelSize.large
+                                font.weight: Font.DemiBold
+                                color: root.colTitle
+                                Layout.fillWidth: true
+                            }
+
+                            RippleButton {
+                                id: closeButton
+                                implicitWidth: 32
+                                implicitHeight: 32
+                                buttonRadius: Appearance.rounding.full
+                                // The card is the widget's colour, so its states are films of
+                                // the card's content colour, as PlayerControl's art button does.
+                                colBackground: "transparent"
+                                colBackgroundHover: "transparent"
+                                colRipple: ColorUtils.transparentize(root.colTitle, 0.9)
+                                colStateLayer: root.colTitle
+
+                                StateOverlay {
+                                    anchors.fill: parent
+                                    radius: closeButton.buttonRadius
+                                    hover: closeButton.hovered && !closeButton.down
+                                    contentColor: root.colTitle
+                                }
+
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    text: "close"
+                                    iconSize: 18
+                                    color: root.colClose
+                                }
+
+                                onClicked: root.close()
+                            }
                         }
-                    }
 
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
 
-                        NotesContent {
-                            id: notesContentComp
-                            anchors.fill: parent
-                            radius: Appearance.rounding.normal
-                            isClickthrough: false
+                            NotesContent {
+                                id: notesContentComp
+                                anchors.fill: parent
+                                radius: Appearance.rounding.normal
+                                isClickthrough: false
+                            }
                         }
                     }
                 }

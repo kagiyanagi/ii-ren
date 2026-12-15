@@ -517,12 +517,13 @@ AbstractBackgroundWidget {
 
                     RippleButton {
                         id: prevBtn
+                        enabled: playback.canGoPrevious
                         implicitWidth: 32
                         implicitHeight: 32
                         buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
                         colBackgroundHover: "transparent"
-                        colRipple: root.pillFillColor
+                        colRipple: ColorUtils.transparentize(root.textColorOnBg, 0.9)
                         colStateLayer: root.textColorOnBg
 
                         StateOverlay {
@@ -542,8 +543,7 @@ AbstractBackgroundWidget {
                                 text: "skip_previous"
                                 iconSize: 20
                                 fill: 1
-                                color: playback.canGoPrevious ? root.textColorOnBg : root.subtextColorOnBg
-                                opacity: playback.canGoPrevious ? 1.0 : 0.4
+                                color: root.textColorOnBg
                             }
                         }
                     }
@@ -589,12 +589,13 @@ AbstractBackgroundWidget {
 
                     RippleButton {
                         id: nextBtn
+                        enabled: playback.canGoNext
                         implicitWidth: 32
                         implicitHeight: 32
                         buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
                         colBackgroundHover: "transparent"
-                        colRipple: root.pillFillColor
+                        colRipple: ColorUtils.transparentize(root.textColorOnBg, 0.9)
                         colStateLayer: root.textColorOnBg
 
                         StateOverlay {
@@ -614,8 +615,7 @@ AbstractBackgroundWidget {
                                 text: "skip_next"
                                 iconSize: 20
                                 fill: 1
-                                color: playback.canGoNext ? root.textColorOnBg : root.subtextColorOnBg
-                                opacity: playback.canGoNext ? 1.0 : 0.4
+                                color: root.textColorOnBg
                             }
                         }
                     }
