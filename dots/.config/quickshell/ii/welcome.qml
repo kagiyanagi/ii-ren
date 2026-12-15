@@ -270,7 +270,7 @@ ApplicationWindow {
                                         color: Appearance.colors.colOnSecondaryContainer
                                     }
                                     RowLayout {
-                                        spacing: 3
+                                        spacing: 4
                                         KeyboardKey {
                                             key: "Ctrl"
                                         }
@@ -338,7 +338,7 @@ ApplicationWindow {
 
                     Flow {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: 6
 
                         RippleButtonWithIcon {
                             materialIcon: "keyboard_alt"
@@ -354,7 +354,7 @@ ApplicationWindow {
                                         color: Appearance.colors.colOnSecondaryContainer
                                     }
                                     RowLayout {
-                                        spacing: 3
+                                        spacing: 4
                                         KeyboardKey {
                                             key: "󰖳"
                                         }
@@ -393,7 +393,7 @@ ApplicationWindow {
 
                     Flow {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: 6
 
                         RippleButtonWithIcon {
                             nerdIcon: "󰊤"
