@@ -32,6 +32,10 @@ QtObject {
     // Fetched on demand when modelPath is missing, so picking a higher accuracy level
     // does not require the user to go and find a file first.
     property string modelUrl: ""
+    // A legacyModelDir is renamed to modelDir, once, before the model is looked for:
+    // models fetched under an old name stay in use and are never fetched twice.
+    property string modelDir: ""
+    property string legacyModelDir: ""
     property bool downloading: false
     signal modelDownloaded()
     property string language: "auto"
@@ -53,7 +57,7 @@ QtObject {
      */
     property string source: ""
 
-    readonly property string workDir: "/tmp/quickshell/vynx-conduit/stt"
+    readonly property string workDir: "/tmp/quickshell/agent/stt"
     readonly property string wavPath: `${root.workDir}/dictation.wav`
 
     property string binary: ""
@@ -184,7 +188,8 @@ QtObject {
         // Downloaded to .part and moved into place, so an interrupted transfer can never
         // leave a truncated file that whisper would fail to load.
         downloader.command = ["bash", "-c",
-            `mkdir -p "$(dirname '${dest}')" && curl -sSL --fail -C - -o '${dest}.part' '${root.modelUrl}' && mv -f '${dest}.part' '${dest}'`];
+            'mkdir -p "$(dirname "$1")" && curl -sSL --fail -C - -o "$1.part" "$2" && mv -f "$1.part" "$1"',
+            "bash", dest, root.modelUrl];
         downloader.running = true;
         root.failed(`Downloading the voice model once (${root.modelUrl.split("/").pop()}). You'll get a message when it's ready.`);
     }
@@ -223,7 +228,9 @@ QtObject {
     }
 
     property Process modelProbe: Process {
-        command: ["test", "-s", CF.FileUtils.trimFileProtocol(root.modelPath)]
+        command: ["sh", "-c",
+            '[ -z "$1" ] || [ -z "$2" ] || [ -e "$2" ] || [ ! -d "$1" ] || { mkdir -p "${2%/*}" && mv "$1" "$2" && rmdir "${1%/*}" 2>/dev/null; }; test -s "$3"',
+            "sh", root.legacyModelDir, root.modelDir, CF.FileUtils.trimFileProtocol(root.modelPath)]
         onExited: exitCode => root.modelReady = (exitCode === 0)
     }
 
