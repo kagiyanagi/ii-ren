@@ -18,6 +18,8 @@ II = Path(__file__).resolve().parent.parent / "dots/.config/quickshell/ii"
 WIDGETS = II / "modules/ii/background/widgets"
 SCHEMA = (II / "modules/common/Config.qml").read_text()
 BASE = (WIDGETS / "AbstractBackgroundWidget.qml").read_text()
+CENTERING = (WIDGETS / "base/WidgetLockCentering.qml").read_text()
+DRAG_MATH = WIDGETS / "WidgetDragMath.js"
 
 
 def config_default(path):
@@ -63,11 +65,13 @@ for path in WIDGETS.rglob("*.qml"):
     assert not re.search(r"Config\.options\.lock\.centerWidget\b", source), f"{path}: retired lock selection"
     assert "Config.options.background.widgetsLocked" not in source, f"{path}: nonexistent desktop lock"
 
-offsets = []
-for axis in ("X", "Y"):
-    match = re.search(rf"readonly property real centeredOffset{axis}: \{{\n(.*?)\n    \}}", BASE, re.S)
+# The centring maths runs for real below; this only checks the helper feeds it the settings.
+for axis, horizontal, length in (("X", "true", "visualWidth"), ("Y", "false", "visualHeight")):
+    match = re.search(rf"readonly property real offset{axis}: \{{\n(.*?)\n    \}}", CENTERING, re.S)
     assert match, f"Missing centred offset for {axis}"
-    offsets.append(match[1])
+    call = re.sub(r"\s+", " ", match[1])
+    assert f"centeredOffset({horizontal}, Config.options.lock.centerAlignment," in call, f"offset{axis} ignores lock.centerAlignment"
+    assert "Config.options.lock.centerSpacing" in call and f"root.widget.{length})" in call, f"offset{axis} ignores lock.centerSpacing"
 
 bindings = {
     "colours": binding(android, "useDynamicColors"),
@@ -106,14 +110,14 @@ for (const multiplier of [0, 0.25, 0.5, 2]) {{
     assert.equal(evaluate('multiplier'), multiplier, 'animation multiplier ' + multiplier);
 }}
 
-const bodies = {json.dumps(offsets)};
+const {{centeredOffset}} = require({json.dumps(str(DRAG_MATH))});
 const widgets = [{{instanceId: 'a'}}, {{instanceId: 'b'}}];
 root.widgetSizes = {{a: {{width: 100, height: 60, scale: 1}}, b: {{width: 200, height: 80, scale: 0.5}}}};
 const offset = (axis, index, count = 2) => {{
     root.visualWidth = 100;
     root.visualHeight = index === 0 ? 60 : 40;
-    return new Function('Config', 'root', 'centeredWidgetCount', 'centeredWidgetIndex',
-        'centeredWidgetsList', bodies[axis])(Config, root, count, index, widgets);
+    return centeredOffset(axis === 0, Config.options.lock.centerAlignment, widgets.slice(0, count),
+        root.widgetSizes, index, Config.options.lock.centerSpacing, axis === 0 ? root.visualWidth : root.visualHeight);
 }};
 assert.equal(Config.options.lock.centerAlignment, 'horizontal');
 assert.equal(Config.options.lock.centerSpacing, 20);
