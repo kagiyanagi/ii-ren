@@ -38,7 +38,7 @@ Item {
             color: root.color
             font {
                 family: Appearance.font.family.title
-                pixelSize: 30
+                pixelSize: 30 // design-ok: letters set 12° apart on a 90px ring, the ring's geometry
                 variableAxes: Appearance.font.variableAxes.title
             }
 

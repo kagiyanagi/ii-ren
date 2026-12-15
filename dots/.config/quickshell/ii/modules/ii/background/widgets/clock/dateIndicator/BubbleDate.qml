@@ -27,7 +27,7 @@ Item {
         color: root.isMonth ? WidgetColorScheme.textColorOnPillTrack : WidgetColorScheme.textColorOnPillFill
         font {
             family: Appearance.font.family.expressive
-            pixelSize: 30
+            pixelSize: 30 // design-ok: fills its 64px date bubble on the dial, a face proportion
             weight: Font.Black
         }
     }

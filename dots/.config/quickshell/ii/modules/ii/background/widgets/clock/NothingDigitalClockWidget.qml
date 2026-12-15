@@ -89,7 +89,7 @@ AbstractBackgroundWidget {
                     id: chipText
                     anchors.centerIn: parent
                     text: root.amPmString
-                    font.pixelSize: 12
+                    font.pixelSize: Appearance.font.pixelSize.smaller
                     color: root.textColorOnPillFill
                 }
             }
@@ -98,7 +98,7 @@ AbstractBackgroundWidget {
             NdotText {
                 visible: root.showTopLabel && (root.use24h || !root.showAmPmChip)
                 text: "TIME"
-                font.pixelSize: 14
+                font.pixelSize: Appearance.font.pixelSize.smallie
                 color: root.subtextColorOnBg
             }
         }
@@ -172,7 +172,7 @@ AbstractBackgroundWidget {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: 16
             text: root.dateString
-            font.pixelSize: 14
+            font.pixelSize: Appearance.font.pixelSize.smallie
             color: root.subtextColorOnBg
         }
     }

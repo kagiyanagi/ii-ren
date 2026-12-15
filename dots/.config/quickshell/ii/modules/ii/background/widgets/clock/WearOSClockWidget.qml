@@ -607,7 +607,7 @@ AbstractBackgroundWidget {
                             return days[root.currentTime.getDay()];
                         }
                         color: Appearance.colors.colOnPrimaryContainer
-                        font.pixelSize: 8
+                        font.pixelSize: 8 // design-ok: sized to its 32x14 weekday chip on the face
                         font.weight: Font.DemiBold
                         anchors.centerIn: parent
                     }
@@ -625,7 +625,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         text: root.date
                         color: Appearance.colors.colOnPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: Appearance.font.pixelSize.smallie
                         font.weight: Font.Bold
                         anchors.centerIn: parent
                     }

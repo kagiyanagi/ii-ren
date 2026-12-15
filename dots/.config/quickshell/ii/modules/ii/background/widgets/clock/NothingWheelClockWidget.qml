@@ -49,6 +49,9 @@ AbstractBackgroundWidget {
         return s.charAt(0).toUpperCase() + s.slice(1);
     }
 
+    // design-ok: the hour and minute wheel fill the 240px card, a face proportion
+    readonly property int wheelDigitSize: 74
+
     configEntryName: "nothing_wheel_clock"
     implicitWidth: 240
     implicitHeight: 240
@@ -80,67 +83,17 @@ AbstractBackgroundWidget {
             anchors.topMargin: 18
             spacing: 0
 
-            // Column 1: Today (Active)
-            Column {
-                Layout.fillWidth: true
-                spacing: 1
-
-                StyledText {
-                    text: root.formatDateNum(root.todayDate)
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
-                    color: root.textColorOnBg
-                }
-
-                StyledText {
-                    text: root.formatDateDay(root.todayDate)
-                    font.pixelSize: 13
-                    font.weight: Font.Bold
-                    color: root.textColorOnBg
-                }
-
+            DayColumn {
+                day: root.todayDate
+                today: true
             }
 
-            // Column 2: Tomorrow (Muted)
-            Column {
-                Layout.fillWidth: true
-                spacing: 1
-
-                StyledText {
-                    text: root.formatDateNum(root.tomorrowDate)
-                    font.pixelSize: 14
-                    color: root.subtextColorOnBg
-                    opacity: 0.65
-                }
-
-                StyledText {
-                    text: root.formatDateDay(root.tomorrowDate)
-                    font.pixelSize: 13
-                    color: root.subtextColorOnBg
-                    opacity: 0.65
-                }
-
+            DayColumn {
+                day: root.tomorrowDate
             }
 
-            // Column 3: Day After Tomorrow (Muted)
-            Column {
-                Layout.fillWidth: true
-                spacing: 1
-
-                StyledText {
-                    text: root.formatDateNum(root.afterTomorrowDate)
-                    font.pixelSize: 14
-                    color: root.subtextColorOnBg
-                    opacity: 0.65
-                }
-
-                StyledText {
-                    text: root.formatDateDay(root.afterTomorrowDate)
-                    font.pixelSize: 13
-                    color: root.subtextColorOnBg
-                    opacity: 0.65
-                }
-
+            DayColumn {
+                day: root.afterTomorrowDate
             }
 
         }
@@ -198,7 +151,7 @@ AbstractBackgroundWidget {
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.hourString
-                    font.pixelSize: 74
+                    font.pixelSize: root.wheelDigitSize
                     font.weight: Font.Bold
                     color: root.textColorOnBg
                 }
@@ -214,7 +167,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         Layout.alignment: Qt.AlignRight
                         text: root.prevMinString
-                        font.pixelSize: 74
+                        font.pixelSize: root.wheelDigitSize
                         font.weight: Font.Bold
                         color: root.textColorOnBg
                         opacity: 0.88
@@ -224,7 +177,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         Layout.alignment: Qt.AlignRight
                         text: root.currentMinString
-                        font.pixelSize: 74
+                        font.pixelSize: root.wheelDigitSize
                         font.weight: Font.Bold
                         color: root.accentColor
                     }
@@ -233,7 +186,7 @@ AbstractBackgroundWidget {
                     StyledText {
                         Layout.alignment: Qt.AlignRight
                         text: root.nextMinString
-                        font.pixelSize: 74
+                        font.pixelSize: root.wheelDigitSize
                         font.weight: Font.Bold
                         color: root.textColorOnBg
                         opacity: 0.88
@@ -247,4 +200,29 @@ AbstractBackgroundWidget {
 
     }
 
+    // One day of the strip: today in full, the next two muted.
+    component DayColumn: Column {
+        id: dayColumn
+        required property var day
+        property bool today: false
+
+        Layout.fillWidth: true
+        spacing: 1 // design-ok: date and weekday read as one tight label, as drawn
+
+        StyledText {
+            text: root.formatDateNum(dayColumn.day)
+            font.pixelSize: Appearance.font.pixelSize.small
+            font.weight: dayColumn.today ? Font.Bold : Font.Normal
+            color: dayColumn.today ? root.textColorOnBg : root.subtextColorOnBg
+            opacity: dayColumn.today ? 1 : 0.65
+        }
+
+        StyledText {
+            text: root.formatDateDay(dayColumn.day)
+            font.pixelSize: Appearance.font.pixelSize.smallie
+            font.weight: dayColumn.today ? Font.Bold : Font.Normal
+            color: dayColumn.today ? root.textColorOnBg : root.subtextColorOnBg
+            opacity: dayColumn.today ? 1 : 0.65
+        }
+    }
 }
