@@ -32,7 +32,7 @@ AbstractBackgroundWidget {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 18
+            anchors.leftMargin: 18 // design-ok: the icon's inset in the pill; 16 or 20 would move it 2px
             anchors.rightMargin: 36
             spacing: 8
 

@@ -45,7 +45,7 @@ AbstractBackgroundWidget {
         InnerShadow {
             id: innerShadow
             anchors.fill: parent
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             source: bgShape
@@ -56,7 +56,7 @@ AbstractBackgroundWidget {
             anchors.fill: parent
 
             StyledText {
-                font.pixelSize: 88
+                font.pixelSize: 88 // design-ok: hero temperature; no type token near 88 (largest is displayLarge 57)
                 font.family: Appearance.font.family.main
                 font.weight: Font.Black
                 color: Appearance.colors.colPrimary
@@ -73,8 +73,9 @@ AbstractBackgroundWidget {
                 sourceSize: Qt.size(130, 130)
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
+                // design-ok: the icon's 18px inset is the widget's own layout; 16 or 20 would move it 2px
                 anchors.leftMargin: 18
-                anchors.bottomMargin: 18
+                anchors.bottomMargin: 18 // design-ok: as above
                 z: 2
             }
         }

@@ -45,7 +45,7 @@ AbstractBackgroundWidget {
         InnerShadow {
             id: innerShadow
             anchors.fill: parent
-            radius: 24
+            radius: 24 // design-ok: blur extent of the inner shadow, not a corner radius
             samples: 49
             color: Qt.rgba(0, 0, 0, 0.35)
             source: bgShape
