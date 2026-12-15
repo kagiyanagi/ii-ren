@@ -27,12 +27,12 @@ Item {
     readonly property string cfgBottomComp: cfg ? (cfg.bottomComplication ?? "calendar") : "calendar"
     readonly property bool cfgShadows: cfg ? (cfg.enableShadows ?? false) : false
 
-    // Color tokens (Strictly dynamic via Appearance & WidgetColorScheme)
-    readonly property color cardBgColor: cfgBlackBg ? "#000000" : WidgetColorScheme.cardBgColor
-    readonly property color textColor: cfgBlackBg ? "#FFFFFF" : WidgetColorScheme.textColorOnBg
-    readonly property color subtextColor: cfgBlackBg ? "#A0A0A0" : WidgetColorScheme.subtextColorOnBg
+    // Scheme colours, or the black face's fixed palette
+    readonly property color cardBgColor: cfgBlackBg ? Appearance.m3colors.m3shadow : WidgetColorScheme.cardBgColor
+    readonly property color textColor: cfgBlackBg ? "#FFFFFF" : WidgetColorScheme.textColorOnBg // design-ok: the black face's fixed palette
+    readonly property color subtextColor: cfgBlackBg ? "#A0A0A0" : WidgetColorScheme.subtextColorOnBg // design-ok: the black face's fixed palette
     readonly property color accentColor: WidgetColorScheme.accentColor
-    readonly property color trackColor: cfgBlackBg ? "#242424" : WidgetColorScheme.innerShapeColor
+    readonly property color trackColor: cfgBlackBg ? "#242424" : WidgetColorScheme.innerShapeColor // design-ok: the black face's fixed palette
 
     // DateTime binding
     readonly property var currentTime: DateTime.clock.date

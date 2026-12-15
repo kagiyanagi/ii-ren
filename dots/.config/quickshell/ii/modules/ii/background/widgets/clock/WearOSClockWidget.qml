@@ -38,7 +38,7 @@ AbstractBackgroundWidget {
     readonly property bool cfgShowDate: Config.ready ? (Config.options.background.widgets.wearos_clock.showDateComplication ?? true) : true
     readonly property bool cfgShowMinuteHand: Config.ready ? (Config.options.background.widgets.wearos_clock.showMinuteHand ?? true) : true
 
-    // Smartwatch dials are always dark, so text and ticks must always be light/white for readability
+    // design-ok: light ink on the always-black dial (m3shadow), whatever the scheme
     readonly property color activeTextColor: "#FFFFFF"
     readonly property color activeSubtextColor: "#A0A0A0"
     readonly property color activeAccentColor: Appearance.colors.colPrimary
@@ -617,7 +617,8 @@ AbstractBackgroundWidget {
                 Rectangle {
                     width: 32
                     height: 18
-                    radius: 4
+                    // design-ok: the date chip's 4px corner, flat in sharp mode like the pill above
+                    radius: 4 * Appearance.rounding.scale
                     color: Appearance.colors.colPrimary
                     anchors.horizontalCenter: parent.horizontalCenter
 
