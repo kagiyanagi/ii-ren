@@ -166,21 +166,21 @@ AbstractBackgroundWidget {
                 Rectangle {
                     width: 6
                     height: 6
-                    radius: 3
+                    radius: width / 2
                     color: Qt.rgba(root.subtextColorOnBg.r, root.subtextColorOnBg.g, root.subtextColorOnBg.b, 0.45)
                 }
 
                 Rectangle {
                     width: 6
                     height: 6
-                    radius: 3
+                    radius: width / 2
                     color: Qt.rgba(root.subtextColorOnBg.r, root.subtextColorOnBg.g, root.subtextColorOnBg.b, 0.45)
                 }
 
                 Rectangle {
                     width: 6
                     height: 6
-                    radius: 3
+                    radius: width / 2
                     color: root.accentColor
                 }
 
