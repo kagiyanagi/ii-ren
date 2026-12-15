@@ -223,9 +223,8 @@ Scope {
 
     /**
      * Where in that passage the word being said starts, or the word the bar is
-     * dragged to. Off the clip's own word timings, on time while it plays
-     * (MarkClock); for a part not made yet, the same share of its characters as
-     * of its estimated length -- the word the reading will start on once it is.
+     * dragged to: off the clip's word timings while it plays (MarkClock), else the
+     * same share of its characters as of its estimated length.
      */
     readonly property int speakingOffset: {
         if (root.speakingPassage.length === 0)

@@ -58,9 +58,8 @@ Scope {
     }
 
     /**
-     * A stored user turn, back as { text, attachments }: the text is what was sent,
-     * which is each chip's `send` -- `[Image: name]`, `@file:path`, `@folder:path`
-     * -- so the chips come back from the text alone. An image's pixels went to the
+     * A stored user turn, back as { text, attachments }: the text holds each chip's
+     * `send`, so the chips come back from it alone. An image's pixels went to the
      * agent, not into the text, so a restored image chip has no thumbnail.
      */
     function restoredTurn(body: string): var {

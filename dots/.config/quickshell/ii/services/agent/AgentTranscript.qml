@@ -195,10 +195,9 @@ QtObject {
     }
 
     /**
-     * Rebuild the transcript from a resumed session. Stored rows are not shaped
-     * like the live stream: the body is `text`, and a tool call is a row of its own
-     * (role "tool"), so they are folded back into run cards here. `parseTurn` turns
-     * a user row's text back into { text, attachments }.
+     * Rebuild the transcript from a resumed session. Stored rows keep a tool call
+     * as a row of its own (role "tool"), so they are folded back into run cards
+     * here; `parseTurn` turns a user row's text back into { text, attachments }.
      */
     function restore(result: var, parseTurn: var): void {
         let lastAssistantId = "";
