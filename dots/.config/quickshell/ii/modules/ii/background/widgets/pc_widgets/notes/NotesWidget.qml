@@ -4,6 +4,7 @@ import QtQuick.Controls
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.models
 import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.common.widgets.widgetCanvas
@@ -18,29 +19,34 @@ AbstractBackgroundWidget {
     implicitHeight: 252
 
     property string mode: "list" // "list" | "edit"
-    property var pendingNoteId: null
+    property int editingIndex: -1 // the note being edited, -1 for a new one
     property string editingText: ""
+
+    // The notes editor's tabs, one per note: what this card adds the editor shows.
+    NotesList {
+        id: notesList
+    }
 
     function toggleFlip() { flipAnim.start() }
 
     function openNewNote() {
-        root.pendingNoteId = null
+        root.editingIndex = -1
         root.editingText = ""
         toggleFlip()
     }
 
-    function openNote(note) {
-        root.pendingNoteId = note.id
-        root.editingText = note.content
+    function openNote(index) {
+        root.editingIndex = index
+        root.editingText = notesList.tabs[index]?.content ?? ""
         toggleFlip()
     }
 
     function saveAndBack() {
         if (root.editingText.length > 0) {
-            if (root.pendingNoteId) {
-                Notes.updateNote(root.pendingNoteId, root.editingText)
+            if (root.editingIndex >= 0) {
+                notesList.updateNote(root.editingIndex, root.editingText)
             } else {
-                Notes.addNote(root.editingText)
+                notesList.addNote(root.editingText)
             }
         }
         toggleFlip()
@@ -61,14 +67,14 @@ AbstractBackgroundWidget {
             id: flipAnim
             NumberAnimation {
                 target: flipScale; property: "xScale"
-                to: 0; duration: 150; easing.type: Easing.InQuad
+                to: 0; duration: 150; easing.type: Easing.InQuad // MotionTokens.kt DurationShort3
             }
             ScriptAction {
                 script: root.mode = (root.mode === "list" ? "edit" : "list")
             }
             NumberAnimation {
                 target: flipScale; property: "xScale"
-                to: 1; duration: 150; easing.type: Easing.OutQuad
+                to: 1; duration: 150; easing.type: Easing.OutQuad // MotionTokens.kt DurationShort3
             }
         }
 
@@ -116,7 +122,7 @@ AbstractBackgroundWidget {
                     Layout.fillHeight: true
                     clip: true
                     spacing: 6
-                    model: Notes.list
+                    model: notesList.tabs
 
                     delegate: SwipeDelegate {
                         id: noteCard
@@ -142,7 +148,7 @@ AbstractBackgroundWidget {
                             return Appearance.colors.colOnTertiary
                         }
 
-                        onClicked: root.openNote(noteCard.modelData)
+                        onClicked: root.openNote(noteCard.index)
 
                         contentItem: Rectangle {
                             radius: Appearance.rounding.normal
@@ -156,7 +162,7 @@ AbstractBackgroundWidget {
                                     leftMargin: 12; rightMargin: 12
                                 }
                                 color: noteCard.fg
-                                text: noteCard.modelData.content
+                                text: noteCard.modelData.content || noteCard.modelData.title
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                             }
@@ -176,7 +182,7 @@ AbstractBackgroundWidget {
                                 color: Appearance.colors.colOnError
                             }
 
-                            SwipeDelegate.onClicked: Notes.deleteNote(noteCard.modelData.id)
+                            SwipeDelegate.onClicked: notesList.deleteNote(noteCard.index)
                         }
                     }
                 }

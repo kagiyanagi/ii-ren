@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -38,28 +37,24 @@ AbstractBackgroundWidget {
     }
 
     readonly property bool useAlbumColors: Config.options.background.widgets.media.useAlbumColors
-    readonly property bool useDynamicColors: root.useAlbumColors && root.currentPlayer != null
+    readonly property bool useDynamicColors: root.useAlbumColors && playback.hasPlayer
     readonly property bool showPreviousToggle: Config.options.background.widgets.media.showPreviousToggle
     readonly property bool hideAllButtons: Config.options.background.widgets.media.hideAllButtons
     readonly property bool showRestButtons: hideAllButtons ? hovering : true
 
-    readonly property var playerList: MprisController.players
-
-    // not using for now, but could be useful in the future
-    property var filteredPlayerList: playerList.filter(player => player != null && player.trackAlbum != "")
-
-    property MprisPlayer currentPlayer: MprisController.activePlayer
-    property var artUrl: MprisController.artUrl
+    // The glow takes the art's colour even with album colours off, so it is always quantised.
+    MediaPlaybackState {
+        id: playback
+        albumColors: true
+    }
 
     property real widgetSize: 240
     property real controlsSize: 55
     property real buttonIconSize: 30
     property bool showSwitchButton: false
 
-    property color artDominantColor: ColorUtils.mix((colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary), Appearance.colors.colPrimaryContainer, 0.8) || Appearance.m3colors.m3secondaryContainer
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: artDominantColor
-    }
+    readonly property color artDominantColor: playback.albumColor
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
     property var dynamicColors: {
         return {
             colPrimary: root.useDynamicColors ? blendedColors.colPrimary : Appearance.colors.colPrimary,
@@ -76,8 +71,6 @@ AbstractBackgroundWidget {
             colTertiaryRipple: root.useDynamicColors ? blendedColors.colTertiaryContainerActive : Appearance.colors.colTertiaryContainerActive
         };
     }
-
-    readonly property string displayedArtFilePath: CoverArt.source(root.artUrl)
 
     property list<real> visualizerPoints: Config.options.background.widgets.media.visualizer.enable ? CavaService.visualizerPoints : []
 
@@ -98,17 +91,6 @@ AbstractBackgroundWidget {
         }
     }
 
-    function nextPlayer() {
-        root.currentPlayer = root.playerList[(root.playerList.indexOf(root.currentPlayer) + 1) % root.playerList.length];
-    }
-
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.displayedArtFilePath
-        depth: 0 // 2^0 = 1 color
-        rescaleSize: 1 // Rescale to 1x1 pixel for faster processing
-    }
-
     Item {
         id: contentItem
 
@@ -120,7 +102,7 @@ AbstractBackgroundWidget {
             anchors.centerIn: parent
             width: root.widgetSize
             height: root.widgetSize
-            glowRadius: 28
+            glowRadius: 28 // design-ok: the glow's spread, not a corner
             spread: 0.15
             color: ColorUtils.transparentize(root.artDominantColor, 0.25)
             cornerRadius: Config.options.background.widgets.media.backgroundShape === "circle" ? root.widgetSize / 2 : Appearance.rounding.verylarge
@@ -145,20 +127,18 @@ AbstractBackgroundWidget {
                 colRipple: root.dynamicColors.colPrimaryRipple
                 symbolColor: root.dynamicColors.colSecondary
                 symbolText: "360"
-                onClicked: {
-                    root.nextPlayer();
-                }
+                onClicked: playback.cyclePlayer()
             }
         }
 
         FadeLoader {
             z: 2
             anchors.centerIn: parent
-            shown: root.currentPlayer == null
+            shown: !playback.hasPlayer
             sourceComponent: MaterialShapeWrappedMaterialSymbol {
                 fill: 1
                 padding: 20
-                text: root.currentPlayer == null ? "music_off" : !root.displayedArtFilePath ? "hourglass_bottom" : ""
+                text: !playback.hasPlayer ? "music_off" : !playback.artSource ? "hourglass_bottom" : ""
                 anchors.centerIn: parent
                 iconSize: root.widgetSize / 4
                 shape: MaterialShape.Shape.Cookie12Sided
@@ -200,7 +180,7 @@ AbstractBackgroundWidget {
                 property int size: parent.height
                 anchors.fill: parent
 
-                source: root.displayedArtFilePath
+                source: playback.artSource
                 fillMode: Image.PreserveAspectCrop
                 cache: false
                 antialiasing: true
@@ -235,7 +215,7 @@ AbstractBackgroundWidget {
                 z: 1
                 anchors.fill: parent
                 points: root.visualizerPoints
-                live: root.currentPlayer?.isPlaying ?? false
+                live: playback.isPlaying
                 color: root.dynamicColors.colSecondaryBackground
                 waveOpacity: Config.options.background.widgets.media.visualizer.opacity
                 waveBlur: Config.options.background.widgets.media.visualizer.blur
@@ -255,15 +235,13 @@ AbstractBackgroundWidget {
                     left: parent.left
                     bottom: parent.bottom
                 }
-                buttonRadius: root.currentPlayer?.isPlaying ? Appearance.rounding.normal : controlsSize / 2
+                buttonRadius: playback.isPlaying ? Appearance.rounding.normal : controlsSize / 2
                 colBackground: root.dynamicColors.colSecondaryBackground
                 colBackgroundHover: root.dynamicColors.colSecondaryBackgroundHover
                 colRipple: root.dynamicColors.colSecondaryRipple
-                symbolText: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                symbolText: playback.isPlaying ? "pause" : "play_arrow"
                 symbolColor: useAlbumColors ? blendedColors.colTertiary : Appearance.colors.colTertiary
-                onClicked: {
-                    root.currentPlayer.togglePlaying();
-                }
+                onClicked: playback.togglePlaying()
             }
         }
 
@@ -297,9 +275,7 @@ AbstractBackgroundWidget {
                         colRipple: root.dynamicColors.colTertiaryRipple
                         symbolColor: root.dynamicColors.colSecondary
                         symbolText: "skip_previous"
-                        onClicked: {
-                            currentPlayer.previous();
-                        }
+                        onClicked: playback.previous()
                     }
                 }
 
@@ -311,9 +287,7 @@ AbstractBackgroundWidget {
                     colRipple: root.dynamicColors.colTertiaryRipple
                     symbolColor: root.dynamicColors.colSecondary
                     symbolText: "skip_next"
-                    onClicked: {
-                        currentPlayer.next();
-                    }
+                    onClicked: playback.next()
                 }
             }
         }

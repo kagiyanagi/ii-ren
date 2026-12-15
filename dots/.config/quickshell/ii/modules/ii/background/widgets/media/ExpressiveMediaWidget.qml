@@ -8,7 +8,6 @@ import qs.modules.common.functions
 import qs.modules.common.models
 import qs.services
 import Quickshell
-import Quickshell.Services.Mpris
 import qs.modules.ii.background.widgets
 import Quickshell.Widgets
 
@@ -37,27 +36,17 @@ AbstractBackgroundWidget {
         }
     }
 
-    property MprisPlayer player: MprisController.activePlayer
+    readonly property bool albumColorsEnabled: Config.options.background.widgets.media.dynamicAlbumColors ?? false
+    readonly property bool useDynamicColors: root.albumColorsEnabled && playback.artSource !== ""
 
-    readonly property bool useDynamicColors: (Config.options.background.widgets.media.dynamicAlbumColors ?? false) && root.artSource !== ""
-
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.artSource
-        depth: 0
-        rescaleSize: 1
+    MediaPlaybackState {
+        id: playback
+        albumColors: root.albumColorsEnabled
+        ticking: true
+        tickInterval: 500
     }
 
-    readonly property color artDominantColor: {
-        if (!root.useDynamicColors) return Appearance.colors.colPrimary;
-        let raw = colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary;
-        let mixed = ColorUtils.mix(raw, Appearance.colors.colPrimaryContainer, 0.8);
-        return mixed || Appearance.m3colors.m3secondaryContainer;
-    }
-
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: root.artDominantColor
-    }
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
 
     readonly property color colBg: useDynamicColors ? blendedColors.colPrimaryContainer : WidgetColorScheme.cardBgColor
     readonly property color colAlbumBg: useDynamicColors ? blendedColors.colSecondaryContainer : WidgetColorScheme.innerShapeColor
@@ -98,7 +87,7 @@ AbstractBackgroundWidget {
         id: resetRotationAnim
         target: albumArtItem
         property: "_rotationAngle"
-        duration: 600
+        duration: 600 // MotionTokens.kt DurationLong4
         easing.type: Easing.OutCubic
         onStopped: albumArtItem._rotationAngle = 0
     }
@@ -122,23 +111,12 @@ AbstractBackgroundWidget {
     readonly property int btnRowHeight: 44
     readonly property int btnPlayWidth: 44
 
-    readonly property string trackTitle: player?.trackTitle || Translation.tr("No media")
-    readonly property string trackArtist: player?.trackArtist || Translation.tr("Unknown artist")
-    readonly property string artUrl: MprisController.artUrl
-    
-
-    readonly property string artSource: CoverArt.source(artUrl)
+    readonly property string trackTitle: playback.title || Translation.tr("No media")
+    readonly property string trackArtist: playback.artist || Translation.tr("Unknown artist")
 
     FontLoader {
         id: ledFont
         source: Qt.resolvedUrl("../../../../../assets/fonts/LED Dot-Matrix.ttf")
-    }
-
-    Timer {
-        running: root.player?.playbackState == MprisPlaybackState.Playing
-        interval: 500
-        repeat: true
-        onTriggered: root.player.positionChanged()
     }
 
     StyledRectangularShadow {
@@ -167,7 +145,7 @@ AbstractBackgroundWidget {
                 text: root.trackTitle.toUpperCase()
                 color: root.colText
                 font.family: ledFont.name
-                font.pixelSize: 28
+                font.pixelSize: 28 // design-ok: decorative LED dot-matrix title, not a type role
                 font.weight: Font.Light
                 elide: Text.ElideRight
                 Layout.bottomMargin: -6
@@ -201,15 +179,15 @@ AbstractBackgroundWidget {
                         // 360 degrees in 10s, advanced once per frame drawn: the 16ms Timer
                         // this replaces ran off the frame clock, and on with nothing drawn.
                         FrameAnimation {
-                            running: (root.player?.isPlaying ?? false) && root.rotateAlbumArt && !root.coveredByWindows
+                            running: playback.isPlaying && root.rotateAlbumArt && !root.coveredByWindows
                             onTriggered: albumArtItem._rotationAngle = (albumArtItem._rotationAngle + 36 * Math.min(frameTime, 0.1)) % 360
                         }
 
                         Image {
                             id: albumArtImage
                             anchors.fill: parent
-                            anchors.margins: 1
-                            source: root.artSource
+                            anchors.margins: 1 // design-ok: optical inset under the half-transparent ring
+                            source: playback.artSource
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false
@@ -278,21 +256,23 @@ AbstractBackgroundWidget {
                             spacing: root.timerSpacing
                             Layout.alignment: Qt.AlignTop
 
-                            Text {
+                            StyledText {
                                 visible: root.showTimeInfo
-                                text: StringUtils.friendlyTimeForSeconds(Math.min(root.player?.position ?? 0, root.player?.length ?? Infinity))
+                                text: StringUtils.friendlyTimeForSeconds(playback.elapsed)
                                 color: root.colTimeMain
                                 font.pixelSize: root.timerPrimarySize
                                 font.weight: Font.ExtraBold
+                                font.variableAxes: ({ "wght": 800 })
                                 Layout.alignment: Qt.AlignTop
                             }
 
-                            Text {
+                            StyledText {
                                 visible: root.showTimeInfo
-                                text: StringUtils.friendlyTimeForSeconds(root.player?.length ?? 0)
+                                text: StringUtils.friendlyTimeForSeconds(playback.length)
                                 color: root.colTimeSub
                                 font.pixelSize: root.timerSecondarySize
                                 font.weight: Font.Normal
+                                font.variableAxes: ({ "wght": 400 })
                                 Layout.alignment: Qt.AlignTop
                                 Layout.topMargin: 4
                             }
@@ -323,19 +303,19 @@ AbstractBackgroundWidget {
                             Loader {
                                 id: sliderLoader
                                 anchors.fill: parent
-                                active: root.player?.canSeek ?? false
+                                active: playback.canSeek
                                 sourceComponent: StyledSlider {
                                     configuration: StyledSlider.Configuration.Wavy
                                     // The wave is a playing indicator, so it
                                     // holds still when the track does - which
                                     // is also what stops it burning a core in
                                     // the background while nothing plays.
-                                    animateWave: (root.player?.isPlaying ?? false) && !root.coveredByWindows
+                                    animateWave: playback.isPlaying && !root.coveredByWindows
                                     highlightColor: root.colProgressHighlight
                                     trackColor: root.colProgressTrack
                                     handleColor: root.colProgressHighlight
-                                    value: (root.player?.length ?? 0) > 0 ? Math.min(1, Math.max(0, root.player.position / root.player.length)) : 0
-                                    onMoved: root.player.position = value * root.player.length
+                                    value: playback.progress
+                                    onMoved: playback.seek(value)
                                 }
                             }
 
@@ -346,12 +326,12 @@ AbstractBackgroundWidget {
                                     left: parent.left
                                     right: parent.right
                                 }
-                                active: !(root.player?.canSeek ?? false)
+                                active: !playback.canSeek
                                 sourceComponent: StyledProgressBar {
-                                    wavy: root.player?.isPlaying ?? false
+                                    wavy: playback.isPlaying
                                     highlightColor: root.colProgressHighlight
                                     trackColor: root.colProgressTrack
-                                    value: (root.player?.length ?? 0) > 0 ? Math.min(1, Math.max(0, root.player.position / root.player.length)) : 0
+                                    value: playback.progress
                                 }
                             }
                         }
@@ -378,7 +358,7 @@ AbstractBackgroundWidget {
                                     iconSize: Appearance.font.pixelSize.huge
                                     horizontalAlignment: Text.AlignHCenter
                                 }
-                                onClicked: root.player?.previous()
+                                onClicked: playback.previous()
                             }
 
                             RippleButton {
@@ -386,23 +366,23 @@ AbstractBackgroundWidget {
                                 implicitHeight: root.btnPlayWidth
                                 colBackground: root.colBtnPlayBg
                                 colRipple: root.colBtnPlayRipple
-                                buttonRadius: root.player?.isPlaying ? Appearance.rounding.small : Appearance.rounding.full
+                                buttonRadius: playback.isPlaying ? Appearance.rounding.small : Appearance.rounding.full
 
                                 Behavior on buttonRadius {
                                     NumberAnimation {
-                                        duration: 250
+                                        duration: 250 // MotionTokens.kt DurationMedium1
                                         easing.type: Easing.OutQuint
                                     }
                                 }
 
                                 contentItem: MaterialSymbol {
-                                    text: root.player?.isPlaying ? "pause" : "play_arrow"
+                                    text: playback.isPlaying ? "pause" : "play_arrow"
                                     color: root.colBtnPlayIcon
                                     fill: 1
                                     iconSize: Appearance.font.pixelSize.huge
                                     horizontalAlignment: Text.AlignHCenter
                                 }
-                                onClicked: root.player?.togglePlaying()
+                                onClicked: playback.togglePlaying()
                             }
 
                             RippleButton {
@@ -421,7 +401,7 @@ AbstractBackgroundWidget {
                                     iconSize: Appearance.font.pixelSize.huge
                                     horizontalAlignment: Text.AlignHCenter
                                 }
-                                onClicked: root.player?.next()
+                                onClicked: playback.next()
                             }
                         }
                     }

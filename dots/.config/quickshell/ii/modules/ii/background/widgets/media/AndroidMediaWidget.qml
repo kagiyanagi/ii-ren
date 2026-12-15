@@ -6,7 +6,6 @@ import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Widgets
 import Quickshell.Hyprland
-import Quickshell.Services.Mpris
 import qs
 import qs.services
 import qs.modules.common
@@ -23,46 +22,24 @@ AbstractBackgroundWidget {
     implicitWidth: contentItem.implicitWidth
     implicitHeight: contentItem.implicitHeight
 
-    readonly property MprisPlayer player: MprisController.activePlayer
     property bool showShadow: true
-    property list<real> visualizerPoints: []
 
-    readonly property bool playing: player ? player.playbackState === MprisPlaybackState.Playing : false
-    readonly property string artUrl: MprisController.artUrl
-    readonly property string trackTitle: StringUtils.cleanMusicTitle(player?.trackTitle) || Translation.tr("No media")
-    readonly property string trackArtist: player?.trackArtist || Translation.tr("Unknown artist")
-    readonly property string identity: player ? (player.identity ?? "") : ""
-    readonly property bool hasTrack: (player?.trackTitle ?? "").length > 0
+    MediaPlaybackState {
+        id: playback
+        albumColors: Config.options.background.widgets.media.dynamicAlbumColors
+        ticking: root.visible
+    }
 
-    readonly property string artSource: CoverArt.source(artUrl)
-
-    property string activeLyricText: ""
-    property real lyricOpacity: 1.0
-    property real lyricYOffset: 0.0
-
-    property string displayArtist: root.trackArtist
-    property real titleOpacity: 1.0
-    property real titleYOffset: 0.0
+    readonly property bool playing: playback.isPlaying
+    readonly property string trackTitle: StringUtils.cleanMusicTitle(playback.title) || Translation.tr("No media")
+    readonly property string trackArtist: playback.artist || Translation.tr("Unknown artist")
+    readonly property bool hasTrack: playback.hasTrack
+    readonly property string artSource: playback.artSource
 
     property real artVignetteBlur: root.playing ? 50 : 90
 
     readonly property bool useDynamicColors: Config.options.background.widgets.media.dynamicAlbumColors && root.artSource !== ""
-
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.artSource
-        depth: 0
-        rescaleSize: 1
-    }
-
-    property color artDominantColor: ColorUtils.mix(
-        (colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary),
-        Appearance.colors.colPrimaryContainer, 0.8
-    ) || Appearance.m3colors.m3secondaryContainer
-
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: root.artDominantColor
-    }
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
 
     // ── Widget color scheme (used when album art colors are off or no media) ──
     readonly property color cardBgColor: useDynamicColors ? root.blendedColors.colPrimaryContainer : WidgetColorScheme.cardBgColor
@@ -79,7 +56,7 @@ AbstractBackgroundWidget {
 
     Behavior on artVignetteBlur {
         NumberAnimation {
-            duration: 500
+            duration: 500 // MotionTokens.kt DurationLong2
             easing.type: Easing.OutCubic
         }
     }
@@ -91,71 +68,7 @@ AbstractBackgroundWidget {
         return root.trackTitle;
     }
 
-    onDisplaySongTextChanged: {
-        lyricTransitionAnimation.stop();
-        lyricTransitionAnimation.start();
-    }
-
-    SequentialAnimation {
-        id: lyricTransitionAnimation
-        NumberAnimation {
-            target: root
-            property: "lyricOpacity"
-            to: 0.0
-            duration: 120
-            easing.type: Easing.OutQuad
-        }
-        PropertyAction {
-            target: root
-            property: "activeLyricText"
-            value: root.displaySongText
-        }
-        NumberAnimation {
-            target: root
-            property: "lyricYOffset"
-            from: 15
-            to: 0.0
-            duration: 180
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: root
-            property: "lyricOpacity"
-            to: 1.0
-            duration: 180
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    onTrackTitleChanged: {
-        if (displayArtist === "") {
-            displayArtist = root.trackArtist;
-        }
-    }
-
-    Timer {
-        running: root.playing && root.visible
-        interval: 1000
-        repeat: true
-        onTriggered: if (root.player) root.player.positionChanged()
-    }
-
-    function getBarAmplitude(index) {
-        if (!root.playing || root.visualizerPoints.length === 0)
-            return 0.0;
-        let indices = [2, 5, 9, 14, 20, 26, 32, 38];
-        let idx = indices[index] || 0;
-        if (idx >= root.visualizerPoints.length) {
-            idx = root.visualizerPoints.length - 1;
-        }
-        let val = root.visualizerPoints[idx] / 1000.0;
-        return Math.min(1.0, Math.max(0.0, val * 1.8));
-    }
-
-    Component.onCompleted: {
-        LyricsService.initiliazeLyrics();
-        root.activeLyricText = root.displaySongText;
-    }
+    Component.onCompleted: LyricsService.initiliazeLyrics()
 
     Item {
         id: contentItem
@@ -248,7 +161,7 @@ AbstractBackgroundWidget {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: 400
+                        duration: 400 // MotionTokens.kt DurationMedium4
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -270,7 +183,7 @@ AbstractBackgroundWidget {
 
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: 500
+                            duration: 500 // MotionTokens.kt DurationLong2
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -315,10 +228,10 @@ AbstractBackgroundWidget {
                         Loader {
                             id: appIconLoader
                             anchors.fill: parent
-                            active: root.player && root.player.desktopEntry !== ""
+                            active: playback.hasPlayer && playback.player.desktopEntry !== ""
                             sourceComponent: IconImage {
                                 implicitSize: 26
-                                source: Quickshell.iconPath(root.player ? root.player.desktopEntry : "audio-x-generic", "audio-x-generic")
+                                source: Quickshell.iconPath(playback.player?.desktopEntry ?? "audio-x-generic", "audio-x-generic")
                             }
                         }
 
@@ -378,7 +291,7 @@ AbstractBackgroundWidget {
 
                             StyledText {
                                 text: audioPill.activeAudioDeviceName !== "" ? audioPill.activeAudioDeviceName : Translation.tr("Audio")
-                                font.pixelSize: 13
+                                font.pixelSize: Appearance.font.pixelSize.smallie
                                 font.bold: true
                                 color: root.onPillFillColor
                                 Layout.maximumWidth: 160
@@ -435,7 +348,7 @@ AbstractBackgroundWidget {
                                     target: lyricsContainer
                                     property: "scrollOffset"
                                     to: 0
-                                    duration: 400
+                                    duration: 400 // MotionTokens.kt DurationMedium4
                                     easing.type: Easing.OutQuart
                                 }
 
@@ -475,7 +388,7 @@ AbstractBackgroundWidget {
                                         StyledText {
                                             anchors.fill: parent
                                             font.family: Appearance.font.family.main
-                                            font.pixelSize: 22
+                                            font.pixelSize: Appearance.font.pixelSize.huge
                                             font.weight: Math.abs(lineOffset) === 0 ? Font.Black : Font.Medium
                                             font.styleName: Math.abs(lineOffset) === 0 ? "Rounded" : "Regular"
                                             font.hintingPreference: Font.PreferNoHinting
@@ -495,7 +408,7 @@ AbstractBackgroundWidget {
                                 visible: !LyricsService.hasSyncedLines
                                 anchors.fill: parent
                                 font.family: Appearance.font.family.main
-                                font.pixelSize: 24
+                                font.pixelSize: Appearance.font.pixelSize.hugeass
                                 font.weight: Font.Black
                                 font.styleName: "Rounded"
                                 color: root.artTextColor
@@ -511,9 +424,9 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             visible: root.hasTrack
                             font.family: Appearance.font.family.main
-                            font.pixelSize: 16
+                            font.pixelSize: Appearance.font.pixelSize.normal
                             color: root.artSubtextColor
-                            text: root.displayArtist
+                            text: root.trackArtist
                             maximumLineCount: 1
                             elide: Text.ElideRight
                         }
@@ -547,7 +460,7 @@ AbstractBackgroundWidget {
                                     StyledText {
                                         Layout.fillWidth: true
                                         font.family: Appearance.font.family.main
-                                        font.pixelSize: 22
+                                        font.pixelSize: Appearance.font.pixelSize.huge
                                         font.weight: Font.Bold
                                         font.styleName: "Rounded"
                                         color: root.textColorOnBg
@@ -558,7 +471,7 @@ AbstractBackgroundWidget {
                                     StyledText {
                                         Layout.fillWidth: true
                                         font.family: Appearance.font.family.main
-                                        font.pixelSize: 14
+                                        font.pixelSize: Appearance.font.pixelSize.small
                                         font.weight: Font.Normal
                                         color: root.subtextColorOnBg
                                         text: Translation.tr("Play music or video to start")
@@ -574,20 +487,13 @@ AbstractBackgroundWidget {
                         visible: root.hasTrack
                         implicitWidth: 64
                         implicitHeight: 64
-                        buttonRadius: 22
+                        buttonRadius: Appearance.rounding.large
                         colBackground: root.pillFillColor
                         colBackgroundHover: root.pillFillColorHover
                         colRipple: root.pillFillColorActive
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
-                        onClicked: {
-                            if (root.player) {
-                                if (root.playing)
-                                    root.player.pause();
-                                else
-                                    root.player.play();
-                            }
-                        }
+                        onClicked: root.playing ? playback.pause() : playback.play()
 
                         contentItem: Item {
                             implicitWidth: 64
@@ -613,15 +519,12 @@ AbstractBackgroundWidget {
                         id: prevBtn
                         implicitWidth: 32
                         implicitHeight: 32
-                        buttonRadius: 16
+                        buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
                         colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
                         colRipple: root.pillFillColor
 
-                        onClicked: {
-                            if (root.player)
-                                root.player.previous();
-                        }
+                        onClicked: playback.previous()
 
                         contentItem: Item {
                             implicitWidth: 32
@@ -631,13 +534,8 @@ AbstractBackgroundWidget {
                                 text: "skip_previous"
                                 iconSize: 20
                                 fill: 1
-                                color: {
-                                    if (!root.player || !root.player.canGoPrevious) {
-                                        return root.subtextColorOnBg;
-                                    }
-                                    return root.textColorOnBg;
-                                }
-                                opacity: root.player && root.player.canGoPrevious ? 1.0 : 0.4
+                                color: playback.canGoPrevious ? root.textColorOnBg : root.subtextColorOnBg
+                                opacity: playback.canGoPrevious ? 1.0 : 0.4
                             }
                         }
                     }
@@ -651,16 +549,15 @@ AbstractBackgroundWidget {
                         Loader {
                             id: sliderLoader
                             anchors.fill: parent
-                            active: root.player ? (root.player.canSeek ?? false) : false
+                            active: playback.canSeek
                             sourceComponent: StyledSlider {
                                 configuration: StyledSlider.Configuration.Wavy
                                 animateWave: root.playing && root.visible && !root.coveredByWindows
                                 highlightColor: root.accentColor
                                 trackColor: Qt.rgba(1, 1, 1, 0.2)
                                 handleColor: root.accentColor
-                                value: (root.player && root.player.length > 0) ? Math.min(1, Math.max(0, root.player.position / root.player.length)) : 0
-                                onMoved: if (root.player)
-                                    root.player.position = value * root.player.length
+                                value: playback.progress
+                                onMoved: playback.seek(value)
                             }
                         }
 
@@ -671,13 +568,13 @@ AbstractBackgroundWidget {
                                 left: parent.left
                                 right: parent.right
                             }
-                            active: root.player ? !(root.player.canSeek ?? false) : false
+                            active: playback.hasPlayer && !playback.canSeek
                             sourceComponent: StyledProgressBar {
-                                wavy: root.player ? root.playing : false
+                                wavy: root.playing
                                 animateWave: root.playing && root.visible && !root.coveredByWindows
                                 highlightColor: root.accentColor
                                 trackColor: Qt.rgba(1, 1, 1, 0.2)
-                                value: (root.player && root.player.length > 0) ? Math.min(1, Math.max(0, root.player.position / root.player.length)) : 0
+                                value: playback.progress
                             }
                         }
                     }
@@ -686,15 +583,12 @@ AbstractBackgroundWidget {
                         id: nextBtn
                         implicitWidth: 32
                         implicitHeight: 32
-                        buttonRadius: 16
+                        buttonRadius: Appearance.rounding.full
                         colBackground: "transparent"
                         colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
                         colRipple: root.pillFillColor
 
-                        onClicked: {
-                            if (root.player)
-                                root.player.next();
-                        }
+                        onClicked: playback.next()
 
                         contentItem: Item {
                             implicitWidth: 32
@@ -704,13 +598,8 @@ AbstractBackgroundWidget {
                                 text: "skip_next"
                                 iconSize: 20
                                 fill: 1
-                                color: {
-                                    if (!root.player || !root.player.canGoNext) {
-                                        return root.subtextColorOnBg;
-                                    }
-                                    return root.textColorOnBg;
-                                }
-                                opacity: root.player && root.player.canGoNext ? 1.0 : 0.4
+                                color: playback.canGoNext ? root.textColorOnBg : root.subtextColorOnBg
+                                opacity: playback.canGoNext ? 1.0 : 0.4
                             }
                         }
                     }

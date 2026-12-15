@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Qt5Compat.GraphicalEffects
 import Quickshell
-import Quickshell.Services.Mpris
 import qs
 import qs.services
 import qs.modules.common
@@ -26,55 +25,23 @@ AbstractBackgroundWidget {
     readonly property color subtextColorOnBg: useDynamicColors ? ColorUtils.transparentize(blendedColors.colOnPrimaryContainer, 0.6) : WidgetColorScheme.subtextColorOnBg
     readonly property color accentColor: useDynamicColors ? blendedColors.colPrimary : WidgetColorScheme.accentColor
 
-    // ── Dynamic album colors (same pattern as MediaWidget) ──
-    readonly property bool useDynamicColors: (Config.options.background.widgets.media_cd.dynamicAlbumColors ?? false) && root.resolvedArtPath !== ""
+    readonly property bool albumColorsEnabled: Config.options.background.widgets.media_cd.dynamicAlbumColors ?? false
+    readonly property bool useDynamicColors: root.albumColorsEnabled && playback.artSource !== ""
+    readonly property AdaptedMaterialScheme blendedColors: playback.albumScheme
 
-    ColorQuantizer {
-        id: colorQuantizer
-        source: root.resolvedArtPath
-        depth: 0
-        rescaleSize: 1
+    MediaPlaybackState {
+        id: playback
+        albumColors: root.albumColorsEnabled
+        ticking: true
     }
 
-    readonly property color artDominantColor: {
-        if (!root.useDynamicColors) return Appearance.colors.colPrimary;
-        let raw = colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary;
-        let mixed = ColorUtils.mix(raw, Appearance.colors.colPrimaryContainer, 0.8);
-        return mixed || Appearance.m3colors.m3secondaryContainer;
-    }
+    readonly property string songTitle: playback.title || Translation.tr("Unknown title")
+    readonly property string artistName: playback.artist || Translation.tr("Unknown artist")
 
-    property QtObject blendedColors: AdaptedMaterialScheme {
-        color: root.artDominantColor
-    }
-
-    readonly property MprisPlayer player: MprisController.activePlayer
-    readonly property bool isPlaying: MprisController.isPlaying
-    readonly property var activeTrack: MprisController.activeTrack
-    readonly property string rawArtUrl: MprisController.artUrl
-
-    readonly property string songTitle: activeTrack ? activeTrack.title : Translation.tr("Wonderwall")
-    readonly property string artistName: activeTrack ? activeTrack.artist : Translation.tr("Oasis")
-
-    readonly property real position: player ? (player.position ?? 0) : 163
-    readonly property real length: player ? (player.length ?? 0) : 258
-
-    function formatTime(seconds) {
-        if (isNaN(seconds) || seconds < 0) return "0:00";
-        let m = Math.floor(seconds / 60);
-        let s = Math.floor(seconds % 60);
-        return m + ":" + (s < 10 ? "0" : "") + s;
-    }
-
-    Timer {
-        running: root.isPlaying
-        interval: 1000
-        repeat: true
-        onTriggered: {
-            if (root.player) root.player.positionChanged();
-        }
-    }
-
-    readonly property string resolvedArtPath: CoverArt.source(root.rawArtUrl)
+    // With no player the card shows placeholder times rather than 0:00 / 0:00.
+    readonly property real position: playback.hasPlayer ? playback.position : 163
+    readonly property real length: playback.hasPlayer ? playback.length : 258
+    readonly property real progress: playback.length > 0 ? playback.progress : 0.63
 
     StyledRectangularShadow {
         id: bgShadow
@@ -93,7 +60,7 @@ AbstractBackgroundWidget {
         layer.enabled: Config.options.background.widgets.media_cd.enableInnerShadow ?? true
         layer.effect: InnerShadow {
             color: Qt.rgba(0, 0, 0, 0.15)
-            radius: 8.0
+            radius: 8.0 // design-ok: the shadow's blur, not a corner
             samples: 16
             horizontalOffset: 0
             verticalOffset: 1
@@ -116,7 +83,7 @@ AbstractBackgroundWidget {
                 DropShadow {
                     anchors.fill: circleMaskArea
                     source: circleMaskArea
-                    radius: 20
+                    radius: 20 // design-ok: the shadow's blur, not a corner
                     samples: 24
                     color: Qt.rgba(0, 0, 0, 0.18)
                     verticalOffset: 4
@@ -134,7 +101,7 @@ AbstractBackgroundWidget {
                     Image {
                         id: coverArtImage
                         anchors.fill: parent
-                        source: root.resolvedArtPath !== "" ? root.resolvedArtPath : "file://" + Directories.scriptPath + "/../assets/images/default_cover.png"
+                        source: playback.artSource !== "" ? playback.artSource : "file://" + Directories.scriptPath + "/../assets/images/default_cover.png"
                         fillMode: Image.PreserveAspectCrop
                         visible: false
                     }
@@ -165,7 +132,7 @@ AbstractBackgroundWidget {
                 anchors.right: parent.right
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                spacing: 3
+                spacing: 2
 
                 // Author Name (Reduced opacity subtext)
                 StyledText {
@@ -194,7 +161,7 @@ AbstractBackgroundWidget {
                     maximumLineCount: 1
                 }
 
-                Item { Layout.preferredHeight: 1 }
+                Item { Layout.preferredHeight: 2 }
 
                 // Line Progress Slider
                 Item {
@@ -206,18 +173,18 @@ AbstractBackgroundWidget {
                     Rectangle {
                         anchors.fill: parent
                         color: Qt.rgba(root.subtextColorOnBg.r, root.subtextColorOnBg.g, root.subtextColorOnBg.b, 0.2)
-                        radius: 1.5
+                        radius: height / 2
                     }
 
                     Rectangle {
                         height: parent.height
-                        width: parent.width * (root.length > 0 ? Math.min(1.0, Math.max(0.0, root.position / root.length)) : 0.63)
+                        width: parent.width * root.progress
                         color: root.accentColor
-                        radius: 1.5
+                        radius: height / 2
                     }
                 }
 
-                Item { Layout.preferredHeight: 1 }
+                Item { Layout.preferredHeight: 2 }
 
                 // Time Display: 2:43 / 4:18 (Current time bold, Total time reduced opacity)
                 RowLayout {
@@ -225,7 +192,7 @@ AbstractBackgroundWidget {
                     spacing: 4
 
                     StyledText {
-                        text: root.formatTime(root.position)
+                        text: StringUtils.friendlyTimeForSeconds(root.position)
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.Bold
                         color: root.textColorOnBg
@@ -238,7 +205,7 @@ AbstractBackgroundWidget {
                     }
 
                     StyledText {
-                        text: root.formatTime(root.length)
+                        text: StringUtils.friendlyTimeForSeconds(root.length)
                         font.pixelSize: Appearance.font.pixelSize.normal
                         color: root.subtextColorOnBg
                     }

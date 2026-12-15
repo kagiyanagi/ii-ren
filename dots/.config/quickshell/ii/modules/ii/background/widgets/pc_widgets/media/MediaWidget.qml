@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -21,18 +20,16 @@ AbstractBackgroundWidget {
     configEntryName: "pc_media"
     hoverEnabled: true
 
-    readonly property var playerList: MprisController.players
-    property MprisPlayer currentPlayer: MprisController.activePlayer
-    property var artUrl: currentPlayer?.trackArtUrl
+    MediaPlaybackState {
+        id: playback
+    }
+
+    // What the player sends, or a placeholder while there is no player at all.
+    readonly property string trackTitle: playback.hasPlayer ? playback.title : Translation.tr("Something")
+    readonly property string trackArtist: playback.hasPlayer ? playback.artist : "Play"
 
     property real buttonSize: 34
     property real buttonIconSize: 18
-
-    readonly property real mediaProgress: {
-        const pos = root.currentPlayer?.position ?? 0
-        const len = root.currentPlayer?.length ?? 0
-        return len > 0 ? Math.max(0, Math.min(1, pos / len)) : 0
-    }
 
     readonly property real cardSpacing: 12
     readonly property real singleWidth: 132
@@ -80,7 +77,7 @@ AbstractBackgroundWidget {
 
     property bool showLyrics: false
 
-    readonly property string displayedArtFilePath: CoverArt.source(root.artUrl)
+    readonly property string displayedArtFilePath: playback.artSource
 
     implicitHeight: card.implicitHeight
     implicitWidth: card.implicitWidth
@@ -101,7 +98,7 @@ AbstractBackgroundWidget {
         clip: true
 
         Behavior on implicitHeight {
-            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic } // MotionTokens.kt DurationMedium2
         }
 
         Loader {
@@ -154,8 +151,8 @@ AbstractBackgroundWidget {
                     anchors.fill: parent
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.5; color: ColorUtils.transparentize("#000000", 0.85) }
-                        GradientStop { position: 1.0; color: ColorUtils.transparentize("#000000", 0.1) }
+                        GradientStop { position: 0.5; color: ColorUtils.transparentize(Appearance.m3colors.m3shadow, 0.85) }
+                        GradientStop { position: 1.0; color: ColorUtils.transparentize(Appearance.m3colors.m3shadow, 0.1) }
                     }
                 }
 
@@ -166,16 +163,18 @@ AbstractBackgroundWidget {
                         bottomMargin: 10
                     }
                     spacing: 4
-                    visible: MprisController.activePlayer !== null
+                    visible: playback.hasPlayer
 
                     RippleButton {
                         implicitWidth: 26
                         implicitHeight: 26
                         buttonRadius: Appearance.rounding?.full ?? 999
                         colBackground: "transparent"
+                        // design-ok: a white state layer over the darkened art, not a scheme role
                         colBackgroundHover: ColorUtils.transparentize("#ffffff", 0.8)
+                        // design-ok: as above
                         colRipple: ColorUtils.transparentize("#ffffff", 0.7)
-                        downAction: () => root.currentPlayer?.previous()
+                        downAction: () => playback.previous()
 
                         MaterialSymbol {
                             anchors.centerIn: parent
@@ -190,14 +189,14 @@ AbstractBackgroundWidget {
                         shape: MaterialShape.Shape.Cookie12Sided
                         color: Appearance.colors.colPrimary
                         colSymbol: Appearance.colors.colOnPrimary
-                        text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                        text: playback.isPlaying ? "pause" : "play_arrow"
                         iconSize: 18
                         fill: 1
                         padding: 6
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: root.currentPlayer?.togglePlaying()
+                            onClicked: playback.togglePlaying()
                         }
                     }
 
@@ -206,9 +205,11 @@ AbstractBackgroundWidget {
                         implicitHeight: 26
                         buttonRadius: Appearance.rounding?.full ?? 999
                         colBackground: "transparent"
+                        // design-ok: a white state layer over the darkened art, not a scheme role
                         colBackgroundHover: ColorUtils.transparentize("#ffffff", 0.8)
+                        // design-ok: as above
                         colRipple: ColorUtils.transparentize("#ffffff", 0.7)
-                        downAction: () => root.currentPlayer?.next()
+                        downAction: () => playback.next()
 
                         MaterialSymbol {
                             anchors.centerIn: parent
@@ -287,7 +288,7 @@ AbstractBackgroundWidget {
 
                         StyledText {
                             Layout.fillWidth: true
-                            text: root.currentPlayer?.trackArtist ?? "Play"
+                            text: root.trackArtist
                             font.pixelSize: Appearance.font.pixelSize.small
                             font.weight: Font.DemiBold
                             color: Appearance.colors.colOnPrimaryContainer
@@ -295,7 +296,7 @@ AbstractBackgroundWidget {
                         }
                         StyledText {
                             Layout.fillWidth: true
-                            text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
+                            text: root.trackTitle
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colOnPrimaryContainer
                             opacity: 0.6
@@ -317,7 +318,7 @@ AbstractBackgroundWidget {
                             colBackground: "transparent"
                             colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                             colRipple: Appearance.colors.colPrimaryContainerActive
-                            downAction: () => root.currentPlayer?.previous()
+                            downAction: () => playback.previous()
 
                             MaterialSymbol {
                                 anchors.centerIn: parent
@@ -332,14 +333,14 @@ AbstractBackgroundWidget {
                             shape: MaterialShape.Shape.Cookie12Sided
                             color: Appearance.colors.colPrimary
                             colSymbol: Appearance.colors.colOnPrimary
-                            text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                            text: playback.isPlaying ? "pause" : "play_arrow"
                             iconSize: root.buttonIconSize + 4
                             fill: 1
-                            padding: 7
+                            padding: 8
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: root.currentPlayer?.togglePlaying()
+                                onClicked: playback.togglePlaying()
                             }
                         }
 
@@ -350,7 +351,7 @@ AbstractBackgroundWidget {
                             colBackground: "transparent"
                             colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                             colRipple: Appearance.colors.colPrimaryContainerActive
-                            downAction: () => root.currentPlayer?.next()
+                            downAction: () => playback.next()
 
                             MaterialSymbol {
                                 anchors.centerIn: parent
@@ -426,7 +427,7 @@ AbstractBackgroundWidget {
 
                     StyledText {
                         Layout.fillWidth: true
-                        text: root.currentPlayer?.trackArtist ?? "Play"
+                        text: root.trackArtist
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.DemiBold
                         color: Appearance.colors.colOnPrimaryContainer
@@ -434,7 +435,7 @@ AbstractBackgroundWidget {
                     }
                     StyledText {
                         Layout.fillWidth: true
-                        text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
+                        text: root.trackTitle
                         font.pixelSize: Appearance.font.pixelSize.small
                         color: Appearance.colors.colOnPrimaryContainer
                         opacity: 0.65
@@ -457,7 +458,7 @@ AbstractBackgroundWidget {
                         colBackground: "transparent"
                         colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                         colRipple: Appearance.colors.colPrimaryContainerActive
-                        downAction: () => root.currentPlayer?.previous()
+                        downAction: () => playback.previous()
 
                         MaterialSymbol {
                             anchors.centerIn: parent
@@ -472,14 +473,14 @@ AbstractBackgroundWidget {
                         shape: MaterialShape.Shape.Cookie12Sided
                         color: Appearance.colors.colPrimary
                         colSymbol: Appearance.colors.colOnPrimary
-                        text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                        text: playback.isPlaying ? "pause" : "play_arrow"
                         iconSize: root.buttonIconSize + 6
                         fill: 1
                         padding: 8
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: root.currentPlayer?.togglePlaying()
+                            onClicked: playback.togglePlaying()
                         }
                     }
 
@@ -490,7 +491,7 @@ AbstractBackgroundWidget {
                         colBackground: "transparent"
                         colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                         colRipple: Appearance.colors.colPrimaryContainerActive
-                        downAction: () => root.currentPlayer?.next()
+                        downAction: () => playback.next()
 
                         MaterialSymbol {
                             anchors.centerIn: parent
@@ -580,7 +581,7 @@ AbstractBackgroundWidget {
 
                             StyledText {
                                 Layout.fillWidth: true
-                                text: root.currentPlayer?.trackArtist ?? "Play"
+                                text: root.trackArtist
                                 font.pixelSize: Appearance.font.pixelSize.normal
                                 font.weight: Font.DemiBold
                                 color: Appearance.colors.colOnPrimaryContainer
@@ -589,7 +590,7 @@ AbstractBackgroundWidget {
 
                             StyledText {
                                 Layout.fillWidth: true
-                                text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
+                                text: root.trackTitle
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 color: Appearance.colors.colOnPrimaryContainer
                                 opacity: 0.65
@@ -637,14 +638,14 @@ AbstractBackgroundWidget {
                                     shape: MaterialShape.Shape.Cookie12Sided
                                     color: Appearance.colors.colPrimary
                                     colSymbol: Appearance.colors.colOnPrimary
-                                    text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                                    text: playback.isPlaying ? "pause" : "play_arrow"
                                     iconSize: root.buttonIconSize + 12
                                     fill: 1
                                     padding: 8
 
                                     MouseArea {
                                         anchors.fill: parent
-                                        onClicked: root.currentPlayer?.togglePlaying()
+                                        onClicked: playback.togglePlaying()
                                     }
                                 }
 
@@ -655,8 +656,8 @@ AbstractBackgroundWidget {
                                     colBackground: "transparent"
                                     colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                                     colRipple: Appearance.colors.colPrimaryContainerActive
-                                    downAction: () => root.currentPlayer?.next()
-                                    altAction: () => root.currentPlayer?.previous()
+                                    downAction: () => playback.next()
+                                    altAction: () => playback.previous()
 
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -785,7 +786,7 @@ AbstractBackgroundWidget {
 
                             StyledText {
                                 Layout.fillWidth: true
-                                text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
+                                text: root.trackTitle
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 font.weight: Font.DemiBold
                                 font.italic: true
@@ -794,7 +795,7 @@ AbstractBackgroundWidget {
                             }
                             StyledText {
                                 Layout.fillWidth: true
-                                text: root.currentPlayer?.trackArtist ?? "Play"
+                                text: root.trackArtist
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 color: Appearance.colors.colOnPrimaryContainer
                                 opacity: 0.65
@@ -810,7 +811,7 @@ AbstractBackgroundWidget {
                                 shape: MaterialShape.Shape.Cookie12Sided
                                 color: Appearance.colors.colPrimary
                                 colSymbol: Appearance.colors.colOnPrimary
-                                text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
+                                text: playback.isPlaying ? "pause" : "play_arrow"
                                 iconSize: root.buttonIconSize + 10
                                 fill: 1
                                 padding: 6
@@ -820,9 +821,9 @@ AbstractBackgroundWidget {
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     onClicked: (mouse) => {
                                         if (mouse.button === Qt.RightButton) {
-                                            root.currentPlayer?.next()
+                                            playback.next()
                                         } else {
-                                            root.currentPlayer?.togglePlaying()
+                                            playback.togglePlaying()
                                         }
                                     }
                                 }
