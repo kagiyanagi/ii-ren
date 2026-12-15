@@ -96,7 +96,7 @@ Window {
         sourceItem: Image {
             width: 512
             height: 512
-            source: Qt.resolvedUrl("../../../../assets/images/weather/fog.png")
+            source: Qt.resolvedUrl("../../dots/.config/quickshell/ii/assets/images/weather/fog.png")
             onStatusChanged: if (status === Image.Error) {
                 console.error("fog.png FAILED TO LOAD");
                 win.failures++;
@@ -115,7 +115,7 @@ Window {
         sourceItem: Image {
             width: 512
             height: 512
-            source: Qt.resolvedUrl("../../../../assets/images/weather/clouds.png")
+            source: Qt.resolvedUrl("../../dots/.config/quickshell/ii/assets/images/weather/clouds.png")
             onStatusChanged: if (status === Image.Error) {
                 console.error("clouds.png FAILED TO LOAD");
                 win.failures++;
@@ -127,8 +127,8 @@ Window {
         id: lutTexture
         visible: false
         source: win.current.effect === "none"
-            ? Qt.resolvedUrl("../../../../assets/images/weather/rain_lut.png")
-            : Qt.resolvedUrl(`../../../../assets/images/weather/${win.current.effect}_lut.png`)
+            ? Qt.resolvedUrl("../../dots/.config/quickshell/ii/assets/images/weather/rain_lut.png")
+            : Qt.resolvedUrl(`../../dots/.config/quickshell/ii/assets/images/weather/${win.current.effect}_lut.png`)
         onStatusChanged: if (status === Image.Error) {
             console.error("LUT FAILED TO LOAD:", source);
             win.failures++;
@@ -146,7 +146,7 @@ Window {
         property real screenAspectRatio: win.aspect
         property real gridScale: win.gridScale
         property real intensity: win.intensity
-        fragmentShader: Qt.resolvedUrl("weatherRain.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/weatherRain.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("weatherRain FAILED TO COMPILE:", log);
             win.failures++;
@@ -164,7 +164,7 @@ Window {
         property real gridScale: win.gridScale
         property real intensity: win.intensity
         property real lutIntensity: win.lutIntensity
-        fragmentShader: Qt.resolvedUrl("weatherRainGlass.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/weatherRainGlass.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("weatherRainGlass FAILED TO COMPILE:", log);
             win.failures++;
@@ -182,7 +182,7 @@ Window {
         property real screenAspectRatio: win.aspect
         property real intensity: win.intensity
         property real lutIntensity: win.lutIntensity
-        fragmentShader: Qt.resolvedUrl("weatherSnow.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/weatherSnow.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("weatherSnow FAILED TO COMPILE:", log);
             win.failures++;
@@ -198,7 +198,7 @@ Window {
         property real time: win.current.time
         property real intensity: win.intensity
         property real lutIntensity: win.lutIntensity
-        fragmentShader: Qt.resolvedUrl("weatherSun.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/weatherSun.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("weatherSun FAILED TO COMPILE:", log);
             win.failures++;
@@ -220,7 +220,7 @@ Window {
         property real pixelDensity: 2.625
         property real intensity: win.intensity
         property real lutIntensity: win.lutIntensity
-        fragmentShader: Qt.resolvedUrl("weatherFog.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../../dots/.config/quickshell/ii/modules/common/widgets/shaders/weatherFog.frag.qsb")
         onStatusChanged: if (status === ShaderEffect.Error) {
             console.error("weatherFog FAILED TO COMPILE:", log);
             win.failures++;

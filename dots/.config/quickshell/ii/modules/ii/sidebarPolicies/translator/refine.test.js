@@ -1,4 +1,4 @@
-// Self-check: node modules/ii/sidebarPolicies/translator/test_refine.js
+// node modules/ii/sidebarPolicies/translator/refine.test.js
 // Pulls the refine helpers straight out of Translator.qml so the two can't drift.
 const assert = require("assert");
 const qml = require("fs").readFileSync(__dirname + "/../Translator.qml", "utf8");

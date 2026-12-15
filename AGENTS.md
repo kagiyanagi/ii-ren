@@ -26,12 +26,16 @@ Hyprland dotfiles based on illogical-impulse, built with Quickshell (QtQuick/QML
 
 Each `tools/check-*.py` is a standalone assert script; with the JS self-checks below, the
 only automated gate. Its docstring says what it guards and why; read that, not a summary
-here. Some run the shell's JS under `node`; `check-floating-mode.py` also needs `lua`.
+here. Some run the shell's JS under `node`; the Lua ones need `lua` and `luac` (5.4+).
 
 - **Always:** `python3 tools/check-design.py --diff` — design law on added lines
+- **Everything headless:** `python3 tools/run-checks.py [REF]` runs every check that starts
+  no `qs` or QML runner, every `*.test.js` and `test_*.py`, then the design diff against
+  REF (default HEAD); `--list` shows what it skips. CI (`.github/workflows/checks.yml`)
+  runs it on every push and PR, against the PR base or the pre-push commit
 - **What you touched:** `grep -l <FileName> tools/check-*.py`, then run each hit
-- **JS logic:** a `<name>.test.js` or `test_<name>.js` beside the file; its first line is
-  the `node` command, run from `dots/.config/quickshell/ii`
+- **JS logic:** a `<name>.test.js` beside the file; its first line is `// node <path>`,
+  run from `dots/.config/quickshell/ii`. Python beside the code: `test_<name>.py`
 - **Boots at all:** `bash tools/smoke.sh` (`pkill`s every quickshell, the desktop included);
   `bash tools/smoke-settings.sh` for the settings app;
   `bash tools/probe-settings-pages.sh` after touching `modules/settings/widgets/`
@@ -40,6 +44,9 @@ here. Some run the shell's JS under `node`; `check-floating-mode.py` also needs 
 
 Non-trivial logic only verifiable by watching the shell gets a new `tools/check-*.py` in
 the same shape: pure asserts, no framework, one concern, the why in its docstring.
+A new check, or one you change, executes the code (under `node` or `lua`, against a fake
+process, or in a `qs -p` probe) instead of matching its source with regexes; text-only
+checks are legacy. The runner and CI skip a check that starts `qs`: run it yourself.
 
 ## Repo vs live system
 
@@ -176,6 +183,12 @@ Access via `Config.options.bar.vertical`, `Config.options.appearance.sharpMode`,
 - **Shell commands:** never splice a value into `sh -c` text; pass it as `"$1"`... after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`). Media metadata, file names, model
   output and extension metadata all reach commands here
+
+## Prose budget
+
+Comments say why, not what. Ceilings for what you write or touch: a code comment 3 lines;
+a file or component header about 8; a check's docstring about 8; a commit body 5 short
+bullets. No essays: what needs more room belongs in the matching `.github/*.md`.
 
 ## Sidebar agent
 

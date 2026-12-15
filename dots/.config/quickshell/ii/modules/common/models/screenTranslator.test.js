@@ -1,4 +1,4 @@
-// Self-check: node modules/common/models/test_screen_translator.js
+// node modules/common/models/screenTranslator.test.js
 // Pulls handleTransOutput() straight out of the QML so the two can't drift.
 const qml = require("fs").readFileSync(__dirname + "/TextTranslator.qml", "utf8");
 const body = qml.match(/function handleTransOutput\(out: string\) \{([\s\S]*?)\n    \}/)[1];

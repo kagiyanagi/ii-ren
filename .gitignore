@@ -19,3 +19,6 @@ dots/.config/quickshell/ii/user_widgets/
 
 # Stray cover-art download temp when the art path is empty.
 dots/.config/quickshell/ii/.tmp
+
+# Stray package-manager state from running npm/pnpm at the repo root.
+/node_modules/

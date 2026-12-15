@@ -791,7 +791,7 @@ Rules:
 - `FlutedGlass` and `WallpaperFilter` are the shipped shaders. Adding a shader
   needs a real reason: write the `.frag`, compile with
   `modules/common/widgets/shaders/build.sh`, commit the `.qsb`, and verify with
-  `check.qml`/`check.sh`. Do not write a shader for something a `MultiEffect` or
+  `tools/shaders/check.sh`. Do not write a shader for something a `MultiEffect` or
   a `Gradient` already does.
 - A transition between images is `widgets/transitions/` (Crossfade, Radial,
   Wave, Wipe, …) via `TransitionImage`. Do not hand-roll another.

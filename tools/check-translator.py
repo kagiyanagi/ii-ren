@@ -112,5 +112,5 @@ dialog = (P.parents[1] / "common/widgets/SelectionDialog.qml").read_text()
 assert re.search(r"^WindowDialog \{", dialog, re.M), "SelectionDialog: lost WindowDialog's scrim, enter and exit"
 assert "onDismiss: root.canceled()" in dialog, "SelectionDialog: an outside click or Escape no longer cancels"
 
-subprocess.run(["node", str(P / "translator/test_refine.js")], check=True, capture_output=True)
+subprocess.run(["node", str(P / "translator/refine.test.js")], check=True, capture_output=True)
 print("ok: translator reports failures, swaps to a real language, and its dialog leaves visibly")

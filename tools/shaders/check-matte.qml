@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Window
-import "../"
+import "../../dots/.config/quickshell/ii/modules/common/widgets"
 
 // Runnable check for the subject-depth matte shader. Builds a synthetic packed
 // frame - solid red on top, a left-to-right alpha ramp underneath with hard

@@ -7,7 +7,7 @@
         "showToolCalls": true,
         "sttLanguage": "en",
         "sttModel": "",
-        "sttPrompt": "Terms: QML, Quickshell, Hyprland, ii-vynx, Conduit, LaTeX, extension, sidebar, attachment, transcript.",
+        "sttPrompt": "Terms: QML, Quickshell, Hyprland, ii-ren, Claude Code, Codex, Antigravity, LaTeX, extension, sidebar, attachment, transcript.",
         "sttQuality": "best",
         "sttSource": "default"
     },
