@@ -25,7 +25,7 @@ Scope {
         const stored = Config.options.agent.sttQuality;
         return root.sttPresets[stored] ? stored : "balanced";
     }
-    readonly property string sttModelDir: FileUtils.trimFileProtocol(`${Directories.home}/.local/share/vynx-conduit/models`)
+    readonly property string sttModelDir: FileUtils.trimFileProtocol(`${Directories.home}/.local/share/ii-ren/models`)
 
     // An explicit path always wins, so a hand-picked model is never overridden.
     readonly property string sttModel: {
@@ -43,6 +43,9 @@ Scope {
         engine: Config.options.agent.sttEngine
         modelPath: root.sttModel
         modelUrl: root.sttModelUrl
+        // Where models were fetched while the agent was called Conduit.
+        legacyModelDir: FileUtils.trimFileProtocol(`${Directories.home}/.local/share/vynx-conduit/models`)
+        modelDir: root.sttModelDir
         language: Config.options.agent.sttLanguage
         prompt: Config.options.agent.sttPrompt
         source: Config.options.agent.sttSource

@@ -10,7 +10,7 @@ import QtQuick
  * each token one character to the editor: a deletion that touches any part of one
  * takes all of it, and unstages what it carried.
  *
- * AgentService._addMarker builds the tokens. This draws a pill behind each and an
+ * AgentComposer._addMarker (services/agent) builds the tokens. This draws a pill behind each and an
  * image thumbnail or file icon over its leading figure spaces, the way InlineCode
  * draws behind code spans. A `z: -1` child of the field, not its `background`, for
  * the reason given there.
