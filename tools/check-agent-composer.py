@@ -195,9 +195,19 @@ assert got == ["ls", "ls"], f"AgentApprovalCard: latched {got}; the card draws w
 # Routed as a reply, a request would be dropped and no card would open; the old
 # `clarify.request` / `approval.request` events and `clarify.respond` are gone.
 svc = (H.parents[3] / "services/AgentService.qml").read_text()
-frame = block(svc, "function _handleFrame(")
-assert frame.index("_handleServerRequest") < frame.index("_pendingCalls"), \
-    "AgentService: a server request (clarify, approval) is taken for a reply and dropped"
+connection = (H.parents[3] / "services/agent/AgentConnection.qml").read_text()
+routed = node(f"""
+const log = [];
+const root = {{ _pendingCalls: {{ "ii-1": (result, error) => log.push(["reply", result.ok, error]) }},
+    requestReceived: frame => log.push(["request", frame.method]), eventReceived: params => log.push(["event", params.type]) }};
+const handle = function (frame) {{ {block(connection, "function _handleFrame(")} }};
+handle({{ id: "ii-1", method: "approval", params: {{}} }});
+handle({{ id: "ii-1", result: {{ ok: 1 }} }});
+handle({{ method: "event", params: {{ type: "ready" }} }});
+console.log(JSON.stringify(log));
+""")
+assert routed == [["request", "approval"], ["reply", 1, None], ["event", "ready"]], \
+    f"AgentConnection: a server request (clarify, approval) is taken for a reply and dropped: {routed}"
 assert '"clarify.respond"' not in svc and '"approval.request"' not in svc, "AgentService: the pre-server-request protocol is back"
 assert '"clarify.lock"' in svc and 'case "request.cancel"' in svc, "AgentService: batch answers or withdrawals are not handled"
 

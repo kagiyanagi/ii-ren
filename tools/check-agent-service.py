@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""AgentService builds, and still offers everything the shell uses of it.
+"""AgentService builds, and still offers everything the shell uses of it, live.
 
-services/AgentService.qml is a facade over services/agent/: the sidebar binds to
-its properties and connects to its signals, and a member gone missing, or an
-alias that stopped notifying, shows only as a dead control. So this builds the
-real service and its components in Qt, offscreen, over stand-ins for the shell's
-singletons (the whole of qs.services does not load without Wayland), and asserts:
-
-- every component in services/agent/ compiles;
-- every `AgentService.<name>` the shell uses exists, a property with its change
-  signal, and so does every signal a `Connections { target: AgentService }` handles;
-- state the UI binds to reaches it through the facade, live, both ways;
-- a reply of two model turns around a tool call is one card, and a resumed chat
-  folds its stored rows back into the same cards.
-
-Nothing is started: no agent, no synth server, nothing audible; HOME, the XDG
-dirs and the session bus all point at a temporary directory.
-
-    python3 tools/check-agent-service.py
+It is a facade over services/agent/, and a member gone missing or an alias that
+stopped notifying shows only as a dead control. So the real service is built in a
+`qs -p` probe over stand-ins for the shell's singletons (qs.services needs Wayland),
+checked against every `AgentService.<name>` and signal the shell uses, and driven:
+a run around a tool call, a resumed chat, the bridge's frames, a stop, a switch of
+agent. Nothing starts or sounds; HOME, the XDG dirs and the session bus are temporary.
 """
 import json
 import os
@@ -170,6 +159,37 @@ ShellRoot {
         // The agent: nothing looked for until the first open.
         if (svc.backendsProbed || svc.backend !== null || svc.ready || svc.starting || svc.can("retry") || svc.knownBackends.length !== 3)
             shell.fail("the agent was looked for, or started, before anything asked");
+
+        // The connection's frames, through the service's own wiring. Nothing is
+        // running, so whatever it writes back goes nowhere.
+        const conn = svc.probeConnection;
+        const answered = [];
+        conn._pendingCalls["ii-probe"] = (result, error) => answered.push([result, error]);
+        const frame = f => conn._handleFrame(Object.assign({ jsonrpc: "2.0" }, f));
+        frame({ id: "ii-probe", result: { ok: 1 } });
+        frame({ id: "ii-probe", result: { ok: 2 } });
+        frame({ method: "event", params: { type: "session.title", payload: { title: "Probe" } } });
+        frame({ id: "srq-1", method: "approval", params: { command: "ls" } });
+        const asked = [svc.pendingApproval?.srq, svc.pendingApproval?.command, svc.statusText];
+        frame({ method: "event", params: { type: "request.cancel", payload: { id: "srq-1" } } });
+        frame({ id: "srq-2", method: "mystery", params: {} });
+        if (JSON.stringify(answered) !== JSON.stringify([[{ ok: 1 }, null]]) || svc.sessionTitle !== "Probe"
+                || JSON.stringify(asked) !== JSON.stringify(["srq-1", "ls", "Waiting for your approval"]) || svc.pendingApproval !== null)
+            shell.fail(`the bridge's frames do not reach the service: ${JSON.stringify([answered, svc.sessionTitle, asked])}`);
+        svc.sessionId = "open";
+        frame({ method: "event", params: { type: "ready", payload: { capabilities: { retry: true } } } });
+        if (!svc.ready || svc.starting || !svc.can("retry"))
+            shell.fail("the agent's ready event does not make the service ready with its capabilities");
+        svc.busy = true;
+        conn.stopped();
+        if (svc.sessionId !== "" || svc.busy)
+            shell.fail("a bridge that stopped leaves its session behind");
+        conn.ready = false;
+        svc.addMessage("hello", svc.interfaceRole);
+        svc.lastError = "gone";
+        conn._forgetAgent();
+        if (svc.messageIDs.length !== 0 || svc.can("retry") || svc.sessionTitle !== "" || svc.lastError !== "")
+            shell.fail("a switch of agent keeps what belonged to the old one");
         console.log("PROBE " + JSON.stringify(shell.failures));
         Qt.quit();
     }
@@ -263,7 +283,9 @@ with tempfile.TemporaryDirectory(prefix="ii-agent-service-") as tmp:
     shutil.copytree(SHELL / "services/agent", root / "agent")
     for path in (root / "agent").glob("*.qml"):
         path.write_text(pointed(path.read_text(), ".."))
-    (root / "AgentService.qml").write_text(pointed((SHELL / "services/AgentService.qml").read_text(), "."))
+    # A handle on the connection for the probe, in this copy only.
+    facade = pointed((SHELL / "services/AgentService.qml").read_text(), ".")
+    (root / "AgentService.qml").write_text(facade.replace("    id: root\n", "    id: root\n    readonly property var probeConnection: agentConnection\n", 1))
     for name in ("speechMatch.js", "readingTimeline.js"):
         shutil.copy(SHELL / "services" / name, root / name)
     for name, body in STUBS.items():

@@ -322,9 +322,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert gone.returncode == 127 and str(tmp / "nowhere") in gone.stderr, \
         f"bridge: a path set in Settings that runs nothing must say where it looked: {gone.stderr[-200:]}"
 
-# ── AgentService, under node ─────────────────────────────────────────────────
+# ── AgentService and its connection, under node ──────────────────────────────
 
 service = (QS / "services/AgentService.qml").read_text()
+connection = (QS / "services/agent/AgentConnection.qml").read_text()
 
 
 def body(src, header):
@@ -359,7 +360,7 @@ const Translation = {{ tr: s => s }};
 const FileUtils = {{ trimFileProtocol: s => s.replace(/^file:\\/\\//, "") }};
 const Directories = {{ home: "file:///home/u" }};
 const Persistent = {{ states: {{ agent: {{ backend: "claude" }} }} }};
-const knownBackends = {block(service, "readonly property var knownBackends:")};
+const knownBackends = {block(connection, "readonly property var knownBackends:")};
 """
 
 probe = node(PRELUDE + f"""
@@ -368,12 +369,12 @@ const Config = {{ options: {{ agent: {{ defaultBackend: "codex",
 const calls = [];
 const root = {{ knownBackends, backendsProbed: false, _startWhenProbed: true, backends: [], missing: false,
     ensureStarted: () => calls.push("ensureStarted"), _applySettings: () => calls.push("applySettings") }};
-root._expandHome = function (path) {{ {body(service, "function _expandHome(path: string): string")} }};
-const targets = (function () {{ {body(service, "readonly property var _probeTargets:")} }})();
+root._expandHome = function (path) {{ {body(connection, "function _expandHome(path: string): string")} }};
+const targets = (function () {{ {body(connection, "readonly property var _probeTargets:")} }})();
 Config.options.agent.codex.enable = false;
-const withoutCodex = (function () {{ {body(service, "readonly property var _probeTargets:")} }})();
+const withoutCodex = (function () {{ {body(connection, "readonly property var _probeTargets:")} }})();
 Config.options.agent.codex.enable = true;
-const finished = function () {{ {body(service, "onStreamFinished: {")} }};
+const finished = function () {{ {body(connection, "onStreamFinished: {")} }};
 finished.call({{ text: "claude /home/u/bin/claude\\ncodex codex\\nantigravity agy\\n" }});
 const first = {{ backends: root.backends.map(b => [b.id, b.plan]), picked: Persistent.states.agent.backend, calls: calls.slice() }};
 Persistent.states.agent.backend = "claude";
@@ -382,32 +383,32 @@ console.log(JSON.stringify({{ targets, withoutCodex, first,
     second: {{ backends: root.backends.map(b => [b.id, b.plan]), picked: Persistent.states.agent.backend, calls }} }}));
 """)
 assert probe["targets"] == ["claude=/home/u/bin/claude", "codex=codex", "antigravity=agy", "antigravity=agy_acp_server", "antigravity=@installed"], \
-    f"AgentService: a path set in Settings must be the only one tried for its agent: {probe['targets']}"
-assert not any(t.startswith("codex=") for t in probe["withoutCodex"]), "AgentService: an agent turned off is still looked for"
+    f"AgentConnection: a path set in Settings must be the only one tried for its agent: {probe['targets']}"
+assert not any(t.startswith("codex=") for t in probe["withoutCodex"]), "AgentConnection: an agent turned off is still looked for"
 first = probe["first"]
 assert [b[0] for b in first["backends"]] == ["claude", "codex", "antigravity"] and "First use downloads" in first["backends"][2][1], \
-    f"AgentService: Antigravity with only `agy` must say its server is still to download: {first['backends']}"
+    f"AgentConnection: Antigravity with only `agy` must say its server is still to download: {first['backends']}"
 assert first["picked"] == "codex" and first["calls"] == ["ensureStarted"], \
-    f"AgentService: the shell's start must begin on the default agent: {first}"
+    f"AgentConnection: the shell's start must begin on the default agent: {first}"
 second = probe["second"]
-assert second["picked"] == "claude", "AgentService: the default agent overrode a pick made in the sidebar after the start"
+assert second["picked"] == "claude", "AgentConnection: the default agent overrode a pick made in the sidebar after the start"
 assert "First use" not in second["backends"][1][1] and second["calls"][-1] == "applySettings", \
-    f"AgentService: a later probe must bring the bridge in line, not start it again: {second}"
+    f"AgentConnection: a later probe must bring the bridge in line, not start it again: {second}"
 
 restart = node(PRELUDE + f"""
 const out = {{}};
 function make(state) {{
     const log = [];
-    const root = Object.assign({{ _restartFor: "", _launchedId: "claude", _launchedEnv: "A", _bridgeEnvKey: "A",
+    const root = Object.assign({{ _restartFor: "", launchedId: "claude", _launchedEnv: "A", _bridgeEnvKey: "A",
         backend: {{ id: "claude" }}, enabled: true, missing: false, starting: false, busy: false, pendingApproval: null,
-        pendingClarify: null, storedSessionId: "chat-1", _resumeAfterStart: "", _restartWhenIdle: false, consecutiveFailures: 2,
+        pendingClarify: null, storedSessionId: "chat-1", resumeAfterStart: "", _restartWhenIdle: false, consecutiveFailures: 2,
         ensureStarted: () => log.push("ensureStarted"), _restart: () => log.push("restart"), _forgetAgent: () => log.push("forget") }}, state);
     const bridgeProc = {{ running: state.running ?? true }};
     const restartTimer = {{ stop: () => log.push("stopTimer") }};
-    root._restartForSettings = function () {{ {body(service, "function _restartForSettings(): void")} }};
-    root._applySettings = function () {{ {body(service, "function _applySettings(): void")} }};
+    root._restartForSettings = function () {{ {body(connection, "function _restartForSettings(): void")} }};
+    root._applySettings = function () {{ {body(connection, "function _applySettings(): void")} }};
     root._applySettings();
-    return {{ log, resume: root._resumeAfterStart, waiting: root._restartWhenIdle }};
+    return {{ log, resume: root.resumeAfterStart, waiting: root._restartWhenIdle }};
 }}
 out.same = make({{}});
 out.env = make({{ _bridgeEnvKey: "B" }});
@@ -420,27 +421,27 @@ out.off = make({{ running: false, enabled: false }});
 const boot = [];
 const root = {{ backendsProbed: false }};
 const backendProbe = {{ refresh: () => boot.push("probe") }};
-(function () {{ {body(service, "on_LaunchSettingsChanged: {")} }})();
+(function () {{ {body(connection, "on_LaunchSettingsChanged: {")} }})();
 root.backendsProbed = true;
-(function () {{ {body(service, "on_LaunchSettingsChanged: {")} }})();
+(function () {{ {body(connection, "on_LaunchSettingsChanged: {")} }})();
 out.boot = boot;
 console.log(JSON.stringify(out));
 """)
-assert restart["same"]["log"] == [], f"AgentService: a re-read that changed nothing restarted the bridge: {restart['same']}"
+assert restart["same"]["log"] == [], f"AgentConnection: a re-read that changed nothing restarted the bridge: {restart['same']}"
 assert restart["env"]["log"] == ["restart"] and restart["env"]["resume"] == "chat-1", \
-    f"AgentService: new settings must restart on the same chat: {restart['env']}"
-assert restart["busy"]["log"] == [] and restart["busy"]["waiting"], "AgentService: new settings cut a reply short"
+    f"AgentConnection: new settings must restart on the same chat: {restart['env']}"
+assert restart["busy"]["log"] == [] and restart["busy"]["waiting"], "AgentConnection: new settings cut a reply short"
 assert restart["agent"]["log"] == ["forget", "restart"] and restart["agent"]["resume"] == "", \
-    f"AgentService: a switch to another agent must not reopen the old agent's chat: {restart['agent']}"
-assert restart["account"]["log"] == ["restart"], "AgentService: a new sign-in for the agent in use did not restart it"
-assert restart["other"]["log"] == [], "AgentService: a sign-in for another agent restarted this one"
+    f"AgentConnection: a switch to another agent must not reopen the old agent's chat: {restart['agent']}"
+assert restart["account"]["log"] == ["restart"], "AgentConnection: a new sign-in for the agent in use did not restart it"
+assert restart["other"]["log"] == [], "AgentConnection: a sign-in for another agent restarted this one"
 assert restart["stopped"]["log"] == ["stopTimer", "ensureStarted"], \
-    f"AgentService: an agent stopped as signed out or missing must try again on new settings: {restart['stopped']}"
-assert restart["off"]["log"] == [], "AgentService: new settings started an agent that is turned off"
-assert restart["boot"] == ["probe"], f"AgentService: a settings change looked for agents before the first open: {restart['boot']}"
-assert "environment: root._bridgeEnv" in service and '"AGENT_DESKTOP_TOOLS": agent.desktopTools ? "1" : "0"' in service, \
-    "AgentService: the bridge is not started with the page's settings"
-assert 'Config.options.agent[root._launchedId]?.model' in service and "instructions: Config.options.agent.instructions" in service, \
+    f"AgentConnection: an agent stopped as signed out or missing must try again on new settings: {restart['stopped']}"
+assert restart["off"]["log"] == [], "AgentConnection: new settings started an agent that is turned off"
+assert restart["boot"] == ["probe"], f"AgentConnection: a settings change looked for agents before the first open: {restart['boot']}"
+assert "environment: root._bridgeEnv" in connection and '"AGENT_DESKTOP_TOOLS": agent.desktopTools ? "1" : "0"' in connection, \
+    "AgentConnection: the bridge is not started with the page's settings"
+assert 'Config.options.agent[agentConnection.launchedId]?.model' in service and "instructions: Config.options.agent.instructions" in service, \
     "AgentService: new chats do not carry the default model and the user's instructions"
 
 ipc = (QS / "services/agent/AgentSetupAgent.qml").read_text()
