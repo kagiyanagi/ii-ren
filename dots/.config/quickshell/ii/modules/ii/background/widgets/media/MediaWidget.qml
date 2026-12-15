@@ -19,22 +19,8 @@ AbstractBackgroundWidget {
 
     configEntryName: "media"
 
-    property real lastStaticWidth: 240
-    property real lastStaticHeight: 240
-
-    implicitHeight: (typeof bgRoot !== 'undefined' && bgRoot.lockAnimationActive) ? lastStaticHeight : contentItem.implicitHeight
-    implicitWidth: (typeof bgRoot !== 'undefined' && bgRoot.lockAnimationActive) ? lastStaticWidth : contentItem.implicitWidth
-
-    onImplicitHeightChanged: {
-        if (typeof bgRoot === 'undefined' || !bgRoot.lockAnimationActive) {
-            lastStaticHeight = contentItem.implicitHeight;
-        }
-    }
-    onImplicitWidthChanged: {
-        if (typeof bgRoot === 'undefined' || !bgRoot.lockAnimationActive) {
-            lastStaticWidth = contentItem.implicitWidth;
-        }
-    }
+    implicitHeight: contentItem.implicitHeight
+    implicitWidth: contentItem.implicitWidth
 
     readonly property bool useAlbumColors: Config.options.background.widgets.media.useAlbumColors
     readonly property bool useDynamicColors: root.useAlbumColors && playback.hasPlayer
