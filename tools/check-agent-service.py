@@ -10,7 +10,9 @@ singletons (the whole of qs.services does not load without Wayland), and asserts
 - every component in services/agent/ compiles;
 - every `AgentService.<name>` the shell uses exists, a property with its change
   signal, and so does every signal a `Connections { target: AgentService }` handles;
-- state the UI binds to reaches it through the facade, live, both ways.
+- state the UI binds to reaches it through the facade, live, both ways;
+- a reply of two model turns around a tool call is one card, and a resumed chat
+  folds its stored rows back into the same cards.
 
 Nothing is started: no agent, no synth server, nothing audible; HOME, the XDG
 dirs and the session bus all point at a temporary directory.
@@ -113,6 +115,58 @@ ShellRoot {
         if (speaking.n !== 2 || svc.speakingMessageId !== "" || svc.readingDuration !== 0 || svc.speakingPassage !== "")
             shell.fail(`speakingMessageId is not live through the facade: ${speaking.n} changes`);
 
+        // A run: two model turns around a tool call are one card, through the
+        // service's own event handling.
+        const event = (type, payload) => svc._handleEvent({ type, payload });
+        event("message.start", {});
+        event("message.delta", { text: "Checking." });
+        event("tool.start", { tool_id: "t1", name: "shell", context: "ls", args: { command: "ls" } });
+        event("tool.complete", { tool_id: "t1", result: { output: "a\\n", exit_code: 2 }, duration_s: 0.5 });
+        event("message.complete", { text: "Checking." });
+        const between = [svc.busy, svc.streamingId];
+        event("message.start", {});
+        event("message.delta", { text: "Do" });
+        event("message.complete", { text: "Done.", usage: { output_tokens: 3 } });
+        const card = svc.messageByID[svc.messageIDs[0]];
+        const call = card?.toolCalls[0] ?? {};
+        const run = { ids: svc.messageIDs.length, content: card?.content, calls: card?.toolCalls.length, done: card?.done,
+            mark: call.contentMark, input: call.toolFullInput, result: call.toolResult, failed: call.toolFailed, exit: call.toolExitCode,
+            usage: card?.usage?.output_tokens, busy: svc.busy, streaming: svc.streamingId, between };
+        if (JSON.stringify(run) !== JSON.stringify({ ids: 1, content: "Checking.\\n\\nDone.", calls: 1, done: true, mark: 9, input: "ls",
+                result: "a\\n", failed: true, exit: 2, usage: 3, busy: false, streaming: "", between: [false, ""] }))
+            shell.fail(`a run of two turns around a tool is not one card: ${JSON.stringify(run)}`);
+        event("message.start", {});
+        event("error", { message: "boom" });
+        const failedCard = svc.messageByID[svc.messageIDs[0]];
+        if (svc.messageIDs.length !== 1 || failedCard.error !== "boom" || !failedCard.done || svc.busy)
+            shell.fail("an error mid-turn does not end the card it happened in");
+        svc.clearMessages();
+        event("error", { message: "lost" });
+        if (svc.messageIDs.length !== 1 || svc.messageByID[svc.messageIDs[0]].role !== svc.interfaceRole)
+            shell.fail("an error with no turn in progress is not said at all");
+        svc.clearMessages();
+
+        // A resumed chat: stored rows, tool rows on their own, folded back into cards.
+        const transcript = Qt.createComponent(Quickshell.shellPath("agent/AgentTranscript.qml"), Component.PreferSynchronous)
+            .createObject(shell, { model: "m" });
+        transcript.restore({ messages_omitted: 4, messages: [
+            { role: "user", text: "look at @file:/x/a.txt " },
+            { role: "assistant", text: "Reading." },
+            { role: "tool", name: "read", context: "a.txt", args: { path: "/x/a.txt" } },
+            { role: "assistant", content: "It says hi." },
+            { role: "assistant", text: "  " },
+            { role: "user", text: "thanks" }
+        ] }, body => ({ text: body.trim(), attachments: [{ send: "@file:/x/a.txt" }] }));
+        const rows = transcript.messageIDs.map(id => transcript.messageByID[id]);
+        const rebuilt = rows.map(m => [m.role, m.content, m.toolCalls.length, m.attachments.length, m.done]);
+        const tool = rows[1]?.toolCalls[0] ?? {};
+        if (JSON.stringify(rebuilt) !== JSON.stringify([["user", "look at @file:/x/a.txt", 0, 1, true],
+                ["assistant", "Reading.\\n\\nIt says hi.", 1, 0, true], ["user", "thanks", 0, 1, true],
+                ["interface", "4 earlier messages are in the agent's context but not shown here.", 0, 0, true]])
+                || tool.contentMark !== 8 || tool.toolFullInput !== JSON.stringify({ path: "/x/a.txt" }, null, 2) || tool.toolRunning)
+            shell.fail(`a resumed chat is not rebuilt into its cards: ${JSON.stringify(rebuilt)} ${JSON.stringify(tool)}`);
+        transcript.destroy();
+
         // The agent: nothing looked for until the first open.
         if (svc.backendsProbed || svc.backend !== null || svc.ready || svc.starting || svc.can("retry") || svc.knownBackends.length !== 3)
             shell.fail("the agent was looked for, or started, before anything asked");
@@ -186,6 +240,7 @@ def pointed(src, up):
 config = json.loads((REPO / "dots/.config/illogical-impulse/config.json").read_text())
 config["agent"] = merged(agent_defaults(), config.get("agent", {}))
 config["agent"]["ttsEngine"] = "kokoro"  # never the online voice, even by mistake
+config["agent"]["notifyWhenAway"] = False  # and no notify-send
 STUBS = {
     "Config": f"property bool ready: true; property var options: ({json.dumps(config)})",
     "Persistent": "property bool ready: true; property var states: ({agent: {backend: \"\"}, sidebar: {policies: {tab: 0}}})",

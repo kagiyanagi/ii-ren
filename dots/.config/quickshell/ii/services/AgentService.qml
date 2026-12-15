@@ -37,7 +37,7 @@ Singleton {
      */
     function load(): void {}
 
-    readonly property string interfaceRole: "interface"
+    readonly property alias interfaceRole: transcript.interfaceRole
     readonly property string bridgeScript: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/agent/bridge.py"))
 
     readonly property bool enabled: Config.options?.agent?.enable ?? false
@@ -319,11 +319,18 @@ Singleton {
     property bool limitsLoading: false
     readonly property var limitWindows: root.usageLimits?.windows ?? []
 
-    // ── Transcript ───────────────────────────────────────────────────────
+    // ── Transcript (services/agent/AgentTranscript.qml) ──────────────────
 
-    property var messageIDs: []
-    property var messageByID: ({})
-    property string streamingId: ""
+    AgentTranscript {
+        id: transcript
+        model: root.currentModel
+    }
+
+    property alias messageIDs: transcript.messageIDs
+    property alias messageByID: transcript.messageByID
+    property alias streamingId: transcript.streamingId
+    property alias streamingMessage: transcript.streamingMessage
+    property alias messageComponent: transcript.messageComponent
 
     // ── Voice ──────────────────────────────────────────────────────
     //
@@ -363,8 +370,6 @@ Singleton {
     // Payload is either {question, choices, multi_select, request_id} or a batch
     // {questions: [{qid, question, choices, multi_select}], request_id}.
     property var pendingClarify: null
-
-    property Component messageComponent: AgentMessageData {}
 
     signal transcriptCleared
 
@@ -419,74 +424,28 @@ Singleton {
 
     // ── Transcript helpers ───────────────────────────────────────────────
 
-    function _newMessage(role: string, content: string): string {
-        const message = root.messageComponent.createObject(root, {
-            role: role,
-            content: content ?? "",
-            model: root.currentModel,
-            done: role !== "assistant",
-            createdAt: Date.now()
-        });
-        const id = `agent-${root.messageIDs.length}-${Date.now()}`;
-        root.messageByID[id] = message;
-        root.messageIDs = [...root.messageIDs, id];
-        return id;
-    }
-
     // The attachments go with the turn that consumes them, so the bubble can show
     // them after the send has cleared the composer.
     function _newUserMessage(content: string): string {
-        const id = root._newMessage("user", content);
+        const id = transcript.newMessage("user", content);
         root.messageByID[id].attachments = Object.values(root.composerMarkers);
         return id;
     }
 
     function addMessage(content: string, role: string): void {
-        root._newMessage(role ?? root.interfaceRole, content);
+        transcript.addMessage(content, role);
     }
 
     function clearMessages(): void {
-        root.messageIDs.forEach(id => root.messageByID[id]?.destroy());
-        root.messageByID = ({});
-        root.messageIDs = [];
-        root.streamingId = "";
-        root._releaseRun();
+        transcript.clear();
         root.pendingApproval = null;
         root.pendingClarify = null;
         LatexRenderer.forget(); // the transcript was the only thing drawing its formulas
         root.transcriptCleared();
     }
 
-    property var streamingMessage: root.messageByID[root.streamingId] ?? null
-
-    /*
-     * A run is everything the agent does to answer one request, and it is what the
-     * transcript shows as one card.
-     *
-     * The bridge's message.start/message.complete bracket a single *model* turn,
-     * not a run: an agentic answer is turn (text, calls tools) -> tools run -> turn
-     * (text) -> tools -> turn (final text). Opening a fresh bubble on every
-     * message.start split one answer into three stacked cards, each with its own
-     * header and its own copy/retry buttons, and left the reader to work out which
-     * commands belonged to which paragraph.
-     *
-     * So the run's card is held here and later turns continue it. It is released
-     * when the user speaks again, which is the only unambiguous end of a run --
-     * the protocol has no run-level event.
-     */
-    property string _runMessageId: ""
-    // Where the current model turn's text starts inside that card, so a
-    // message.complete carrying the turn's full text replaces its own segment
-    // instead of overwriting everything said before it.
-    property int _runSegmentStart: 0
-    // Whether this turn called anything. A turn that ends without tool calls is the
-    // end of the agent loop; one that ends with them is going to continue.
-    property bool _runSegmentUsedTools: false
-
-    function _releaseRun(): void {
-        root._runMessageId = "";
-        root._runSegmentStart = 0;
-        root._runSegmentUsedTools = false;
+    function removeMessagesFrom(index: int): void {
+        transcript.removeFrom(index);
     }
 
     // ── Session lifecycle ────────────────────────────────────────────────
@@ -555,7 +514,7 @@ Singleton {
                 return;
             }
             root._adoptSession(result);
-            root._restoreTranscript(result);
+            transcript.restore(result, body => composer.restoredTurn(body));
             root.refreshRecentSessions();
         });
     }
@@ -573,89 +532,6 @@ Singleton {
             }
             root.refreshRecentSessions();
         });
-    }
-
-    /**
-     * Rebuild the transcript from a resumed session.
-     *
-     * Stored rows are NOT shaped like the live event stream: the body is `text`,
-     * and a tool call is its own row with role "tool" rather than something hanging
-     * off the assistant turn, so they are folded back into run cards here.
-     */
-    function _restoreTranscript(result: var): void {
-        let lastAssistantId = "";
-
-        const restored = (role, body) => {
-            const id = root._newMessage(role, body);
-            const message = root.messageByID[id];
-            message.createdAt = 0;
-            message.completedAt = 0;
-            return id;
-        };
-
-        (result.messages ?? []).forEach(entry => {
-            const role = entry.role ?? "";
-
-            if (role === "tool") {
-                // Attach to the turn that called it, so it renders in the same
-                // ToolActivityRow the live stream produces.
-                if (lastAssistantId.length === 0)
-                    lastAssistantId = restored("assistant", "");
-                const message = root.messageByID[lastAssistantId];
-                if (!message)
-                    return;
-                message.toolCalls = [...message.toolCalls, {
-                    // Stored rows arrive in order and attach to the turn they
-                    // followed, so the end of that turn's text is where they ran.
-                    contentMark: (message.content ?? "").length,
-                    toolId: "",
-                    toolName: entry.name ?? "tool",
-                    toolInput: entry.context ?? "",
-                    toolFullInput: root._formatToolArgs(entry.args ?? ({})),
-                    // The arguments themselves, which the row lays out and highlights.
-                    toolArgs: entry.args ?? null,
-                    // session.resume returns a tool row as {role, name, context,
-                    // args}: a resumed chat shows the call, not what it returned.
-                    toolResult: "",
-                    toolExitCode: null,
-                    duration: 0,
-                    toolRunning: false,
-                    toolFailed: false
-                }];
-                message.done = true;
-                return;
-            }
-
-            const body = (entry.text ?? entry.content ?? "").toString();
-            if (body.trim().length === 0)
-                return; // No empty bubbles for rows that carry no prose.
-
-            if (role === "user") {
-                const turn = composer.restoredTurn(body);
-                const userId = restored("user", turn.text);
-                root.messageByID[userId].attachments = turn.attachments;
-                root.messageByID[userId].done = true;
-                lastAssistantId = ""; // A request starts a new run.
-                return;
-            }
-
-            // Consecutive assistant rows are the turns of one run, so they rebuild
-            // into the single card the live stream would have produced.
-            const open = root.messageByID[lastAssistantId] ?? null;
-            if (open) {
-                open.content += open.content.length > 0 ? `\n\n${body}` : body;
-                open.done = true;
-                return;
-            }
-            const id = restored("assistant", body);
-            root.messageByID[id].done = true;
-            lastAssistantId = id;
-        });
-
-        // Say so rather than silently showing a conversation that starts mid-thought.
-        const omitted = result.messages_omitted ?? 0;
-        if (omitted > 0)
-            root.addMessage(Translation.tr("%1 earlier messages are in the agent's context but not shown here.").arg(omitted), root.interfaceRole);
     }
 
     function refreshRecentSessions(): void {
@@ -704,24 +580,6 @@ Singleton {
         root.speak(body);
     }
 
-    function removeMessagesFrom(index: int): void {
-        if (index < 0 || index >= root.messageIDs.length)
-            return;
-        const dropped = root.messageIDs.slice(index);
-        const kept = root.messageIDs.slice(0, index);
-        const byID = Object.assign({}, root.messageByID);
-        dropped.forEach(id => {
-            byID[id]?.destroy();
-            delete byID[id];
-        });
-        root.messageByID = byID;
-        root.messageIDs = kept;
-        if (dropped.includes(root.streamingId))
-            root.streamingId = "";
-        if (dropped.includes(root._runMessageId))
-            root._releaseRun();
-    }
-
     /**
      * Re-run the last turn. The agent rewinds its own history to before that
      * request and asks it again, so what gets replayed is what the agent holds
@@ -737,7 +595,7 @@ Singleton {
         if (index < 0)
             return;
         root.removeMessagesFrom(index + 1);
-        root._releaseRun();
+        transcript.releaseRun();
         root.busy = true;
         root.call("session.retry", { session_id: root.sessionId }, (result, error) => {
             if (error) {
@@ -845,7 +703,7 @@ Singleton {
 
     function _submit(text: string): void {
         // The user's next request is the one unambiguous end of the previous run.
-        root._releaseRun();
+        transcript.releaseRun();
         root.busy = true;
         root.statusText = "";
         // The bridge sends whatever is staged with this turn, so the local list has
@@ -879,15 +737,7 @@ Singleton {
     }
 
     function _failStream(message: string): void {
-        const streaming = root.streamingMessage;
-        if (streaming) {
-            streaming.error = message;
-            streaming.done = true;
-        } else {
-            root.addMessage(message, root.interfaceRole);
-        }
-        root.streamingId = "";
-        root._releaseRun();
+        transcript.fail(message);
         root.busy = false;
         root.statusText = "";
     }
@@ -1192,29 +1042,11 @@ Singleton {
             root.speakingMessageId = "";
             root.busy = true;
             root.statusText = "";
-            root._runSegmentUsedTools = false;
-            const continuing = root.messageByID[root._runMessageId] ?? null;
-            if (continuing) {
-                // Same answer, later turn: reopen the card rather than stacking a
-                // new one. A blank line keeps the resumed prose off the end of the
-                // sentence that preceded the tools.
-                if (continuing.content.length > 0)
-                    continuing.content += "\n\n";
-                continuing.done = false;
-                root._runSegmentStart = continuing.content.length;
-                root.streamingId = root._runMessageId;
-            } else {
-                root.streamingId = root._newMessage("assistant", "");
-                root._runMessageId = root.streamingId;
-                root._runSegmentStart = 0;
-            }
+            transcript.startTurn();
             break;
 
         case "message.delta":
-            if (root.streamingId.length === 0)
-                root.streamingId = root._newMessage("assistant", "");
-            if (root.streamingMessage)
-                root.streamingMessage.content += (payload.text ?? "");
+            transcript.appendDelta(payload);
             break;
 
         case "thinking.delta":
@@ -1224,49 +1056,28 @@ Singleton {
                 root.statusText = payload.text.trim();
             break;
 
-        case "message.complete":
-            // Held onto: streamingId is cleared just below, and the notification
-            // needs the turn that actually finished. The id as well as the
-            // message, because a spoken reply has to claim it -- see below.
-            let finished = root.streamingMessage;
-            let finishedId = root.streamingId;
-            if (finished) {
-                // Only this turn's slice: the payload is the turn's full text, and
-                // assigning it whole would erase everything earlier turns in the
-                // same run had already put in the card.
-                if ((payload.text ?? "").length > 0)
-                    finished.content = finished.content.slice(0, root._runSegmentStart) + payload.text;
-                if (payload.status === "error")
-                    finished.error = payload.text ?? "";
-                finished.usage = payload.usage ?? null;
-                finished.done = true;
-            } else if ((payload.text ?? "").length > 0) {
-                const id = root._newMessage("assistant", payload.text);
-                root.messageByID[id].done = true;
-                finished = root.messageByID[id];
-                finishedId = id;
-                root._runMessageId = id;
-            }
-            root.streamingId = "";
+        case "message.complete": {
+            const finished = transcript.completeTurn(payload);
             root.busy = false;
             root.statusText = "";
             // A turn that called tools is mid-run, and the agent is about to speak
             // again -- notifying on it would fire once per step of one answer.
-            if (!root._runSegmentUsedTools)
+            if (!transcript.turnUsedTools)
                 root.notifyFinished(finished);
             break;
+        }
 
         case "tool.generating":
             root.statusText = Translation.tr("Preparing %1…").arg(payload.name ?? "tool");
             break;
 
         case "tool.start":
-            root._addToolCall(payload);
+            transcript.addToolCall(payload);
             root.statusText = payload.context ?? payload.name ?? "";
             break;
 
         case "tool.complete":
-            root._completeToolCall(payload);
+            transcript.completeToolCall(payload);
             root.statusText = "";
             break;
 
@@ -1312,107 +1123,6 @@ Singleton {
             root.refreshRecentSessions();
             break;
         }
-    }
-
-    function _addToolCall(payload: var): void {
-        root._runSegmentUsedTools = true;
-        // A tool can fire before any assistant text, so the turn may not exist yet.
-        // It still belongs to the run in progress, if there is one.
-        if (root.streamingId.length === 0)
-            root.streamingId = root.messageByID[root._runMessageId] ? root._runMessageId : root._newMessage("assistant", "");
-        if (root._runMessageId.length === 0)
-            root._runMessageId = root.streamingId;
-        const message = root.streamingMessage;
-        if (!message)
-            return;
-        // Duck-typed to what ToolActivityRow reads, so a tool call is narrated
-        // by the shared row rather than a renderer of its own.
-        const args = payload.args ?? {};
-        // Where in the reply this fired. The transcript interleaves tool rows with
-        // the prose by this offset, so "I'll check the package list" stays above the
-        // command it was talking about instead of the whole run being hoisted into
-        // one block at the top of the turn.
-        message.toolCalls = [...message.toolCalls, {
-            contentMark: (message.content ?? "").length,
-            toolId: payload.tool_id ?? "",
-            toolName: payload.name ?? "tool",
-            toolInput: payload.context ?? payload.preview ?? "",
-            toolFullInput: root._formatToolArgs(args),
-            toolArgs: args,
-            toolResult: "",
-            toolExitCode: null,
-            duration: 0,
-            toolRunning: true,
-            toolFailed: false
-        }];
-    }
-
-    /** The full argument set, as the expanded tool row shows it. */
-    function _formatToolArgs(args: var): string {
-        if (!args || typeof args !== "object")
-            return "";
-        const keys = Object.keys(args);
-        if (keys.length === 0)
-            return "";
-        // A lone `command`/`code` argument is the thing itself -- printing it as
-        // JSON would bury a shell line in quotes and escapes.
-        if (keys.length === 1 && ["command", "code", "query", "text"].includes(keys[0]))
-            return (args[keys[0]] ?? "").toString();
-        try {
-            return JSON.stringify(args, null, 2);
-        } catch (e) {
-            return "";
-        }
-    }
-
-    /**
-     * What a tool handed back, as text for the expanded row.
-     *
-     * `result` is whatever the tool returned: a command answers {output,
-     * exit_code}, a failure {error}, and most tools a bare string. Reading `output`
-     * alone left the return box empty -- and so hidden -- for everything that is
-     * not a shell command.
-     */
-    function _resultText(result: var): string {
-        if (result === null || result === undefined)
-            return "";
-        if (typeof result !== "object")
-            return `${result}`;
-        if ((result.error ?? null) !== null)
-            return `${result.error}`;
-        if (typeof result.output === "string")
-            return result.output;
-        // read_file answers {content, total_lines, ...}; the content is what was read,
-        // and as JSON it was one escaped string.
-        if (typeof result.content === "string")
-            return result.content;
-        try {
-            return JSON.stringify(result, null, 2);
-        } catch (e) {
-            return "";
-        }
-    }
-
-    function _completeToolCall(payload: var): void {
-        const message = root.streamingMessage;
-        if (!message)
-            return;
-        const result = payload.result ?? {};
-        const structured = result !== null && typeof result === "object";
-        const failed = structured && ((result.error ?? null) !== null || (result.exit_code ?? 0) !== 0);
-        message.toolCalls = message.toolCalls.map(call => {
-            if (call.toolId !== (payload.tool_id ?? ""))
-                return call;
-            return Object.assign({}, call, {
-                toolRunning: false,
-                toolFailed: failed,
-                toolResult: root._resultText(result),
-                // null when the tool has no notion of one, so the row can tell
-                // "exited 0" apart from "never reported a code".
-                toolExitCode: structured && (result.exit_code ?? null) !== null ? result.exit_code : null,
-                duration: payload.duration_s ?? 0
-            });
-        });
     }
 
     // ── Dictation ──────────────────────────────────────────────────
@@ -1664,7 +1374,7 @@ Singleton {
             root.limitsLoading = false;
             root.sessionId = "";
             root.streamingId = "";
-            root._releaseRun();
+            transcript.releaseRun();
             root.busy = false;
             root.statusText = "";
             root.pendingApproval = null;
