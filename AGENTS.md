@@ -63,8 +63,9 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - Files p3 does not have live in `overlay/`, never inside a patch; export puts them there
   itself. If p3 starts shipping a path the overlay has, the build stops: rename ours or
   make it a patch.
-- Leave p3's Rust helper sources (`scripts/**/*_src/`) alone: its installer downloads
-  prebuilt binaries matched to a hash of that source.
+- Patch p3's Rust helper sources (`scripts/**/*_src/`) only when there is no other way:
+  its installer recompiles every helper whose source hash changed, with `cargo`, on
+  each install.
 - Nothing goes upstream: no PRs, issues or comments to p3. No bot bumps the pin.
 - Nothing is ported from `legacy` until the owner says so, one feature at a time. As of
   2026-12-18 nothing has been; the agent bridge, the `iiren` CLI and the widgets wait for
