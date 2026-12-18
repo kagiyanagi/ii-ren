@@ -344,10 +344,10 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
   shell's one deliberate departure from Android 16 (DESIGN.md 3.6).
 - **Divider styles** on the dock and bar exist only because the owner's config picked
   them. New code never adds a divider.
-- **No new imports from ii-p3drovfx**: no features, motion or looks, because its feature
-  list is "all bloat". What was taken from it once (the background widgets, the bar popups
-  and cards, the quick toggles) is ii-ren's own code now, edited in place; there is no
-  re-port.
+- **ii-p3drovfx is the base** (2026-12-18, replacing "no new imports from it"): ii-ren
+  is p3's `main` plus patches, and p3's features come along. Its looks and motion give way
+  to this file and DESIGN.md wherever a patch touches them. The calls in this section were
+  made on the legacy tree; they hold for a surface once it is patched or ported.
 - **No motion retiming** for now (2026-09-27).
 - **A maximized floating window** sits where a lone tiled window would, inside `gaps_out`
   with its border and rounded corners, not edge to edge as KWin's and Mutter's do

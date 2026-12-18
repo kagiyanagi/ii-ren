@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""ren: build ii-ren from a pinned p3 plus our patches and overlay.
+
+upstream/   p3, a submodule pinned to one commit of its main
+patches/    series (the order) and the .patch files it lists: edits to p3's files
+overlay/    files p3 does not have, copied in verbatim
+build/      generated: p3 at the pin, one overlay commit, then one commit per patch
+
+You edit in build/ and `./ren export` writes the commits back; see AGENTS.md.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+UPSTREAM = ROOT / "upstream"
+BUILD = ROOT / "build"
+PATCHES = ROOT / "patches"
+SERIES = PATCHES / "series"
+OVERLAY = ROOT / "overlay"
+
+UPSTREAM_BRANCH = "origin/main"
+INSTALLER = "setup-ii-p3drovfx.sh"
+OVERLAY_SUBJECT = "ren: overlay"
+REF_PIN = "refs/ren/pin"      # the p3 commit build/ was assembled on
+REF_BUILT = "refs/ren/built"  # build/'s HEAD as of the last build or export
+# build/'s own commits are scratch: never signed, never under the owner's name.
+BOT = ["-c", "user.name=ren", "-c", "user.email=ren@build.invalid", "-c", "commit.gpgSign=false"]
+SERIES_HEADER = """\
+# The order ./ren build applies these patches in, on top of upstream/ (p3 main).
+# ./ren export rewrites this file from build/'s commits.
+"""
+
+
+class Fail(Exception):
+    pass
+
+
+def run(*args, cwd=BUILD, check=True, strip=True, **kw):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, **kw)
+    if check and r.returncode != 0:
+        raise Fail(f"git {' '.join(args)} failed:\n{(r.stderr or r.stdout).strip()}")
+    return r.stdout.strip() if strip else r.stdout
+
+
+def short(sha, cwd=UPSTREAM):
+    return run("log", "-1", "--format=%h %cs %s", sha, cwd=cwd)
+
+
+def series():
+    if not SERIES.exists():
+        return []
+    entries = (line.split("#", 1)[0].strip() for line in SERIES.read_text().splitlines())
+    return [e for e in entries if e]
+
+
+def overlay_files():
+    out = []
+    for dirpath, dirnames, filenames in os.walk(OVERLAY):
+        # os.walk lists a symlinked directory as a directory; it is one file to us.
+        filenames += [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]
+        out += [Path(dirpath, f).relative_to(OVERLAY).as_posix() for f in filenames]
+    return sorted(out)
+
+
+def tree(rev):
+    """{path: (mode, type, sha)} for every entry of rev's tree."""
+    out = {}
+    for entry in run("ls-tree", "-r", "-z", rev, strip=False).split("\0"):
+        if entry:
+            meta, path = entry.split("\t", 1)
+            mode, kind, sha = meta.split()
+            out[path] = (mode, kind, sha)
+    return out
+
+
+def has_build():
+    return (BUILD / ".git").exists()
+
+
+def busy():
+    for name in ("rebase-apply", "rebase-merge"):
+        if (BUILD / run("rev-parse", "--git-path", name)).exists():
+            return name
+
+
+def guard(action):
+    """Refuse to throw away work in build/ that export has not written back."""
+    if not has_build():
+        return
+    if busy():
+        raise Fail(f"build/ is in the middle of a git {busy()}: finish it "
+                   "(git -C build am --continue) or abort it first")
+    if run("status", "--porcelain"):
+        raise Fail(f"build/ has uncommitted changes: commit them and run ./ren export, "
+                   f"or pass --force to {action} anyway")
+    built = run("rev-parse", "-q", "--verify", REF_BUILT, check=False)
+    if built and built != run("rev-parse", "HEAD"):
+        raise Fail(f"build/ has commits ./ren export has not written back: run it, "
+                   f"or pass --force to {action} anyway")
+
+
+def ensure_upstream():
+    if not (UPSTREAM / ".git").exists():
+        run("submodule", "update", "--init", "upstream", cwd=ROOT)
+
+
+def apply_overlay(pin):
+    files = overlay_files()
+    if not files:
+        return
+    pin_paths = tree(pin)
+    shadowed = [f for f in files if f in pin_paths]
+    if shadowed:
+        raise Fail("p3 now ships paths the overlay also has; rename ours or turn the "
+                   "change into a patch:\n  " + "\n  ".join(shadowed))
+    for f in files:
+        src, dst = OVERLAY / f, BUILD / f
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_symlink() or dst.exists():
+            dst.unlink()
+        if src.is_symlink():
+            os.symlink(os.readlink(src), dst)
+        else:
+            shutil.copy2(src, dst)
+    run("add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(files))
+    run(*BOT, "commit", "-q", "--no-verify", "-m", OVERLAY_SUBJECT)
+
+
+def cmd_build(args):
+    if not args.force:
+        guard("rebuild")
+    ensure_upstream()
+    pin = run("rev-parse", "HEAD", cwd=UPSTREAM)
+    if not has_build():
+        run("worktree", "prune", cwd=UPSTREAM)
+        run("worktree", "add", "-q", "--detach", str(BUILD), pin, cwd=UPSTREAM)
+    else:
+        if busy():
+            run("am" if busy() == "rebase-apply" else "rebase", "--abort")
+        run("checkout", "-q", "-f", "--detach", pin)
+        run("reset", "-q", "--hard", pin)
+        run("clean", "-q", "-fd")
+    run("submodule", "update", "-q", "--init", "--recursive")
+    run("update-ref", REF_PIN, pin)
+    run("update-ref", REF_BUILT, pin)
+    apply_overlay(pin)
+    run("update-ref", REF_BUILT, run("rev-parse", "HEAD"))
+
+    patches = series()
+    missing = [p for p in patches if not (PATCHES / p).is_file()]
+    if missing:
+        raise Fail("patches/series lists files that do not exist:\n  " + "\n  ".join(missing))
+    if patches:
+        r = subprocess.run(["git", *BOT, "am", "-q", "--3way", *(str(PATCHES / p) for p in patches)],
+                           cwd=BUILD, capture_output=True, text=True)
+        if r.returncode != 0:
+            nxt = BUILD / run("rev-parse", "--git-path", "rebase-apply/next")
+            failed = patches[int(nxt.read_text()) - 1] if nxt.exists() else "a patch"
+            raise Fail(f"patches/{failed} no longer applies to p3 {short(pin)}\n"
+                       f"{(r.stdout + r.stderr).strip()}\n\n"
+                       "Its conflicts are marked in build/. Fix them, then:\n"
+                       "  git -C build add <files>\n"
+                       "  git -C build am --continue   # applies the rest of the series\n"
+                       "  ./ren export\n"
+                       "Or drop the patch with: git -C build am --skip")
+        run("update-ref", REF_BUILT, run("rev-parse", "HEAD"))
+    print(f"build/ is p3 {short(pin)}\n  + {len(overlay_files())} overlay files, {len(patches)} patches")
+
+
+def patch_name(subject, used):
+    group, sep, title = subject.partition(": ")
+    if not sep:
+        group, title = "", subject
+    slug = lambda s: re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60].strip("-") or "patch"
+    base = f"{slug(group)}/{slug(title)}" if group else slug(title)
+    name, n = f"{base}.patch", 2
+    while name in used:
+        name, n = f"{base}-{n}.patch", n + 1
+    used.add(name)
+    return name
+
+
+def write_overlay(head, pin_paths):
+    wanted = {p: v for p, v in tree(head).items() if p not in pin_paths}
+    for path, (mode, kind, _) in list(wanted.items()):
+        if kind != "blob":
+            print(f"  skipped {path}: a {kind}, not a file, cannot live in overlay/")
+            del wanted[path]
+    blobs = subprocess.run(["git", "cat-file", "--batch"], cwd=BUILD, check=True, capture_output=True,
+                           input="".join(f"{sha}\n" for _, _, sha in wanted.values()).encode()).stdout
+    pos = 0
+    for path, (mode, _, _) in wanted.items():
+        size = int(blobs[pos:blobs.index(b"\n", pos)].split()[2])
+        pos = blobs.index(b"\n", pos) + 1
+        data, pos = blobs[pos:pos + size], pos + size + 1
+        dst = OVERLAY / path
+        if mode == "120000":
+            if not (dst.is_symlink() and os.readlink(dst) == data.decode()):
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if dst.is_symlink() or dst.exists():
+                    dst.unlink()
+                os.symlink(data.decode(), dst)
+            continue
+        if dst.is_symlink():
+            dst.unlink()
+        if not dst.exists() or dst.read_bytes() != data:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+        dst.chmod(0o755 if mode == "100755" else 0o644)
+    for f in overlay_files():
+        if f not in wanted:
+            (OVERLAY / f).unlink()
+    prune_empty_dirs(OVERLAY)
+    return len(wanted)
+
+
+def prune_empty_dirs(top):
+    for dirpath, _, _ in sorted(os.walk(top), key=lambda w: -len(w[0])):
+        if dirpath != str(top) and not os.listdir(dirpath):
+            os.rmdir(dirpath)
+    if top.is_dir() and not os.listdir(top):
+        top.rmdir()
+
+
+def cmd_export(args):
+    if not has_build():
+        raise Fail("there is no build/ yet: run ./ren build")
+    if busy():
+        raise Fail(f"build/ is in the middle of a git {busy()}: finish or abort it first")
+    if run("status", "--porcelain"):
+        raise Fail("build/ has uncommitted changes: commit them first (see AGENTS.md)")
+    pin = run("rev-parse", REF_PIN)
+    if run("rev-list", "--merges", f"{pin}..HEAD"):
+        raise Fail("build/ has merge commits: patches must be a straight line of commits")
+    pin_paths = tree(pin)
+    n_overlay = write_overlay("HEAD", pin_paths)
+
+    used, names = set(), []
+    for c in run("rev-list", "--reverse", f"{pin}..HEAD").split():
+        subject = run("log", "-1", "--format=%s", c)
+        if subject == OVERLAY_SUBJECT:
+            continue
+        touched = run("diff-tree", "-r", "-z", "--no-renames", "--name-only", "--no-commit-id", c,
+                      strip=False).split("\0")
+        keep = [p for p in touched if p in pin_paths]
+        if not keep:
+            print(f"  {c[:9]} {subject}: touches only files p3 does not have; overlay/ holds them")
+            continue
+        name = patch_name(subject, used)
+        # Bytes, not text: a patch may carry a file that is not valid UTF-8.
+        text = subprocess.run(["git", "format-patch", "-1", "--stdout", "--no-signature", "--zero-commit",
+                               "--full-index", "--no-renames", c, "--", *keep],
+                              cwd=BUILD, check=True, capture_output=True).stdout
+        dst = PATCHES / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.exists() or dst.read_bytes() != text:
+            dst.write_bytes(text)
+        names.append(name)
+
+    PATCHES.mkdir(exist_ok=True)
+    SERIES.write_text(SERIES_HEADER + "".join(f"{n}\n" for n in names))
+    for stale in PATCHES.rglob("*.patch"):
+        if stale.relative_to(PATCHES).as_posix() not in names:
+            stale.unlink()
+    for d in sorted((d for d in PATCHES.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)):
+        if not any(d.iterdir()):
+            d.rmdir()
+    run("update-ref", REF_BUILT, run("rev-parse", "HEAD"))
+    print(f"exported {len(names)} patches and {n_overlay} overlay files; review with git status, then commit")
+
+
+def cmd_bump(args):
+    if not args.force:
+        guard("bump")
+    ensure_upstream()
+    run("fetch", "-q", "--no-tags", "origin", cwd=UPSTREAM)
+    target = args.ref or UPSTREAM_BRANCH
+    new = run("rev-parse", "--verify", f"{target}^{{commit}}", cwd=UPSTREAM)
+    old = run("rev-parse", "HEAD", cwd=UPSTREAM)
+    if new == old:
+        print(f"already at {target}: {short(old)}")
+        return
+    count = run("rev-list", "--count", f"{old}..{new}", cwd=UPSTREAM)
+    print(f"p3 {short(old)}\n-> {short(new)}  ({count} new commits)")
+    run("checkout", "-q", "--detach", new, cwd=UPSTREAM)
+    args.force = True  # guard() already ran above
+    cmd_build(args)
+    cmd_export(args)
+    print(f"\nkeep it with: git add upstream patches overlay && git commit -m 'chore: bump p3 to {new[:9]}'")
+
+
+def cmd_status(args):
+    ensure_upstream()
+    pin = run("rev-parse", "HEAD", cwd=UPSTREAM)
+    print(f"p3 pin    {short(pin)}")
+    committed = run("rev-parse", "-q", "--verify", "HEAD:upstream", cwd=ROOT, check=False)
+    if committed and committed != pin:
+        print(f"          moved; the committed pin is {committed[:9]} (git add upstream to keep the move)")
+    if run("rev-parse", "-q", "--verify", UPSTREAM_BRANCH, cwd=UPSTREAM, check=False):
+        newer = run("rev-list", "--count", f"{pin}..{UPSTREAM_BRANCH}", cwd=UPSTREAM)
+        print(f"p3 main   {newer} newer commits as of the last fetch (./ren bump takes them)")
+    print(f"patches   {len(series())} in patches/series")
+    print(f"overlay   {len(overlay_files())} files")
+    if not has_build():
+        print("build/    not built yet (./ren build)")
+        return
+    if busy():
+        print(f"build/    stopped in a git {busy()}: resolve it, then ./ren export")
+        return
+    base = run("rev-parse", "-q", "--verify", REF_PIN, check=False)
+    built = run("rev-parse", "-q", "--verify", REF_BUILT, check=False)
+    head = run("rev-parse", "HEAD")
+    state = "clean"
+    if run("status", "--porcelain"):
+        state = "uncommitted changes"
+    elif built != head:
+        state = "commits not exported yet (./ren export)"
+    stale = " (built on an older pin: ./ren build)" if base != pin else ""
+    print(f"build/    {state}{stale}")
+    if base:
+        log = run("log", "--reverse", "--format=  %h %s", f"{base}..HEAD")
+        if log:
+            print(log)
+
+
+def cmd_which(args):
+    target = args.path.strip("/")
+    match = lambda f: f == target or f.startswith(target + "/") or f.endswith("/" + target)
+    hits = []
+    for p in series():
+        text = (PATCHES / p).read_text(errors="replace")
+        files = re.findall(r"^(?:---|\+\+\+) [ab]/(.+)$", text, re.M)
+        hit = sorted({f for f in files if match(f)})
+        if hit:
+            hits.append(f"patches/{p}: {', '.join(hit)}")
+    hits += [f"overlay/{f}" for f in overlay_files() if match(f)]
+    print("\n".join(hits) if hits else f"nothing of ours touches {target}")
+
+
+def cmd_install(args):
+    if not has_build():
+        raise Fail("there is no build/ yet: run ./ren build")
+    if busy():
+        raise Fail("build/ is half-way through applying the series; finish that first")
+    script = BUILD / INSTALLER
+    if not script.exists():
+        raise Fail(f"p3 no longer ships {INSTALLER}; look at build/ for its installer")
+    rest = args.rest[1:] if args.rest[:1] == ["--"] else args.rest
+    cmd = ["bash", str(script), "install" if args.fresh else "update", "--local", str(BUILD), *rest]
+    print("+ " + " ".join(cmd), flush=True)
+    os.execvp(cmd[0], cmd)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="ren", description="Build ii-ren: p3 main plus our patches.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("build", help="assemble build/ from the pin, overlay/ and patches/series")
+    p.add_argument("--force", action="store_true", help="discard work in build/ not yet exported")
+    sub.add_parser("export", help="write build/'s commits back to patches/ and overlay/")
+    p = sub.add_parser("bump", help="move the pin to p3's newest main (or REF), rebuild and export")
+    p.add_argument("ref", nargs="?", help=f"a commit or branch of p3 (default {UPSTREAM_BRANCH})")
+    p.add_argument("--force", action="store_true", help="discard work in build/ not yet exported")
+    sub.add_parser("status", help="the pin, the series, and what state build/ is in")
+    p = sub.add_parser("which", help="which patches and overlay files touch a path")
+    p.add_argument("path", help="a path in p3's tree, a directory, or just a file name")
+    p = sub.add_parser("install", help=f"deploy build/ with p3's own {INSTALLER} (update --local)")
+    p.add_argument("--fresh", action="store_true", help="run its full install instead of update")
+    p.add_argument("rest", nargs=argparse.REMAINDER, help="extra arguments for p3's installer, after --")
+    args = ap.parse_args()
+    handlers = {"build": cmd_build, "export": cmd_export, "bump": cmd_bump,
+                "status": cmd_status, "which": cmd_which, "install": cmd_install}
+    try:
+        handlers[args.cmd](args)
+    except Fail as e:
+        sys.exit(f"ren: {e}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Gate for ./ren: build, export, rebuild, bump and a conflict, against a toy p3.
+
+Runs the real ren in a throwaway superproject whose upstream is a local git repo, so
+it needs no network. It asserts what the workflow promises: a round trip leaves the
+patches byte-identical, a new file lands in overlay/ and not in a patch, work not yet
+exported is never thrown away, a conflicting bump stops on the right patch and resumes
+with git am --continue, and an overlay path p3 starts shipping stops the build.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REN = Path(__file__).resolve().parent.parent / "ren"
+A = "".join(f"{n}\n" for n in ["one", "two", "three", "four", "five", "six", "seven", "eight"])
+
+
+def sh(*args, cwd, ok=True):
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if (r.returncode == 0) != ok:
+        raise AssertionError(f"{' '.join(map(str, args))}: exit {r.returncode}\n{r.stdout}{r.stderr}")
+    return r.stdout + r.stderr
+
+
+def put(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def main():
+    tmp = Path(tempfile.mkdtemp(prefix="check-ren-"))
+    put(tmp / "gitconfig", "[init]\n\tdefaultBranch = main\n")
+    os.environ.update(GIT_CONFIG_GLOBAL=str(tmp / "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+                      GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t.invalid",
+                      GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t.invalid")
+    try:
+        p3, sup = tmp / "p3", tmp / "ii-ren"
+        build, patches = sup / "build", sup / "patches"
+        git = lambda *a, cwd=p3, ok=True: sh("git", *a, cwd=cwd, ok=ok)
+        ren = lambda *a, ok=True: sh(sys.executable, str(sup / "ren"), *a, cwd=sup, ok=ok)
+        snapshot = lambda: {p.relative_to(sup): p.read_bytes() for p in patches.rglob("*") if p.is_file()}
+
+        put(p3 / "a.txt", A)
+        put(p3 / "dir/b.txt", "b\n")
+        p3.mkdir(exist_ok=True)
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-qm", "p3: first")
+        sup.mkdir()
+        shutil.copy2(REN, sup / "ren")
+        git("init", "-q", cwd=sup)
+        git("clone", "-q", str(p3), "upstream", cwd=sup)
+
+        # An empty series builds p3 exactly as pinned.
+        ren("build")
+        assert (build / "a.txt").read_text() == A
+
+        # Commits in build/ become patches; a new file becomes overlay, not patch.
+        put(build / "a.txt", A.replace("five", "five ours"))
+        put(build / "dir/new.txt", "new\n")
+        git("add", "-A", cwd=build)
+        git("commit", "-qm", "design: tweak a", cwd=build)
+        put(build / "dir/b.txt", "b ours\n")
+        git("commit", "-qam", "fixes: b", cwd=build)
+        ren("export")
+        assert (patches / "series").read_text().splitlines()[-2:] == ["design/tweak-a.patch", "fixes/b.patch"]
+        assert (sup / "overlay/dir/new.txt").read_text() == "new\n"
+        assert "new.txt" not in (patches / "design/tweak-a.patch").read_text()
+
+        # Rebuilding and exporting again changes nothing.
+        before = snapshot()
+        ren("build")
+        assert (build / "a.txt").read_text() == A.replace("five", "five ours")
+        assert (build / "dir/new.txt").read_text() == "new\n"
+        ren("export")
+        assert snapshot() == before
+
+        # Work not yet exported is refused, unless --force.
+        put(build / "a.txt", "dirty\n")
+        assert "uncommitted changes" in ren("build", ok=False)
+        git("commit", "-qam", "scratch", cwd=build)
+        assert "not written back" in ren("build", ok=False)
+        ren("build", "--force")
+        assert (build / "a.txt").read_text() == A.replace("five", "five ours")
+
+        # A bump that edits the patch's context lines still applies, by 3-way merge.
+        put(p3 / "a.txt", A.replace("three", "three theirs"))
+        git("commit", "-qam", "p3: second")
+        ren("bump")
+        assert (build / "a.txt").read_text() == A.replace("three", "three theirs").replace("five", "five ours")
+        assert sh("git", "rev-parse", "HEAD", cwd=sup / "upstream") == git("rev-parse", "HEAD")
+
+        # A colliding bump stops on the patch that broke and resumes with git am.
+        put(p3 / "a.txt", A.replace("three", "three theirs").replace("five", "five theirs"))
+        git("commit", "-qam", "p3: third")
+        assert "patches/design/tweak-a.patch no longer applies" in ren("bump", ok=False)
+        assert "middle of a git rebase-apply" in ren("build", ok=False)
+        put(build / "a.txt", A.replace("three", "three theirs").replace("five", "five ours"))
+        git("add", "a.txt", cwd=build)
+        git("am", "--continue", cwd=build)
+        assert (build / "dir/b.txt").read_text() == "b ours\n"
+        ren("export")
+        assert "-five theirs\n+five ours" in (patches / "design/tweak-a.patch").read_text()
+        ren("build")
+        assert (build / "a.txt").read_text() == A.replace("three", "three theirs").replace("five", "five ours")
+
+        assert "patches/design/tweak-a.patch: a.txt" in ren("which", "a.txt")
+        assert "overlay/dir/new.txt" in ren("which", "new.txt")
+
+        # p3 starting to ship a path the overlay has stops the build by name.
+        put(p3 / "dir/new.txt", "theirs\n")
+        git("add", "-A")
+        git("commit", "-qm", "p3: fourth")
+        out = ren("bump", ok=False)
+        assert "p3 now ships" in out and "dir/new.txt" in out
+        print("check-ren: ok")
+    finally:
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    main()

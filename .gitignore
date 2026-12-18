@@ -1,24 +1,8 @@
-/diagnose.result
+# Assembled by ./ren build from upstream/, overlay/ and patches/.
+/build/
 /cache
 
-# Ignore Python cache files
 __pycache__/
 *.py[cod]
-
-/dots/.config/quickshell/ii/.qmlls.ini
-
-# custom os-release
-/os-release
-
-# Emacs auto backup file
 *~
-
-# Third-party widget packs installed by WidgetExtensionManager. The shell writes
-# these into its config dir, which is a symlink into this repo.
-dots/.config/quickshell/ii/user_widgets/
-
-# Stray cover-art download temp when the art path is empty.
-dots/.config/quickshell/ii/.tmp
-
-# Stray package-manager state from running npm/pnpm at the repo root.
 /node_modules/
