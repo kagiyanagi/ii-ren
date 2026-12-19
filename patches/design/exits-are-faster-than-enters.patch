@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:51:57 +0530
+Subject: [PATCH] design: exits are faster than enters
+
+- Revealer opens on default spatial and closes in 130 ms, interruptible
+- Settings sub-pages slide in on default spatial and out on fast effects
+- Empty-state placeholders fade in 200 ms and out 130 ms
+- A dismissed notification's fade no longer overshoots
+- DESIGN.md 2.5, 2.9; legacy 74f5253d6, 36b7a6055
+---
+ .../common/widgets/ConfigSubPageHost.qml      | 15 ++++---
+ .../common/widgets/NotificationItem.qml       |  4 +-
+ .../common/widgets/PagePlaceholder.qml        | 13 +++++-
+ .../ii/modules/common/widgets/Revealer.qml    | 40 ++++++++++++++-----
+ 4 files changed, 54 insertions(+), 18 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
+index 69640d8cc49a35cb850d8ad8571072ae97050c62..bb245874db7fbf9c91402e0bbf816b27ac745828 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
+@@ -168,8 +168,13 @@ Item {
+                 overlayActive = false;
+ 
+         }
+-        // Open: x=0. Closed: x=width (off-screen right).
+-        x: host.isOpen ? 0 : slider.width
++        // Open: x=0. Closed: x=width (off-screen right). In on default spatial, out on fast
++        // effects (DESIGN.md 2.5); the spec is set inside the binding that moves it (2.9).
++        property QtObject slideSpec: Appearance.animation.elementMove
++        x: {
++            slider.slideSpec = host.isOpen ? Appearance.animation.elementMove : Appearance.animation.elementMoveExit;
++            return host.isOpen ? 0 : slider.width;
++        }
+ 
+         Loader {
+             id: subPageLoader
+@@ -191,9 +196,9 @@ Item {
+ 
+         Behavior on x {
+             NumberAnimation {
+-                duration: Appearance.animation.elementMove.duration
+-                easing.type: Appearance.animation.elementMove.type
+-                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                duration: slider.slideSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: slider.slideSpec.bezierCurve
+             }
+ 
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index f863f36c78979a5cc07a75c4ae1a3f2a34fb36c6..0a252ac9d904eaab2fbbf1dd007eb6f54f060a83 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -72,8 +72,8 @@ Item { // Notification item area
+                 property: "opacity"
+                 to: 0.0
+                 duration: Appearance.animation.elementMove.duration
+-                easing.type: Appearance.animation.elementMove.type
+-                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects // a fade never overshoots
+             }
+         }
+         onFinished: () => {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
+index 21ce6356ff9d74432f0dd0627dd5533a411fce34..b1e4537d5d455348ae61a7bc31dfaf5134c3a582 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
+@@ -27,7 +27,12 @@ Item {
+ 
+     property bool fillParent: true
+ 
+-    opacity: shown ? 1 : 0
++    // In on default effects, out on fast effects (DESIGN.md 2.5), set inside the binding (2.9).
++    property QtObject fadeSpec: Appearance.animation.elementMoveFast
++    opacity: {
++        root.fadeSpec = root.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++        return root.shown ? 1 : 0;
++    }
+     visible: opacity > 0
+     anchors {
+         fill: root.fillParent ? parent : undefined
+@@ -36,7 +41,11 @@ Item {
+     }
+ 
+     Behavior on opacity {
+-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
++        NumberAnimation {
++            duration: root.fadeSpec.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++        }
+     }
+ 
+     property int entranceTrigger: -1
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/Revealer.qml b/dots/.config/quickshell/ii/modules/common/widgets/Revealer.qml
+index bedd206629a27d54a7b22a5bc20b705d6290d430..3bc9595922f1c70eca4fe710c40797abc00ddf01 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/Revealer.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/Revealer.qml
+@@ -10,16 +10,30 @@ Item {
+     property bool vertical: false
+     clip: true
+ 
+-    implicitWidth: (reveal || vertical) ? childrenRect.width : 0
+-    implicitHeight: (reveal || !vertical) ? childrenRect.height : 0
++    // Opens on default spatial, closes on fast effects so a fold never undershoots
++    // (DESIGN.md 2.5). Each spec is set inside the binding that drives it (2.9).
++    property QtObject sizeSpec: Appearance.animation.elementMove
++    property QtObject fadeSpec: Appearance.animation.elementMoveFast
++    implicitWidth: {
++        root.sizeSpec = root.reveal ? Appearance.animation.elementMove : Appearance.animation.elementMoveExit;
++        return (reveal || vertical) ? childrenRect.width : 0;
++    }
++    implicitHeight: {
++        root.sizeSpec = root.reveal ? Appearance.animation.elementMove : Appearance.animation.elementMoveExit;
++        return (reveal || !vertical) ? childrenRect.height : 0;
++    }
+     visible: reveal || (implicitWidth > 0 && !vertical) || (implicitHeight > 0 && vertical)
+-    
+-    // Scale and opacity for smooth entry/exit
+-    property real revealValue: reveal ? 1.0 : 0.0
++
++    // Scale and opacity for smooth entry/exit, on the effects specs.
++    property real revealValue: {
++        root.fadeSpec = root.reveal ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++        return root.reveal ? 1.0 : 0.0;
++    }
+     Behavior on revealValue {
+         NumberAnimation {
+-            duration: Appearance.animation.elementMoveEnter.duration
+-            easing.type: Easing.OutQuint
++            duration: root.fadeSpec.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+         }
+     }
+ 
+@@ -32,10 +46,18 @@ Item {
+ 
+     Behavior on implicitWidth {
+         enabled: !vertical
+-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
++        NumberAnimation {
++            duration: root.sizeSpec.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: root.sizeSpec.bezierCurve
++        }
+     }
+     Behavior on implicitHeight {
+         enabled: vertical
+-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
++        NumberAnimation {
++            duration: root.sizeSpec.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: root.sizeSpec.bezierCurve
++        }
+     }
+ }

@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:50:06 +0530
+Subject: [PATCH] design: layer 1 films solved over layer 0
+
+- colLayer1Hover/Active go through solveOverlayColor, as colLayer1 and layers 2-4 do
+- Identical with transparency off; correct with it on
+- DESIGN.md 6.1; legacy 3266d1fb0
+---
+ dots/.config/quickshell/ii/modules/common/Appearance.qml | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 0f3f2d4b97dbfd7c11c16f04ba8eb93b2287ce73..7f13a2fd3fd7d121eb9baa91a0af9265985fa3dd 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -138,8 +138,9 @@ Singleton {
+         property color colLayer1: ColorUtils.solveOverlayColor(colLayer0Base, colLayer1Base, 1 - root.contentTransparency)
+         property color colOnLayer1: m3colors.m3onSurfaceVariant
+         property color colOnLayer1Inactive: ColorUtils.mix(colOnLayer1, colLayer1, 0.45)
+-        property color colLayer1Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.92), root.contentTransparency)
+-        property color colLayer1Active: ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.90), root.contentTransparency)
++        // Solved over layer 0 like colLayer1 itself, so the film stays 8%/10% with transparency on.
++        property color colLayer1Hover: ColorUtils.solveOverlayColor(colLayer0Base, ColorUtils.mix(colLayer1Base, colOnLayer1, 0.92), 1 - root.contentTransparency)
++        property color colLayer1Active: ColorUtils.solveOverlayColor(colLayer0Base, ColorUtils.mix(colLayer1Base, colOnLayer1, 0.90), 1 - root.contentTransparency)
+         // Layer 2
+         property color colLayer2Base: m3colors.m3surfaceContainer
+         property color colLayer2: ColorUtils.solveOverlayColor(colLayer1Base, colLayer2Base, 1 - root.contentTransparency)

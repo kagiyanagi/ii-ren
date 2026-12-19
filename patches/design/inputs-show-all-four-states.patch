@@ -1,0 +1,377 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:54:45 +0530
+Subject: [PATCH] design: inputs show all four states
+
+- StateOverlay: one M3 film at a time, painting only while a state is on
+- Switch and radio: 40dp hover/focus/press film behind the handle; slider: focus film
+- Disabled switch, radio and slider at 0.4; display-only ones keep full opacity
+- Combo box: focus film, visible arrow-key row; its menu pops on ArrowPopup motion, 10 from the field, padded 12, radius verylarge
+- DESIGN.md 3.1, 9; legacy 871950837
+---
+ .../ii/modules/common/Appearance.qml          |  9 ++
+ .../modules/common/tray/SysTrayMenuEntry.qml  |  1 +
+ .../modules/common/widgets/StyledComboBox.qml | 95 +++++++++++--------
+ .../common/widgets/StyledRadioButton.qml      | 35 ++++---
+ .../modules/common/widgets/StyledSlider.qml   | 20 +++-
+ .../modules/common/widgets/StyledSwitch.qml   | 19 ++++
+ .../ii/modules/ii/editMode/EditPanelRow.qml   |  1 +
+ .../configs/lockscreen/LockOledCard.qml       |  1 +
+ 8 files changed, 118 insertions(+), 63 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 7f13a2fd3fd7d121eb9baa91a0af9265985fa3dd..3cc021626ecb8f636bc5abeaf28fd28c3362b76b 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -787,6 +787,15 @@ Singleton {
+         // AOSP gives fast/slow effects no fit; scaled off 200ms by 1/sqrt(stiffness).
+         readonly property real expressiveFastEffectsDuration: 130
+         readonly property real expressiveSlowEffectsDuration: 280
++        // Launcher3 ArrowPopup (DESIGN.md 9): open 0.5 -> 1.02 -> 1, close back to 0.5,
++        // alpha linear; the close fade waits out most of the shrink.
++        readonly property list<real> arrowPopupSettle: [0.3, 0, 0.33, 1, 1, 1]
++        readonly property real arrowPopupOvershoot: 1.02
++        readonly property real arrowPopupScale: 0.5
++        readonly property int arrowPopupScaleDuration: 200
++        readonly property int arrowPopupCloseDuration: 233
++        readonly property int arrowPopupFadeDuration: 83
++        readonly property int arrowPopupFadeHold: 150
+     }
+ 
+     animation: QtObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenuEntry.qml b/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenuEntry.qml
+index 4f8247ae549906fbb86f4c6c44592c21157b5c00..c374ccf768fbfe0f5542a92b5daeb37f9c987d7c 100755
+--- a/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenuEntry.qml
++++ b/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenuEntry.qml
+@@ -78,6 +78,7 @@ RippleButton {
+ 
+                 sourceComponent: StyledRadioButton {
+                     enabled: false
++                    opacity: 1 // shows the entry's state; the entry takes the click
+                     padding: 0
+                     checked: root.menuEntry.checkState === Qt.Checked
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
+index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9c7007700 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
+@@ -37,7 +37,7 @@ ComboBox {
+     Layout.fillWidth: true
+ 
+     Behavior on opacity {
+-        animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+     background: Rectangle {
+@@ -51,6 +51,16 @@ ComboBox {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+ 
++        StateOverlay {
++            anchors.fill: parent
++            topLeftRadius: parent.topLeftRadius
++            topRightRadius: parent.topRightRadius
++            bottomLeftRadius: parent.bottomLeftRadius
++            bottomRightRadius: parent.bottomRightRadius
++            contentColor: Appearance.colors.colOnLayer2
++            focused: root.visualFocus && !root.popup.visible
++        }
++
+         MouseArea {
+             anchors.fill: parent
+             acceptedButtons: Qt.NoButton
+@@ -151,7 +161,8 @@ ComboBox {
+                 return Appearance.colors.colSecondaryContainer;
+             } else {
+                 if (itemDelegate.down) return Appearance.colors.colLayer3Active;
+-                if (itemDelegate.hovered) return Appearance.colors.colLayer3Hover;
++                // The arrow keys' row shows like a hovered one, or keyboard use leaves no trace.
++                if (itemDelegate.hovered || root.highlightedIndex === itemDelegate.index) return Appearance.colors.colLayer3Hover;
+                 return ColorUtils.transparentize(Appearance.colors.colLayer3);
+             }
+         }
+@@ -237,10 +248,12 @@ ComboBox {
+ 
+     popup: Popup {
+         id: popupRoot
+-        y: root.height + 4
++        // The menu recipe (DESIGN.md 9): 10 from its field, padded 12, grows out of the
++        // field's edge on ArrowPopup's motion.
++        y: root.height + 10
+         width: root.popupWidth > 0 ? root.popupWidth : root.width
+         height: Math.min(listView.contentHeight + topPadding + bottomPadding, 300)
+-        padding: 8
++        padding: 12
+ 
+         onOpened: {
+             if (root.currentIndex >= 0 && listView) {
+@@ -251,62 +264,60 @@ ComboBox {
+         transformOrigin: Item.Top
+ 
+         enter: Transition {
+-            SequentialAnimation {
+-                PropertyAction {
+-                    target: popupRoot
+-                    property: "y"
+-                    value: root.height - 10
+-                }
+-                ParallelAnimation {
++            ParallelAnimation {
++                SequentialAnimation {
+                     NumberAnimation {
+                         target: popupRoot
+-                        property: "opacity"
+-                        from: 0
+-                        to: 1
+-                        duration: Appearance.animation.elementMoveFast.duration
++                        property: "scale"
++                        from: Appearance.animationCurves.arrowPopupScale
++                        to: Appearance.animationCurves.arrowPopupOvershoot
++                        duration: Appearance.animationCurves.arrowPopupScaleDuration
+                         easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Appearance.animationCurves.standardDecel
++                        easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                     }
+                     NumberAnimation {
+                         target: popupRoot
+-                        property: "y"
+-                        from: root.height - 10
+-                        to: root.height + 4
+-                        duration: Appearance.animation.elementMoveFast.duration
++                        property: "scale"
++                        to: 1
++                        duration: Appearance.animationCurves.arrowPopupScaleDuration
+                         easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Appearance.animationCurves.standardDecel
++                        easing.bezierCurve: Appearance.animationCurves.arrowPopupSettle
+                     }
+                 }
++                NumberAnimation {
++                    target: popupRoot
++                    property: "opacity"
++                    from: 0
++                    to: 1
++                    duration: Appearance.animationCurves.arrowPopupFadeDuration
++                    easing.type: Easing.Linear
++                }
+             }
+         }
+ 
+         exit: Transition {
+-            SequentialAnimation {
+-                ParallelAnimation {
++            ParallelAnimation {
++                NumberAnimation {
++                    target: popupRoot
++                    property: "scale"
++                    from: 1
++                    to: Appearance.animationCurves.arrowPopupScale
++                    duration: Appearance.animationCurves.arrowPopupCloseDuration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
++                }
++                SequentialAnimation {
++                    PauseAnimation {
++                        duration: Appearance.animationCurves.arrowPopupFadeHold
++                    }
+                     NumberAnimation {
+                         target: popupRoot
+                         property: "opacity"
+-                        from: 1
+                         to: 0
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Appearance.animationCurves.standardAccel
+-                    }
+-                    NumberAnimation {
+-                        target: popupRoot
+-                        property: "y"
+-                        from: root.height + 4
+-                        to: root.height - 10
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Appearance.animationCurves.standardAccel
++                        duration: Appearance.animationCurves.arrowPopupFadeDuration
++                        easing.type: Easing.Linear
+                     }
+                 }
+-                PropertyAction {
+-                    target: popupRoot
+-                    property: "y"
+-                    value: root.height + 4
+-                }
+             }
+         }
+ 
+@@ -318,7 +329,7 @@ ComboBox {
+             Rectangle {
+                 id: popupBackground
+                 anchors.fill: parent
+-                radius: Appearance.rounding.normal
++                radius: Appearance.rounding.verylarge
+                 color: Appearance.m3colors.m3surfaceContainerHigh
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledRadioButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledRadioButton.qml
+index ac511ce578a82366f3d61a8a365874a966fadba3..bed6faeb6d2338f2ec923d52774ced958ca94211 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledRadioButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledRadioButton.qml
+@@ -17,6 +17,10 @@ RadioButton {
+     property color inactiveColor: Appearance?.m3colors.m3onSurfaceVariant ?? "#45464F"
+ 
+     PointingHandInteraction {}
++    opacity: root.enabled ? 1 : 0.4
++    Behavior on opacity {
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++    }
+ 
+     indicator: Item{}
+     
+@@ -48,32 +52,25 @@ RadioButton {
+                     animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+                 }
+                 Behavior on width {
+-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
++                    animation: Appearance?.animation.elementMoveSmall.numberAnimation.createObject(this)
+                 }
+                 Behavior on height {
+-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
++                    animation: Appearance?.animation.elementMoveSmall.numberAnimation.createObject(this)
+                 }
+ 
+             }
+ 
+-            // Hover
+-            Rectangle {
++            // The 40dp state layer: hover, keyboard focus and press (M3 radio button).
++            StateOverlay {
++                z: -1
+                 anchors.centerIn: parent
+-                width: root.hovered ? 40 : 20
+-                height: root.hovered ? 40 : 20
+-                radius: Appearance?.rounding.full
+-                color: Appearance?.m3colors.m3onSurface
+-                opacity: root.hovered ? 0.1 : 0
+-
+-                Behavior on opacity {
+-                    animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+-                }
+-                Behavior on width {
+-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+-                }
+-                Behavior on height {
+-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+-                }
++                width: 40
++                height: 40
++                radius: Appearance.rounding.full
++                contentColor: root.checked ? root.activeColor : Appearance.m3colors.m3onSurface
++                hover: root.enabled && root.hovered
++                focused: root.enabled && root.visualFocus
++                press: root.enabled && root.down
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
+index c88343eddc5f54910c4c22c6910b279b2481b9be..9d8da92f57cefffba9cc7d737a2d733bc26c5596 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
+@@ -83,6 +83,11 @@ Slider {
+     }
+ 
+     Behavior on handleMargins {
++        animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
++    }
++
++    opacity: root.enabled ? 1 : 0.4
++    Behavior on opacity {
+         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+@@ -216,11 +221,22 @@ Slider {
+         color: root.handleColor
+ 
+         Behavior on implicitWidth {
+-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
++            animation: Appearance?.animation.elementMoveSmall.numberAnimation.createObject(this)
+         }
+ 
+         Behavior on implicitHeight {
+-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
++            animation: Appearance?.animation.elementMoveSmall.numberAnimation.createObject(this)
++        }
++
++        // Keyboard focus is the state a pointer never shows; the handle carries it.
++        StateOverlay {
++            z: -1
++            anchors.centerIn: parent
++            width: root.handleHeight + 8
++            height: root.handleHeight + 8
++            radius: Appearance.rounding.full
++            contentColor: root.handleColor
++            focused: root.enabled && root.visualFocus
+         }
+ 
+         StyledToolTip {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+index 081ca2cf3d3701d2b11349106eb237ba5805e01f..3cbafa9c94af9e797c275fdabfe4bc1148bdadfc 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+@@ -19,6 +19,13 @@ Switch {
+ 
+     property bool isPressed: root.pressed || root.down
+ 
++    // Disabled is 0.4 on the whole control (DESIGN.md 3.1); a switch that only shows a
++    // row's state sets its own opacity.
++    opacity: root.enabled ? 1 : 0.4
++    Behavior on opacity {
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++    }
++
+     PointingHandInteraction {}
+ 
+     // Custom track styling
+@@ -67,6 +74,18 @@ Switch {
+         Behavior on color {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
++        // The handle's 40dp state layer, behind it: hover, keyboard focus, press (M3 switch).
++        StateOverlay {
++            z: -1
++            anchors.centerIn: parent
++            width: 40 * root.sizeScale
++            height: 40 * root.sizeScale
++            radius: Appearance.rounding.full
++            contentColor: root.checked ? root.activeColor : Appearance.colors.colOnLayer1
++            hover: root.enabled && root.hovered
++            focused: root.enabled && root.visualFocus
++            press: root.enabled && root.isPressed
++        }
+ 
+         MaterialSymbol {
+             width: 18 * root.sizeScale
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
+index 2491c9a3a1a2b2cf25248605ab5a3067b6b17c69..3ff8a4c5be9e4fafda32ccd704f191340b086114 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
+@@ -329,6 +329,7 @@ EditDragArea {
+             // The row owns the gesture: a 30px target inside a 58px row is a
+             // target people miss, and the switch reads as a state either way.
+             enabled: false
++            opacity: 1 // shows the row's state; it is not disabled
+         }
+ 
+         // The stepper, for the handful of rows that carry a number.
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+index dab69f7d894d0ca1208f5e25a660febcb66e5e46..c51d908717b17c246ba937517f9fcbe40f9d5d92 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+@@ -307,6 +307,7 @@ Rectangle {
+                         sizeScale: 0.85
+                         checked: root.antiBurnIn
+                         enabled: false
++                        opacity: 1 // shows the card's state; it is not disabled
+                         activeColor: Appearance.colors.colPrimary
+                         activeThumbColor: Appearance.colors.colOnPrimary
+                         inactiveColor: Appearance.colors.colSurfaceContainerHighest

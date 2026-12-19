@@ -1,0 +1,230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:51:01 +0530
+Subject: [PATCH] design: fades and progress never overshoot
+
+- Images, list entries and scroll bars fade on default effects, not a spatial curve
+- Progress bars and rings fill on default effects (callers' own timings kept)
+- Text swaps: old text out in 130 ms, new in 200 ms, effects curve
+- A pop-in list scales on default spatial, separate from its fade
+- DESIGN.md 2.1, 2.5; legacy 0399f0987, d75bf8557, 74f5253d6
+---
+ .../common/widgets/CircularProgress.qml       |  6 ++--
+ .../widgets/ClippedFilledCircularProgress.qml |  6 ++--
+ .../ii/modules/common/widgets/StyledImage.qml |  2 +-
+ .../modules/common/widgets/StyledListView.qml | 36 +++++++++++++------
+ .../common/widgets/StyledProgressBar.qml      |  3 +-
+ .../common/widgets/StyledScrollBar.qml        |  2 +-
+ .../ii/modules/common/widgets/StyledText.qml  | 14 ++++----
+ 7 files changed, 44 insertions(+), 25 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml b/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml
+index e1b2effaf0c0c9c253e8095df1ffbdb7e27d7a32..491dd28818a04593fee50d2382702ee1c85698d8 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml
+@@ -17,8 +17,9 @@ Item {
+     property bool fill: false
+     property int fillOverflow: 2
+     property bool enableAnimation: true
+-    property int animationDuration: 800
+-    property var easingType: Easing.OutCubic
++    // No overshoot: progress is an effect (DESIGN.md 9). Callers may still set their own.
++    property int animationDuration: Appearance.animation.elementMoveFast.duration
++    property var easingType: Easing.BezierSpline
+ 
+     implicitWidth: implicitSize
+     implicitHeight: implicitSize
+@@ -34,6 +35,7 @@ Item {
+         NumberAnimation {
+             duration: root.animationDuration
+             easing.type: root.easingType
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+         }
+ 
+     }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ClippedFilledCircularProgress.qml b/dots/.config/quickshell/ii/modules/common/widgets/ClippedFilledCircularProgress.qml
+index 65fcf617ad0475e71a97c92684e808c54b9aab4a..f6602ea54998f5d6eefb7acfcfa8b7aa20778a95 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ClippedFilledCircularProgress.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ClippedFilledCircularProgress.qml
+@@ -16,8 +16,9 @@ Item {
+     property bool fill: true
+     property int fillOverflow: 2
+     property bool enableAnimation: true
+-    property int animationDuration: 800
+-    property var easingType: Easing.OutCubic
++    // No overshoot: progress is an effect (DESIGN.md 9). Callers may still set their own.
++    property int animationDuration: Appearance.animation.elementMoveFast.duration
++    property var easingType: Easing.BezierSpline
+     property bool accountForLightBleeding: true
+     default property Item textMask: Item {
+         parent: root
+@@ -41,6 +42,7 @@ Item {
+         NumberAnimation {
+             duration: root.animationDuration
+             easing.type: root.easingType
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml
+index 0714d03e1b208b074cce0f5438dbfd57208ed17e..063541adbcc20662d95e0bd011cf931127368409 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml
+@@ -11,7 +11,7 @@ Image {
+     visible: opacity > 0
+     opacity: (status === Image.Ready) ? 1 : 0
+     Behavior on opacity {
+-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+     property list<string> fallbacks: []
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
+index ef6df16f63e60053796204c1a8d6940d06a10f7d..daa8df030d5c174c5ce7e878c3a63f064f4487b1 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
+@@ -239,14 +239,22 @@ ListView {
+                 easing.type: Appearance.animation.elementMoveEnter.type
+                 easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+             }
+-            // Fade Animation
++            // The fade is an effect and the pop-in a move (DESIGN.md 2.1): one spec each.
+             NumberAnimation {
+-                properties: root.popin ? "opacity,scale" : "opacity"
++                property: "opacity"
+                 from: !root.useSlideInAnimation ? 0 : 1
+                 to: 1
+-                duration: !root.useSlideInAnimation ? Appearance.animation.elementMoveEnter.duration : 0
+-                easing.type: Appearance.animation.elementMoveEnter.type
+-                easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
++                duration: !root.useSlideInAnimation ? Appearance.animation.elementMoveFast.duration : 0
++                easing.type: Appearance.animation.elementMoveFast.type
++                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            }
++            NumberAnimation {
++                properties: root.popin ? "scale" : ""
++                from: !root.useSlideInAnimation && root.popin ? 0 : 1
++                to: 1
++                duration: !root.useSlideInAnimation && root.popin ? Appearance.animation.elementMove.duration : 0
++                easing.type: Appearance.animation.elementMove.type
++                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
+             }
+         }
+     }
+@@ -285,14 +293,22 @@ ListView {
+                     easing.type: Appearance.animation.elementMoveEnter.type
+                     easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+                 }
+-                // Fade Animation
++                // The fade is an effect and the pop-in a move (DESIGN.md 2.1): one spec each.
+                 NumberAnimation {
+-                    properties: root.popin ? "opacity,scale" : "opacity"
++                    property: "opacity"
+                     from: !root.useSlideInAnimation ? 0 : 1
+                     to: 1
+-                    duration: !root.useSlideInAnimation ? Appearance.animation.elementMoveEnter.duration : 0
+-                    easing.type: Appearance.animation.elementMoveEnter.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
++                    duration: !root.useSlideInAnimation ? Appearance.animation.elementMoveFast.duration : 0
++                    easing.type: Appearance.animation.elementMoveFast.type
++                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                }
++                NumberAnimation {
++                    properties: root.popin ? "scale" : ""
++                    from: !root.useSlideInAnimation && root.popin ? 0 : 1
++                    to: 1
++                    duration: !root.useSlideInAnimation && root.popin ? Appearance.animation.elementMove.duration : 0
++                    easing.type: Appearance.animation.elementMove.type
++                    easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
+                 }
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledProgressBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledProgressBar.qml
+index 9a8605f31852abd59dc6152d5fd9f3eed23ed185..19350b349e363a4c45b5c8d69a3c1547eb9441ad 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledProgressBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledProgressBar.qml
+@@ -26,8 +26,9 @@ ProgressBar {
+         animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
++    // Progress never overshoots: AOSP drives it on a no-bounce spring (DESIGN.md 9).
+     Behavior on value {
+-        animation: Appearance?.animation.elementMoveEnter.numberAnimation.createObject(this)
++        animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+     background: Item {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledScrollBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledScrollBar.qml
+index 937b29d18666e0edbbd978a20a71b7d6e5d89bcc..03fd3a772e3bc196b2aa1d412a8f98d6abeb20cc 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledScrollBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledScrollBar.qml
+@@ -51,7 +51,7 @@ ScrollBar {
+         opacity: root.policy === ScrollBar.AlwaysOn || (root.active && root.size < 1.0) ? 0.8 : 0
+         Behavior on opacity {
+             NumberAnimation {
+-                duration: 350
++                duration: Appearance.animation.elementMoveFast.duration
+                 easing.type: Appearance.animation.elementMoveFast.type
+                 easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
+index a39a78bff809c17bbf6c8a2f3996124426db6879..db7fcb6cde26653ac129e325d2c0aa527da6f3eb 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
+@@ -28,10 +28,11 @@ Text {
+         id: textTranslate
+     }
+ 
++    // The old text leaves on fast effects, the new one arrives on default effects (DESIGN.md 2.5).
+     component Anim: NumberAnimation {
+-        duration: 300 / 2
++        duration: Appearance?.animation.elementMoveFast.duration ?? 200
+         easing.type: Easing.BezierSpline
+-        easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? Easing.Linear
++        easing.bezierCurve: Appearance?.animationCurves.expressiveEffects ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+     }
+ 
+     // Most texts never animate; building this set of 13 animations per text
+@@ -61,19 +62,19 @@ Text {
+                     target: textTranslate
+                     property: "x"
+                     to: -root.animationDistanceX
+-                    easing.type: Easing.InSine
++                    duration: Appearance?.animation.elementMoveExit.duration ?? 130
+                 }
+                 Anim {
+                     target: textTranslate
+                     property: "y"
+                     to: -root.animationDistanceY
+-                    easing.type: Easing.InSine
++                    duration: Appearance?.animation.elementMoveExit.duration ?? 130
+                 }
+                 Anim {
+                     target: root
+                     property: "opacity"
+                     to: 0
+-                    easing.type: Easing.InSine
++                    duration: Appearance?.animation.elementMoveExit.duration ?? 130
+                 }
+             }
+             PropertyAction {} // Tie the text update to this point (we don't want it to happen during the first slide+fade)
+@@ -92,19 +93,16 @@ Text {
+                     target: textTranslate
+                     property: "x"
+                     to: 0
+-                    easing.type: Easing.OutSine
+                 }
+                 Anim {
+                     target: textTranslate
+                     property: "y"
+                     to: 0
+-                    easing.type: Easing.OutSine
+                 }
+                 Anim {
+                     target: root
+                     property: "opacity"
+                     to: 1
+-                    easing.type: Easing.OutSine
+                 }
+             }
+         }

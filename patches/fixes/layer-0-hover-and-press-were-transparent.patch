@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:50:05 +0530
+Subject: [PATCH] fixes: layer 0 hover and press were transparent
+
+- transparentize() with no amount defaults to 1, so both came out at alpha 0
+- Mixed from the opaque base, then given the background's transparency
+- Legacy's form; 8 callers
+---
+ dots/.config/quickshell/ii/modules/common/Appearance.qml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index a516df764c0be269efd622ee9894075c8165e521..0f3f2d4b97dbfd7c11c16f04ba8eb93b2287ce73 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -130,8 +130,8 @@ Singleton {
+         property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
+         property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
+         property color colOnLayer0: m3colors.m3onBackground
+-        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.92, root.contentTransparency))
+-        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.90, root.contentTransparency))
++        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0Base, colOnLayer0, 0.92), root.backgroundTransparency)
++        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0Base, colOnLayer0, 0.90), root.backgroundTransparency)
+         property color colLayer0Border: ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)
+         // Layer 1
+         property color colLayer1Base: m3colors.m3surfaceContainerLow

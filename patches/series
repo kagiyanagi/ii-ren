@@ -9,3 +9,8 @@ design/android-16-corner-scale.patch
 design/material-tooltips.patch
 design/maple-mono-nf-for-monospace.patch
 design/buttons-answer-with-a-tint-and-a-ripple.patch
+fixes/layer-0-hover-and-press-were-transparent.patch
+design/layer-1-films-solved-over-layer-0.patch
+design/fades-and-progress-never-overshoot.patch
+design/exits-are-faster-than-enters.patch
+design/inputs-show-all-four-states.patch
