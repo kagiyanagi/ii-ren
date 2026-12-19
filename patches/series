@@ -22,3 +22,4 @@ design/notification-stacks-close-faster-than-they-open.patch
 design/notification-actions-are-material-text-buttons.patch
 design/reorderable-rows-show-hover-press-and-drag.patch
 design/notifications-are-android-cards-with-a-header-line.patch
+design/translator-panes-are-tonal-and-its-icons-sit-in-circles.patch
