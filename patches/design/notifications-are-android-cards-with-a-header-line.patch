@@ -1,0 +1,976 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 19:08:11 +0530
+Subject: [PATCH] design: notifications are Android cards with a header line
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Header: 24px app icon, app name • time, then mute and a layer-3 expander chip
+- Bold title over one line of text; a large image sits opposite, corners rounded
+- 16 inset, 28 corners, 8 between cards; an expanded stack's rows get 12-radius cards
+- Hover, press and drag films; a dragged card lifts on its shadow instead of fading
+- Close and Copy hug their glyph; the stack's gap no longer animates (a ~130ms stall)
+---
+ .../common/widgets/NotificationGroup.qml      | 298 ++++++------
+ .../widgets/NotificationGroupExpandButton.qml |  22 +-
+ .../common/widgets/NotificationItem.qml       | 436 +++++++++---------
+ .../common/widgets/NotificationListView.qml   |   3 +-
+ 4 files changed, 375 insertions(+), 384 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+index f7ddcec76e90b6805eee893c51b3f1616888a4e6..d4aae7b02faeaf17fe7d6dc18293de565cc1694a 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+@@ -7,8 +7,9 @@ import Quickshell
+ import Quickshell.Services.Notifications
+ 
+ /**
+- * A group of notifications from the same app.
+- * Similar to Android's notifications
++ * A group of notifications from the same app, laid out like an Android one: a
++ * header line (app icon, app name, time, controls), then the newest notification,
++ * or every one of them on its own small card once the group is expanded.
+  */
+ MouseArea { // Notification group area
+     id: root
+@@ -137,7 +138,10 @@ MouseArea { // Notification group area
+             }
+         }
+     }
+-    property real padding: 10 * zoom
++    // Android's 16 content inset; a live card keeps the tighter frame it was drawn for.
++    property real padding: (live ? 10 : 16) * zoom
++    // The service stores urgency as the enum's decimal string.
++    readonly property bool urgent: notifications.some(n => Number(n.urgency) === NotificationUrgency.Critical)
+     implicitHeight: background.implicitHeight
+     // Popup groups may use the scale entrance animation. Sidebar groups must stay
+     // at layout scale 1.0: their parent ListView owns the delegate geometry, and
+@@ -276,7 +280,8 @@ MouseArea { // Notification group area
+ 
+     StyledRectangularShadow {
+         target: background
+-        visible: popup && !(Config.options?.appearance?.transparency?.enable ?? false)
++        // A dragged card lifts instead of fading (DESIGN 3.6); a popup is raised anyway.
++        visible: (popup || dragManager.dragging) && !(Config.options?.appearance?.transparency?.enable ?? false)
+     }
+     Rectangle { // Background of the notification
+         id: background
+@@ -284,16 +289,10 @@ MouseArea { // Notification group area
+         width: parent.width
+         color: root.live ? Appearance.colors.colPrimaryContainer
+             : popup ? Appearance.colors.colBackgroundSurfaceContainer : Appearance.colors.colLayer2
+-        radius: Appearance.rounding.windowRounding * root.zoom
++        radius: Appearance.rounding.large * root.zoom
+         anchors.leftMargin: root.xOffset
+ 
+-        opacity: {
+-            if (!root._entranceDone) return root._entranceOpacity;
+-            if (!dragManager.dragging)
+-                return 1.0;
+-            var u = root.width > 0 ? Math.min(1.0, Math.abs(root.xOffset) / root.width) : 0.0;
+-            return (1.0 - u * u * u) * (1.0 - u * u * u);
+-        }
++        opacity: root._entranceDone ? 1.0 : root._entranceOpacity
+         scale: 1.0
+         // Fix: translateY only for popup. In sidebar the +50px shift pushed the card
+         // into the next item's ListView slot causing visible overlap.
+@@ -322,7 +321,7 @@ MouseArea { // Notification group area
+         clip: true
+         // Reserve the height of every visible preview; expanded groups grow with
+         // the full Column + Repeater body as lazy loading adds more delegates.
+-        implicitHeight: (root.live ? liveCardLoader.implicitHeight : row.implicitHeight) + root.padding * (root.live ? 2.6 : 2)
++        implicitHeight: (root.live ? liveCardLoader.implicitHeight : contentColumn.implicitHeight) + root.padding * (root.live ? 2.6 : 2)
+ 
+         Behavior on implicitHeight {
+             // Only animate implicitHeight when manually expanding/collapsing.
+@@ -355,162 +354,157 @@ MouseArea { // Notification group area
+             }
+         }
+ 
+-        RowLayout { // Left column for icon, right column for content
+-            id: row
++        // Hover, pressed and dragged over the whole card, under what is written on it.
++        // The pointer states exclude each other: hover plus press would stack to 0.18.
++        StateOverlay {
++            anchors.fill: parent
++            radius: background.radius
++            hover: root.containsMouse && !dragManager.pressed
++            press: dragManager.pressed && !dragManager.dragging
++            drag: dragManager.dragging
++            contentColor: Appearance.colors.colOnLayer2
++        }
++
++        ColumnLayout {
++            id: contentColumn
+             visible: !root.live
+             anchors.top: parent.top
+             anchors.left: parent.left
+             anchors.right: parent.right
+             anchors.margins: root.padding
+-            spacing: 10 * root.zoom
+-
+-            NotificationAppIcon { // Icons
+-                Layout.alignment: Qt.AlignTop
+-                Layout.fillWidth: false
+-                implicitSize: 38 * root.zoom
+-                image: root?.multipleNotifications ? "" : (notificationGroup?.notifications?.[0]?.image ?? "")
+-                appIcon: root.notificationGroup?.appIcon ?? ""
+-                summary: root.notificationGroup?.notifications?.[root.notificationCount - 1]?.summary ?? ""
+-                urgency: root.notifications.some(n => n.urgency === NotificationUrgency.Critical.toString()) ? NotificationUrgency.Critical : NotificationUrgency.Normal
+-            }
++            spacing: 8 * root.zoom
+ 
+-            ColumnLayout { // Content
++            RowLayout { // Header: app icon, app name and time, then the controls
++                id: topRow
+                 Layout.fillWidth: true
+-                spacing: expanded ? (root.multipleNotifications ? (notificationGroup?.notifications[root.notificationCount - 1].image != "") ? 35 : 5 : 0) : 0
+-                // spacing: 00
+-                Behavior on spacing {
+-                    NumberAnimation {
+-                        duration: root.expansionAnimationSpec.duration
+-                        easing.type: root.expansionAnimationSpec.type
+-                        easing.bezierCurve: root.expansionAnimationSpec.bezierCurve
+-                    }
++                spacing: 6 * root.zoom
++                property real fontSize: Appearance.font.pixelSize.smaller * root.zoom
++
++                NotificationAppIcon {
++                    Layout.alignment: Qt.AlignVCenter
++                    implicitSize: 24 * root.zoom
++                    materialIconScale: 0.66
++                    appIconScale: 0.85
++                    appIcon: root.notificationGroup?.appIcon ?? ""
++                    summary: root.notifications[root.notificationCount - 1]?.summary ?? ""
++                    urgency: root.urgent ? NotificationUrgency.Critical : NotificationUrgency.Normal
+                 }
+-
+-                Item { // App name (or summary when there's only 1 notif) and time
+-                    id: topRow
+-                    // spacing: 0
++                TextMetrics {
++                    // An eliding Text reports its elided width as implicitWidth once laid
++                    // out, so the cap is measured from the full name; ceil, or "kitty" elides.
++                    id: appNameMetrics
++                    font: appName.font
++                    text: appName.text
++                }
++                StyledText {
++                    id: appName
+                     Layout.fillWidth: true
+-                    property real fontSize: Appearance.font.pixelSize.smaller * root.zoom
+-                    property bool showAppName: root.multipleNotifications
+-                    implicitHeight: Math.max(topTextRow.implicitHeight, expandButton.implicitHeight)
+-
+-                    RowLayout {
+-                        id: topTextRow
+-                        anchors.left: parent.left
+-                        anchors.right: expandButton.left
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        spacing: 5
+-                        StyledText {
+-                            id: appName
+-                            elide: Text.ElideRight
+-                            Layout.fillWidth: true
+-                            text: (topRow.showAppName ? notificationGroup?.appName : notificationGroup?.notifications[0]?.summary) || ""
+-                            font.pixelSize: topRow.showAppName ? topRow.fontSize : Appearance.font.pixelSize.small * root.zoom
+-                            color: topRow.showAppName ? Appearance.colors.colSubtext : Appearance.colors.colOnLayer2
+-                        }
+-                        StyledText {
+-                            id: timeText
+-                            // Layout.fillWidth: true
+-                            Layout.rightMargin: 10
+-                            horizontalAlignment: Text.AlignLeft
+-                            text: NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time)
+-                            font.pixelSize: topRow.fontSize
+-                            color: Appearance.colors.colSubtext
+-                        }
+-
+-                        RippleButton {
+-                            id: muteButton
+-                            readonly property bool muted: Notifications.appSoundsMuted(notificationGroup?.appName)
+-
+-                            visible: root.expanded
+-                            Layout.rightMargin: 5
+-                            implicitWidth: implicitHeight
+-                            implicitHeight: expandButton.implicitHeight
+-                            buttonRadius: Appearance.rounding.full
+-                            colBackground: "transparent"
+-                            onClicked: Notifications.toggleAppSoundMute(notificationGroup?.appName)
+-
+-                            MaterialSymbol {
+-                                anchors.centerIn: parent
+-                                text: muteButton.muted ? "notifications_off" : "notifications_active"
+-                                iconSize: Appearance.font.pixelSize.normal * root.zoom
+-                                color: Appearance.colors.colSubtext
+-                            }
+-
+-                            StyledToolTip {
+-                                text: muteButton.muted ? Translation.tr("Unmute this app's notification sounds") : Translation.tr("Mute this app's notification sounds")
+-                            }
+-                        }
+-                    }
+-                    NotificationGroupExpandButton {
+-                        id: expandButton
+-                        anchors.right: parent.right
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        count: root.notificationCount
+-                        expanded: root.expanded
+-                        zoom: root.zoom
+-                        fontSize: topRow.fontSize
++                    Layout.minimumWidth: 0
++                    Layout.maximumWidth: Math.ceil(appNameMetrics.advanceWidth)
++                    elide: Text.ElideRight
++                    text: root.notificationGroup?.appName || ""
++                    font.pixelSize: topRow.fontSize
++                    color: Appearance.colors.colSubtext
++                }
++                StyledText {
++                    visible: timeText.text.length > 0 && appName.text.length > 0
++                    text: "•"
++                    font.pixelSize: topRow.fontSize
++                    color: Appearance.colors.colSubtext
++                }
++                StyledText {
++                    id: timeText
++                    text: NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time)
++                    font.pixelSize: topRow.fontSize
++                    color: Appearance.colors.colSubtext
++                }
++                Item { Layout.fillWidth: true }
++
++                RippleButton {
++                    id: muteButton
++                    readonly property bool muted: Notifications.appSoundsMuted(notificationGroup?.appName)
++
++                    visible: root.expanded
++                    implicitWidth: implicitHeight
++                    implicitHeight: expandButton.implicitHeight
++                    buttonRadius: Appearance.rounding.full
++                    colBackground: "transparent"
++                    colStateLayer: Appearance.colors.colOnLayer2
++                    onClicked: Notifications.toggleAppSoundMute(notificationGroup?.appName)
++
++                    MaterialSymbol {
++                        anchors.centerIn: parent
++                        text: muteButton.muted ? "notifications_off" : "notifications_active"
+                         iconSize: Appearance.font.pixelSize.normal * root.zoom
+-                        animationSpec: root.expansionAnimationSpec
+-                        onClicked: {
+-                            root.toggleExpanded();
+-                        }
+-                        altAction: () => {
+-                            root.toggleExpanded();
+-                        }
+-
+-                        StyledToolTip {
+-                            text: Translation.tr("Tip: right-clicking a group\nalso expands it")
+-                        }
++                        color: Appearance.colors.colSubtext
++                    }
++
++                    StyledToolTip {
++                        text: muteButton.muted ? Translation.tr("Unmute this app's notification sounds") : Translation.tr("Mute this app's notification sounds")
+                     }
+                 }
+ 
+-                Column { // Notification body (expanded)
+-                    id: notificationsColumn
+-                    Layout.fillWidth: true
+-                    spacing: expanded ? 5 : 3
+-
+-                    // This content is not independently scrollable: the outer
+-                    // notification center owns scrolling. Using a nested ListView
+-                    // here made implicitHeight depend on its estimated contentHeight;
+-                    // during rapid model updates it could report one delegate while
+-                    // two were already painted, so the outer ListView placed the next
+-                    // group too early. A positioner derives its height directly from
+-                    // the delegates and keeps both layout levels synchronized.
+-                    property int dragIndex: -1
+-                    property real dragDistance: 0
+-
+-                    function resetDrag() {
+-                        dragIndex = -1;
+-                        dragDistance = 0;
++                NotificationGroupExpandButton {
++                    id: expandButton
++                    count: root.notificationCount
++                    expanded: root.expanded
++                    zoom: root.zoom
++                    fontSize: topRow.fontSize
++                    iconSize: Appearance.font.pixelSize.normal * root.zoom
++                    animationSpec: root.expansionAnimationSpec
++                    onClicked: {
++                        root.toggleExpanded();
++                    }
++                    altAction: () => {
++                        root.toggleExpanded();
+                     }
+ 
+-                    Behavior on spacing {
+-                        NumberAnimation {
+-                            duration: root.expansionAnimationSpec.duration
+-                            easing.type: root.expansionAnimationSpec.type
+-                            easing.bezierCurve: root.expansionAnimationSpec.bezierCurve
+-                        }
++                    StyledToolTip {
++                        text: Translation.tr("Tip: right-clicking a group\nalso expands it")
+                     }
++                }
++            }
+ 
+-                    Repeater {
+-                        model: ScriptModel {
+-                            values: root.notifications.slice().reverse().slice(0, root.lazyLimit)
+-                        }
+-                        delegate: NotificationItem {
+-                            required property int index
+-                            required property var modelData
+-                            width: notificationsColumn.width
+-                            height: implicitHeight
+-                            qmlParent: notificationsColumn
+-                            notificationObject: modelData
+-                            expanded: root.expanded
+-                            popup: root.popup
+-                            animationSpec: root.expansionAnimationSpec
+-                            zoom: root.zoom
+-                            onlyNotification: (root.notificationCount === 1)
+-                            visible: root.expanded || (index < 1)
+-                        }
++            Column { // The newest notification, or all of them once expanded
++                id: notificationsColumn
++                Layout.fillWidth: true
++                // Not animated: the card's height is, and a gap that moved too changed its
++                // target every frame, restarting it in place (a ~130ms stall on expand).
++                spacing: root.expanded && root.multipleNotifications ? 4 * root.zoom : 0
++
++                // This content is not independently scrollable: the outer
++                // notification center owns scrolling. Using a nested ListView
++                // here made implicitHeight depend on its estimated contentHeight;
++                // during rapid model updates it could report one delegate while
++                // two were already painted, so the outer ListView placed the next
++                // group too early. A positioner derives its height directly from
++                // the delegates and keeps both layout levels synchronized.
++                property int dragIndex: -1
++                property real dragDistance: 0
++
++                function resetDrag() {
++                    dragIndex = -1;
++                    dragDistance = 0;
++                }
++
++                Repeater {
++                    model: ScriptModel {
++                        values: root.notifications.slice().reverse().slice(0, root.lazyLimit)
++                    }
++                    delegate: NotificationItem {
++                        required property int index
++                        required property var modelData
++                        width: notificationsColumn.width
++                        height: implicitHeight
++                        qmlParent: notificationsColumn
++                        notificationObject: modelData
++                        expanded: root.expanded
++                        popup: root.popup
++                        animationSpec: root.expansionAnimationSpec
++                        zoom: root.zoom
++                        surfaceColor: background.color
++                        onlyNotification: (root.notificationCount === 1)
++                        visible: root.expanded || (index < 1)
+                     }
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroupExpandButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroupExpandButton.qml
+index a3bcb866f15e4e2f01056c08cc94634004c6f46b..d727a39db9918f39d1e37a5c820ec5d61f380ff2 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroupExpandButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroupExpandButton.qml
+@@ -12,33 +12,39 @@ RippleButton { // Expand button
+     property real fontSize: Appearance?.font.pixelSize.small ?? 12
+     property real iconSize: Appearance?.font.pixelSize.normal ?? 16
+     property var animationSpec: Appearance.animation.elementMoveFast
+-    implicitHeight: fontSize + 4 * 2 * zoom
+-    implicitWidth: Math.max(contentItem.implicitWidth + 5 * 2 * zoom, 30 * zoom)
++    // 32 is the smallest pointer target (DESIGN 3.4); a lone chevron is a circle.
++    implicitHeight: Math.max(32 * zoom, fontSize + 8 * 2 * zoom)
++    implicitWidth: Math.max(contentItem.implicitWidth + 8 * 2 * zoom, implicitHeight)
+     Layout.alignment: Qt.AlignVCenter
+     Layout.fillHeight: false
+ 
+     buttonRadius: Appearance.rounding.full
+-    colBackground: ColorUtils.mix(Appearance?.colors.colLayer2, Appearance?.colors.colLayer2Hover, 0.5)
+-    colBackgroundHover: Appearance?.colors.colLayer2Hover ?? "#E5DFED"
+-    colRipple: Appearance?.colors.colLayer2Active ?? "#D6CEE2"
++    // The group card is layer 2, so a control on it is layer 3, with layer 3's films.
++    colBackground: Appearance.colors.colLayer3
++    colBackgroundHover: Appearance.colors.colLayer3Hover
++    colRipple: Appearance.colors.colLayer3Active
++    colStateLayer: Appearance.colors.colOnLayer3
+ 
++    // Not anchored: a Control places its own contentItem, so this wrapper carries
++    // the size it measures and centres the row itself.
+     contentItem: Item {
+-        anchors.centerIn: parent
+         implicitWidth: contentRow.implicitWidth
++        implicitHeight: contentRow.implicitHeight
+         RowLayout {
+             id: contentRow
+             anchors.centerIn: parent
+-            spacing: 3 * root.zoom
++            spacing: 4 * root.zoom
+             StyledText {
+                 Layout.leftMargin: 4 * root.zoom
+                 visible: root.count > 1
+                 text: root.count
+                 font.pixelSize: root.fontSize
++                color: Appearance.colors.colOnLayer3
+             }
+             MaterialSymbol {
+                 text: "keyboard_arrow_down"
+                 iconSize: root.iconSize
+-                color: Appearance.colors.colOnLayer2
++                color: Appearance.colors.colOnLayer3
+                 rotation: expanded ? 180 : 0
+                 Behavior on rotation {
+                     NumberAnimation {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index 1a26c85a9357a0b024849e94eb090ad1c9eee8fd..bc7e80af8510e5a6bdf774648684bf990b8f1341 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -17,11 +17,16 @@ Item { // Notification item area
+     property bool onlyNotification: false
+     property real zoom: 1.0
+     property real fontSize: Appearance.font.pixelSize.small * zoom
+-    property real padding: onlyNotification ? 0 : 8 * zoom
++    // An expanded stack puts each row on its own small card: 28 - 16 = 12, so its
++    // corners run concentric with the group's.
++    readonly property bool boxed: expanded && !onlyNotification
++    property real padding: boxed ? 12 * zoom : 0
+     property var animationSpec: Appearance.animation.elementMoveFast
++    // The group card's colour: the action row's edge fade ramps from it.
++    property color surfaceColor: Appearance.colors.colLayer2
+ 
+     property real dragConfirmThreshold: 70 // Drag further to discard notification
+-    property real dismissOvershoot: notificationIcon.implicitWidth + 20 // Account for gaps and bouncy animations
++    property real dismissOvershoot: 20 // Account for gaps and bouncy animations
+     property var qmlParent: root?.parent?.parent // There's something between this and the parent ListView
+     /** Notifications with buttons of their own: the icon-only pair only takes the whole row when they don't. */
+     readonly property bool hasActions: (notificationObject?.actions?.length ?? 0) > 0
+@@ -84,7 +89,6 @@ Item { // Notification item area
+     DragManager { // Drag manager
+         id: dragManager
+         anchors.fill: root
+-        anchors.leftMargin: root.expanded ? -notificationIcon.implicitWidth : 0
+         interactive: expanded
+         // Same as the group: the popup dismisses horizontally, so the ListView must
+         // not take the gesture and drag the card vertically on a downward or upward pull.
+@@ -119,26 +123,6 @@ Item { // Notification item area
+         }
+     }
+ 
+-    NotificationAppIcon { // App icon
+-        id: notificationIcon
+-        implicitSize: 38 * root.zoom
+-        opacity: (!onlyNotification && (notificationObject?.image ?? "") != "" && expanded) ? 1 : 0
+-        visible: opacity > 0
+-
+-        Behavior on opacity {
+-            NumberAnimation {
+-                duration: root.animationSpec.duration
+-                easing.type: root.animationSpec.type
+-                easing.bezierCurve: root.animationSpec.bezierCurve
+-            }
+-        }
+-
+-        image: notificationObject?.image ?? ""
+-        anchors.right: background.left
+-        anchors.top: background.top
+-        anchors.rightMargin: 10
+-    }
+-
+     Rectangle { // Background of notification item
+         id: background
+         width: parent.width
+@@ -146,21 +130,6 @@ Item { // Notification item area
+         radius: Appearance.rounding.small * root.zoom
+         anchors.leftMargin: root.xOffset
+ 
+-        opacity: {
+-            if (!dragManager.dragging)
+-                return 1.0;
+-            var u = root.width > 0 ? Math.min(1.0, Math.abs(root.xOffset) / root.width) : 0.0;
+-            return (1.0 - u * u * u) * (1.0 - u * u * u);
+-        }
+-        Behavior on opacity {
+-            enabled: !dragManager.dragging
+-            NumberAnimation {
+-                duration: Appearance.animation.elementMove.duration
+-                easing.type: Appearance.animation.elementMove.type
+-                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+-            }
+-        }
+-
+         Behavior on anchors.leftMargin {
+             enabled: !dragManager.dragging
+             NumberAnimation {
+@@ -170,15 +139,30 @@ Item { // Notification item area
+             }
+         }
+ 
+-        color: (expanded && !onlyNotification) ? (notificationObject.urgency == NotificationUrgency.Critical) ? ColorUtils.mix(Appearance.colors.colSecondaryContainer, Appearance.colors.colLayer2, 0.35) : (Appearance.colors.colLayer3) : ColorUtils.transparentize(Appearance.colors.colLayer3)
++        color: !root.boxed ? ColorUtils.transparentize(Appearance.colors.colLayer3)
++            : (notificationObject?.urgency == NotificationUrgency.Critical) ? ColorUtils.mix(Appearance.colors.colSecondaryContainer, Appearance.colors.colLayer2, 0.35)
++            : Appearance.colors.colLayer3
++        Behavior on color {
++            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++        }
++
++        implicitHeight: contentColumn.implicitHeight + root.padding * 2
+ 
+-        implicitHeight: expanded ? (contentColumn.implicitHeight + padding * 2) : summaryRow.implicitHeight
++        // A dragged row gets the drag film and keeps its colour (DESIGN 3.6).
++        StateOverlay {
++            anchors.fill: parent
++            radius: background.radius
++            drag: dragManager.dragging
++            contentColor: Appearance.colors.colOnLayer3
++        }
+ 
+         ColumnLayout { // Content column
+             id: contentColumn
+-            anchors.fill: parent
+-            anchors.margins: expanded ? root.padding : 0
+-            spacing: 3
++            anchors.top: parent.top
++            anchors.left: parent.left
++            anchors.right: parent.right
++            anchors.margins: root.padding
++            spacing: 10 * root.zoom
+ 
+             Behavior on anchors.margins {
+                 NumberAnimation {
+@@ -188,224 +172,230 @@ Item { // Notification item area
+                 }
+             }
+ 
+-            ColumnLayout { // Summary and collapsed body
+-                id: summaryRow
+-                visible: !root.onlyNotification || !root.expanded
++            RowLayout { // Title and text, with the large image opposite them
+                 Layout.fillWidth: true
+-                spacing: 3
+-                StyledText {
+-                    id: summaryText
+-                    Layout.fillWidth: true
+-                    visible: !root.onlyNotification
+-                    font.pixelSize: root.fontSize
+-                    color: Appearance.colors.colOnLayer3
+-                    elide: Text.ElideRight
+-                    text: root.notificationObject?.summary ?? ""
+-                }
+-                StyledText {
+-                    id: collapsedBodyText
+-                    opacity: !root.expanded ? 1 : 0
+-                    visible: !root.expanded
++                spacing: 12 * root.zoom
++
++                ColumnLayout {
++                    id: textColumn
+                     Layout.fillWidth: true
+-                    Behavior on opacity {
+-                        NumberAnimation {
+-                            duration: root.animationSpec.duration
+-                            easing.type: root.animationSpec.type
+-                            easing.bezierCurve: root.animationSpec.bezierCurve
++                    spacing: 4 * root.zoom
++
++                    StyledText { // Title
++                        Layout.fillWidth: true
++                        font.pixelSize: root.fontSize
++                        font.variableAxes: Appearance.font.variableAxes.title
++                        color: Appearance.colors.colOnLayer2
++                        elide: Text.ElideRight
++                        maximumLineCount: 1
++                        text: root.notificationObject?.summary ?? ""
++                    }
++
++                    StyledText { // Text: one line, all of it once expanded
++                        id: notificationBodyText
++                        visible: text.length > 0
++                        Layout.fillWidth: true
++                        font.pixelSize: root.fontSize
++                        color: Appearance.colors.colSubtext
++                        wrapMode: Text.Wrap // Needed for proper eliding????
++                        elide: Text.ElideRight
++                        maximumLineCount: root.expanded ? 20 : 1
++                        textFormat: root.expanded ? Text.RichText : Text.StyledText
++                        text: {
++                            if (!notificationObject) return "";
++                            const body = NotificationUtils.processNotificationBody(notificationObject.body ?? "", notificationObject.appName || notificationObject.summary || "").replace(/\n/g, "<br/>");
++                            return root.expanded ? `<style>img{max-width:${textColumn.width}px;}</style>${body}` : body;
++                        }
++
++                        onLinkActivated: link => {
++                            Qt.openUrlExternally(link);
++                            GlobalStates.sidebarRightOpen = false;
+                         }
++
++                        PointingHandLinkHover {}
+                     }
+-                    font.pixelSize: root.fontSize
+-                    color: Appearance.colors.colSubtext
+-                    elide: Text.ElideRight
+-                    wrapMode: Text.Wrap // Needed for proper eliding????
+-                    maximumLineCount: 1
+-                    textFormat: Text.StyledText
+-                    text: {
+-                        if (!notificationObject) return "";
+-                        return NotificationUtils.processNotificationBody(notificationObject.body ?? "", notificationObject.appName || notificationObject.summary || "").replace(/\n/g, "<br/>");
++                }
++
++                Loader { // Large image: Android puts it opposite the text
++                    Layout.alignment: Qt.AlignTop
++                    active: (root.notificationObject?.image ?? "") != ""
++                    visible: active
++                    sourceComponent: NotificationAppIcon {
++                        id: largeImage
++                        implicitSize: 40 * root.zoom
++                        image: root.notificationObject?.image ?? ""
++                        // Album art and avatars keep their corners, rounded; a glyph stays a circle.
++                        // Only a notification that carries an image pays for the mask.
++                        layer.enabled: true
++                        layer.effect: OpacityMask {
++                            maskSource: Rectangle {
++                                width: largeImage.width
++                                height: largeImage.height
++                                radius: Appearance.rounding.verysmall * root.zoom
++                            }
++                        }
+                     }
+                 }
+             }
+ 
+-            ColumnLayout { // Expanded content
+-                id: expandedContentColumn
++            Item { // Actions, only while expanded
++                id: actionsArea
+                 Layout.fillWidth: true
+-                opacity: root.expanded ? 1 : 0
+-                visible: root.expanded
+-
++                implicitWidth: actionsFlickable.implicitWidth
++                implicitHeight: actionsFlickable.implicitHeight
++
++                // In on the effects spec, out on the fast one (DESIGN 2.5). Set inside
++                // the binding: a Behavior reads its spec when the write happens (2.9).
++                property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                opacity: {
++                    actionsArea.fadeSpec = root.expanded
++                        ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                    return root.expanded ? 1 : 0;
++                }
++                visible: opacity > 0
+                 Behavior on opacity {
+                     NumberAnimation {
+-                        duration: root.animationSpec.duration
+-                        easing.type: root.animationSpec.type
+-                        easing.bezierCurve: root.animationSpec.bezierCurve
++                        duration: actionsArea.fadeSpec.duration
++                        easing.type: actionsArea.fadeSpec.type
++                        easing.bezierCurve: actionsArea.fadeSpec.bezierCurve
+                     }
+                 }
+ 
+-                StyledText { // Notification body (expanded)
+-                    id: notificationBodyText
+-                    Layout.fillWidth: true
+-                    font.pixelSize: root.fontSize
+-                    color: Appearance.colors.colSubtext
+-                    wrapMode: Text.Wrap
+-                    elide: Text.ElideRight
+-                    textFormat: Text.RichText
+-                    text: {
+-                        if (!notificationObject) return "";
+-                        return `<style>img{max-width:${expandedContentColumn.width}px;}</style>` + `${NotificationUtils.processNotificationBody(notificationObject.body ?? "", notificationObject.appName || notificationObject.summary || "").replace(/\n/g, "<br/>")}`;
+-                    }
+-
+-                    onLinkActivated: link => {
+-                        Qt.openUrlExternally(link);
+-                        GlobalStates.sidebarRightOpen = false;
++                // StyledFlickable does not clip: this keeps the pills inside the card,
++                // and only an expanded row renders it.
++                layer.enabled: visible
++                layer.effect: OpacityMask {
++                    maskSource: Rectangle {
++                        width: actionsFlickable.width
++                        height: actionsFlickable.height
++                        radius: Appearance.rounding.full
+                     }
++                }
+ 
+-                    PointingHandLinkHover {}
++                ScrollEdgeFade {
++                    target: actionsFlickable
++                    vertical: false
++                    color: root.boxed ? background.color : root.surfaceColor
+                 }
+ 
+-                Item {
+-                    Layout.fillWidth: true
+-                    implicitWidth: actionsFlickable.implicitWidth
+-                    implicitHeight: actionsFlickable.implicitHeight
+-
+-                    layer.enabled: true
+-                    layer.effect: OpacityMask {
+-                        maskSource: Rectangle {
+-                            width: actionsFlickable.width
+-                            height: actionsFlickable.height
+-                            radius: Appearance.rounding.small * root.zoom
+-                        }
+-                    }
++                StyledFlickable { // Notification actions
++                    id: actionsFlickable
++                    anchors.fill: parent
++                    implicitHeight: actionRowLayout.implicitHeight
++                    contentWidth: actionRowLayout.implicitWidth
+ 
+-                    ScrollEdgeFade {
+-                        target: actionsFlickable
+-                        vertical: false
++                    Behavior on implicitHeight {
++                        NumberAnimation {
++                            duration: root.animationSpec.duration
++                            easing.type: root.animationSpec.type
++                            easing.bezierCurve: root.animationSpec.bezierCurve
++                        }
+                     }
+ 
+-                    StyledFlickable { // Notification actions
+-                        id: actionsFlickable
+-                        anchors.fill: parent
+-                        implicitHeight: actionRowLayout.implicitHeight
+-                        contentWidth: actionRowLayout.implicitWidth
+-
+-                        Behavior on opacity {
+-                            NumberAnimation {
+-                                duration: root.animationSpec.duration
+-                                easing.type: root.animationSpec.type
+-                                easing.bezierCurve: root.animationSpec.bezierCurve
++                    RowLayout {
++                        id: actionRowLayout
++                        Layout.alignment: Qt.AlignBottom
++                        spacing: 4 * root.zoom // items in a chip row sit 4-6 apart
++
++                        NotificationActionButton {
++                            id: closeButton
++                            // A pill that hugs its glyph beside the notification's own buttons,
++                            // half the row when the two icon buttons are all there is.
++                            Layout.fillWidth: !root.hasActions
++                            buttonText: Translation.tr("Close")
++                            urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
++                            implicitHeight: 40 * root.zoom
++                            leftPadding: 16 * root.zoom
++                            rightPadding: 16 * root.zoom
++                            buttonRadius: Appearance.rounding.full
++                            implicitWidth: root.hasActions
++                                ? contentItem.implicitWidth + leftPadding + rightPadding
++                                : (actionsFlickable.width - actionRowLayout.spacing) / 2
++
++                            onClicked: {
++                                root.destroyWithAnimation();
+                             }
+-                        }
+-                        Behavior on implicitHeight {
+-                            NumberAnimation {
+-                                duration: root.animationSpec.duration
+-                                easing.type: root.animationSpec.type
+-                                easing.bezierCurve: root.animationSpec.bezierCurve
++
++                            contentItem: MaterialSymbol {
++                                iconSize: Appearance.font.pixelSize.larger * root.zoom
++                                horizontalAlignment: Text.AlignHCenter
++                                color: closeButton.colText
++                                text: "close"
+                             }
+                         }
+ 
+-                        RowLayout {
+-                            id: actionRowLayout
+-                            Layout.alignment: Qt.AlignBottom
+-
++                        Repeater {
++                            id: actionRepeater
++                            model: notificationObject?.actions ?? []
+                             NotificationActionButton {
+-                                id: closeButton
+-                                // Square while the notification brings its own buttons, half the
+-                                // row when the two icon buttons are all there is.
+-                                Layout.fillWidth: !root.hasActions
+-                                buttonText: Translation.tr("Close")
++                                id: notifAction
++                                required property var modelData
++                                /**
++                                 * An icon-only action (Open) is a square pill; the rest hug
++                                 * their label instead of sharing the row equally, which is
++                                 * what pushed the last one off the viewport.
++                                 */
++                                readonly property bool iconOnlyAction: modelData.iconOnly === true
++                                buttonText: modelData.text
++                                iconOnly: iconOnlyAction
++                                actionIcon: modelData.icon ?? ""
+                                 urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+                                 implicitHeight: 40 * root.zoom
+-                                leftPadding: (root.hasActions ? 8 : 16) * root.zoom
+-                                rightPadding: (root.hasActions ? 8 : 16) * root.zoom
++                                leftPadding: (iconOnlyAction ? 8 : 16) * root.zoom
++                                rightPadding: (iconOnlyAction ? 8 : 16) * root.zoom
+                                 buttonRadius: Appearance.rounding.full
+-                                implicitWidth: root.hasActions
+-                                    ? implicitHeight
+-                                    : (actionsFlickable.width - actionRowLayout.spacing) / 2
+-
++                                implicitWidth: iconOnlyAction ? implicitHeight : (contentItem.implicitWidth + leftPadding + rightPadding)
+                                 onClicked: {
+-                                    root.destroyWithAnimation();
+-                                }
+-
+-                                contentItem: MaterialSymbol {
+-                                    iconSize: Appearance.font.pixelSize.larger * root.zoom
+-                                    horizontalAlignment: Text.AlignHCenter
+-                                    color: closeButton.colText
+-                                    text: "close"
+-                                }
+-                            }
+-
+-                            Repeater {
+-                                id: actionRepeater
+-                                model: notificationObject?.actions ?? []
+-                                NotificationActionButton {
+-                                    id: notifAction
+-                                    required property var modelData
+-                                    /**
+-                                     * An icon-only action (Open) is a square pill; the rest hug
+-                                     * their label instead of sharing the row equally, which is
+-                                     * what pushed the last one off the viewport.
+-                                     */
+-                                    readonly property bool iconOnlyAction: modelData.iconOnly === true
+-                                    buttonText: modelData.text
+-                                    iconOnly: iconOnlyAction
+-                                    actionIcon: modelData.icon ?? ""
+-                                    urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+-                                    implicitHeight: 40 * root.zoom
+-                                    leftPadding: (iconOnlyAction ? 8 : 16) * root.zoom
+-                                    rightPadding: (iconOnlyAction ? 8 : 16) * root.zoom
+-                                    buttonRadius: Appearance.rounding.full
+-                                    implicitWidth: iconOnlyAction ? implicitHeight : (contentItem.implicitWidth + leftPadding + rightPadding)
+-                                    onClicked: {
+-                                        if (modelData.identifier.startsWith("__qs_")) {
+-                                            Notifications.executeShellAction(notificationObject, modelData.identifier);
+-                                            root.destroyWithAnimation();
+-                                        } else {
+-                                            Notifications.attemptInvokeAction(notificationObject.notificationId, modelData.identifier);
+-                                        }
++                                    if (modelData.identifier.startsWith("__qs_")) {
++                                        Notifications.executeShellAction(notificationObject, modelData.identifier);
++                                        root.destroyWithAnimation();
++                                    } else {
++                                        Notifications.attemptInvokeAction(notificationObject.notificationId, modelData.identifier);
+                                     }
+                                 }
+                             }
++                        }
+ 
+-                            NotificationActionButton {
+-                                id: copyButton
+-                                // A notification that brings its own file-copy action keeps only
+-                                // that one: this button would sit right beside it as a second copy.
+-                                visible: !(notificationObject?.hasFileCopyAction ?? false)
+-                                Layout.fillWidth: !root.hasActions
+-                                urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+-                                implicitHeight: 40 * root.zoom
+-                                leftPadding: (root.hasActions ? 8 : 16) * root.zoom
+-                                rightPadding: (root.hasActions ? 8 : 16) * root.zoom
+-                                buttonRadius: Appearance.rounding.full
+-                                implicitWidth: root.hasActions
+-                                    ? implicitHeight
+-                                    : (actionsFlickable.width - actionRowLayout.spacing) / 2
+-
+-                                onClicked: {
+-                                    Quickshell.clipboardText = notificationObject?.body ?? "";
+-                                    copyIcon.text = "inventory";
+-                                    copyIconTimer.restart();
+-                                }
++                        NotificationActionButton {
++                            id: copyButton
++                            // A notification that brings its own file-copy action keeps only
++                            // that one: this button would sit right beside it as a second copy.
++                            visible: !(notificationObject?.hasFileCopyAction ?? false)
++                            Layout.fillWidth: !root.hasActions
++                            urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
++                            implicitHeight: 40 * root.zoom
++                            leftPadding: 16 * root.zoom
++                            rightPadding: 16 * root.zoom
++                            buttonRadius: Appearance.rounding.full
++                            implicitWidth: root.hasActions
++                                ? contentItem.implicitWidth + leftPadding + rightPadding
++                                : (actionsFlickable.width - actionRowLayout.spacing) / 2
++
++                            onClicked: {
++                                Quickshell.clipboardText = notificationObject?.body ?? "";
++                                copyIcon.text = "inventory";
++                                copyIconTimer.restart();
++                            }
+ 
+-                                Timer {
+-                                    id: copyIconTimer
+-                                    interval: 1500
+-                                    repeat: false
+-                                    onTriggered: {
+-                                        copyIcon.text = "content_copy";
+-                                    }
++                            Timer {
++                                id: copyIconTimer
++                                interval: 1500
++                                repeat: false
++                                onTriggered: {
++                                    copyIcon.text = "content_copy";
+                                 }
++                            }
+ 
+-                                contentItem: MaterialSymbol {
+-                                    id: copyIcon
+-                                    iconSize: Appearance.font.pixelSize.larger * root.zoom
+-                                    horizontalAlignment: Text.AlignHCenter
+-                                    color: copyButton.colText
+-                                    text: "content_copy"
+-                                }
++                            contentItem: MaterialSymbol {
++                                id: copyIcon
++                                iconSize: Appearance.font.pixelSize.larger * root.zoom
++                                horizontalAlignment: Text.AlignHCenter
++                                color: copyButton.colText
++                                text: "content_copy"
++                            }
+ 
+-                                StyledToolTip {
+-                                    text: Translation.tr("Copy notification text to clipboard")
+-                                }
++                            StyledToolTip {
++                                text: Translation.tr("Copy notification text to clipboard")
+                             }
+                         }
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
+index 58ed16543a4e98b3817c5aafa7133808b97d0e63..cde3ad8886e2bd7a810ae20d914b1714de1ef6c9 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
+@@ -32,7 +32,8 @@ StyledListView { // Scrollable window
+     // different notification groups, causing stuck height/overlap glitches.
+     reuseItems: false
+ 
+-    spacing: 3
++    // Separate cards, 8 apart on the 4dp grid.
++    spacing: 8
+ 
+     model: ScriptModel {
+         values: root.popup ? Notifications.popupAppNameList : Notifications.appNameList
