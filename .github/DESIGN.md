@@ -181,9 +181,13 @@ official duration:
 |---|---|---|
 | `emphasized` | AOSP `fast_out_extra_slow_in` | a surface entering and leaving in one move |
 | `emphasizedDecel` | 0.05, 0.7, 0.1, 1 | entering, appearing, expanding |
-| `emphasizedAccel` | 0.3, 0, 0.8, 0.15 | leaving, dismissing, collapsing |
+| `emphasizedAccel` | 0.3, 0, 0.8, 0.15 | leaving, dismissing, collapsing out of view |
 | `standard` | 0.2, 0, 0, 1 | small utilitarian moves |
 | `standardDecel` / `standardAccel` | | in / out of the utilitarian kind |
+
+A container that collapses and stays on screen (a notification stack) is not
+leaving: it collapses shorter but decelerating. Its target height often moves
+mid-flight, and an accelerating curve restarted there stalls, then slams shut.
 
 Duration ladder from `MotionTokens.kt` — snap to these, do not interpolate:
 
