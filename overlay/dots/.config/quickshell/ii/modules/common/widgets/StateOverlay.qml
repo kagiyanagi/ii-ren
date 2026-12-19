@@ -16,9 +16,11 @@ Rectangle {
     property bool press: false
     property bool drag: false
     property color contentColor: Appearance.colors.colOnLayer1
+    // A whole card under the pointer reads brighter than a control does at 0.08.
+    property real hoverOpacity: 0.08
 
     color: contentColor
-    opacity: drag ? 0.16 : (press || focused) ? 0.10 : hover ? 0.08 : 0
+    opacity: drag ? 0.16 : (press || focused) ? 0.10 : hover ? hoverOpacity : 0
     visible: opacity > 0
     Behavior on opacity {
         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
