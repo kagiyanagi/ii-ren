@@ -7,11 +7,11 @@ Subject: [PATCH] design: the language picker is Android's, with sections
 - the English name trails the endonym; no letter badges, no pill rows
 - the hint carries the language count; the page frame stays p3's
 ---
- .../translator/TranslatorLanguageSheet.qml    | 222 ++++++++++--------
- 1 file changed, 119 insertions(+), 103 deletions(-)
+ .../translator/TranslatorLanguageSheet.qml    | 227 ++++++++++--------
+ 1 file changed, 123 insertions(+), 104 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
-index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d18de7ac6 100644
+index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d3efd5c64 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 @@ -12,13 +12,11 @@ import qs.modules.common.widgets
@@ -31,7 +31,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
   */
  Rectangle {
      id: root
-@@ -35,22 +33,50 @@ Rectangle {
+@@ -35,22 +33,52 @@ Rectangle {
      signal dismissed()
  
      function fold(text: string): string {
@@ -50,11 +50,13 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
 +
 +    readonly property var autoRow: ({ code: "auto", name: "", endonym: Translation.tr("Detect language") })
 +
-+    // Suggested: detection, the current pick, the detected and the system language,
-+    // as Android suggests its system locales. Search drops the sections for one list.
++    // Suggested: detection, the current pick, the other side's language, the detected
++    // and the system language, as Android suggests its system locales. Search drops
++    // the sections for one list.
 +    readonly property var suggested: {
 +        const rows = root.forTarget ? [] : [root.autoRow];
-+        const codes = [root.current, root.forTarget ? "" : root.detected, TranslatorService.hostLanguage];
++        const otherSide = root.forTarget ? TranslatorService.sourceLanguage : TranslatorService.targetLanguage;
++        const codes = [root.current, otherSide, root.forTarget ? "" : root.detected, TranslatorService.hostLanguage];
 +        for (const code of codes) {
 +            const language = root.findLanguage(TranslatorService.codeOf(code));
 +            if (language && !rows.some(r => r.code === language.code))
@@ -91,7 +93,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
      }
  
      readonly property string currentCode: TranslatorService.codeOf(root.current).toLowerCase()
-@@ -126,27 +152,14 @@ Rectangle {
+@@ -126,27 +154,14 @@ Rectangle {
                  onClicked: root.dismissed()
              }
  
@@ -126,7 +128,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
              }
          }
  
-@@ -163,7 +176,7 @@ Rectangle {
+@@ -163,7 +178,7 @@ Rectangle {
              RowLayout {
                  anchors {
                      fill: parent
@@ -135,7 +137,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
                      rightMargin: ClockStyle.gapSmall
                  }
                  spacing: ClockStyle.gapSmall
-@@ -181,7 +194,10 @@ Rectangle {
+@@ -181,7 +196,10 @@ Rectangle {
                      padding: 0
                      verticalAlignment: TextInput.AlignVCenter
                      background: null
@@ -147,7 +149,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
                      placeholderTextColor: ClockStyle.colSubtext
                      color: ClockStyle.colOnSurface
                      selectedTextColor: ClockStyle.colOnSecondaryContainer
-@@ -222,13 +238,13 @@ Rectangle {
+@@ -222,13 +240,13 @@ Rectangle {
          }
  
          // ── List ────────────────────────────────────────────────────────
@@ -164,7 +166,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
              color: root.colPage
              readonly property bool opaqueBackground: root.colPage.a >= 1
  
-@@ -253,10 +269,7 @@ Rectangle {
+@@ -253,10 +271,7 @@ Rectangle {
                  id: list
                  anchors.fill: parent
                  clip: true
@@ -176,7 +178,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
                  model: root.matches
                  boundsBehavior: Flickable.StopAtBounds
                  highlightMoveDuration: 0
-@@ -276,34 +289,64 @@ Rectangle {
+@@ -276,34 +291,65 @@ Rectangle {
                      Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Center));
                  }
  
@@ -197,7 +199,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
 +                            leftMargin: ClockStyle.gapLarge
 +                            // The first header sits on the list's top edge; later ones
 +                            // get the gap that separates the groups.
-+                            topMargin: header.section === root.matches[0]?.section ? ClockStyle.gapTiny : ClockStyle.gapLarge
++                            topMargin: header.section === root.matches[0]?.section ? ClockStyle.gapSmall : ClockStyle.gapLarge
 +                        }
 +                        text: header.section
 +                        font.pixelSize: ClockStyle.textNormal
@@ -240,6 +242,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
 -                        || row.index + 1 === root.selectedIndex || row.index + 1 === list.pressedIndex
 -                    property real rTop: row.topPill ? row.rFull : (row.index === 0 ? row.rLarge : row.rSmall)
 -                    property real rBottom: row.bottomPill ? row.rFull : (row.index === list.count - 1 ? row.rLarge : row.rSmall)
++                    padding: 0 // the row's own 16 is the M3 inset; Button's default added 8
 +                    implicitHeight: Math.max(ClockStyle.rowHeight, labels.implicitHeight + 2 * 10)
 +
 +                    // M3 expressive segmented list: outer 16, seams 4, hovered 12,
@@ -260,7 +263,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
                      Behavior on rTop {
                          animation: ClockStyle.motionFast.numberAnimation.createObject(this)
                      }
-@@ -319,56 +362,21 @@ Rectangle {
+@@ -319,56 +365,21 @@ Rectangle {
                          : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
                      colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
                      colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
@@ -320,15 +323,16 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
  
                                  StyledText {
                                      Layout.fillWidth: true
-@@ -381,15 +389,23 @@ Rectangle {
+@@ -381,15 +392,23 @@ Rectangle {
  
                                  StyledText {
                                      Layout.fillWidth: true
 -                                    visible: row.detail.length > 0
 -                                    text: row.detail
+-                                    font.pixelSize: ClockStyle.textSmall
 +                                    visible: row.detectedText.length > 0
 +                                    text: row.detectedText
-                                     font.pixelSize: ClockStyle.textSmall
++                                    font.pixelSize: Appearance.font.pixelSize.smallie
                                      color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
 -                                    opacity: row.selected ? 0.8 : 1
                                      elide: Text.ElideRight
@@ -339,7 +343,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d
 +                                Layout.maximumWidth: row.width * 0.4
 +                                visible: row.englishName.length > 0
 +                                text: row.englishName
-+                                font.pixelSize: ClockStyle.textSmall
++                                font.pixelSize: Appearance.font.pixelSize.smallie
 +                                color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
 +                                elide: Text.ElideRight
 +                            }
