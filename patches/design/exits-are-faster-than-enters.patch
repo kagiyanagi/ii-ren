@@ -49,7 +49,7 @@ index 69640d8cc49a35cb850d8ad8571072ae97050c62..bb245874db7fbf9c91402e0bbf816b27
  
          }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
-index f863f36c78979a5cc07a75c4ae1a3f2a34fb36c6..0a252ac9d904eaab2fbbf1dd007eb6f54f060a83 100755
+index fcbc3ca87d04204bdbf2bac186c74ec65d4d9227..c29936b067d6bbd7b0b75980ffcdfadbfebc10e8 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
 @@ -72,8 +72,8 @@ Item { // Notification item area

@@ -9,28 +9,30 @@ Subject: [PATCH] design: dialogs on the Material recipe
 - Dialog separators are whitespace; SelectionDialog loses its two rules; buttons 8 apart
 - DESIGN.md 2.4-2.5, 5.5, 9; M3.md 11.13; legacy 848f5c763
 ---
- .../ii/modules/common/Appearance.qml          | 10 ++++
+ .../ii/modules/common/Appearance.qml          | 12 +++++
  .../common/widgets/SelectionDialog.qml        | 14 ------
  .../modules/common/widgets/WindowDialog.qml   | 46 ++++++++++++++-----
  .../common/widgets/WindowDialogButtonRow.qml  |  3 +-
  .../common/widgets/WindowDialogSeparator.qml  |  6 +--
- 5 files changed, 49 insertions(+), 30 deletions(-)
+ 5 files changed, 51 insertions(+), 30 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 3cc021626ecb8f636bc5abeaf28fd28c3362b76b..234e51cc9a2ce11b22150870b68cc0bdae68b095 100755
+index 3cc021626ecb8f636bc5abeaf28fd28c3362b76b..f6e5f4fd939135e2d037c965a7b3e1c2c06c258f 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -880,6 +880,16 @@ Singleton {
+@@ -880,6 +880,18 @@ Singleton {
              property int duration: Math.round(150 * root.animMultiplier)
          }
  
 +        // M3's pair for a surface that enters and then leaves for good, a dialog (DESIGN.md 2.4).
 +        property QtObject surfaceEnter: QtObject {
 +            property int duration: Math.round(400 * root.animMultiplier)
++            property int type: Easing.BezierSpline
 +            property list<real> bezierCurve: animationCurves.emphasizedDecel
 +        }
 +        property QtObject surfaceExit: QtObject {
 +            property int duration: Math.round(200 * root.animMultiplier)
++            property int type: Easing.BezierSpline
 +            property list<real> bezierCurve: animationCurves.emphasizedAccel
 +        }
 +

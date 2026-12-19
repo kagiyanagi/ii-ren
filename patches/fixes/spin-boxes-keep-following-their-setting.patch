@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 18:37:27 +0530
+Subject: [PATCH] fixes: spin boxes keep following their setting
+
+- Writing an equal value back from onTextChanged dropped the caller's binding
+- A cleared field no longer snaps the value to NaN
+---
+ .../quickshell/ii/modules/common/widgets/StyledSpinBox.qml | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+index b60e2bcb386207a5b9df9d27bcebf0b313f63c3e..6cf941d9cc7cad47a54e75c975316d841cd714ba 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+@@ -55,8 +55,13 @@ SpinBox {
+             font.variableAxes: Appearance.font.variableAxes.numbers
+             font.pixelSize: Appearance.font.pixelSize.normal
+             validator: root.validator
++            // This fires for every change of root.value too. Writing back an equal
++            // number still drops the caller's binding on value, and the box then
++            // stops following its setting.
+             onTextChanged: {
+-                root.value = parseFloat(text);
++                const parsed = parseFloat(text);
++                if (!isNaN(parsed) && parsed !== root.value)
++                    root.value = parsed;
+             }
+         }
+     }

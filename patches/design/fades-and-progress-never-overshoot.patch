@@ -11,12 +11,14 @@ Subject: [PATCH] design: fades and progress never overshoot
 ---
  .../common/widgets/CircularProgress.qml       |  6 ++--
  .../widgets/ClippedFilledCircularProgress.qml |  6 ++--
+ .../common/widgets/NotificationGroup.qml      |  2 +-
+ .../common/widgets/NotificationItem.qml       |  2 +-
  .../ii/modules/common/widgets/StyledImage.qml |  2 +-
  .../modules/common/widgets/StyledListView.qml | 36 +++++++++++++------
  .../common/widgets/StyledProgressBar.qml      |  3 +-
  .../common/widgets/StyledScrollBar.qml        |  2 +-
  .../ii/modules/common/widgets/StyledText.qml  | 14 ++++----
- 7 files changed, 44 insertions(+), 25 deletions(-)
+ 9 files changed, 46 insertions(+), 27 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml b/dots/.config/quickshell/ii/modules/common/widgets/CircularProgress.qml
 index e1b2effaf0c0c9c253e8095df1ffbdb7e27d7a32..491dd28818a04593fee50d2382702ee1c85698d8 100755
@@ -65,6 +67,32 @@ index 65fcf617ad0475e71a97c92684e808c54b9aab4a..f6602ea54998f5d6eefb7acfcfa8b7aa
 +            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
          }
      }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+index 000b67d874717e0ff6e918b7bc6f00ceae2bfb08..cf2706dc7ce8868a5f90d727261bce063e5ad9d9 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+@@ -299,7 +299,7 @@ MouseArea { // Notification group area
+             NumberAnimation {
+                 duration: Appearance.animation.elementMove.duration
+                 easing.type: Appearance.animation.elementMove.type
+-                easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index f863f36c78979a5cc07a75c4ae1a3f2a34fb36c6..fcbc3ca87d04204bdbf2bac186c74ec65d4d9227 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -157,7 +157,7 @@ Item { // Notification item area
+             NumberAnimation {
+                 duration: Appearance.animation.elementMove.duration
+                 easing.type: Appearance.animation.elementMove.type
+-                easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+             }
+         }
  
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledImage.qml
 index 0714d03e1b208b074cce0f5438dbfd57208ed17e..063541adbcc20662d95e0bd011cf931127368409 100755

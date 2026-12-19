@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 18:39:28 +0530
+Subject: [PATCH] design: notification actions are Material text buttons
+
+- 40 tall, pill, 16 padding; icon-only Close/Copy/Open become circles
+- Critical text reads onSecondaryContainer on its secondary-container fill
+- Focus and press films take the button's own content colour
+---
+ .../widgets/NotificationActionButton.qml      | 13 ++++----
+ .../common/widgets/NotificationItem.qml       | 30 ++++++++++---------
+ 2 files changed, 24 insertions(+), 19 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationActionButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationActionButton.qml
+index a0a81706f72fb96262819a56251c65d8aeaa7a34..546d3ba0ffd881927a78c05e25c69503bcca68bd 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationActionButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationActionButton.qml
+@@ -21,14 +21,17 @@ RippleButton {
+     property bool iconOnly: false
+     property string urgency
+ 
+-    implicitHeight: 34
+-    leftPadding: 15
+-    rightPadding: 15
+-    buttonRadius: Appearance.rounding.small
++    // A real text button: M3's 40 tall, a pill, 16 leading and trailing.
++    implicitHeight: 40
++    leftPadding: 16
++    rightPadding: 16
++    buttonRadius: Appearance.rounding.full
+     colBackground: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer4
+     colBackgroundHover: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer4Hover
+     colRipple: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerActive : Appearance.colors.colLayer4Active
+-    readonly property color colText: (urgency == NotificationUrgency.Critical) ? Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
++    // Each fill is read with its own on-colour; the focus and press films use it too.
++    readonly property color colText: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer4
++    colStateLayer: colText
+ 
+     // The row is what centres: the button is stretched by the action row it sits in, so
+     // the glyph and the label travel together instead of pairing at the left edge.
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index c29936b067d6bbd7b0b75980ffcdfadbfebc10e8..1a26c85a9357a0b024849e94eb090ad1c9eee8fd 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -307,15 +307,16 @@ Item { // Notification item area
+                             Layout.alignment: Qt.AlignBottom
+ 
+                             NotificationActionButton {
++                                id: closeButton
+                                 // Square while the notification brings its own buttons, half the
+                                 // row when the two icon buttons are all there is.
+                                 Layout.fillWidth: !root.hasActions
+                                 buttonText: Translation.tr("Close")
+                                 urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+-                                implicitHeight: 34 * root.zoom
+-                                leftPadding: (root.hasActions ? 8 : 15) * root.zoom
+-                                rightPadding: (root.hasActions ? 8 : 15) * root.zoom
+-                                buttonRadius: Appearance.rounding.small * root.zoom
++                                implicitHeight: 40 * root.zoom
++                                leftPadding: (root.hasActions ? 8 : 16) * root.zoom
++                                rightPadding: (root.hasActions ? 8 : 16) * root.zoom
++                                buttonRadius: Appearance.rounding.full
+                                 implicitWidth: root.hasActions
+                                     ? implicitHeight
+                                     : (actionsFlickable.width - actionRowLayout.spacing) / 2
+@@ -327,7 +328,7 @@ Item { // Notification item area
+                                 contentItem: MaterialSymbol {
+                                     iconSize: Appearance.font.pixelSize.larger * root.zoom
+                                     horizontalAlignment: Text.AlignHCenter
+-                                    color: ((notificationObject?.urgency ?? NotificationUrgency.Normal) == NotificationUrgency.Critical) ? Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
++                                    color: closeButton.colText
+                                     text: "close"
+                                 }
+                             }
+@@ -348,10 +349,10 @@ Item { // Notification item area
+                                     iconOnly: iconOnlyAction
+                                     actionIcon: modelData.icon ?? ""
+                                     urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+-                                    implicitHeight: 34 * root.zoom
+-                                    leftPadding: (iconOnlyAction ? 8 : 15) * root.zoom
+-                                    rightPadding: (iconOnlyAction ? 8 : 15) * root.zoom
+-                                    buttonRadius: Appearance.rounding.small * root.zoom
++                                    implicitHeight: 40 * root.zoom
++                                    leftPadding: (iconOnlyAction ? 8 : 16) * root.zoom
++                                    rightPadding: (iconOnlyAction ? 8 : 16) * root.zoom
++                                    buttonRadius: Appearance.rounding.full
+                                     implicitWidth: iconOnlyAction ? implicitHeight : (contentItem.implicitWidth + leftPadding + rightPadding)
+                                     onClicked: {
+                                         if (modelData.identifier.startsWith("__qs_")) {
+@@ -365,15 +366,16 @@ Item { // Notification item area
+                             }
+ 
+                             NotificationActionButton {
++                                id: copyButton
+                                 // A notification that brings its own file-copy action keeps only
+                                 // that one: this button would sit right beside it as a second copy.
+                                 visible: !(notificationObject?.hasFileCopyAction ?? false)
+                                 Layout.fillWidth: !root.hasActions
+                                 urgency: notificationObject?.urgency ?? NotificationUrgency.Normal
+-                                implicitHeight: 34 * root.zoom
+-                                leftPadding: (root.hasActions ? 8 : 15) * root.zoom
+-                                rightPadding: (root.hasActions ? 8 : 15) * root.zoom
+-                                buttonRadius: Appearance.rounding.small * root.zoom
++                                implicitHeight: 40 * root.zoom
++                                leftPadding: (root.hasActions ? 8 : 16) * root.zoom
++                                rightPadding: (root.hasActions ? 8 : 16) * root.zoom
++                                buttonRadius: Appearance.rounding.full
+                                 implicitWidth: root.hasActions
+                                     ? implicitHeight
+                                     : (actionsFlickable.width - actionRowLayout.spacing) / 2
+@@ -397,7 +399,7 @@ Item { // Notification item area
+                                     id: copyIcon
+                                     iconSize: Appearance.font.pixelSize.larger * root.zoom
+                                     horizontalAlignment: Text.AlignHCenter
+-                                    color: ((notificationObject?.urgency ?? NotificationUrgency.Normal) == NotificationUrgency.Critical) ? Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
++                                    color: copyButton.colText
+                                     text: "content_copy"
+                                 }
+ 

@@ -14,10 +14,12 @@ Subject: [PATCH] design: inputs show all four states
  .../modules/common/widgets/StyledComboBox.qml | 95 +++++++++++--------
  .../common/widgets/StyledRadioButton.qml      | 35 ++++---
  .../modules/common/widgets/StyledSlider.qml   | 20 +++-
+ .../modules/common/widgets/StyledSpinBox.qml  | 16 ++++
  .../modules/common/widgets/StyledSwitch.qml   | 19 ++++
+ .../common/widgets/ToolbarTextField.qml       | 17 ++++
  .../ii/modules/ii/editMode/EditPanelRow.qml   |  1 +
  .../configs/lockscreen/LockOledCard.qml       |  1 +
- 8 files changed, 118 insertions(+), 63 deletions(-)
+ 10 files changed, 151 insertions(+), 63 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 index 7f13a2fd3fd7d121eb9baa91a0af9265985fa3dd..3cc021626ecb8f636bc5abeaf28fd28c3362b76b 100755
@@ -314,6 +316,40 @@ index c88343eddc5f54910c4c22c6910b279b2481b9be..9d8da92f57cefffba9cc7d737a2d733b
          }
  
          StyledToolTip {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+index 6fcc9bec3e26af617eb06d2d1658cc556fe83b4a..b60e2bcb386207a5b9df9d27bcebf0b313f63c3e 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+@@ -18,6 +18,9 @@ SpinBox {
+     editable: true
+ 
+     opacity: root.enabled ? 1 : 0.4
++    Behavior on opacity {
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++    }
+ 
+     leftPadding: baseHeight + buttonSpacing
+     rightPadding: baseHeight + buttonSpacing
+@@ -30,6 +33,19 @@ SpinBox {
+         radius: root.innerRadius
+         color: Appearance.colors.colSurfaceContainerHigh
+ 
++        // The number is typed into, and nothing showed which box had the caret.
++        StateOverlay {
++            anchors.fill: parent
++            radius: parent.radius
++            hover: valueHover.hovered
++            focused: labelText.activeFocus
++            contentColor: Appearance.colors.colOnSurface
++        }
++
++        HoverHandler {
++            id: valueHover
++        }
++
+         StyledTextInput {
+             id: labelText
+             anchors.centerIn: parent
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
 index 081ca2cf3d3701d2b11349106eb237ba5805e01f..3cbafa9c94af9e797c275fdabfe4bc1148bdadfc 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
@@ -351,6 +387,48 @@ index 081ca2cf3d3701d2b11349106eb237ba5805e01f..3cbafa9c94af9e797c275fdabfe4bc11
  
          MaterialSymbol {
              width: 18 * root.sizeScale
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTextField.qml b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTextField.qml
+index 477ca3c894357b9285b1e94a7017abb930aa211d..05ebf82379f62d5dc8120a9f6572d9e9044c4b55 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTextField.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTextField.qml
+@@ -11,6 +11,11 @@ TextField {
+ 
+     Layout.fillHeight: true
+     implicitWidth: 200
++    // Disabled is the whole control at 0.4; the lock screen disables it mid-unlock.
++    opacity: enabled ? 1 : 0.4
++    Behavior on opacity {
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++    }
+     padding: 10
+ 
+     placeholderTextColor: Appearance.colors.colSubtext
+@@ -41,6 +46,17 @@ TextField {
+         id: background
+         color: Appearance.colors.colLayer1
+         radius: Appearance.rounding.full
++
++        // Films over whatever colour a caller gives the container. A transparent
++        // one means the caller's own container shows the state.
++        StateOverlay {
++            anchors.fill: parent
++            radius: parent.radius
++            visible: opacity > 0 && parent.color.a > 0
++            hover: hoverArea.containsMouse
++            focused: filterField.activeFocus
++            contentColor: filterField.color
++        }
+     }
+ 
+     StyledTextContextMenuLoader {
+@@ -49,6 +65,7 @@ TextField {
+     }
+ 
+     MouseArea {
++        id: hoverArea
+         anchors.fill: parent
+         acceptedButtons: Qt.RightButton
+         hoverEnabled: true
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
 index 2491c9a3a1a2b2cf25248605ab5a3067b6b17c69..3ff8a4c5be9e4fafda32ccd704f191340b086114 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml

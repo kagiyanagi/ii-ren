@@ -17,3 +17,7 @@ design/inputs-show-all-four-states.patch
 design/tabs-and-rail-on-the-motion-tokens.patch
 design/dialogs-on-the-material-recipe.patch
 design/progress-indicators-on-aosp-timings.patch
+fixes/spin-boxes-keep-following-their-setting.patch
+design/notification-stacks-close-faster-than-they-open.patch
+design/notification-actions-are-material-text-buttons.patch
+design/reorderable-rows-show-hover-press-and-drag.patch

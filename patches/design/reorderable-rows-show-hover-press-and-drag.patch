@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 18:40:02 +0530
+Subject: [PATCH] design: reorderable rows show hover, press and drag
+
+- One tone (layer 2) instead of zebra stripes; the title reads onLayer2
+- Hover, press and the 0.16 drag film over the whole row; a dragged row lifts, no fade
+- Only the dragged row shows the closed hand
+---
+ .../common/widgets/ConfigListViewEntry.qml    | 40 +++++++++++++------
+ 1 file changed, 27 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
+index 5b8c5a4fe703203c4576f2a458dfffef661d9497..15572e45b6cc55c57949edbc819d13ae991dd856 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
+@@ -12,12 +12,15 @@ Item {
+     required property var modelData
+     readonly property var compInfo: root.componentInfo(modelData.id)
+ 
+-    property bool alternateColor: visualIndex % 2 == 0
+-    property color colBackground: alternateColor ? Appearance.colors.colLayer3 : Appearance.colors.colLayer2
+-    property color colHover: alternateColor ? Appearance.colors.colLayer3Hover : Appearance.colors.colLayer2Hover
+-    property color colActive: alternateColor ? Appearance.colors.colLayer3Active : Appearance.colors.colLayer2Active
+-
+-    property color colTitle: Appearance.colors.colOnLayer0
++    // One tone for every row, as an Android list has: the 4dp gaps and the state
++    // films tell rows apart, not zebra stripes.
++    property bool alternateColor: false
++    property color colBackground: Appearance.colors.colLayer2
++    property color colHover: Appearance.colors.colLayer2Hover
++    property color colActive: Appearance.colors.colLayer2Active
++    property color colOnBackground: Appearance.colors.colOnLayer2
++
++    property color colTitle: colOnBackground
+     readonly property bool performanceMode: Config.options?.appearance?.settingsPerformanceMode ?? false
+ 
+     property int barSection
+@@ -61,17 +64,13 @@ Item {
+             verticalCenter: parent.verticalCenter
+         }
+ 
++        // A dragged row lifts and takes the 0.16 drag film; it no longer fades.
+         scale: wrapper.performanceMode ? 1 : (dragArea.held ? 1.02 : 1)
+-        opacity: wrapper.performanceMode ? 1 : (dragArea.held ? 0.8 : 1)
+ 
+         Behavior on scale {
+             enabled: !wrapper.performanceMode
+             animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+         }
+-        Behavior on opacity {
+-            enabled: !wrapper.performanceMode
+-            animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+-        }
+         
+         topLeftRadius: topRadius
+         topRightRadius: topRadius
+@@ -80,12 +79,25 @@ Item {
+ 
+         height: wrapper.entryHeight
+ 
+-        color: dragArea.held ? colActive : colBackground
++        color: colBackground
+         Behavior on color {
+             enabled: !wrapper.performanceMode
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+ 
++        // The handle is what takes the pointer, but the state is the row's.
++        StateOverlay {
++            anchors.fill: parent
++            topLeftRadius: parent.topLeftRadius
++            topRightRadius: parent.topRightRadius
++            bottomLeftRadius: parent.bottomLeftRadius
++            bottomRightRadius: parent.bottomRightRadius
++            hover: dragArea.containsMouse && !dragArea.held
++            press: dragArea.pressed && !dragArea.held
++            drag: dragArea.held
++            contentColor: wrapper.colOnBackground
++        }
++
+         Drag.active: dragArea.held
+         Drag.source: dragArea
+         Drag.hotSpot.x: width / 2
+@@ -241,7 +253,9 @@ Item {
+         id: dragArea
+ 
+         property bool held: false
+-        cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
++        hoverEnabled: true
++        // Only the row being dragged shows the closed hand, not every row.
++        cursorShape: held ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+ 
+         anchors {
+             left: parent.left
