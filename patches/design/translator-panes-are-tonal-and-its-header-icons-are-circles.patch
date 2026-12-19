@@ -1,20 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 22:25:10 +0530
-Subject: [PATCH] design: translator panes are tonal and its icons sit in
+Subject: [PATCH] design: translator panes are tonal and its header icons are
  circles
 
 - the translation pane stays secondary container, no primary flip on a result
-- header, empty, error, swap and language badges are circles, not cookies
+- the Original and Translation header icons are circles; other shapes stay p3's
 - the swap hinge, correction chip and selected language take the tiles' tone
 - dictionary accents move from tertiary to primary: one hue family
 ---
- .../translator/TranslatorDictionaryCard.qml   |  2 +-
- .../translator/TranslatorLanguageSheet.qml    | 22 +++++++++----------
- .../translator/TranslatorResultCard.qml       | 22 +++++++++----------
- .../translator/TranslatorSourceCard.qml       | 13 +++++------
- .../translator/TranslatorSwapButton.qml       | 19 ++++++++--------
- 5 files changed, 37 insertions(+), 41 deletions(-)
+ .../translator/TranslatorDictionaryCard.qml    |  2 +-
+ .../translator/TranslatorLanguageSheet.qml     | 18 +++++++++---------
+ .../translator/TranslatorResultCard.qml        | 18 ++++++++----------
+ .../translator/TranslatorSourceCard.qml        | 13 ++++++-------
+ .../translator/TranslatorSwapButton.qml        | 11 ++++++-----
+ 5 files changed, 30 insertions(+), 32 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml
 index f8457965e93a90de63dca7398cfa59c661d3c15b..16f8ad01567a481a4831a724340420758c14abd7 100644
@@ -30,7 +30,7 @@ index f8457965e93a90de63dca7398cfa59c661d3c15b..16f8ad01567a481a4831a72434042075
      color: ClockStyle.colSurfaceHigh
      radius: ClockStyle.radiusCard
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
-index e14c8f7684b84c3ff947759815d0c1e0ace6026c..8d22b941781193c676d5433e9623a4371376cd33 100644
+index e14c8f7684b84c3ff947759815d0c1e0ace6026c..f099fb72507406ce74b39f37f6ae920194b3f244 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 @@ -315,10 +315,10 @@ Rectangle {
@@ -47,13 +47,11 @@ index e14c8f7684b84c3ff947759815d0c1e0ace6026c..8d22b941781193c676d5433e9623a437
                      onDownChanged: {
                          if (row.down)
                              list.pressedIndex = row.index;
-@@ -343,8 +343,8 @@ Rectangle {
- 
+@@ -344,7 +344,7 @@ Rectangle {
                                  MaterialShape {
                                      anchors.fill: parent
--                                    shape: row.isAuto ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie4Sided
+                                     shape: row.isAuto ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie4Sided
 -                                    color: row.selected ? ClockStyle.colOnPrimary : ClockStyle.colSecondaryContainer
-+                                    shape: MaterialShape.Shape.Circle
 +                                    color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSecondaryContainer
                                  }
  
@@ -103,17 +101,8 @@ index e14c8f7684b84c3ff947759815d0c1e0ace6026c..8d22b941781193c676d5433e9623a437
                              }
                          }
                      }
-@@ -412,7 +412,7 @@ Rectangle {
-                     text: "search_off"
-                     iconSize: 28
-                     padding: 16
--                    shape: MaterialShape.Shape.Cookie7Sided
-+                    shape: MaterialShape.Shape.Circle
-                     color: ClockStyle.colSecondaryContainer
-                     colSymbol: ClockStyle.colOnSecondaryContainer
-                 }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
-index ebcf88591fb331d17100ba9db4b430287562d6c3..eb3e4f8d6c4a8b201e42371fdbdfade7b71fa395 100644
+index ebcf88591fb331d17100ba9db4b430287562d6c3..ca71470555ba4d42f3bb4374680371202c9989e7 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
 @@ -13,9 +13,9 @@ import qs.modules.ii.usage.limits
@@ -155,24 +144,6 @@ index ebcf88591fb331d17100ba9db4b430287562d6c3..eb3e4f8d6c4a8b201e42371fdbdfade7
                      fill: 1
                      opacity: root.busy ? 0 : 1
                      visible: opacity > 0
-@@ -362,7 +360,7 @@ Rectangle {
-                     text: "forum"
-                     iconSize: 40
-                     padding: 22
--                    shape: MaterialShape.Shape.SoftBurst
-+                    shape: MaterialShape.Shape.Circle
-                     color: ColorUtils.applyAlpha(root.colContent, 0.14)
-                     colSymbol: root.colContent
-                 }
-@@ -407,7 +405,7 @@ Rectangle {
-                     text: root.error === "missing-trans" ? "extension_off" : "cloud_off"
-                     iconSize: 36
-                     padding: 20
--                    shape: MaterialShape.Shape.Cookie9Sided
-+                    shape: MaterialShape.Shape.Circle
-                     color: ColorUtils.applyAlpha(root.colContent, 0.14)
-                     colSymbol: root.colContent
-                 }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml
 index 75720b1d91cc6f850983f7d59df2deebc3e0dbe3..10c252931309c17304fc34c6f014ee648912fd31 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml
@@ -219,49 +190,33 @@ index 75720b1d91cc6f850983f7d59df2deebc3e0dbe3..10c252931309c17304fc34c6f014ee64
                          maximumLineCount: 3
                          elide: Text.ElideRight
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
-index 262f453af5a6d403a833d0e9af4b5553c263f613..0b57f7210451fa1dd5df317a531a7addd4eb513b 100644
+index 262f453af5a6d403a833d0e9af4b5553c263f613..63bead59efa5d85293716c8d166ecc3b38e53897 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
-@@ -4,10 +4,10 @@ import qs.modules.common.widgets
+@@ -4,7 +4,8 @@ import qs.modules.common.widgets
  import qs.modules.ii.clock.components
  
  /**
 - * The hinge of the language bar: a scalloped tertiary shape carrying the swap arrows.
-+ * The hinge of the language bar: a circle in the tiles' own tone carrying the swap arrows.
++ * The hinge of the language bar: a scalloped shape in the tiles' tone carrying the swap
++ * arrows.
   *
-- * Hover morphs it into a busier scallop; every swap turns it half a turn, counted
-- * across swaps so it never unwinds — the turn acknowledges the change.
-+ * Every swap turns the arrows half a turn, counted across swaps so they never unwind:
-+ * the turn acknowledges the change.
-  */
- RippleButton {
-     id: root
-@@ -15,7 +15,7 @@ RippleButton {
-     property int turns: 0
-     property string tooltip: ""
-     property real size: 52
--    /// Reached with the arrow keys (the overview panel): morphs like a hover.
-+    /// Reached with the arrow keys (the overview panel): shows as a hover.
-     property bool keyboardFocused: false
-     readonly property bool engaged: root.hovered || root.keyboardFocused
- 
-@@ -43,11 +43,10 @@ RippleButton {
-             anchors.centerIn: parent
-             width: root.size
+  * Hover morphs it into a busier scallop; every swap turns it half a turn, counted
+  * across swaps so it never unwinds — the turn acknowledges the change.
+@@ -45,9 +46,9 @@ RippleButton {
              height: root.size
--            shape: root.engaged ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Cookie9Sided
--            rotation: root.angle
+             shape: root.engaged ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Cookie9Sided
+             rotation: root.angle
 -            color: root.down ? ClockStyle.colTertiaryContainerActive
 -                : root.engaged ? ClockStyle.colTertiaryContainerHover
 -                : ClockStyle.colTertiaryContainer
-+            shape: MaterialShape.Shape.Circle
 +            color: root.down ? ClockStyle.colSecondaryContainerActive
 +                : root.engaged ? ClockStyle.colSecondaryContainerHover
 +                : ClockStyle.colSecondaryContainer
              Behavior on color {
                  animation: ClockStyle.motionFast.colorAnimation.createObject(this)
              }
-@@ -57,7 +56,7 @@ RippleButton {
+@@ -57,7 +58,7 @@ RippleButton {
              anchors.centerIn: parent
              text: "swap_horiz"
              iconSize: ClockStyle.iconNormal
