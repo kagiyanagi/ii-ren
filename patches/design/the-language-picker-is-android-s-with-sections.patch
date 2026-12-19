@@ -7,11 +7,11 @@ Subject: [PATCH] design: the language picker is Android's, with sections
 - the English name trails the endonym; no letter badges, no pill rows
 - the hint carries the language count; the page frame stays p3's
 ---
- .../translator/TranslatorLanguageSheet.qml    | 232 ++++++++++--------
- 1 file changed, 128 insertions(+), 104 deletions(-)
+ .../translator/TranslatorLanguageSheet.qml    | 283 +++++++++++-------
+ 1 file changed, 175 insertions(+), 108 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
-index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df885765be7e05f 100644
+index f099fb72507406ce74b39f37f6ae920194b3f244..8b63a1e36e623dada732f7c990dbb8cb8b9072b9 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 @@ -12,13 +12,11 @@ import qs.modules.common.widgets
@@ -93,8 +93,71 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
      }
  
      readonly property string currentCode: TranslatorService.codeOf(root.current).toLowerCase()
-@@ -126,27 +154,14 @@ Rectangle {
-                 onClicked: root.dismissed()
+@@ -58,7 +86,7 @@ Rectangle {
+ 
+     function pickCurrent() {
+         if (list.currentIndex >= 0 && list.currentIndex < root.matches.length)
+-            root.picked(root.matches[list.currentIndex].code);
++            root.leave(root.matches[list.currentIndex].code);
+     }
+ 
+     color: root.colPage
+@@ -89,6 +117,49 @@ Rectangle {
+         }
+     }
+ 
++    // Exit: the entrance reversed, accelerating in half its time (M3's surface exit,
++    // 200 against 400); the fade accelerates too, or it is gone before the drop shows. The host
++    // unloads the page on `picked`/`dismissed`, so they fire once it has played.
++    property string leavingWith: ""
++    property bool leaving: false
++    function leave(code: string) {
++        if (root.leaving)
++            return;
++        root.leaving = true;
++        root.leavingWith = code;
++        entrance.stop();
++        if (ClockStyle.reducedMotion)
++            root.finishLeaving();
++        else
++            exit.start();
++    }
++    function finishLeaving() {
++        if (root.leavingWith.length > 0)
++            root.picked(root.leavingWith);
++        else
++            root.dismissed();
++    }
++    ParallelAnimation {
++        id: exit
++        onFinished: root.finishLeaving()
++        NumberAnimation {
++            target: root
++            property: "opacity"
++            to: 0
++            duration: Appearance.animation.surfaceExit.duration
++            easing.type: Appearance.animation.surfaceExit.type
++            easing.bezierCurve: Appearance.animation.surfaceExit.bezierCurve
++        }
++        NumberAnimation {
++            target: rise
++            property: "y"
++            to: ClockStyle.enterOffset
++            duration: Appearance.animation.surfaceExit.duration
++            easing.type: Appearance.animation.surfaceExit.type
++            easing.bezierCurve: Appearance.animation.surfaceExit.bezierCurve
++        }
++    }
++
+     Component.onCompleted: {
+         if (ClockStyle.reducedMotion) {
+             root.opacity = 1;
+@@ -123,30 +194,17 @@ Rectangle {
+             ClockIconButton {
+                 symbol: "arrow_back"
+                 tooltip: Translation.tr("Back")
+-                onClicked: root.dismissed()
++                onClicked: root.leave("")
              }
  
 -            ColumnLayout {
@@ -128,7 +191,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
              }
          }
  
-@@ -163,7 +178,7 @@ Rectangle {
+@@ -163,7 +221,7 @@ Rectangle {
              RowLayout {
                  anchors {
                      fill: parent
@@ -137,7 +200,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
                      rightMargin: ClockStyle.gapSmall
                  }
                  spacing: ClockStyle.gapSmall
-@@ -181,7 +196,10 @@ Rectangle {
+@@ -181,7 +239,10 @@ Rectangle {
                      padding: 0
                      verticalAlignment: TextInput.AlignVCenter
                      background: null
@@ -149,7 +212,16 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
                      placeholderTextColor: ClockStyle.colSubtext
                      color: ClockStyle.colOnSurface
                      selectedTextColor: ClockStyle.colOnSecondaryContainer
-@@ -222,13 +240,13 @@ Rectangle {
+@@ -192,7 +253,7 @@ Rectangle {
+ 
+                     Keys.onPressed: event => {
+                         if (event.key === Qt.Key_Escape) {
+-                            root.dismissed();
++                            root.leave("");
+                             event.accepted = true;
+                         } else if (event.key === Qt.Key_Down) {
+                             list.incrementCurrentIndex();
+@@ -222,13 +283,13 @@ Rectangle {
          }
  
          // ── List ────────────────────────────────────────────────────────
@@ -166,7 +238,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
              color: root.colPage
              readonly property bool opaqueBackground: root.colPage.a >= 1
  
-@@ -253,10 +271,7 @@ Rectangle {
+@@ -253,10 +314,7 @@ Rectangle {
                  id: list
                  anchors.fill: parent
                  clip: true
@@ -178,7 +250,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
                  model: root.matches
                  boundsBehavior: Flickable.StopAtBounds
                  highlightMoveDuration: 0
-@@ -276,34 +291,70 @@ Rectangle {
+@@ -276,34 +334,70 @@ Rectangle {
                      Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Center));
                  }
  
@@ -268,7 +340,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
                      Behavior on rTop {
                          animation: ClockStyle.motionFast.numberAnimation.createObject(this)
                      }
-@@ -319,56 +370,21 @@ Rectangle {
+@@ -319,56 +413,21 @@ Rectangle {
                          : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
                      colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
                      colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
@@ -278,7 +350,8 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
 -                        else if (list.pressedIndex === row.index)
 -                            list.pressedIndex = -1;
 -                    }
-                     onClicked: root.picked(row.modelData.code)
+-                    onClicked: root.picked(row.modelData.code)
++                    onClicked: root.leave(row.modelData.code)
  
                      contentItem: Item {
                          RowLayout {
@@ -328,7 +401,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..b1923cf5b818da00934ce1050df88576
  
                                  StyledText {
                                      Layout.fillWidth: true
-@@ -381,15 +397,23 @@ Rectangle {
+@@ -381,15 +440,23 @@ Rectangle {
  
                                  StyledText {
                                      Layout.fillWidth: true
