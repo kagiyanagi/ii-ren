@@ -7,11 +7,11 @@ Subject: [PATCH] design: the language picker is Android's, with sections
 - the English name trails the endonym; no letter badges, no pill rows
 - the hint carries the language count; the page frame stays p3's
 ---
- .../translator/TranslatorLanguageSheet.qml    | 216 +++++++++---------
- 1 file changed, 113 insertions(+), 103 deletions(-)
+ .../translator/TranslatorLanguageSheet.qml    | 222 ++++++++++--------
+ 1 file changed, 119 insertions(+), 103 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
-index f099fb72507406ce74b39f37f6ae920194b3f244..4b5d6f3178b4778d8f6cb754787e9f7e1ed9bb2b 100644
+index f099fb72507406ce74b39f37f6ae920194b3f244..0db3b55bfd8b35d0582637914f0b977d18de7ac6 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 @@ -12,13 +12,11 @@ import qs.modules.common.widgets
@@ -176,7 +176,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..4b5d6f3178b4778d8f6cb754787e9f7e
                  model: root.matches
                  boundsBehavior: Flickable.StopAtBounds
                  highlightMoveDuration: 0
-@@ -276,34 +289,58 @@ Rectangle {
+@@ -276,34 +289,64 @@ Rectangle {
                      Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Center));
                  }
  
@@ -247,14 +247,20 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..4b5d6f3178b4778d8f6cb754787e9f7e
 +                    readonly property real rOuter: Appearance.rounding.normal
 +                    readonly property real rSeam: Appearance.rounding.unsharpenmore
 +                    readonly property bool emphasised: row.selected || row.down || row.keyboardCurrent
-+                    property real rTop: row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
++                    // The rows beside the selected one round the corners facing it, so
++                    // the gap around it reads the same on both sides.
++                    readonly property bool afterSelected: !row.modelData.first
++                        && root.matches[row.index - 1]?.code.toLowerCase() === root.currentCode
++                    readonly property bool beforeSelected: !row.modelData.last
++                        && root.matches[row.index + 1]?.code.toLowerCase() === root.currentCode
++                    property real rTop: row.emphasised || row.afterSelected ? row.rOuter : row.hovered ? Appearance.rounding.small
 +                        : (row.modelData.first ? row.rOuter : row.rSeam)
-+                    property real rBottom: row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
++                    property real rBottom: row.emphasised || row.beforeSelected ? row.rOuter : row.hovered ? Appearance.rounding.small
 +                        : (row.modelData.last ? row.rOuter : row.rSeam)
                      Behavior on rTop {
                          animation: ClockStyle.motionFast.numberAnimation.createObject(this)
                      }
-@@ -319,56 +356,21 @@ Rectangle {
+@@ -319,56 +362,21 @@ Rectangle {
                          : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
                      colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
                      colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
@@ -314,7 +320,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..4b5d6f3178b4778d8f6cb754787e9f7e
  
                                  StyledText {
                                      Layout.fillWidth: true
-@@ -381,15 +383,23 @@ Rectangle {
+@@ -381,15 +389,23 @@ Rectangle {
  
                                  StyledText {
                                      Layout.fillWidth: true
