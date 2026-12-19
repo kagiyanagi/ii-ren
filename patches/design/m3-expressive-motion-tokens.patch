@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:34:08 +0530
+Subject: [PATCH] design: M3 Expressive motion tokens
+
+- enter: default spatial 500ms, resize and clickBounce: fast spatial 350ms (they overshoot)
+- exit: fast effects 130ms (no overshoot); adds the fast/slow effects durations
+- DESIGN.md 2.2-2.3; legacy 4f6179dc0. p3 had end-4 originals (400/200/300/400)
+---
+ .../ii/modules/common/Appearance.qml          | 19 +++++++++++--------
+ 1 file changed, 11 insertions(+), 8 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d9af8256d 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -780,6 +780,9 @@ Singleton {
+         readonly property real expressiveDefaultSpatialDuration: 500
+         readonly property real expressiveSlowSpatialDuration: 650
+         readonly property real expressiveEffectsDuration: 200
++        // AOSP gives fast/slow effects no fit; scaled off 200ms by 1/sqrt(stiffness).
++        readonly property real expressiveFastEffectsDuration: 130
++        readonly property real expressiveSlowEffectsDuration: 280
+     }
+ 
+     animation: QtObject {
+@@ -812,9 +815,9 @@ Singleton {
+         }
+ 
+         property QtObject elementMoveEnter: QtObject {
+-            property int duration: Math.round(400 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveDefaultSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasizedDecel
++            property list<real> bezierCurve: animationCurves.expressiveDefaultSpatial
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -827,9 +830,9 @@ Singleton {
+         }
+ 
+         property QtObject elementMoveExit: QtObject {
+-            property int duration: Math.round(200 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastEffectsDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasizedAccel
++            property list<real> bezierCurve: animationCurves.expressiveEffects
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -928,9 +931,9 @@ Singleton {
+         }
+ 
+         property QtObject elementResize: QtObject {
+-            property int duration: Math.round(300 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasized
++            property list<real> bezierCurve: animationCurves.expressiveFastSpatial
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -1016,9 +1019,9 @@ Singleton {
+         }
+ 
+         property QtObject clickBounce: QtObject {
+-            property int duration: Math.round(400 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.expressiveDefaultSpatial
++            property list<real> bezierCurve: animationCurves.expressiveFastSpatial
+             property int velocity: 850
+             property Component numberAnimation: Component {
+                 NumberAnimation {
