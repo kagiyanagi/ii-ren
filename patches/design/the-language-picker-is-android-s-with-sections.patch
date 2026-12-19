@@ -7,11 +7,11 @@ Subject: [PATCH] design: the language picker is Android's, with sections
 - the English name trails the endonym; no letter badges, no pill rows
 - the hint carries the language count; the page frame stays p3's
 ---
- .../translator/TranslatorLanguageSheet.qml    | 227 ++++++++++--------
- 1 file changed, 123 insertions(+), 104 deletions(-)
+ .../translator/TranslatorLanguageSheet.qml    | 233 ++++++++++--------
+ 1 file changed, 129 insertions(+), 104 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
-index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d3efd5c64 100644
+index f099fb72507406ce74b39f37f6ae920194b3f244..0ed22191e3a1d5488dc1d0d2483bd7fe184e9612 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
 @@ -12,13 +12,11 @@ import qs.modules.common.widgets
@@ -178,7 +178,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d
                  model: root.matches
                  boundsBehavior: Flickable.StopAtBounds
                  highlightMoveDuration: 0
-@@ -276,34 +291,65 @@ Rectangle {
+@@ -276,34 +291,71 @@ Rectangle {
                      Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Center));
                  }
  
@@ -249,6 +249,10 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d
 +                    // selected/pressed/focused 16 (M3.md 11.11).
 +                    readonly property real rOuter: Appearance.rounding.normal
 +                    readonly property real rSeam: Appearance.rounding.unsharpenmore
++                    // The selection, and the corners facing it, round all the way (the owner's
++                    // call over M3's 16): half the row, capped like p3's own pills.
++                    readonly property real rSelected: Appearance.rounding.scale === 0 ? 0
++                        : Math.min(row.height / 2, Appearance.rounding.large)
 +                    readonly property bool emphasised: row.selected || row.down || row.keyboardCurrent
 +                    // The rows beside the selected one round the corners facing it, so
 +                    // the gap around it reads the same on both sides.
@@ -256,14 +260,16 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d
 +                        && root.matches[row.index - 1]?.code.toLowerCase() === root.currentCode
 +                    readonly property bool beforeSelected: !row.modelData.last
 +                        && root.matches[row.index + 1]?.code.toLowerCase() === root.currentCode
-+                    property real rTop: row.emphasised || row.afterSelected ? row.rOuter : row.hovered ? Appearance.rounding.small
++                    property real rTop: row.selected || row.afterSelected ? row.rSelected
++                        : row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
 +                        : (row.modelData.first ? row.rOuter : row.rSeam)
-+                    property real rBottom: row.emphasised || row.beforeSelected ? row.rOuter : row.hovered ? Appearance.rounding.small
++                    property real rBottom: row.selected || row.beforeSelected ? row.rSelected
++                        : row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
 +                        : (row.modelData.last ? row.rOuter : row.rSeam)
                      Behavior on rTop {
                          animation: ClockStyle.motionFast.numberAnimation.createObject(this)
                      }
-@@ -319,56 +365,21 @@ Rectangle {
+@@ -319,56 +371,21 @@ Rectangle {
                          : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
                      colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
                      colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
@@ -323,7 +329,7 @@ index f099fb72507406ce74b39f37f6ae920194b3f244..497a421292a7bd1e477eab4c9e55fb0d
  
                                  StyledText {
                                      Layout.fillWidth: true
-@@ -381,15 +392,23 @@ Rectangle {
+@@ -381,15 +398,23 @@ Rectangle {
  
                                  StyledText {
                                      Layout.fillWidth: true
