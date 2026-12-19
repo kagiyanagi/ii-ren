@@ -485,19 +485,20 @@ Do not compensate by exaggerating the motion — the visual spec stands as-is.
 | CornerExtraSmall | 4 | `unsharpenmore` (6) | 6 |
 | CornerSmall | 8 | `verysmall` | 8 |
 | CornerMedium | 12 | `small` | 12 |
-| CornerLarge | 16 | `normal` | 17 |
+| CornerLarge | 16 | `normal` | 16 |
 | CornerLargeIncreased | 20 | — | |
-| CornerExtraLarge | 28 | `large` | 23 |
-| CornerExtraLargeIncreased | 32 | `verylarge` | 30 |
+| CornerExtraLarge | 28 | `large` | 28 |
+| CornerExtraLargeIncreased | 32 | `verylarge` | 32 |
 | CornerExtraExtraLarge | 48 | — | |
 | CornerFull | pill | `full` | 9999 |
 
 Plus `windowRounding` 18 (matches the Hyprland decoration radius) and
 `screenRounding`.
 
-Always go through `Appearance.rounding.*`. It carries a `scale` factor that
-`Config.options.appearance.sharpMode` zeroes — a literal radius ignores sharp
-mode and looks broken there.
+The px column is the roundness slider's default, `appearance.roundingValue` 28; other
+values scale every row by `roundingValue / 28` (owner's call, 2026-12-19). Always go
+through `Appearance.rounding.*`: it carries that `scale`, which 0 (sharp mode) zeroes —
+a literal radius ignores both and looks broken there.
 
 ### 4.2 Which radius
 
@@ -856,8 +857,8 @@ settings row the label sits *above* a full-width track, never beside it (5.7).
 **FAB** — `FloatingActionButton`. `full` radius, `fabShadowRadius` 5 at rest and
 `fabHoveredShadowRadius` 7 on hover, animated on an effects spec.
 
-**Tooltip** — `StyledToolTip`/`PopupToolTip`. `colTooltip` background, ~500ms
-delay in, fade only, no scale.
+**Tooltip** — `StyledToolTip`/`PopupToolTip`. `colTooltip` (inverse surface)
+background, 500ms delay in, fade only (200ms in, 130ms out), no scale or grow.
 
 **Notification** — `NotificationItem`/`NotificationGroup`/`NotificationListView`.
 Swipe to dismiss via `SwipeDismissible`, group expansion on default spatial,

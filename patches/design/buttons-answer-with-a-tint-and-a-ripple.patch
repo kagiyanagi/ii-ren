@@ -1,0 +1,332 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:31:56 +0530
+Subject: [PATCH] design: buttons answer with a tint and a ripple
+
+- No hover or press scale on RippleButton, GroupButton, ToolbarButton, switches, spin boxes, swatches and tiles
+- Compose ripple: 75 ms in, 60% to full over 225 ms, 150 ms out
+- Focus film and a real 0.10 press film when a caller sets no press colour
+- Colour and opacity on effects specs, shape morphs on fast spatial
+- DESIGN.md 3.1-3.3; legacy 8dd4c6295, f456ef473; owner's call 2026-12-19
+---
+ .../common/widgets/ColorPreviewButton.qml     |  4 +-
+ .../common/widgets/ConfigPresetsView.qml      |  8 --
+ .../common/widgets/ConfigToggleGrid.qml       | 15 +---
+ .../ii/modules/common/widgets/GroupButton.qml |  7 --
+ .../modules/common/widgets/RippleButton.qml   | 83 ++++++++++++-------
+ .../modules/common/widgets/StyledSpinBox.qml  |  8 --
+ .../modules/common/widgets/StyledSwitch.qml   |  7 --
+ .../modules/common/widgets/ToolbarButton.qml  |  7 --
+ 8 files changed, 58 insertions(+), 81 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+index 2dae48e8a34fa8bd20b2e1ffdd8f7a6093c16434..c6a889cd6a1d40808d289b44a042a3b9b4221eb6 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+@@ -100,8 +100,8 @@ RippleButton {
+ 
+     buttonRadius: Appearance.rounding.small
+ 
+-    scale: (root.down ? 0.96 : (root.hovered ? 1.01 : 1.0))
+-        * (root.expressiveSelection && root.toggled ? 1.03 : 1.0)
++    // Selection may grow it; hover and press are the state film (DESIGN.md 3.3).
++    scale: root.expressiveSelection && root.toggled ? 1.03 : 1.0
+ 
+     Layout.fillWidth: true
+     implicitHeight: 64
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
+index 0e3452e979fae72a93069da7e40c927ff74ac9c8..1aeac908a5f59f65427b51537616a047c3306e32 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
+@@ -232,14 +232,6 @@ ColumnLayout {
+                             easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                         }
+                     }
+-                    Behavior on scale {
+-                        NumberAnimation {
+-                            duration: Appearance.animation.elementMoveFast.duration
+-                            easing.type: Appearance.animation.elementMoveFast.type
+-                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                        }
+-                    }
+-                    scale: presetButton.down ? 0.95 : 1
+ 
+                     RippleButton {
+                         id: presetButton
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigToggleGrid.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigToggleGrid.qml
+index 219c1a9bc5ca0365811a19b4b0cec0b468d2b32e..9bf522726753771854a42339693b73491f70ce10 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigToggleGrid.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigToggleGrid.qml
+@@ -43,23 +43,10 @@ GridLayout {
+             }
+ 
+             Behavior on radius {
+-                NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                }
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+             }
+ 
+-            Behavior on scale {
+-                NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                }
+-            }
+ 
+-            scale: pressed ? 0.98 : (hoverHandler.hovered ? 1.01 : 1.0)
+-            transformOrigin: Item.Center
+ 
+             MouseArea {
+                 anchors.fill: parent
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/GroupButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/GroupButton.qml
+index 0f7186379f219ab45d01aa1da1dcb079240a4cb9..efa9c2cfaa5173fc93135eb1e9c090016de496a1 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/GroupButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/GroupButton.qml
+@@ -101,13 +101,6 @@ Button {
+         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+-    scale: root.isPressed ? 0.95 : (isHovered ? 1.01 : 1.0)
+-    Behavior on scale {
+-        NumberAnimation {
+-            duration: 150
+-            easing.type: Easing.OutQuad
+-        }
+-    }
+ 
+     property alias mouseArea: buttonMouseArea
+     MouseArea {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
+index c990bd5d02b198db0cbbc8aff448540052fe4c6a..35754a2b6b1ac1aa08fb09f7cb3a2cb114bc98f3 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
+@@ -21,7 +21,7 @@ Button {
+     property real buttonRadiusPressed: buttonRadius
+     property real buttonEffectiveRadius: root.down ? root.buttonRadiusPressed : root.buttonRadius
+     readonly property bool isPressed: root.down
+-    property int rippleDuration: 1200
++    property int rippleDuration: 225 // Compose RippleAnimation radius expansion (DESIGN.md 3.2)
+     property bool rippleEnabled: true
+     // Some dense, static widgets do not need any motion. Keep the animated
+     // Material behavior as the default, while allowing those widgets to opt
+@@ -96,71 +96,77 @@ Button {
+     Behavior on topLeftRadius {
+         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
+         NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            duration: Appearance.animation.elementMoveSmall.duration
++            easing.type: Appearance.animation.elementMoveSmall.type
++            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+         }
+     }
+     Behavior on topRightRadius {
+         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
+         NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            duration: Appearance.animation.elementMoveSmall.duration
++            easing.type: Appearance.animation.elementMoveSmall.type
++            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+         }
+     }
+     Behavior on bottomLeftRadius {
+         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
+         NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            duration: Appearance.animation.elementMoveSmall.duration
++            easing.type: Appearance.animation.elementMoveSmall.type
++            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+         }
+     }
+     Behavior on bottomRightRadius {
+         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
+         NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            duration: Appearance.animation.elementMoveSmall.duration
++            easing.type: Appearance.animation.elementMoveSmall.type
++            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+         }
+     }
+ 
+     property color colBackground: ColorUtils.transparentize(Appearance?.colors.colLayer1Hover, 1) || "transparent"
+     property color colBackgroundHover: Appearance?.colors.colLayer1Hover ?? "#E5DFED"
+-    property color colBackgroundActive: Appearance?.colors.colLayer1Active ?? colBackgroundHover
++    // Hover and press are different films (0.08, 0.10). A caller that gives no press colour
++    // of its own gets the base colour plus the real 0.10 film below, not a guessed layer.
++    property color colBackgroundActive: colBackgroundHover
+     property color colBackgroundToggled: Appearance?.colors.colPrimary ?? "#65558F"
+     property color colBackgroundToggledHover: Appearance?.colors.colPrimaryHover ?? "#77699C"
+-    property color colBackgroundToggledActive: Appearance?.colors.colPrimaryActive ?? colBackgroundToggledHover
++    property color colBackgroundToggledActive: colBackgroundToggledHover
+     property color colRipple: Appearance?.colors.colLayer1Active ?? "#D6CEE2"
+     property color colRippleToggled: Appearance?.colors.colPrimaryActive ?? "#D6CEE2"
++    // The state film is the content colour of whatever the button is filled with.
++    property color colStateLayer: root.toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
++    readonly property bool ownPressColor: root.toggled
++        ? !Qt.colorEqual(colBackgroundToggledActive, colBackgroundToggledHover)
++        : !Qt.colorEqual(colBackgroundActive, colBackgroundHover)
+     property real borderWidth: 0
+     property color borderColor: Appearance?.colors.colOutline ?? "transparent"
+ 
+     Behavior on buttonEffectiveRadius {
+         enabled: root.animationsEnabled && root.radiusBehaviorEnabled
+-        animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
++        animation: Appearance?.animation.elementMoveSmall.numberAnimation.createObject(this)
+     }
+ 
+     opacity: root.enabled ? 1 : 0.4
+-    property color buttonColor: ColorUtils.transparentize(root.toggled ? (root.down ? colBackgroundToggledActive : (root.hovered ? colBackgroundToggledHover : colBackgroundToggled)) : (root.down ? colBackgroundActive : (root.hovered ? colBackgroundHover : colBackground)), root.enabled ? 0 : 0)
++    property color buttonColor: root.toggled
++        ? (root.down && root.ownPressColor ? colBackgroundToggledActive : (root.hovered && !root.down ? colBackgroundToggledHover : colBackgroundToggled))
++        : (root.down && root.ownPressColor ? colBackgroundActive : (root.hovered && !root.down ? colBackgroundHover : colBackground))
+     property color rippleColor: root.toggled ? colRippleToggled : colRipple
+ 
+     Behavior on opacity {
+         enabled: root.animationsEnabled && root.opacityBehaviorEnabled
+-        animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
++        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
+-    property real interactionScale: root.animationsEnabled
+-        ? (root.down ? 0.96 : (root.hovered ? 1.01 : 1.0))
+-        : 1.0
++    // A button answers with its state film and ripple, not a scale: a growing rectangle
++    // reads as a layout glitch (DESIGN.md 3.3, 9). A caller may still opt in.
++    property real interactionScale: 1.0
+     scale: root.interactionScale * root.visualScale
+     Behavior on interactionScale {
+         enabled: root.animationsEnabled && root.scaleBehaviorEnabled
+-        NumberAnimation {
+-            duration: 150
+-            easing.type: Easing.OutQuad
+-        }
++        animation: Appearance.animation.clickBounce.numberAnimation.createObject(this)
+     }
+ 
+     property bool rippleEverStarted: false
+@@ -313,7 +319,8 @@ Button {
+ 
+     RippleAnim {
+         id: rippleFadeAnim
+-        duration: rippleDuration * 2
++        duration: 150 // Compose RippleAnimation.FadeOutDuration
++        easing.type: Easing.Linear
+         target: ripple
+         property: "opacity"
+         to: 0
+@@ -343,7 +350,7 @@ Button {
+             RippleAnim {
+                 target: ripple
+                 properties: "implicitWidth,implicitHeight"
+-                from: 0
++                from: rippleAnim.radius * 2 * 0.6
+                 to: rippleAnim.radius * 2
+             }
+         }
+@@ -393,7 +400,10 @@ Button {
+             property real implicitHeight: 0
+             Behavior on opacity {
+                 enabled: root.animationsEnabled
+-                animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
++                NumberAnimation {
++                    duration: 75 // Compose RippleAnimation.FadeInDuration
++                    easing.type: Easing.Linear
++                }
+             }
+             // Built on the first press instead of with the button: a settings
+             // page holds hundreds of these and most are never clicked.
+@@ -422,6 +432,23 @@ Button {
+                 y: -ripple.height / 2
+             }
+         }
++
++        // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
++        // press lands here when the caller left its colour to the tokens. One film at a time.
++        Rectangle {
++            anchors.fill: parent
++            topLeftRadius: root.topLeftRadius
++            topRightRadius: root.topRightRadius
++            bottomLeftRadius: root.bottomLeftRadius
++            bottomRightRadius: root.bottomRightRadius
++            color: root.colStateLayer
++            opacity: (root.visualFocus || (root.down && !root.ownPressColor)) ? 0.1 : 0
++            visible: opacity > 0
++            Behavior on opacity {
++                enabled: root.animationsEnabled
++                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++            }
++        }
+     }
+ 
+     contentItem: StyledText {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+index f7d4df5d465de2a5c52f8b947cea9855b1a5c87a..6fcc9bec3e26af617eb06d2d1658cc556fe83b4a 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
+@@ -64,10 +64,6 @@ SpinBox {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(downIndicatorRect)
+         }
+ 
+-        scale: root.down.pressed ? 0.9 : 1.0
+-        Behavior on scale {
+-            animation: Appearance.animation.clickBounce.numberAnimation.createObject(downIndicatorRect)
+-        }
+ 
+         StyledText {
+             anchors.centerIn: parent
+@@ -100,10 +96,6 @@ SpinBox {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(upIndicatorRect)
+         }
+ 
+-        scale: root.up.pressed ? 0.9 : 1.0
+-        Behavior on scale {
+-            animation: Appearance.animation.clickBounce.numberAnimation.createObject(upIndicatorRect)
+-        }
+ 
+         StyledText {
+             anchors.centerIn: parent
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+index 230c5223a0bfff5dd1c0f078071a00766fb6c820..081ca2cf3d3701d2b11349106eb237ba5805e01f 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+@@ -18,13 +18,6 @@ Switch {
+     property color inactiveThumbColor: Appearance.m3colors.m3outline
+ 
+     property bool isPressed: root.pressed || root.down
+-    scale: (isPressed && enabled) ? 0.95 : 1.0
+-    Behavior on scale {
+-        NumberAnimation {
+-            duration: 150
+-            easing.type: Easing.OutQuad
+-        }
+-    }
+ 
+     PointingHandInteraction {}
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarButton.qml
+index 33bb6d28585f7d8d7df5c692db873dc21d22e4a5..dbe32f63a0fc0f8f8b8b33b54e6017fd0cd91d20 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarButton.qml
+@@ -17,11 +17,4 @@ RippleButton {
+         cursorShape: Qt.PointingHandCursor
+     }
+ 
+-    scale: root.down ? 0.92 : 1.0
+-    Behavior on scale {
+-        NumberAnimation {
+-            duration: 180
+-            easing.type: Easing.OutCubic
+-        }
+-    }
+ }

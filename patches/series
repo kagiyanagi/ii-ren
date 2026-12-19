@@ -5,3 +5,7 @@ fixes/quickshell-pinned-at-v0-3-2-the-qt-6-12-build.patch
 fixes/rebuild-quickshell-from-the-installer-pkgbuild.patch
 design/m3-expressive-motion-tokens.patch
 design/m3-springs-for-hyprland-layers-and-workspaces.patch
+design/android-16-corner-scale.patch
+design/material-tooltips.patch
+design/maple-mono-nf-for-monospace.patch
+design/buttons-answer-with-a-tint-and-a-ripple.patch

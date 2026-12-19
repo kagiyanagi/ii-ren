@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:29:23 +0530
+Subject: [PATCH] design: Material tooltips
+
+- Inverse surface colour, as M3's plain tooltip
+- Appear after a 500 ms hover, hide at once
+- Fade only, 200 ms in and 130 ms out; the bubble no longer grows from nothing
+- DESIGN.md 2.5, 9; legacy 848f5c763
+---
+ .../ii/modules/common/Appearance.qml          |  5 +-
+ .../modules/common/widgets/PopupToolTip.qml   | 19 ++++++-
+ .../modules/common/widgets/StyledToolTip.qml  | 56 ++++++++++---------
+ .../common/widgets/StyledToolTipContent.qml   | 39 ++++++-------
+ 4 files changed, 71 insertions(+), 48 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index ce10b792c710f1c6cbee204e6caf3653148cafbe..a516df764c0be269efd622ee9894075c8165e521 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -202,8 +202,9 @@ Singleton {
+         property color colOnSurface: m3colors.m3onSurface
+         property color colOnSurfaceVariant: m3colors.m3onSurfaceVariant
+         // Misc
+-        property color colTooltip: m3colors.m3surfaceContainerHigh
+-        property color colOnTooltip: m3colors.m3onSurface
++        // M3's plain tooltip is the inverse surface (DESIGN.md 6.1).
++        property color colTooltip: m3colors.m3inverseSurface
++        property color colOnTooltip: m3colors.m3inverseOnSurface
+         property color colScrim: ColorUtils.transparentize(m3colors.m3scrim, 0.5)
+         property color colShadow: ColorUtils.transparentize(m3colors.m3shadow, 0.7)
+         property color colOutline: m3colors.m3outline
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
+index 0ae98b63083cd151eac853f73e0c3260c533a211..ff4a0137598c3b01de031db895ba492913d23efc 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
+@@ -12,7 +12,7 @@ Item {
+     property bool extraVisibleCondition: true
+     property bool alternativeVisibleCondition: false
+     property real horizontalPadding: 10
+-    property real verticalPadding: 5
++    property real verticalPadding: 6
+     property real horizontalMargin: horizontalPadding
+     property real verticalMargin: verticalPadding
+     
+@@ -30,8 +30,23 @@ Item {
+         return false;
+     }
+ 
+-    readonly property bool internalVisibleCondition: Config.options.bar.tooltips.enableTooltips
++    readonly property bool wantsShow: Config.options.bar.tooltips.enableTooltips
+         && ((extraVisibleCondition && root.parentHovered) || alternativeVisibleCondition)
++    // Waits out the hover like StyledToolTip (DESIGN.md 9); the hide is immediate.
++    property bool hoverSettled: false
++    onWantsShowChanged: {
++        hoverSettled = false;
++        if (wantsShow)
++            showDelay.restart();
++        else
++            showDelay.stop();
++    }
++    Timer {
++        id: showDelay
++        interval: 500
++        onTriggered: root.hoverSettled = root.wantsShow
++    }
++    readonly property bool internalVisibleCondition: wantsShow && hoverSettled
+ 
+     // PopupAnchor dereferences whatever it is handed without a null check, so the tooltip
+     // window must not exist at all while we have nothing valid to anchor it to. That happens
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
+index b78864a09fa57858cb50c94e39191bd2c0ec0ce2..8441b6c5fcd441e0b82f453c56e19177a739a125 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
+@@ -29,7 +29,7 @@ ToolTip {
+         && ((extraVisibleCondition && root.parentHovered) || alternativeVisibleCondition)
+         && parent?.visible !== false
+         && (!requireOverlay || sidebarOpen)
+-    verticalPadding: 5
++    verticalPadding: 6
+     horizontalPadding: 10
+     background: null
+     font {
+@@ -40,37 +40,43 @@ ToolTip {
+     }
+     
+ 
+-    delay: 0
++    // A plain Material tooltip waits out the hover (DESIGN.md 9). Popup defers the show
++    // and not the hide, and a bound `visible` survives both.
++    delay: 500
+     enabled: Config.options.bar.tooltips.enableTooltips
+     visible: internalVisibleCondition
+-    
+-    // Hundreds of tooltips exist per shell and almost none are ever on screen, so the
+-    // bubble (text layout, three animated Behaviors) is built on show and dropped once
+-    // its exit animation has settled. It is created hidden and revealed a turn later,
+-    // so the grow-in animation still plays on every show.
+-    // `lingering` mirrors the bubble's `isVisible` imperatively: read in the `active`
+-    // binding, it re-evaluated `active` while the Loader was creating or destroying
+-    // the bubble - a binding loop on every show and hide.
+-    contentItem: Loader {
+-        id: contentLoader
+-        property bool revealed: false
+-        property bool lingering: false
+-        active: root.visible || lingering
+-        onActiveChanged: if (!active) {
+-            revealed = false;
+-            lingering = false;
++
++    // Fade only, never a scale; the exit is the faster effects spec (DESIGN.md 2.5, 9).
++    enter: Transition {
++        NumberAnimation {
++            property: "opacity"
++            from: 0
++            to: 1
++            duration: Appearance.animation.elementMoveFast.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+         }
+-        onLoaded: Qt.callLater(() => contentLoader.revealed = contentLoader.active)
+-        Connections {
+-            target: contentLoader.item
+-            function onIsVisibleChanged() {
+-                contentLoader.lingering = contentLoader.item?.isVisible ?? false;
+-            }
++    }
++    exit: Transition {
++        NumberAnimation {
++            property: "opacity"
++            from: 1
++            to: 0
++            duration: Appearance.animation.elementMoveExit.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+         }
++    }
++
++    // Hundreds of tooltips exist per shell and almost none are ever on screen, so the
++    // bubble is built on show and dropped after. A popup stays `visible` until its exit
++    // transition ends, so the fade-out still has something to fade.
++    contentItem: Loader {
++        active: root.visible
+         sourceComponent: StyledToolTipContent {
+             font: root.font
+             text: root.text
+-            shown: root.visible && contentLoader.revealed
++            shown: true
+             horizontalPadding: root.horizontalPadding
+             verticalPadding: root.verticalPadding
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
+index 62d0a3da2e77d66666f7c6949207b737fe47efcd..ac42ab516e5799bab2d47fd04a25ed2db7445acb 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
+@@ -4,39 +4,41 @@ import QtQuick
+ import QtQuick.Controls
+ import QtQuick.Layouts
+ 
++/**
++ * The box a tooltip's text sits in. It fades and never grows (DESIGN.md 9): growing out
++ * of nothing read as a scale. `shown` drives the fade for callers that place it
++ * themselves; StyledToolTip keeps it shown and fades the popup instead.
++ */
+ Item {
+     id: root
+     required property string text
+     property bool shown: false
+     property real horizontalPadding: 10
+-    property real verticalPadding: 5
++    property real verticalPadding: 6
+     property alias font: tooltipTextObject.font
+     implicitWidth: tooltipTextObject.implicitWidth + 2 * root.horizontalPadding
+     implicitHeight: tooltipTextObject.implicitHeight + 2 * root.verticalPadding
+ 
+-    property bool isVisible: backgroundRectangle.implicitHeight > 0
++    property bool isVisible: backgroundRectangle.opacity > 0
+ 
+     Rectangle {
+         id: backgroundRectangle
+-        anchors {
+-            bottom: root.bottom
+-            horizontalCenter: root.horizontalCenter
+-        }
++        anchors.fill: parent
+         color: Appearance?.colors.colTooltip ?? "#3C4043"
+         radius: Appearance?.rounding.verysmall ?? 7
+-        opacity: shown ? 1 : 0
+-        implicitWidth: shown ? (tooltipTextObject.implicitWidth + 2 * root.horizontalPadding) : 0
+-        implicitHeight: shown ? (tooltipTextObject.implicitHeight + 2 * root.verticalPadding) : 0
+-        clip: true
+-
+-        Behavior on implicitWidth {
+-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+-        }
+-        Behavior on implicitHeight {
+-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
++        // Enter on default effects, exit on fast effects (DESIGN.md 2.5); the spec is
++        // picked inside the binding that drives the fade (2.9).
++        property var fadeSpec: Appearance.animation.elementMoveFast
++        opacity: {
++            backgroundRectangle.fadeSpec = root.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return root.shown ? 1 : 0;
+         }
+         Behavior on opacity {
+-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
++            NumberAnimation {
++                duration: backgroundRectangle.fadeSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++            }
+         }
+ 
+         StyledText {
+@@ -48,6 +50,5 @@ Item {
+             color: Appearance?.colors.colOnTooltip ?? "#FFFFFF"
+             wrapMode: Text.Wrap
+         }
+-    }   
++    }
+ }
+-

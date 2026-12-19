@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 16:55:49 +0530
+Subject: [PATCH] design: Android 16 corner scale
+
+- The roundness slider's default (28) is AOSP's corner scale: 8, 12, 16, 28, 32
+- Windows follow the same scale: 18 at the default
+- The slider's default mark moves from 24 to 28
+- DESIGN.md 4.1; owner's call 2026-12-19
+---
+ .../quickshell/ii/modules/common/Appearance.qml  | 16 +++++++++-------
+ .../ii/editMode/EditBarAppearancePage.qml        |  2 +-
+ .../settings/configs/InterfaceFontsConfig.qml    |  2 +-
+ .../sections/InterfaceFontsOptionsSection.qml    |  4 ++--
+ 4 files changed, 13 insertions(+), 11 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 8ce430d11c47a42aabadbf4a00f7255f8820b382..ce10b792c710f1c6cbee204e6caf3653148cafbe 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -22,7 +22,7 @@ Singleton {
+         let rv = Config.options.appearance.roundingValue;
+         if (rv <= 0)
+             return 0;
+-        return Math.round(18 * rv / 24.0);
++        return Math.round(18 * rv / 28.0);
+     }
+ 
+     onWindowRoundingChanged: {
+@@ -219,10 +219,12 @@ Singleton {
+     }
+ 
+     rounding: QtObject {
++        // The slider's default, 28, is AOSP's own corner scale (ShapeTokens.kt, DESIGN.md 4.1);
++        // any other value scales it.
+         property real scale: {
+             let rv = Config.options.appearance.roundingValue;
+             if (rv > 0)
+-                return rv / 24.0;
++                return rv / 28.0;
+             if (rv < 0)
+                 return 1.0; // not yet migrated, default to large
+             return 0.0; // roundingValue === 0 → sharp
+@@ -230,11 +232,11 @@ Singleton {
+ 
+         property int unsharpen: Math.round(2 * scale)
+         property int unsharpenmore: Math.round(6 * scale)
+-        property int verysmall: Math.round(8 * scale)
+-        property int small: Math.round(12 * scale)
+-        property int normal: Math.round(17 * scale)
+-        property int large: Math.round(24 * scale)
+-        property int verylarge: Math.round(32 * scale)
++        property int verysmall: Math.round(8 * scale) // CornerSmall
++        property int small: Math.round(12 * scale) // CornerMedium
++        property int normal: Math.round(16 * scale) // CornerLarge
++        property int large: Math.round(28 * scale) // CornerExtraLarge
++        property int verylarge: Math.round(32 * scale) // CornerExtraLargeIncreased
+         property int full: scale === 0 ? 0 : 9999
+         property int screenRounding: {
+             if (scale === 0)
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditBarAppearancePage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditBarAppearancePage.qml
+index d29450be726f248506a8736dd3c033b93bb0237e..65272a55320c9f7bebfe118cdc1f41597c289409 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditBarAppearancePage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditBarAppearancePage.qml
+@@ -271,7 +271,7 @@ StyledFlickable {
+         // does: several surfaces read that flag rather than the number.
+         EditPanelRow {
+             readonly property int radiusValue: Config.options.appearance.roundingValue >= 0
+-                ? Config.options.appearance.roundingValue : 24
++                ? Config.options.appearance.roundingValue : 28
+             function setRadius(value) {
+                 const next = Math.max(0, Math.min(48, value));
+                 Config.options.appearance.roundingValue = next;
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
+index 87a36a14899d076fc69a9674c271809286995e93..6796f5adcf9bb0a1f522fed923896a628de1fea2 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
+@@ -27,7 +27,7 @@ Item {
+     readonly property real tileHeight: 208
+     readonly property real choiceHeight: 132
+     readonly property real choiceGap: 8
+-    readonly property real defaultRadius: 24
++    readonly property real defaultRadius: 28
+     readonly property real radiusMax: 48
+     readonly property real timingDefault: 1.0
+     readonly property real timingEpsilon: 0.05
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
+index 2a3060fe671e280020e8520591f0bdd5805c4d9a..f2155e5a2391734f98803ea7ddb56dd86936975d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
+@@ -50,12 +50,12 @@ ColumnLayout {
+             buttonIcon: "rounded_corner"
+             text: Translation.tr("Corner radius")
+             usePercentTooltip: false
+-            stopIndicatorValues: [24]
++            stopIndicatorValues: [28]
+             tooltipContent: `${value}px`
+             from: 0
+             to: 48
+             stepSize: 1
+-            value: Config.options.appearance.roundingValue >= 0 ? Config.options.appearance.roundingValue : 24
++            value: Config.options.appearance.roundingValue >= 0 ? Config.options.appearance.roundingValue : 28
+             onValueChanged: {
+                 Config.options.appearance.roundingValue = value;
+                 Config.options.appearance.sharpMode = (value === 0);

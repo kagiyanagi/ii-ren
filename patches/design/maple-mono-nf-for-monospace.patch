@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:29:42 +0530
+Subject: [PATCH] design: Maple Mono NF for monospace
+
+- Shell code, paths and Nerd icons, kitty, foot and KDE's fixed font
+- The fonts package pulls maplemono-nf-unhinted; JetBrains Mono stays installed
+- Owner's pick from legacy 720fb2af2
+---
+ dots/.config/foot/foot.ini                                    | 2 +-
+ dots/.config/kdeglobals                                       | 2 +-
+ dots/.config/kitty/kitty.conf                                 | 2 +-
+ dots/.config/quickshell/ii/ReloadPopup.qml                    | 2 +-
+ dots/.config/quickshell/ii/modules/common/Config.qml          | 4 ++--
+ dots/.config/quickshell/ii/modules/common/Persistent.qml      | 4 ++--
+ .../ii/modules/settings/configs/InterfaceFontsConfig.qml      | 4 ++--
+ .../configs/sections/InterfaceFontsOptionsSection.qml         | 4 ++--
+ sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD       | 3 ++-
+ 9 files changed, 14 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/foot/foot.ini b/dots/.config/foot/foot.ini
+index 8211dcdf4ff653660768ddc4787c27406a35a18d..11cf44696504db10de5936d0b31033ff306d7cee 100644
+--- a/dots/.config/foot/foot.ini
++++ b/dots/.config/foot/foot.ini
+@@ -3,7 +3,7 @@ term=xterm-256color
+ 
+ title=foot
+ 
+-font=JetBrainsMono Nerd Font:size=11
++font=Maple Mono NF:size=11
+ letter-spacing=0
+ dpi-aware=no
+ 
+diff --git a/dots/.config/kdeglobals b/dots/.config/kdeglobals
+index 84cf803426bef8225277bf0c4900df96c260b62b..4278a90e432a85ec592fef9b105e4a9f22230415 100644
+--- a/dots/.config/kdeglobals
++++ b/dots/.config/kdeglobals
+@@ -139,7 +139,7 @@ LastUsedCustomAccentColor=184,117,220
+ XftHintStyle=hintslight
+ TerminalApplication=kitty -1
+ XftSubPixel=none
+-fixed=JetBrainsMono Nerd Font,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
++fixed=Maple Mono NF,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+ font=Google Sans Flex,11,-1,5,500,0,0,0,0,0,0,0,0,0,0,1,Medium
+ menuFont=Google Sans Flex,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1,Medium
+ smallestReadableFont=Google Sans Flex,9,-1,5,500,0,0,0,0,0,0,0,0,0,0,1,Medium
+diff --git a/dots/.config/kitty/kitty.conf b/dots/.config/kitty/kitty.conf
+index 97473db05279400d6334502b7ef8b50d14ae93a3..f0c8e9874d6f9e6b9528f5a3bf89831c2318e55d 100644
+--- a/dots/.config/kitty/kitty.conf
++++ b/dots/.config/kitty/kitty.conf
+@@ -2,7 +2,7 @@
+ include ~/.local/state/quickshell/user/generated/terminal/kitty-theme.conf
+ 
+ # Font
+-font_family      JetBrains Mono Nerd Font
++font_family      Maple Mono NF
+ font_size 11.0
+ 
+ # Cursor
+diff --git a/dots/.config/quickshell/ii/ReloadPopup.qml b/dots/.config/quickshell/ii/ReloadPopup.qml
+index a1bbb86bed5baa97eb066ca94938ab711134d676..6aa28a6da572d01eed356867962154ddf2bdf99b 100755
+--- a/dots/.config/quickshell/ii/ReloadPopup.qml
++++ b/dots/.config/quickshell/ii/ReloadPopup.qml
+@@ -89,7 +89,7 @@ Scope {
+ 
+ 					Text {
+ 						renderType: Text.NativeRendering
+-						font.family: "JetBrainsMono Nerd Font"
++						font.family: "Maple Mono NF"
+ 						font.pointSize: 11
+ 						text: root.errorString
+ 						color: failed ? "#ff93000A" : "#ff0C1F13"
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 537bc8d2e6b8c6b6c9f290e6f6281f63168b2c49..cabc1aaf2208bb317a6c4fb39a53f745f9843e72 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -3101,8 +3101,8 @@ Singleton {
+                     property string main: "Google Sans Flex" // xmpl: right sidebar, settings, system monitor, default clock, expressive weather
+                     property string numbers: "Google Sans Flex" // xmpl: styled slider, config
+                     property string title: "Google Sans Flex" // settings list item, popup titles
+-                    property string iconNerd: "JetBrainsMono Nerd Font"
+-                    property string monospace: "JetBrainsMono Nerd Font" // clipboard metadata
++                    property string iconNerd: "Maple Mono NF"
++                    property string monospace: "Maple Mono NF" // clipboard metadata
+                     property string reading: "Readex Pro" // cookie clock quote
+                     property string expressive: "Space Grotesk" // desktop widgets font, overview workspace number, user profile config
+                     property bool roundnessFull: true
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 5fe3c0e7ac29c6755a326f5193f8e5d6b663b777..7bc361a5023903a5c3ef46401d2d6e95aa6a92e5 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -751,8 +751,8 @@ Singleton {
+                     property string main: "Google Sans Flex"
+                     property string numbers: "Google Sans Flex"
+                     property string title: "Google Sans Flex"
+-                    property string iconNerd: "JetBrainsMono Nerd Font"
+-                    property string monospace: "JetBrainsMono Nerd Font"
++                    property string iconNerd: "Maple Mono NF"
++                    property string monospace: "Maple Mono NF"
+                     property string reading: "Readex Pro"
+                     property string expressive: "Space Grotesk"
+                     property bool roundnessFull: false
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
+index 6796f5adcf9bb0a1f522fed923896a628de1fea2..359ce43055c8dba37c61d1beaf58c87ab05d9cc7 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
+@@ -74,8 +74,8 @@ Item {
+             fonts.main = "Google Sans Flex";
+             fonts.numbers = "Google Sans Flex";
+             fonts.title = "Google Sans Flex";
+-            fonts.iconNerd = "JetBrainsMono Nerd Font";
+-            fonts.monospace = "JetBrainsMono Nerd Font";
++            fonts.iconNerd = "Maple Mono NF";
++            fonts.monospace = "Maple Mono NF";
+             fonts.reading = "Readex Pro";
+             fonts.expressive = "Space Grotesk";
+         }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
+index f2155e5a2391734f98803ea7ddb56dd86936975d..6f32adbaea0a8a7c35f949b987fca4494ebbb892 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
+@@ -177,8 +177,8 @@ ColumnLayout {
+                     Config.options.appearance.fonts.main = "Google Sans Flex";
+                     Config.options.appearance.fonts.numbers = "Google Sans Flex";
+                     Config.options.appearance.fonts.title = "Google Sans Flex";
+-                    Config.options.appearance.fonts.iconNerd = "JetBrainsMono Nerd Font";
+-                    Config.options.appearance.fonts.monospace = "JetBrainsMono Nerd Font";
++                    Config.options.appearance.fonts.iconNerd = "Maple Mono NF";
++                    Config.options.appearance.fonts.monospace = "Maple Mono NF";
+                     Config.options.appearance.fonts.reading = "Readex Pro";
+                     Config.options.appearance.fonts.expressive = "Space Grotesk";
+                 }
+diff --git a/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD b/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD
+index 175ab76e4c55c8b55d8c2d232eb560f091b94b67..b81f83d19efc367387c9436cd595366cb58a6e9d 100644
+--- a/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD
++++ b/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD
+@@ -1,7 +1,7 @@
+ groups=(illogical-impulse)
+ pkgname=illogical-impulse-fonts-themes
+ pkgver=1.0
+-pkgrel=6
++pkgrel=7
+ pkgdesc='Illogical Impulse Fonts and Theming Dependencies'
+ arch=(any)
+ license=(None)
+@@ -17,6 +17,7 @@ depends=(
+   matugen
+   otf-space-grotesk
+   starship
++  maplemono-nf-unhinted
+   ttf-jetbrains-mono-nerd
+   ttf-material-symbols-variable-git
+   ttf-readex-pro
