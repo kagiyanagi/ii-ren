@@ -9,17 +9,17 @@ Content-Transfer-Encoding: 8bit
 - Header: 24px app icon, app name • time, then mute and a layer-3 expander chip
 - Bold title over one line of text; a large image sits opposite, corners rounded
 - 16 inset, 28 corners, 8 between cards; an expanded stack's rows get 12-radius cards
-- Hover, press and drag films; a dragged card lifts on its shadow instead of fading
+- Press and drag films, no hover wash; a dragged card lifts on its shadow instead of fading
 - Close and Copy hug their glyph; the stack's gap no longer animates (a ~130ms stall)
 ---
- .../common/widgets/NotificationGroup.qml      | 298 ++++++------
+ .../common/widgets/NotificationGroup.qml      | 297 ++++++------
  .../widgets/NotificationGroupExpandButton.qml |  22 +-
  .../common/widgets/NotificationItem.qml       | 436 +++++++++---------
  .../common/widgets/NotificationListView.qml   |   3 +-
- 4 files changed, 375 insertions(+), 384 deletions(-)
+ 4 files changed, 374 insertions(+), 384 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index f7ddcec76e90b6805eee893c51b3f1616888a4e6..d4aae7b02faeaf17fe7d6dc18293de565cc1694a 100755
+index f7ddcec76e90b6805eee893c51b3f1616888a4e6..ec48488fd0e229f8e762805783f1454ad0de5cb6 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 @@ -7,8 +7,9 @@ import Quickshell
@@ -84,18 +84,17 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..d4aae7b02faeaf17fe7d6dc18293de56
  
          Behavior on implicitHeight {
              // Only animate implicitHeight when manually expanding/collapsing.
-@@ -355,162 +354,157 @@ MouseArea { // Notification group area
+@@ -355,162 +354,156 @@ MouseArea { // Notification group area
              }
          }
  
 -        RowLayout { // Left column for icon, right column for content
 -            id: row
-+        // Hover, pressed and dragged over the whole card, under what is written on it.
-+        // The pointer states exclude each other: hover plus press would stack to 0.18.
++        // Pressed and dragged over the whole card, under what is written on it. No hover
++        // film: the card has no click of its own, and a film this size washed it out.
 +        StateOverlay {
 +            anchors.fill: parent
 +            radius: background.radius
-+            hover: root.containsMouse && !dragManager.pressed
 +            press: dragManager.pressed && !dragManager.dragging
 +            drag: dragManager.dragging
 +            contentColor: Appearance.colors.colOnLayer2
