@@ -349,9 +349,9 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
   to this file and DESIGN.md wherever a patch touches them. The calls in this section were
   made on the legacy tree; they hold for a surface once it is patched or ported.
 - **p3's Expressive is too loud** (2026-12-19). Panes take a tonal secondary container,
-  never a primary fill; one hue family per surface, so no tertiary next to primary; no
-  decorative ornaments; an icon sits in a circle, not a cookie, burst or clover
-  [ii-sidebarPolicies-translator].
+  never a primary fill; one hue family per surface, so no tertiary next to primary; an
+  icon sits in a circle, not a cookie, burst or clover. Ornaments stay, in the calm tone.
+  Tone down what is too loud; never remove what was not named [ii-sidebarPolicies-translator].
 - **No motion retiming** for now (2026-09-27).
 - **A maximized floating window** sits where a lone tiled window would, inside `gaps_out`
   with its border and rounded corners, not edge to edge as KWin's and Mutter's do

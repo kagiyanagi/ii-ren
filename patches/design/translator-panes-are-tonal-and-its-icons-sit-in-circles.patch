@@ -5,17 +5,16 @@ Subject: [PATCH] design: translator panes are tonal and its icons sit in
  circles
 
 - the translation pane stays secondary container, no primary flip on a result
-- the rotating scalloped ornament (and its MultiEffect) is gone
 - header, empty, error, swap and language badges are circles, not cookies
 - the swap hinge, correction chip and selected language take the tiles' tone
 - dictionary accents move from tertiary to primary: one hue family
 ---
  .../translator/TranslatorDictionaryCard.qml   |  2 +-
- .../translator/TranslatorLanguageSheet.qml    | 22 +++---
- .../translator/TranslatorResultCard.qml       | 68 +++----------------
- .../translator/TranslatorSourceCard.qml       | 13 ++--
- .../translator/TranslatorSwapButton.qml       | 19 +++---
- 5 files changed, 37 insertions(+), 87 deletions(-)
+ .../translator/TranslatorLanguageSheet.qml    | 22 +++++++++----------
+ .../translator/TranslatorResultCard.qml       | 22 +++++++++----------
+ .../translator/TranslatorSourceCard.qml       | 13 +++++------
+ .../translator/TranslatorSwapButton.qml       | 19 ++++++++--------
+ 5 files changed, 37 insertions(+), 41 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml
 index f8457965e93a90de63dca7398cfa59c661d3c15b..16f8ad01567a481a4831a724340420758c14abd7 100644
@@ -114,30 +113,23 @@ index e14c8f7684b84c3ff947759815d0c1e0ace6026c..8d22b941781193c676d5433e9623a437
                      colSymbol: ClockStyle.colOnSecondaryContainer
                  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
-index ebcf88591fb331d17100ba9db4b430287562d6c3..c97232cec43ef4ecfceecf6e13d21dfa5727f52c 100644
+index ebcf88591fb331d17100ba9db4b430287562d6c3..eb3e4f8d6c4a8b201e42371fdbdfade7b71fa395 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
-@@ -1,5 +1,4 @@
- import QtQuick
--import QtQuick.Effects
- import QtQuick.Layouts
- import Quickshell
- import qs
-@@ -13,10 +12,9 @@ import qs.modules.ii.usage.limits
+@@ -13,9 +13,9 @@ import qs.modules.ii.usage.limits
  /**
   * The translation, as the one thing the tab is about.
   *
 - * The pane takes the hue of its state — primary container while it waits, the primary
 - * itself once a translation lands — and everything on it is tinted with the pane's own
 - * content colour. The header shape becomes the loading indicator while `trans` runs; a
-- * scalloped ornament parked off the top-right corner turns with every swap.
 + * A tonal secondary pane (error container when it fails), never a primary fill: the
 + * owner finds p3's saturated panes too loud. Everything on it is tinted with the pane's
-+ * content colour, and the header circle becomes the loading indicator while `trans` runs.
++ * content colour. The header circle becomes the loading indicator while `trans` runs; a
+  * scalloped ornament parked off the top-right corner turns with every swap.
   */
  Rectangle {
-     id: root
-@@ -44,10 +42,8 @@ Rectangle {
+@@ -44,10 +44,8 @@ Rectangle {
      readonly property bool hasResult: root.text.length > 0
      readonly property bool failed: root.error.length > 0 && !root.busy
      readonly property bool hasAlternatives: root.alternatives.length > 0 || root.dictionary.length > 0
@@ -150,65 +142,7 @@ index ebcf88591fb331d17100ba9db4b430287562d6c3..c97232cec43ef4ecfceecf6e13d21dfa
      /// The alternative just copied, so its chip can say so.
      property string copiedValue: ""
  
-@@ -63,12 +59,6 @@ Rectangle {
-         animation: ClockStyle.motionFast.colorAnimation.createObject(this)
-     }
- 
--    property real ornamentAngle: root.turns * 45
--    Behavior on ornamentAngle {
--        enabled: !ClockStyle.reducedMotion
--        animation: ClockStyle.motionDefault.numberAnimation.createObject(this)
--    }
--
-     function copy(value: string) {
-         Quickshell.clipboardText = value;
-         root.copiedValue = "";
-@@ -93,44 +83,6 @@ Rectangle {
-         onTriggered: root.copiedValue = ""
-     }
- 
--    // ── Ornament ────────────────────────────────────────────────────────
--    // A plain clip would square off the rounded corners, so the arc is cut by a mask of
--    // the pane itself (kept in the tree, so the window can die safely).
--    Item {
--        id: ornament
--        anchors.fill: parent
--        visible: false
--
--        MaterialShape {
--            readonly property real size: Math.round(Math.max(root.width * 0.86, 220))
--            width: size
--            height: size
--            x: root.width - size * 0.52
--            y: -size * 0.42
--            shapeString: "Cookie12Sided"
--            color: root.colContent
--            rotation: root.ornamentAngle
--        }
--    }
--
--    Rectangle {
--        id: ornamentMask
--        anchors.fill: parent
--        radius: root.radius
--        visible: false
--        layer.enabled: true
--    }
--
--    MultiEffect {
--        anchors.fill: parent
--        source: ornament
--        maskEnabled: true
--        maskSource: ornamentMask
--        maskThresholdMin: 0.5
--        maskSpreadAtMin: 1.0
--        opacity: 0.1
--    }
--
-     ColumnLayout {
-         anchors {
-             fill: parent
-@@ -153,9 +105,9 @@ Rectangle {
+@@ -153,9 +151,9 @@ Rectangle {
                      text: "translate"
                      iconSize: 20
                      padding: 10
@@ -221,7 +155,7 @@ index ebcf88591fb331d17100ba9db4b430287562d6c3..c97232cec43ef4ecfceecf6e13d21dfa
                      fill: 1
                      opacity: root.busy ? 0 : 1
                      visible: opacity > 0
-@@ -362,7 +314,7 @@ Rectangle {
+@@ -362,7 +360,7 @@ Rectangle {
                      text: "forum"
                      iconSize: 40
                      padding: 22
@@ -230,7 +164,7 @@ index ebcf88591fb331d17100ba9db4b430287562d6c3..c97232cec43ef4ecfceecf6e13d21dfa
                      color: ColorUtils.applyAlpha(root.colContent, 0.14)
                      colSymbol: root.colContent
                  }
-@@ -407,7 +359,7 @@ Rectangle {
+@@ -407,7 +405,7 @@ Rectangle {
                      text: root.error === "missing-trans" ? "extension_off" : "cloud_off"
                      iconSize: 36
                      padding: 20
