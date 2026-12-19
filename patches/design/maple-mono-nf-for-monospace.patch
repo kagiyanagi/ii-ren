@@ -13,10 +13,12 @@ Subject: [PATCH] design: Maple Mono NF for monospace
  dots/.config/quickshell/ii/ReloadPopup.qml                    | 2 +-
  dots/.config/quickshell/ii/modules/common/Config.qml          | 4 ++--
  dots/.config/quickshell/ii/modules/common/Persistent.qml      | 4 ++--
+ .../ii/modules/ii/cheatsheet/timetable/TimetableHelpers.js    | 4 ++--
  .../ii/modules/settings/configs/InterfaceFontsConfig.qml      | 4 ++--
  .../configs/sections/InterfaceFontsOptionsSection.qml         | 4 ++--
+ dots/.config/quickshell/ii/scripts/notes/notes_export.py      | 4 ++--
  sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD       | 3 ++-
- 9 files changed, 14 insertions(+), 13 deletions(-)
+ 11 files changed, 18 insertions(+), 17 deletions(-)
 
 diff --git a/dots/.config/foot/foot.ini b/dots/.config/foot/foot.ini
 index 8211dcdf4ff653660768ddc4787c27406a35a18d..11cf44696504db10de5936d0b31033ff306d7cee 100644
@@ -100,6 +102,21 @@ index 5fe3c0e7ac29c6755a326f5193f8e5d6b663b777..7bc361a5023903a5c3ef46401d2d6e95
                      property string reading: "Readex Pro"
                      property string expressive: "Space Grotesk"
                      property bool roundnessFull: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/TimetableHelpers.js b/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/TimetableHelpers.js
+index 774b1c3d6c3c5e80fd365329e243eee95902df18..facd982e5314d313281fd379568e7a82a742c7bf 100755
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/TimetableHelpers.js
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/TimetableHelpers.js
+@@ -401,8 +401,8 @@ function chipColor(event, palette, googleOverride) {
+ const MOON_SYNODIC_MONTH = 29.530588853;
+ const MOON_DEG = Math.PI / 180;
+ 
+-// One Nerd Font glyph per canonical phase, in phase order. JetBrainsMono
+-// Nerd Font ships the nf-md moon set on the supplementary plane
++// One Nerd Font glyph per canonical phase, in phase order. Maple Mono NF
++// ships the nf-md moon set on the supplementary plane
+ // (U+F0F61…U+F0F68): these exceed \uXXXX's four hex digits, so they are
+ // built from code points instead of escape literals.
+ const MOON_GLYPHS = [
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
 index 6796f5adcf9bb0a1f522fed923896a628de1fea2..359ce43055c8dba37c61d1beaf58c87ab05d9cc7 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
@@ -130,6 +147,21 @@ index f2155e5a2391734f98803ea7ddb56dd86936975d..6f32adbaea0a8a7c35f949b987fca449
                      Config.options.appearance.fonts.reading = "Readex Pro";
                      Config.options.appearance.fonts.expressive = "Space Grotesk";
                  }
+diff --git a/dots/.config/quickshell/ii/scripts/notes/notes_export.py b/dots/.config/quickshell/ii/scripts/notes/notes_export.py
+index eed617e499397ab3f1cf52eb452c3afd7dd0f737..700d89da742e97e095a13c51eb738b97e2570d83 100755
+--- a/dots/.config/quickshell/ii/scripts/notes/notes_export.py
++++ b/dots/.config/quickshell/ii/scripts/notes/notes_export.py
+@@ -298,8 +298,8 @@ def document_to_html(doc: dict, note_meta: dict, store_dir: Path, embed_base64:
+     .tag {{ background: var(--surface-high); border: 1px solid var(--border); padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; }}
+     p {{ margin: 0.8em 0; }}
+     blockquote {{ border-left: 4px solid var(--primary); margin: 1em 0; padding-left: 16px; color: var(--subtext); font-style: italic; }}
+-    pre {{ background: var(--surface-high); padding: 16px; border-radius: 8px; overflow-x: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 0.9rem; border: 1px solid var(--border); }}
+-    code {{ font-family: "JetBrains Mono", Consolas, monospace; }}
++    pre {{ background: var(--surface-high); padding: 16px; border-radius: 8px; overflow-x: auto; font-family: "Maple Mono NF", "JetBrains Mono", Consolas, monospace; font-size: 0.9rem; border: 1px solid var(--border); }}
++    code {{ font-family: "Maple Mono NF", "JetBrains Mono", Consolas, monospace; }}
+     .callout {{ padding: 14px 18px; border-radius: 8px; margin: 16px 0; background: var(--surface-high); border-left: 4px solid var(--primary); }}
+     .callout-warning {{ border-color: #f59e0b; background: rgba(245, 158, 11, 0.1); }}
+     .callout-error {{ border-color: #ef4444; background: rgba(239, 68, 68, 0.1); }}
 diff --git a/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD b/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD
 index 175ab76e4c55c8b55d8c2d232eb560f091b94b67..b81f83d19efc367387c9436cd595366cb58a6e9d 100644
 --- a/sdata/dist-arch/illogical-impulse-fonts-themes/PKGBUILD
