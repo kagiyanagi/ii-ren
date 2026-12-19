@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:56:35 +0530
+Subject: [PATCH] design: tabs and rail on the motion tokens
+
+- Tab indicators: leading edge on fast spatial, trailing on default spatial, not OutBack/OutQuad
+- Secondary tabs: Compose ripple, 0.08 hover, press and focus films, mask only while rippling
+- Rail buttons: shape morph on fast spatial, focus film
+- DESIGN.md 3.1-3.2, 9; legacy 9a60c00cb
+---
+ .../common/widgets/NavigationRailButton.qml   | 18 +++++++---
+ .../common/widgets/SecondaryTabBar.qml        | 17 +++-------
+ .../common/widgets/SecondaryTabButton.qml     | 33 +++++++++++++++----
+ .../modules/common/widgets/ToolbarTabBar.qml  | 14 ++++----
+ 4 files changed, 54 insertions(+), 28 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailButton.qml
+index 39f978c3a745664bef11819857957e631386330b..1cd3863eb9bee6e68a2c7b41191d4d7871df3161 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailButton.qml
+@@ -125,19 +125,29 @@ TabButton {
+             }
+             Behavior on topLeftRadius {
+                 enabled: root.useDynamicRadius
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+             }
+             Behavior on topRightRadius {
+                 enabled: root.useDynamicRadius
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+             }
+             Behavior on bottomLeftRadius {
+                 enabled: root.useDynamicRadius
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+             }
+             Behavior on bottomRightRadius {
+                 enabled: root.useDynamicRadius
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
++            }
++            // Keyboard focus, the state a pointer never shows (DESIGN.md 3.7).
++            StateOverlay {
++                anchors.fill: parent
++                topLeftRadius: parent.topLeftRadius
++                topRightRadius: parent.topRightRadius
++                bottomLeftRadius: parent.bottomLeftRadius
++                bottomRightRadius: parent.bottomRightRadius
++                contentColor: root.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
++                focused: root.visualFocus
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabBar.qml
+index 7a03e5d7226d86e7af67658175c6cfe55a14b9ef..6bee22ebe8c756289c00c4c4182f8372348228b2 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabBar.qml
+@@ -62,19 +62,12 @@ TabBar {
+             property real baseWidth: root.width / root.count
+             AnimatedTabIndexPair {
+                 id: idxPair
+-                idx1Duration: 150
+-                idx2Duration: 300
+-                easingType: Easing.OutBack
++                // The leading edge on fast spatial, the trailing one on default (DESIGN.md 9).
++                idx1Duration: Appearance.animation.elementMoveSmall.duration
++                idx2Duration: Appearance.animation.elementMove.duration
++                easingType: Easing.BezierSpline
++                bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+                 
+-                property real lastIndex: root.selectedIndex
+-                property real jumpDistance: 1
+-                
+-                onIndexChanged: {
+-                    jumpDistance = Math.max(1, Math.abs(index - lastIndex));
+-                    lastIndex = index;
+-                }
+-                
+-                easingOvershoot: jumpDistance <= 1 ? 1.4 : Math.max(0.4, 1.4 / jumpDistance)
+                 index: root.selectedIndex
+             }
+             height: 3
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabButton.qml
+index 2c8fb06642ee184efd8223351f08f7d694922a8d..34f31fd200fa24fb2ca4e597993c0441ca1a1c39 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/SecondaryTabButton.qml
+@@ -14,11 +14,13 @@ TabButton {
+     // Native TabBar insertion may change checked, but must not change this view.
+     property bool current: root.checked
+     Accessible.checked: root.current
+-    property int rippleDuration: 1200
++    property int rippleDuration: 225 // Compose RippleAnimation radius expansion (DESIGN.md 3.2)
++    property bool pressedDown: false
+     property int tabContentWidth: buttonBackground.width - buttonBackground.radius * 2
+ 
+     property color colBackground: ColorUtils.transparentize(Appearance.colors.colSurfaceContainer)
+-    property color colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnSurface, root.current ? 1 : 0.95)
++    // M3's 0.08 hover film; press and focus films come from the StateOverlay below.
++    property color colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnSurface, root.current ? 1 : 0.92)
+     property color colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.95)
+ 
+     PointingHandInteraction {}
+@@ -33,6 +35,7 @@ TabButton {
+         anchors.fill: parent
+         cursorShape: Qt.PointingHandCursor
+         onPressed: event => {
++            root.pressedDown = true;
+             root.click(); // Because the MouseArea already consumed the event
+             const {
+                 x,
+@@ -50,13 +53,19 @@ TabButton {
+             rippleAnim.restart();
+         }
+         onReleased: event => {
++            root.pressedDown = false;
++            rippleFadeAnim.restart();
++        }
++        onCanceled: {
++            root.pressedDown = false;
+             rippleFadeAnim.restart();
+         }
+     }
+ 
+     RippleAnim {
+         id: rippleFadeAnim
+-        duration: rippleDuration * 2
++        duration: 150 // Compose RippleAnimation.FadeOutDuration
++        easing.type: Easing.Linear
+         target: ripple
+         property: "opacity"
+         to: 0
+@@ -88,7 +97,7 @@ TabButton {
+             RippleAnim {
+                 target: ripple
+                 properties: "implicitWidth,implicitHeight"
+-                from: 0
++                from: rippleAnim.radius * 2 * 0.6
+                 to: rippleAnim.radius * 2
+             }
+         }
+@@ -103,7 +112,8 @@ TabButton {
+         radius: Appearance?.rounding.normal
+         implicitHeight: 42
+         color: (root.hovered ? root.colBackgroundHover : root.colBackground)
+-        layer.enabled: true
++        // The mask only clips the ripple: no offscreen pass while none shows (DESIGN.md 8).
++        layer.enabled: ripple.opacity > 0
+         layer.effect: OpacityMask {
+             maskSource: Rectangle {
+                 width: buttonBackground.width
+@@ -127,7 +137,10 @@ TabButton {
+             visible: width > 0 && height > 0
+ 
+             Behavior on opacity {
+-                animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
++                NumberAnimation {
++                    duration: 75 // Compose RippleAnimation.FadeInDuration
++                    easing.type: Easing.Linear
++                }
+             }
+ 
+             RadialGradient {
+@@ -153,6 +166,14 @@ TabButton {
+                 y: -ripple.height / 2
+             }
+         }
++
++        StateOverlay {
++            anchors.fill: parent
++            radius: buttonBackground.radius
++            contentColor: Appearance.colors.colOnSurface
++            focused: root.visualFocus
++            press: root.pressedDown
++        }
+     }
+ 
+     contentItem: Item {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTabBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTabBar.qml
+index 5565b9e76ea245d91c562df9ddb688b4e5277ab3..f1fe6f8ac8c8701e1ae2875dcc98dd005d15c5e7 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTabBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ToolbarTabBar.qml
+@@ -86,16 +86,18 @@ Item {
+             : null
+         AnimatedTabIndexPair {
+             id: leftBound
+-            idx1Duration: 150
+-            idx2Duration: 250
+-            easingType: Easing.OutQuad
++            idx1Duration: Appearance.animation.elementMoveSmall.duration
++            idx2Duration: Appearance.animation.elementMove.duration
++            easingType: Easing.BezierSpline
++            bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+             index: activeIndicator.targetItem ? contentItem.x + activeIndicator.targetItem.x : contentItem.x
+         }
+         AnimatedTabIndexPair {
+             id: rightBound
+-            idx1Duration: 150
+-            idx2Duration: 250
+-            easingType: Easing.OutQuad
++            idx1Duration: Appearance.animation.elementMoveSmall.duration
++            idx2Duration: Appearance.animation.elementMove.duration
++            easingType: Easing.BezierSpline
++            bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+             index: activeIndicator.targetItem ? contentItem.x + activeIndicator.targetItem.x + activeIndicator.targetItem.width : contentItem.x
+         }
+         x: Math.min(leftBound.idx1, leftBound.idx2)

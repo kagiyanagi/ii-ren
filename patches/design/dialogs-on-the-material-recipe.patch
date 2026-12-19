@@ -1,0 +1,191 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:58:03 +0530
+Subject: [PATCH] design: dialogs on the Material recipe
+
+- Padding 24 (M3), not the corner radius that sharp mode zeroes
+- Elevation 3 shadow that follows the card's scale and fade
+- Enter 400 ms emphasized decelerate, leave 200 ms emphasized accelerate; no OutBack
+- Dialog separators are whitespace; SelectionDialog loses its two rules; buttons 8 apart
+- DESIGN.md 2.4-2.5, 5.5, 9; M3.md 11.13; legacy 848f5c763
+---
+ .../ii/modules/common/Appearance.qml          | 10 ++++
+ .../common/widgets/SelectionDialog.qml        | 14 ------
+ .../modules/common/widgets/WindowDialog.qml   | 46 ++++++++++++++-----
+ .../common/widgets/WindowDialogButtonRow.qml  |  3 +-
+ .../common/widgets/WindowDialogSeparator.qml  |  6 +--
+ 5 files changed, 49 insertions(+), 30 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 3cc021626ecb8f636bc5abeaf28fd28c3362b76b..234e51cc9a2ce11b22150870b68cc0bdae68b095 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -880,6 +880,16 @@ Singleton {
+             property int duration: Math.round(150 * root.animMultiplier)
+         }
+ 
++        // M3's pair for a surface that enters and then leaves for good, a dialog (DESIGN.md 2.4).
++        property QtObject surfaceEnter: QtObject {
++            property int duration: Math.round(400 * root.animMultiplier)
++            property list<real> bezierCurve: animationCurves.emphasizedDecel
++        }
++        property QtObject surfaceExit: QtObject {
++            property int duration: Math.round(200 * root.animMultiplier)
++            property list<real> bezierCurve: animationCurves.emphasizedAccel
++        }
++
+         property QtObject elementMoveSlow: QtObject {
+             property int duration: Math.round(animationCurves.expressiveEffectsDuration * 2.5 * root.animMultiplier)
+             property int type: Easing.BezierSpline
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/SelectionDialog.qml b/dots/.config/quickshell/ii/modules/common/widgets/SelectionDialog.qml
+index ef8e957354d01aa12d95ca54abc6f651a6cbea07..6b90ea19f6dc78a627d3f6e19b1182bf89039260 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/SelectionDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/SelectionDialog.qml
+@@ -196,13 +196,6 @@ Item {
+                 }
+             }
+ 
+-            Rectangle {
+-                color: Appearance.m3colors.m3outline
+-                implicitHeight: 1
+-                Layout.fillWidth: true
+-                Layout.leftMargin: dialogPadding
+-                Layout.rightMargin: dialogPadding
+-            }
+ 
+             StyledListView {
+                 id: choiceListView
+@@ -241,13 +234,6 @@ Item {
+                 }
+             }
+ 
+-            Rectangle {
+-                color: Appearance.m3colors.m3outline
+-                implicitHeight: 1
+-                Layout.fillWidth: true
+-                Layout.leftMargin: dialogPadding
+-                Layout.rightMargin: dialogPadding
+-            }
+ 
+             RowLayout {
+                 id: dialogButtonsRowLayout
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+index 3108617a03f8b123710860b7567b41f2de7ede5a..c7b126e9351c7170652c89c1ef3b8287e37f88c8 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+@@ -13,7 +13,8 @@ Rectangle {
+     default property alias contentData: contentColumn.data
+     // A page has no rounded card, so its margins (not the card radius) frame the column;
+     // counting the zero radius left every page's cap 24 px short of its content.
+-    readonly property real contentMargin: root.pageMode ? 12 : dialogBackground.radius
++    // M3's dialog padding: 24, not the radius, which sharp mode zeroes.
++    readonly property real contentMargin: root.pageMode ? 12 : 24
+     readonly property real contentHeight: contentColumn.implicitHeight + root.contentMargin * 2
+     property real backgroundHeight: contentHeight
+     // An owner can opt into a wider dialog without changing existing
+@@ -108,6 +109,13 @@ Rectangle {
+         onWheel: (wheel) => wheel.accepted = true
+     }
+ 
++    // Elevation 3, M3's dialog level; it follows the card's scale and fade.
++    StyledRectangularShadow {
++        target: dialogBackground
++        visible: !root.pageMode && opacity > 0
++        scale: dialogBackground.scale
++    }
++
+     Rectangle {
+         id: dialogBackground
+         anchors.horizontalCenter: parent.horizontalCenter
+@@ -116,9 +124,22 @@ Rectangle {
+ 
+         // A page is placed and animated by its host; it only fills it.
+         property real targetY: root.pageMode ? 0 : root.height / 2 - root.backgroundHeight / 2
+-        y: root.pageMode ? 0 : (root.show ? targetY : (targetY + 40))
+-        scale: root.pageMode ? 1.0 : (root.show ? 1.0 : 0.88)
+-        opacity: root.show ? 1.0 : 0.0
++        // Enter decelerating, leave accelerating in half the time (DESIGN.md 2.5, 9); each
++        // spec is set inside the binding that drives it (2.9).
++        property QtObject moveSpec: Appearance.animation.surfaceEnter
++        property QtObject fadeSpec: Appearance.animation.elementMoveFast
++        y: {
++            dialogBackground.moveSpec = root.show ? Appearance.animation.surfaceEnter : Appearance.animation.surfaceExit;
++            return root.pageMode ? 0 : (root.show ? targetY : (targetY + 40));
++        }
++        scale: {
++            dialogBackground.moveSpec = root.show ? Appearance.animation.surfaceEnter : Appearance.animation.surfaceExit;
++            return root.pageMode ? 1.0 : (root.show ? 1.0 : 0.88);
++        }
++        opacity: {
++            dialogBackground.fadeSpec = root.show ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return root.show ? 1.0 : 0.0;
++        }
+ 
+         implicitWidth: root.pageMode ? root.width
+             : (root.preferredDialogWidth > 0 ? root.preferredDialogWidth : root.backgroundWidth)
+@@ -127,25 +148,26 @@ Rectangle {
+         Behavior on y {
+             enabled: !root.pageMode
+             NumberAnimation {
+-                duration: 350
+-                easing.type: root.show ? Easing.OutBack : Easing.InCubic
+-                easing.overshoot: 1.2
++                duration: dialogBackground.moveSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: dialogBackground.moveSpec.bezierCurve
+             }
+         }
+ 
+         Behavior on scale {
+             enabled: !root.pageMode
+             NumberAnimation {
+-                duration: 350
+-                easing.type: root.show ? Easing.OutBack : Easing.InCubic
+-                easing.overshoot: 1.2
++                duration: dialogBackground.moveSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: dialogBackground.moveSpec.bezierCurve
+             }
+         }
+ 
+         Behavior on opacity {
+             NumberAnimation {
+-                duration: root.show ? 280 : 200
+-                easing.type: Easing.OutCubic
++                duration: dialogBackground.fadeSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogButtonRow.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogButtonRow.qml
+index 0672e96a5a359092e6e06f1b0116543461102966..4eb89f153c6b1d521afe1c9b678dd0a3ddf729bc 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogButtonRow.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogButtonRow.qml
+@@ -7,7 +7,8 @@ import qs.modules.common.widgets
+ 
+ RowLayout {
+     id: root
+-    spacing: 4
++    spacing: 8 // M3: 8 between dialog buttons
++    Layout.fillWidth: true
+ 
+     // These shouldn't be needed but it would be a terrible waste of space to follow the spec
+     Layout.margins: -8
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogSeparator.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogSeparator.qml
+index 52707e51e4ef172e6de8424e69664d87cbb21ebb..489bf776fcd7d67866e08b5fe6d84c6ff1572048 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogSeparator.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialogSeparator.qml
+@@ -5,9 +5,9 @@ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.widgets
+ 
+-Rectangle {
+-    implicitHeight: 1
+-    color: Appearance.colors.colOutline
++// No dividers in a dialog (DESIGN.md 5.5): the seam is whitespace now, one row gap.
++Item {
++    implicitHeight: 0
+     Layout.fillWidth: true
+     Layout.leftMargin: -Appearance.rounding.large
+     Layout.rightMargin: -Appearance.rounding.large

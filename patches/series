@@ -14,3 +14,6 @@ design/layer-1-films-solved-over-layer-0.patch
 design/fades-and-progress-never-overshoot.patch
 design/exits-are-faster-than-enters.patch
 design/inputs-show-all-four-states.patch
+design/tabs-and-rail-on-the-motion-tokens.patch
+design/dialogs-on-the-material-recipe.patch
+design/progress-indicators-on-aosp-timings.patch

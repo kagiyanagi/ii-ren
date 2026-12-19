@@ -831,8 +831,9 @@ grouped by space rather than lines, focus on the first item, arrows move,
 selection shown by a check as well as colour.
 
 **Dialog** — `WindowDialog` and its `WindowDialogTitle`/`Paragraph`/
-`SectionHeader`/`ButtonRow` parts. Scrim behind, elevation 3, radius `verylarge`,
-enter on `emphasizedDecel`, exit `emphasizedAccel` at ~half the duration.
+`SectionHeader`/`ButtonRow` parts. Scrim behind, elevation 3, radius `large`
+(28, M3's dialog corner), padding 24, actions 8 apart. Enter `surfaceEnter`
+(400ms `emphasizedDecel`), exit `surfaceExit` (200ms `emphasizedAccel`).
 At most two actions: confirming on the right, dismissive to its left, destructive
 in `colError`; a single action only as an acknowledgement. The dismissive action
 is never disabled; the confirming one is disabled until there is something to
