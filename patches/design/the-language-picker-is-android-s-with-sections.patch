@@ -1,0 +1,343 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:54:42 +0530
+Subject: [PATCH] design: the language picker is Android's, with sections
+
+- Suggested, then All languages, as segmented rows (2dp gaps, 16/4 corners)
+- the English name trails the endonym; no letter badges, no pill rows
+- the hint carries the language count; the page frame stays p3's
+---
+ .../translator/TranslatorLanguageSheet.qml    | 216 +++++++++---------
+ 1 file changed, 113 insertions(+), 103 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+index f099fb72507406ce74b39f37f6ae920194b3f244..4b5d6f3178b4778d8f6cb754787e9f7e1ed9bb2b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+@@ -12,13 +12,11 @@ import qs.modules.common.widgets
+ import qs.modules.ii.clock.components
+ 
+ /**
+- * The language list, as a page that rises over the translator tab: the sidebar has no
+- * room beside the panes for a side sheet, so it covers them the way a sheet takes the
+- * full width of a compact Clock window.
++ * The language list, as a page that rises over the translator tab: Android's language
++ * picker (Suggested, then All languages, as segmented rows).
+  *
+  * Search as you type (accents ignored), arrows move through the matches, Enter picks,
+- * Esc goes back. The current language is the selected row; each row carries its
+- * initial in a shape badge.
++ * Esc goes back. The current language is the selected row, with a check.
+  */
+ Rectangle {
+     id: root
+@@ -35,22 +33,50 @@ Rectangle {
+     signal dismissed()
+ 
+     function fold(text: string): string {
+-        return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
++        return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
++    }
++
++    function findLanguage(code: string): var {
++        const wanted = (code || "").toLowerCase();
++        if (wanted.length === 0 || wanted === "auto")
++            return null;
++        const all = TranslatorService.languages;
++        return all.find(l => l.code.toLowerCase() === wanted)
++            ?? all.find(l => l.code.toLowerCase() === wanted.split("-")[0]) ?? null;
++    }
++
++    readonly property var autoRow: ({ code: "auto", name: "", endonym: Translation.tr("Detect language") })
++
++    // Suggested: detection, the current pick, the detected and the system language,
++    // as Android suggests its system locales. Search drops the sections for one list.
++    readonly property var suggested: {
++        const rows = root.forTarget ? [] : [root.autoRow];
++        const codes = [root.current, root.forTarget ? "" : root.detected, TranslatorService.hostLanguage];
++        for (const code of codes) {
++            const language = root.findLanguage(TranslatorService.codeOf(code));
++            if (language && !rows.some(r => r.code === language.code))
++                rows.push(language);
++        }
++        return rows;
++    }
++
++    function group(rows: var, section: string): var {
++        return rows.map((row, i) => ({
++            code: row.code, name: row.name, endonym: row.endonym, section: section,
++            first: i === 0, last: i === rows.length - 1
++        }));
+     }
+ 
+-    // Rows: "Detect language" first (source only), then every language by endonym.
+-    // Search matches the endonym, the English name and the code, so "japanese",
+-    // "日本" and "ja" all find 日本語.
+     readonly property var matches: {
+         const query = root.fold(searchField.text.trim());
+-        const rows = root.forTarget ? [] : [{ code: "auto", name: "", endonym: Translation.tr("Detect language") }];
+-        const all = rows.concat(TranslatorService.languages);
+         if (query.length === 0)
+-            return all;
+-        return all.filter(row => root.fold(row.endonym).includes(query)
++            return root.group(root.suggested, Translation.tr("Suggested"))
++                .concat(root.group(TranslatorService.languages, Translation.tr("All languages")));
++        const all = (root.forTarget ? [] : [root.autoRow]).concat(TranslatorService.languages);
++        return root.group(all.filter(row => root.fold(row.endonym).includes(query)
+             || root.fold(row.name).includes(query)
+             || row.code.toLowerCase() === query
+-            || (row.code === "auto" && "auto".includes(query)));
++            || (row.code === "auto" && "auto".includes(query))), "");
+     }
+ 
+     readonly property string currentCode: TranslatorService.codeOf(root.current).toLowerCase()
+@@ -126,27 +152,14 @@ Rectangle {
+                 onClicked: root.dismissed()
+             }
+ 
+-            ColumnLayout {
++            StyledText {
+                 Layout.fillWidth: true
+-                spacing: 0
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: root.forTarget ? Translation.tr("Translate into") : Translation.tr("Translate from")
+-                    font.family: ClockStyle.fontTitle
+-                    font.variableAxes: ClockStyle.axesTitle
+-                    font.pixelSize: ClockStyle.textTitle
+-                    color: ClockStyle.colOnSurface
+-                    elide: Text.ElideRight
+-                }
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: TranslatorService.languages.length > 0 ? Translation.tr("%1 languages").arg(TranslatorService.languages.length) : Translation.tr("Loading languages…")
+-                    font.pixelSize: ClockStyle.textSmall
+-                    color: ClockStyle.colSubtext
+-                    elide: Text.ElideRight
+-                }
++                text: root.forTarget ? Translation.tr("Translate into") : Translation.tr("Translate from")
++                font.family: ClockStyle.fontTitle
++                font.variableAxes: ClockStyle.axesTitle
++                font.pixelSize: ClockStyle.textTitle
++                color: ClockStyle.colOnSurface
++                elide: Text.ElideRight
+             }
+         }
+ 
+@@ -163,7 +176,7 @@ Rectangle {
+             RowLayout {
+                 anchors {
+                     fill: parent
+-                    leftMargin: ClockStyle.gapLarge + 2
++                    leftMargin: ClockStyle.gapLarge
+                     rightMargin: ClockStyle.gapSmall
+                 }
+                 spacing: ClockStyle.gapSmall
+@@ -181,7 +194,10 @@ Rectangle {
+                     padding: 0
+                     verticalAlignment: TextInput.AlignVCenter
+                     background: null
+-                    placeholderText: Translation.tr("Search languages")
++                    // The hint says what is searched, and how much (M3 search).
++                    placeholderText: TranslatorService.languages.length > 0
++                        ? Translation.tr("Search %1 languages").arg(TranslatorService.languages.length)
++                        : Translation.tr("Search languages")
+                     placeholderTextColor: ClockStyle.colSubtext
+                     color: ClockStyle.colOnSurface
+                     selectedTextColor: ClockStyle.colOnSecondaryContainer
+@@ -222,13 +238,13 @@ Rectangle {
+         }
+ 
+         // ── List ────────────────────────────────────────────────────────
+-        // The settings sidebar's scheme: rows scroll under rounded corners — painted
+-        // corner pieces over an opaque page, a layer mask only when it is translucent.
++        // Rows scroll under rounded corners: painted corner pieces over an opaque
++        // page, a layer mask only when it is translucent.
+         Rectangle {
+             id: listContainer
+             Layout.fillWidth: true
+             Layout.fillHeight: true
+-            radius: Appearance.rounding.scale === 0 ? 0 : Appearance.rounding.large
++            radius: Appearance.rounding.normal
+             color: root.colPage
+             readonly property bool opaqueBackground: root.colPage.a >= 1
+ 
+@@ -253,10 +269,7 @@ Rectangle {
+                 id: list
+                 anchors.fill: parent
+                 clip: true
+-                spacing: 4
+-
+-                /// The row being pressed: its neighbours round the corners facing it.
+-                property int pressedIndex: -1
++                spacing: 2 // M3 segmented list gap
+                 model: root.matches
+                 boundsBehavior: Flickable.StopAtBounds
+                 highlightMoveDuration: 0
+@@ -276,34 +289,58 @@ Rectangle {
+                     Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Center));
+                 }
+ 
++                section.property: "section"
++                section.delegate: Item {
++                    id: header
++                    required property string section
++                    width: list.width
++                    visible: header.section.length > 0
++                    implicitHeight: header.section.length === 0 ? 0 : label.implicitHeight + label.anchors.topMargin + ClockStyle.gapSmall
++
++                    StyledText {
++                        id: label
++                        anchors {
++                            left: parent.left
++                            right: parent.right
++                            top: parent.top
++                            leftMargin: ClockStyle.gapLarge
++                            // The first header sits on the list's top edge; later ones
++                            // get the gap that separates the groups.
++                            topMargin: header.section === root.matches[0]?.section ? ClockStyle.gapTiny : ClockStyle.gapLarge
++                        }
++                        text: header.section
++                        font.pixelSize: ClockStyle.textNormal
++                        font.weight: Font.DemiBold
++                        color: ClockStyle.colPrimary
++                        elide: Text.ElideRight
++                    }
++                }
++
+                 delegate: RippleButton {
+                     id: row
+                     required property var modelData
+                     required property int index
+ 
+                     readonly property bool isAuto: row.modelData.code === "auto"
+-                    readonly property bool selected: row.index === root.selectedIndex
+-                    /// The English name, when it says something the endonym does not.
+-                    readonly property string detail: row.isAuto
+-                        ? (root.detected ? Translation.tr("Detected: %1").arg(TranslatorService.displayName(root.detected)) : "")
+-                        : (row.modelData.name !== row.modelData.endonym ? row.modelData.name : "")
++                    readonly property bool selected: row.modelData.code.toLowerCase() === root.currentCode
+                     readonly property bool keyboardCurrent: ListView.isCurrentItem && searchField.activeFocus
++                    /// The English name, when it says something the endonym does not.
++                    readonly property string englishName: !row.isAuto && row.modelData.name !== row.modelData.endonym ? row.modelData.name : ""
++                    readonly property string detectedText: row.isAuto && root.detected
++                        ? Translation.tr("Detected: %1").arg(TranslatorService.displayName(root.detected)) : ""
+ 
+                     width: list.width
+-                    implicitHeight: ClockStyle.rowHeight
+-
+-                    // Smart radius, as in the settings sidebar: the list is one group
+-                    // (large outer corners, tight joins); the selected and the pressed row
+-                    // become pills and the rows facing them round those corners too.
+-                    readonly property real rFull: Appearance.rounding.scale === 0 ? 0 : Math.min(ClockStyle.rowHeight / 2, Appearance.rounding.large)
+-                    readonly property real rLarge: Appearance.rounding.scale === 0 ? 0 : Appearance.rounding.large
+-                    readonly property real rSmall: Appearance.rounding.scale === 0 ? 0 : Appearance.rounding.verysmall
+-                    readonly property bool topPill: row.selected || row.down
+-                        || row.index - 1 === root.selectedIndex || row.index - 1 === list.pressedIndex
+-                    readonly property bool bottomPill: row.selected || row.down
+-                        || row.index + 1 === root.selectedIndex || row.index + 1 === list.pressedIndex
+-                    property real rTop: row.topPill ? row.rFull : (row.index === 0 ? row.rLarge : row.rSmall)
+-                    property real rBottom: row.bottomPill ? row.rFull : (row.index === list.count - 1 ? row.rLarge : row.rSmall)
++                    implicitHeight: Math.max(ClockStyle.rowHeight, labels.implicitHeight + 2 * 10)
++
++                    // M3 expressive segmented list: outer 16, seams 4, hovered 12,
++                    // selected/pressed/focused 16 (M3.md 11.11).
++                    readonly property real rOuter: Appearance.rounding.normal
++                    readonly property real rSeam: Appearance.rounding.unsharpenmore
++                    readonly property bool emphasised: row.selected || row.down || row.keyboardCurrent
++                    property real rTop: row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
++                        : (row.modelData.first ? row.rOuter : row.rSeam)
++                    property real rBottom: row.emphasised ? row.rOuter : row.hovered ? Appearance.rounding.small
++                        : (row.modelData.last ? row.rOuter : row.rSeam)
+                     Behavior on rTop {
+                         animation: ClockStyle.motionFast.numberAnimation.createObject(this)
+                     }
+@@ -319,56 +356,21 @@ Rectangle {
+                         : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+                     colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
+                     colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
+-                    onDownChanged: {
+-                        if (row.down)
+-                            list.pressedIndex = row.index;
+-                        else if (list.pressedIndex === row.index)
+-                            list.pressedIndex = -1;
+-                    }
+                     onClicked: root.picked(row.modelData.code)
+ 
+                     contentItem: Item {
+                         RowLayout {
+                             anchors {
+                                 fill: parent
+-                                leftMargin: ClockStyle.gapSmall
++                                leftMargin: ClockStyle.gapLarge
+                                 rightMargin: ClockStyle.gapLarge
+                             }
+                             spacing: ClockStyle.gap
+ 
+-                            // The language's initial in a badge; "detect" gets its own glyph.
+-                            Item {
+-                                implicitWidth: 36
+-                                implicitHeight: 36
+-
+-                                MaterialShape {
+-                                    anchors.fill: parent
+-                                    shape: row.isAuto ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie4Sided
+-                                    color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSecondaryContainer
+-                                }
+-
+-                                MaterialSymbol {
+-                                    anchors.centerIn: parent
+-                                    visible: row.isAuto
+-                                    text: "auto_awesome"
+-                                    iconSize: ClockStyle.iconSmall + 2
+-                                    fill: 1
+-                                    color: row.selected ? ClockStyle.colSecondaryContainer : ClockStyle.colOnSecondaryContainer
+-                                }
+-
+-                                StyledText {
+-                                    anchors.centerIn: parent
+-                                    visible: !row.isAuto
+-                                    text: Array.from(row.modelData.endonym)[0]?.toUpperCase() ?? ""
+-                                    font.pixelSize: ClockStyle.textNormal
+-                                    font.weight: Font.Bold
+-                                    color: row.selected ? ClockStyle.colSecondaryContainer : ClockStyle.colOnSecondaryContainer
+-                                }
+-                            }
+-
+                             ColumnLayout {
++                                id: labels
+                                 Layout.fillWidth: true
+-                                spacing: -2
++                                spacing: 0
+ 
+                                 StyledText {
+                                     Layout.fillWidth: true
+@@ -381,15 +383,23 @@ Rectangle {
+ 
+                                 StyledText {
+                                     Layout.fillWidth: true
+-                                    visible: row.detail.length > 0
+-                                    text: row.detail
++                                    visible: row.detectedText.length > 0
++                                    text: row.detectedText
+                                     font.pixelSize: ClockStyle.textSmall
+                                     color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
+-                                    opacity: row.selected ? 0.8 : 1
+                                     elide: Text.ElideRight
+                                 }
+                             }
+ 
++                            StyledText {
++                                Layout.maximumWidth: row.width * 0.4
++                                visible: row.englishName.length > 0
++                                text: row.englishName
++                                font.pixelSize: ClockStyle.textSmall
++                                color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
++                                elide: Text.ElideRight
++                            }
++
+                             MaterialSymbol {
+                                 visible: row.selected
+                                 text: "check"
