@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:36:41 +0530
+Subject: [PATCH] design: M3 springs for Hyprland layers and workspaces
+
+- layers, workspaces, special workspace, fades, border, zoom on AOSP springs (DESIGN.md 2.10)
+- windows keep p3 beziers: Settings -> Windows owns them, and springs swing retargeted tiles
+- Appearance re-pushed the workspaces leaf as menu_decel on every reload; now the spring
+- fadePopups off: it ghosted each shell popup ~650ms after its own exit
+---
+ dots/.config/hypr/hyprland/general.lua        | 30 +++++++++++++------
+ .../ii/modules/common/Appearance.qml          |  2 +-
+ 2 files changed, 22 insertions(+), 10 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/general.lua b/dots/.config/hypr/hyprland/general.lua
+index 5c461ca13c2dddd65f60496b8535818dcd073276..8e853bae9bfe930b1b81f733ae780750b23acbde 100644
+--- a/dots/.config/hypr/hyprland/general.lua
++++ b/dots/.config/hypr/hyprland/general.lua
+@@ -99,6 +99,15 @@ hl.config({
+     },
+ })
+ -- Curves
++-- Material 3 Expressive springs (Android 16): stiffness from AOSP, dampening = 2*z*sqrt(stiffness*mass).
++-- Spatial ones overshoot, effects ones never do. `speed` is ignored for springs. Windows stay on
++-- the beziers below: Settings -> Windows re-pushes those, and see HyprlandSettings.qml on springs.
++hl.curve("m3FastSpatial",    { type = "spring", mass = 1, stiffness = 800,  dampening = 33.9411 })  -- z 0.6
++hl.curve("m3DefaultSpatial", { type = "spring", mass = 1, stiffness = 380,  dampening = 31.1897 })  -- z 0.8
++hl.curve("m3SlowSpatial",    { type = "spring", mass = 1, stiffness = 200,  dampening = 22.6274 })  -- z 0.8
++hl.curve("m3FastEffects",    { type = "spring", mass = 1, stiffness = 3800, dampening = 123.2883 }) -- z 1.0
++hl.curve("m3DefaultEffects", { type = "spring", mass = 1, stiffness = 1600, dampening = 80 })       -- z 1.0
++hl.curve("m3SlowEffects",    { type = "spring", mass = 1, stiffness = 800,  dampening = 56.5685 })  -- z 1.0
+ hl.curve("expressiveFastSpatial", {
+     type = "bezier",
+     points = {{0.42, 1.67}, {0.21, 0.90}}
+@@ -192,7 +201,7 @@ hl.animation({
+     leaf = "border",
+     enabled = true,
+     speed = 10,
+-    bezier = "emphasizedDecel"
++    spring = "m3SlowEffects"
+ })
+ 
+ -- layers
+@@ -200,14 +209,14 @@ hl.animation({
+     leaf = "layersIn",
+     enabled = true,
+     speed = 2.7,
+-    bezier = "emphasizedDecel",
++    spring = "m3DefaultSpatial",
+     style = "popin 93%"
+ })
+ hl.animation({
+     leaf = "layersOut",
+     enabled = true,
+     speed = 2.4,
+-    bezier = "menu_accel",
++    spring = "m3DefaultEffects",
+     style = "popin 94%"
+ })
+ -- fade
+@@ -215,20 +224,23 @@ hl.animation({
+     leaf = "fadeLayersIn",
+     enabled = true,
+     speed = 2.7,
+-    bezier = "stall"
++    spring = "m3DefaultEffects"
+ })
+ hl.animation({
+     leaf = "fadeLayersOut",
+     enabled = true,
+     speed = 2.7,
+-    bezier = "stall"
++    spring = "m3DefaultEffects"
+ })
++-- Shell popups run their own enter and exit. Left on, this fades a frozen copy of the
++-- popup's last frame after its own exit: ~650ms of ghost, measured on legacy.
++hl.animation({ leaf = "fadePopups", enabled = false })
+ -- workspaces
+ hl.animation({
+     leaf = "workspaces",
+     enabled = true,
+     speed = 7,
+-    bezier = "menu_decel",
++    spring = "m3DefaultSpatial",
+     style = "slide"
+ })
+ -- specialWorkspace
+@@ -236,14 +248,14 @@ hl.animation({
+     leaf = "specialWorkspaceIn",
+     enabled = true,
+     speed = 2.8,
+-    bezier = "emphasizedDecel",
++    spring = "m3DefaultSpatial",
+     style = "slidevert"
+ })
+ hl.animation({
+     leaf = "specialWorkspaceOut",
+     enabled = true,
+     speed = 1.2,
+-    bezier = "emphasizedAccel",
++    spring = "m3FastEffects",
+     style = "slidevert"
+ })
+ -- zoom
+@@ -251,7 +263,7 @@ hl.animation({
+     leaf = "zoomFactor",
+     enabled = true,
+     speed = 3,
+-    bezier = "standardDecel"
++    spring = "m3DefaultSpatial"
+ })
+ 
+ hl.config({
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 7b00b2ef219614e9bfcec4019525a21d9af8256d..8ce430d11c47a42aabadbf4a00f7255f8820b382 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -642,7 +642,7 @@ Singleton {
+         }
+ 
+         let wsStyle = (Config.options.background?.parallax?.vertical ?? false) ? "slidevert" : "slide";
+-        Quickshell.execDetached(["hyprctl", "eval", "hl.animation({ leaf = 'workspaces', enabled = true, speed = 7, bezier = 'menu_decel', style = '" + wsStyle + "' })"]);
++        Quickshell.execDetached(["hyprctl", "eval", "hl.animation({ leaf = 'workspaces', enabled = true, speed = 7, spring = 'm3DefaultSpatial', style = '" + wsStyle + "' })"]);
+     }
+ 
+     Connections {
