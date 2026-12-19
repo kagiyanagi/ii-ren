@@ -22,10 +22,10 @@ Subject: [PATCH] design: inputs show all four states
  10 files changed, 151 insertions(+), 63 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 7f13a2fd3fd7d121eb9baa91a0af9265985fa3dd..3cc021626ecb8f636bc5abeaf28fd28c3362b76b 100755
+index 950cea44f77122d7ff02a40b600dd2e6a84329b2..7841f77a730e7531a340e89afb770831c3a41a16 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -787,6 +787,15 @@ Singleton {
+@@ -788,6 +788,15 @@ Singleton {
          // AOSP gives fast/slow effects no fit; scaled off 200ms by 1/sqrt(stiffness).
          readonly property real expressiveFastEffectsDuration: 130
          readonly property real expressiveSlowEffectsDuration: 280

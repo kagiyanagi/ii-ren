@@ -11,7 +11,7 @@ Subject: [PATCH] design: layer 1 films solved over layer 0
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 0f3f2d4b97dbfd7c11c16f04ba8eb93b2287ce73..7f13a2fd3fd7d121eb9baa91a0af9265985fa3dd 100755
+index f468e4ce27ba7cd06a3876b5f1955381aab4cb0d..950cea44f77122d7ff02a40b600dd2e6a84329b2 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 @@ -138,8 +138,9 @@ Singleton {

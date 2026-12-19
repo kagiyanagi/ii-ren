@@ -17,10 +17,10 @@ Subject: [PATCH] design: dialogs on the Material recipe
  5 files changed, 51 insertions(+), 30 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 3cc021626ecb8f636bc5abeaf28fd28c3362b76b..f6e5f4fd939135e2d037c965a7b3e1c2c06c258f 100755
+index 7841f77a730e7531a340e89afb770831c3a41a16..c47efcd626fd3421c72494566e321a05a7069158 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -880,6 +880,18 @@ Singleton {
+@@ -881,6 +881,18 @@ Singleton {
              property int duration: Math.round(150 * root.animMultiplier)
          }
  

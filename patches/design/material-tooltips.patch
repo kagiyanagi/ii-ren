@@ -15,7 +15,7 @@ Subject: [PATCH] design: Material tooltips
  4 files changed, 71 insertions(+), 48 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index ce10b792c710f1c6cbee204e6caf3653148cafbe..a516df764c0be269efd622ee9894075c8165e521 100755
+index 447232f23e575a9fe3e704ca6010cba252c1e748..eb66a0130aef8f790dd0892582b155c1ad485e9e 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 @@ -202,8 +202,9 @@ Singleton {

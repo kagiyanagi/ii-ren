@@ -11,7 +11,7 @@ Subject: [PATCH] fixes: layer 0 hover and press were transparent
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index a516df764c0be269efd622ee9894075c8165e521..0f3f2d4b97dbfd7c11c16f04ba8eb93b2287ce73 100755
+index eb66a0130aef8f790dd0892582b155c1ad485e9e..f468e4ce27ba7cd06a3876b5f1955381aab4cb0d 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 @@ -130,8 +130,8 @@ Singleton {

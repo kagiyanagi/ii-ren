@@ -8,14 +8,14 @@ Subject: [PATCH] design: Android 16 corner scale
 - The slider's default mark moves from 24 to 28
 - DESIGN.md 4.1; owner's call 2026-12-19
 ---
- .../quickshell/ii/modules/common/Appearance.qml  | 16 +++++++++-------
- .../ii/editMode/EditBarAppearancePage.qml        |  2 +-
- .../settings/configs/InterfaceFontsConfig.qml    |  2 +-
- .../sections/InterfaceFontsOptionsSection.qml    |  4 ++--
- 4 files changed, 13 insertions(+), 11 deletions(-)
+ .../quickshell/ii/modules/common/Appearance.qml | 17 ++++++++++-------
+ .../ii/editMode/EditBarAppearancePage.qml       |  2 +-
+ .../settings/configs/InterfaceFontsConfig.qml   |  2 +-
+ .../sections/InterfaceFontsOptionsSection.qml   |  4 ++--
+ 4 files changed, 14 insertions(+), 11 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 8ce430d11c47a42aabadbf4a00f7255f8820b382..ce10b792c710f1c6cbee204e6caf3653148cafbe 100755
+index 8ce430d11c47a42aabadbf4a00f7255f8820b382..447232f23e575a9fe3e704ca6010cba252c1e748 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 @@ -22,7 +22,7 @@ Singleton {
@@ -41,7 +41,7 @@ index 8ce430d11c47a42aabadbf4a00f7255f8820b382..ce10b792c710f1c6cbee204e6caf3653
              if (rv < 0)
                  return 1.0; // not yet migrated, default to large
              return 0.0; // roundingValue === 0 → sharp
-@@ -230,11 +232,11 @@ Singleton {
+@@ -230,11 +232,12 @@ Singleton {
  
          property int unsharpen: Math.round(2 * scale)
          property int unsharpenmore: Math.round(6 * scale)
@@ -53,6 +53,7 @@ index 8ce430d11c47a42aabadbf4a00f7255f8820b382..ce10b792c710f1c6cbee204e6caf3653
 +        property int verysmall: Math.round(8 * scale) // CornerSmall
 +        property int small: Math.round(12 * scale) // CornerMedium
 +        property int normal: Math.round(16 * scale) // CornerLarge
++        property int largeIncreased: Math.round(20 * scale) // CornerLargeIncreased
 +        property int large: Math.round(28 * scale) // CornerExtraLarge
 +        property int verylarge: Math.round(32 * scale) // CornerExtraLargeIncreased
          property int full: scale === 0 ? 0 : 9999

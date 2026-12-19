@@ -490,7 +490,7 @@ Do not compensate by exaggerating the motion — the visual spec stands as-is.
 | CornerSmall | 8 | `verysmall` | 8 |
 | CornerMedium | 12 | `small` | 12 |
 | CornerLarge | 16 | `normal` | 16 |
-| CornerLargeIncreased | 20 | — | |
+| CornerLargeIncreased | 20 | `largeIncreased` | 20 |
 | CornerExtraLarge | 28 | `large` | 28 |
 | CornerExtraLargeIncreased | 32 | `verylarge` | 32 |
 | CornerExtraExtraLarge | 48 | — | |
