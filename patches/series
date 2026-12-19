@@ -24,3 +24,4 @@ design/reorderable-rows-show-hover-press-and-drag.patch
 design/notifications-are-android-cards-with-a-header-line.patch
 design/translator-panes-are-tonal-and-its-header-icons-are-circles.patch
 design/the-language-picker-is-android-s-with-sections.patch
+fixes/blur-off-stops-the-sidebar-dialog-blur.patch
