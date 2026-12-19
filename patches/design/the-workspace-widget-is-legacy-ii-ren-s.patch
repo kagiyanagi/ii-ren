@@ -1,0 +1,1153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 01:51:48 +0530
+Subject: [PATCH] design: the workspace widget is legacy ii-ren's
+
+- Default style takes legacy's colours, slot geometry, Super-hold numeral morph and tinted icons
+- Settings: occupied pill colour, workspace spacing, number weight, indicator opacity
+- AnimatedTabIndexPair can give each end its own curve (fast lead, default-spatial trail)
+- The app icon tint slider applies to the dock style only; the default style tints as legacy did
+---
+ .../quickshell/ii/modules/common/Config.qml   |   6 +
+ .../common/models/AnimatedTabIndexPair.qml    |   7 +-
+ .../ii/bar/widgets/workspaces/Workspaces.qml  | 384 +++++++++++-------
+ .../settings/configs/WorkspacesConfig.qml     |  25 +-
+ .../sections/WorkspacesOptionsSection.qml     |  52 ++-
+ .../workspaces/WorkspacesIndicatorPane.qml    |  11 +-
+ .../workspaces/WorkspacesNumeralPane.qml      |  38 +-
+ .../workspaces/WorkspacesStylePane.qml        | 120 +++++-
+ 8 files changed, 483 insertions(+), 160 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index cabc1aaf2208bb317a6c4fb39a53f745f9843e72..601a3381cd95430e9c9d18b89a2e05992ca46d4e 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -1989,6 +1989,8 @@ Singleton {
+             "background.mediaMode.syllable.textHighlightStyle": [0, 1],
+             "bar.cornerStyle": [0, 1, 2, 3],
+             "bar.barGroupStyle": [0, 1, 2],
++            "bar.workspaces.occupiedColor": ["secondaryContainer", "palette", "none"],
++            "bar.workspaces.numberWeight": [400, 500, 700, 900],
+             "bar.barBackgroundStyle": [0, 1, 2, 3],
+             "dock.dockStyle": ["floating", "islands", "hug", "dynamic_island", "transparent", "full_width", "full_width_concave"],
+             "bar.mediaPlayer.popupStyle": ["default", "expressive", "android"],
+@@ -5714,6 +5716,10 @@ Singleton {
+                     property int maxWindowCount: 2 // Maximum windows to show in one workspace
+                     property bool useNerdFont: false
+                     property int activeIndicatorOpacity: 100 // 0-100
++                    // The default style's look; legacy ii-ren's values.
++                    property string occupiedColor: "secondaryContainer" // "secondaryContainer" | "palette" | "none"
++                    property int slotSize: 26 // px each workspace takes along the bar
++                    property int numberWeight: 400 // 400 | 500 | 700 | 900
+                     property bool dynamicWorkspaces: false
+                     property bool useMaterialShapeForActiveIndicator: false
+                     property bool useRandomShapeForActiveIndicator: true
+diff --git a/dots/.config/quickshell/ii/modules/common/models/AnimatedTabIndexPair.qml b/dots/.config/quickshell/ii/modules/common/models/AnimatedTabIndexPair.qml
+index d615c1cc79ecbd5324ebce0b89784dab04c89708..621bb2fc38a2d960de13af6adfbec0affa8fbd04 100755
+--- a/dots/.config/quickshell/ii/modules/common/models/AnimatedTabIndexPair.qml
++++ b/dots/.config/quickshell/ii/modules/common/models/AnimatedTabIndexPair.qml
+@@ -13,13 +13,16 @@ QtObject {
+     property int easingType: Easing.OutSine
+     property real easingOvershoot: 1.70158
+     property list<real> bezierCurve: []
++    // Per end, for a stretch whose two ends ride different specs (fast vs default spatial).
++    property list<real> idx1BezierCurve: root.bezierCurve
++    property list<real> idx2BezierCurve: root.bezierCurve
+ 
+     Behavior on idx1 {
+         NumberAnimation {
+             duration: root.idx1Duration
+             easing.type: root.easingType
+             easing.overshoot: root.easingType === Easing.OutBack || root.easingType === Easing.InOutBack || root.easingType === Easing.InBack ? root.easingOvershoot : 0
+-            easing.bezierCurve: root.bezierCurve
++            easing.bezierCurve: root.idx1BezierCurve
+         }
+     }
+     Behavior on idx2 {
+@@ -27,7 +30,7 @@ QtObject {
+             duration: root.idx2Duration
+             easing.type: root.easingType
+             easing.overshoot: root.easingType === Easing.OutBack || root.easingType === Easing.InOutBack || root.easingType === Easing.InBack ? root.easingOvershoot : 0
+-            easing.bezierCurve: root.bezierCurve
++            easing.bezierCurve: root.idx2BezierCurve
+         }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
+index 1e54fe5af80aeb28f3625b2c0516227033e79b4c..65eee3e6dca6380512485e065bcf8ec8422c8db6 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
+@@ -11,14 +11,23 @@ import Quickshell
+ import Quickshell.Widgets
+ import Qt5Compat.GraphicalEffects
+ 
++/**
++ * The default workspace strip, in ii-ren's look: a primary pill on the active workspace,
++ * secondary-container runs under the occupied ones, regular-weight numerals greyed where
++ * empty, layer films for hover and press, and the Super-hold morph that tucks app icons
++ * into a corner. p3's model, scratchpad blur and indicator shapes are kept. The look's
++ * knobs (bar.workspaces.occupiedColor, slotSize, numberWeight, activeIndicatorOpacity)
++ * live in Settings → Workspaces.
++ */
+ Item {
+     id: root
+ 
+     property bool vertical: false
++    readonly property var cfg: Config.options.bar.workspaces
+ 
+     BarWidgetPalette {
+         id: widgetPalette
+-        colorMode: Config.options.bar.workspaces.colorMode
++        colorMode: root.cfg.colorMode
+     }
+ 
+     WorkspaceBarModel {
+@@ -26,7 +35,7 @@ Item {
+         screen: root.QsWindow.window?.screen ?? null
+         trackWindows: root.showIcons
+         includeFloating: false
+-        windowLimit: Config.options.bar.workspaces.maxWindowCount
++        windowLimit: root.cfg.maxWindowCount
+     }
+ 
+     readonly property bool scratchpadOpen: wsModel.scratchpadOpen
+@@ -74,59 +83,122 @@ Item {
+         return workspaceRepeater.itemAt(slot);
+     }
+ 
+-    // Length of a slot along the bar; hidden slots take none.
++    // Length of a slot along the bar; hidden slots take none. Shown-ness, not `visible`:
++    // that also goes false while the bar is hidden, and the geometry collapsed with it.
+     function slotLength(slot) {
+         const item = root.slotItem(slot);
+-        if (!item || !item.visible)
++        if (!item || !root.isSlotVisible(slot))
+             return 0;
+         return root.vertical ? item.height : item.width;
+     }
+ 
+-    // How much the visible slots before `slot` are longer than a bare slot.
+-    function extraBefore(slot) {
+-        let extra = 0;
+-        for (let i = 0; i < slot; i++) {
++    // ── Geometry, in visible slots ────────────────────────────────────────
++    // A slot grows with its icons and a hidden one takes no room, so the
++    // indicators walk the live slot lengths rather than counting fixed ones.
++    readonly property var slotSizes: {
++        const sizes = [];
++        for (let i = 0; i < root.slotCount; i++) {
+             const length = root.slotLength(i);
++            // `> 0`, not Math.max: NaN survives Math.max and blanks the bar.
+             if (length > 0)
+-                extra += length - root.iconBoxWrapperSize;
++                sizes.push(length);
++        }
++        return sizes;
++    }
++
++    // Visible slot k's length, clamped so an overshoot past either end extrapolates.
++    function slotSize(k) {
++        const sizes = root.slotSizes;
++        if (sizes.length === 0)
++            return root.slotMinLength;
++        return sizes[Math.max(0, Math.min(sizes.length - 1, k))];
++    }
++
++    // Leading edge of fractional visible-slot position v, along the bar.
++    function slotEdge(v) {
++        const sizes = root.slotSizes;
++        const n = sizes.length;
++        if (n === 0 || !isFinite(v))
++            return 0;
++        const whole = Math.floor(v);
++        let edge = 0;
++        if (whole <= 0) {
++            edge = whole * sizes[0];
++        } else {
++            for (let i = 0; i < Math.min(whole, n); i++)
++                edge += sizes[i];
++            if (whole > n)
++                edge += (whole - n) * sizes[n - 1];
+         }
+-        return extra;
++        return edge + (v - whole) * root.slotSize(whole);
++    }
++
++    // How many visible slots sit before raw slot `slot`.
++    function slotsBefore(slot) {
++        let n = 0;
++        for (let i = 0; i < slot; i++)
++            if (root.slotLength(i) > 0)
++                n++;
++        return n;
+     }
+ 
+     readonly property var noWindows: []
+ 
+     // ── Sizing ────────────────────────────────────────────────────────────
+-    // Every measurement in this widget derives from these two, so scaling them scales the
+-    // pills, the active indicator and the window dots together. They were drawn for the
+-    // 40px bar and stayed that size on a taller one, which is what left the workspace row
+-    // looking like a strip of desktop pills floating in a touch-sized bar.
++    // Drawn for the 40px bar and scaled with it. Across the bar a slot is
++    // 26; along it, the spacing setting (legacy's 26 by default).
+     readonly property real contentScale: root.vertical
+         ? Appearance.sizes.verticalBarContentScale
+         : Appearance.sizes.barContentScale
+ 
+     property int individualIconBoxHeight: Math.round(22 * root.contentScale)
+     property int iconBoxWrapperSize: Math.round(26 * root.contentScale)
++    // Never shorter than the icon box, or the active pill stands taller than it is long.
++    readonly property int slotMinLength: Math.max(root.individualIconBoxHeight, Math.round((root.cfg.slotSize ?? 26) * root.contentScale))
+     property int workspaceDotSize: 4
+     property real iconRatio: 0.8
+-    property bool showIcons: Config.options.bar.workspaces.showAppIcons
++    readonly property real heldIconSize: Math.min(Appearance.font.pixelSize.smallie, root.individualIconBoxHeight * root.iconRatio)
++    property bool showIcons: root.cfg.showAppIcons
++
++    // ── Colours ───────────────────────────────────────────────────────────
++    // The active pill follows the colour treatment; occupied runs are their own setting.
++    readonly property bool drawOccupied: root.cfg.occupiedColor !== "none"
++    readonly property color colOccupied: root.cfg.occupiedColor === "palette"
++        ? ColorUtils.transparentize(widgetPalette.colContainer, 0.4)
++        : ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.4)
++    readonly property color colOnOccupied: root.cfg.occupiedColor === "palette" ? widgetPalette.colOnContainer
++        : root.cfg.occupiedColor === "none" ? Appearance.colors.colOnLayer1
++        : Appearance.colors.colOnSecondaryContainer
++    readonly property int numberWeight: root.cfg.numberWeight ?? Font.Normal
+ 
+     implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : contentLayout.implicitWidth
+     implicitHeight: root.vertical ? contentLayout.implicitHeight : Appearance.sizes.baseBarHeight
+ 
+     Behavior on implicitHeight {
+-        animation: Appearance.animation.barResize.numberAnimation.createObject(this)
++        animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+     }
+     Behavior on blur {
+         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+     }
+ 
++    /*
++     * Owner call (2026-10-07): the Super-hold morph is faster and bouncier than any
++     * M3 token. OutElastic is a decaying sinusoid, an underdamped spring's step
++     * response; period 0.45 over 500ms is about ζ 0.44.
++     */
++    component NumbersMorph: NumberAnimation {
++        duration: Appearance.animationCurves.expressiveDefaultSpatialDuration
++        easing.type: Easing.OutElastic
++        easing.period: 0.45
++    }
++
+     // ── Direction arrow ───────────────────────────────────────────────────
+     // The active indicator turns into a triangle aimed the way you just moved,
+     // holds for a beat, then settles back into a circle. `ShapeCanvas` morphs
+     // between polygons on its own whenever `roundedPolygon` changes, so the
+     // whole effect is two assignments to `shapeString` — there is no tween to
+     // write here, and writing one would fight the built-in morph.
+-    readonly property bool directionArrowEnabled: Config.options.bar.workspaces.useDirectionArrowForActiveIndicator
++    readonly property bool directionArrowEnabled: root.cfg.useDirectionArrowForActiveIndicator
+     // Both modes need a square indicator: a triangle (or a cookie) stretched
+     // across a multi-workspace pill would be sheared rather than rotated.
+     readonly property bool squareActiveIndicator: root.directionArrowEnabled || wsModel.useRandomShape
+@@ -206,41 +278,44 @@ Item {
+             anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
+             anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
+ 
+-            readonly property real baseSize: root.iconBoxWrapperSize
+             readonly property int windowCount: root.activeSlot < 0
+                 ? 0
+                 : (wsModel.windowCounts[wsModel.activeId] ?? 0)
+ 
+-            readonly property real visualInset: {
++            // The one term of the geometry that steps (as the window count crosses 0
++            // or 1). It feeds both ends, so it animates here, once, on their spec.
++            property real visualInset: {
++                const base = root.iconBoxWrapperSize;
+                 if (!root.showIcons)
+-                    return baseSize * 0.07 - 0.5;
++                    return base * 0.07 - 0.5;
+                 if (windowCount === 0)
+-                    return baseSize * 0.07;
++                    return base * 0.07;
+                 if (windowCount === 1)
+-                    return baseSize * 0.14;
+-                return baseSize * 0.1;
++                    return base * 0.14;
++                return base * 0.1;
++            }
++            Behavior on visualInset {
++                animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+             }
+ 
++            // The tab-indicator stretch: the leading edge on fast spatial, the trailing
++            // one on default spatial, so the pill elongates out of the workspace it
++            // leaves and gathers into the one it lands on.
+             AnimatedTabIndexPair {
+                 id: idxPair
+                 index: Math.max(0, root.visibleActiveIndex)
+-                easingType: Easing.OutBack
+-                easingOvershoot: 1.7
+-                idx1Duration: 250
+-                idx2Duration: 350
++                easingType: Easing.BezierSpline
++                idx1Duration: Appearance.animation.elementMoveSmall.duration
++                idx1BezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
++                idx2Duration: Appearance.animation.elementMove.duration
++                idx2BezierCurve: Appearance.animation.elementMove.bezierCurve
+             }
+ 
+-            readonly property real pairMin: Math.min(idxPair.idx1, idxPair.idx2)
+-            readonly property real pairAbs: Math.abs(idxPair.idx1 - idxPair.idx2)
++            readonly property real leadSlot: Math.min(idxPair.idx1, idxPair.idx2)
++            readonly property real trailSlot: Math.max(idxPair.idx1, idxPair.idx2)
+ 
+-            // How much longer the active slot is than a bare one (its icons).
+-            readonly property real activeExtra: root.activeSlot < 0
+-                ? 0
+-                : Math.max(0, root.slotLength(root.activeSlot) - baseSize)
+-
+-            readonly property real indicatorPosition: pairMin * baseSize
+-                + root.extraBefore(root.activeSlot) + visualInset
+-            readonly property real indicatorLength: (pairAbs + 1) * baseSize + activeExtra - visualInset * 2
++            readonly property real indicatorPosition: root.slotEdge(leadSlot) + visualInset
++            readonly property real indicatorLength: Math.max(0, root.slotEdge(trailSlot + 1) - root.slotEdge(leadSlot) - visualInset * 2)
+             readonly property real squareOffset: (indicatorLength - root.individualIconBoxHeight) / 2
+             readonly property real mainPosition: root.squareActiveIndicator
+                 ? indicatorPosition + squareOffset
+@@ -259,7 +334,7 @@ Item {
+                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+             }
+ 
+-            sourceComponent: Config.options.bar.workspaces.useMaterialShapeForActiveIndicator
++            sourceComponent: root.cfg.useMaterialShapeForActiveIndicator
+                 || root.squareActiveIndicator ? materialShapeComponent : rectangleComponent
+ 
+             Component {
+@@ -267,7 +342,7 @@ Item {
+                 Rectangle {
+                     radius: Appearance.rounding.full
+                     color: widgetPalette.colBackground
+-                    opacity: Config.options.bar.workspaces.activeIndicatorOpacity / 100
++                    opacity: root.cfg.activeIndicatorOpacity / 100
+                     Behavior on color {
+                         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+@@ -286,10 +361,10 @@ Item {
+                             return root.arrowShown ? "Triangle" : "Circle";
+                         if (wsModel.useRandomShape)
+                             return wsModel.randomShape;
+-                        return Config.options.bar.workspaces.activeIndicatorShape;
++                        return root.cfg.activeIndicatorShape;
+                     }
+                     color: widgetPalette.colBackground
+-                    opacity: Config.options.bar.workspaces.activeIndicatorOpacity / 100
++                    opacity: root.cfg.activeIndicatorOpacity / 100
+ 
+                     // Replaces the one ShapeCanvas ships with. Only the arrow wants
+                     // a settling curve; the random shape is a shape *landing*, and
+@@ -324,6 +399,9 @@ Item {
+             }
+         }
+ 
++        // Hover and press: the M3 state layer, the content colour at 8% and 10% over
++        // whatever is under it. Over the active pill that is the pill's own content
++        // colour, so the pill shows through.
+         Rectangle {
+             id: hoverIndicator
+             z: 2
+@@ -331,35 +409,47 @@ Item {
+             anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
+ 
+             readonly property int hoverSlot: interactionMouseArea.hoverSlot
+-            readonly property Item hoverItem: hoverSlot >= 0 ? root.slotItem(hoverSlot) : null
+-            readonly property real margin: root.iconBoxWrapperSize * 0.05
++            readonly property bool onActive: hoverSlot >= 0 && hoverSlot === root.activeSlot
++            readonly property bool pressed: interactionMouseArea.pressed
+ 
+-            property real indicatorPosition: {
+-                if (!hoverItem)
+-                    return 0;
+-                return (root.vertical ? contentLayout.y + hoverItem.y : contentLayout.x + hoverItem.x) + margin;
++            radius: Appearance.rounding.full
++            color: ColorUtils.transparentize(onActive ? widgetPalette.colOnBackground : Appearance.colors.colOnLayer2,
++                pressed ? 0.90 : 0.92)
++            // Driven by the fade, so the exit plays; `visible` follows it.
++            opacity: interactionMouseArea.containsMouse && hoverSlot >= 0 ? 1 : 0
++            visible: opacity > 0
++
++            Behavior on color {
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(hoverIndicator)
++            }
++            Behavior on opacity {
++                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(hoverIndicator)
+             }
+-            property real indicatorLength: root.slotLength(hoverSlot) - margin * 2
+ 
+-            color: "transparent"
+-            radius: Appearance.rounding.full
+-            visible: interactionMouseArea.containsMouse && hoverItem !== null
++            // On the active workspace the film takes the pill's own inset, so no rim shows.
++            readonly property real hoverInset: onActive ? activeIndicator.visualInset : root.iconBoxWrapperSize * 0.05
++            readonly property int hoverVisibleSlot: root.slotsBefore(Math.max(0, hoverSlot))
++
++            property real indicatorPosition: root.slotEdge(hoverVisibleSlot) + hoverInset
++            property real indicatorLength: Math.max(0, root.slotSize(hoverVisibleSlot) - hoverInset * 2)
+ 
+             x: root.vertical ? 0 : indicatorPosition
+             y: root.vertical ? indicatorPosition : 0
+             implicitWidth: root.vertical ? root.individualIconBoxHeight : indicatorLength
+             implicitHeight: root.vertical ? indicatorLength : root.individualIconBoxHeight
+ 
+-            // Jump to the first slot hovered, then glide between slots. NOTE: still no unhover animation.
++            // Jump to the first slot hovered, then glide between slots.
++            property bool wasVisible: false
+             onVisibleChanged: {
+-                if (!visible)
+-                    return;
+-                positionBehavior.enabled = false;
+-                lengthBehavior.enabled = false;
+-                Qt.callLater(() => {
+-                    positionBehavior.enabled = true;
+-                    lengthBehavior.enabled = true;
+-                });
++                if (visible && !wasVisible) {
++                    positionBehavior.enabled = false;
++                    lengthBehavior.enabled = false;
++                    Qt.callLater(() => {
++                        positionBehavior.enabled = true;
++                        lengthBehavior.enabled = true;
++                    });
++                }
++                wasVisible = visible;
+             }
+ 
+             Behavior on indicatorPosition {
+@@ -370,10 +460,6 @@ Item {
+                 id: lengthBehavior
+                 animation: Appearance.animation.elementMove.numberAnimation.createObject(hoverIndicator)
+             }
+-
+-            HoverOverlay {
+-                hover: interactionMouseArea.containsMouse
+-            }
+         }
+ 
+         MouseArea {
+@@ -390,7 +476,7 @@ Item {
+                 let last = -1;
+                 for (let i = 0; i < root.slotCount; i++) {
+                     const item = root.slotItem(i);
+-                    if (!item || !item.visible)
++                    if (!item || !root.isSlotVisible(i))
+                         continue;
+                     last = i;
+                     const end = root.vertical ? item.y + item.height : item.x + item.width;
+@@ -421,7 +507,7 @@ Item {
+             id: occupiedIndicatorsBg
+             anchors.fill: occupiedIndicatorsLayout
+             contentLayer: StyledRectangle.ContentLayer.Group
+-            color: ColorUtils.transparentize(widgetPalette.colContainer, 0.4)
++            color: root.colOccupied
+             visible: false
+         }
+ 
+@@ -435,7 +521,7 @@ Item {
+             columns: root.vertical ? 1 : 99
+             rows: root.vertical ? 99 : 1
+ 
+-            layer.enabled: true
++            layer.enabled: root.drawOccupied
+             visible: false
+ 
+             Repeater {
+@@ -444,7 +530,6 @@ Item {
+                     id: wsBg
+                     Layout.alignment: Qt.AlignCenter
+ 
+-                    readonly property int wsId: root.idAt(index)
+                     readonly property bool wsVisible: root.isSlotVisible(index)
+                     // The active workspace carries its own indicator, so it breaks the run.
+                     function occupiedAt(slot) {
+@@ -457,7 +542,7 @@ Item {
+                     readonly property real itemSize: {
+                         const item = root.slotItem(index);
+                         if (!item)
+-                            return root.iconBoxWrapperSize;
++                            return root.slotMinLength;
+                         return root.vertical ? item.height : item.width;
+                     }
+ 
+@@ -478,7 +563,7 @@ Item {
+                         }
+                         property real undirectionalOffset: {
+                             if (!wsBg.currentOccupied)
+-                                return 0.5 * root.iconBoxWrapperSize;
++                                return 0.5 * wsBg.itemSize;
+                             return wsBg.previousOccupied ? -stretchAmount : 0;
+                         }
+ 
+@@ -505,6 +590,7 @@ Item {
+ 
+         MultiEffect {
+             z: 1
++            visible: root.drawOccupied
+             anchors.centerIn: parent
+             implicitWidth: occupiedIndicatorsLayout.implicitWidth
+             implicitHeight: occupiedIndicatorsLayout.implicitHeight
+@@ -535,20 +621,21 @@ Item {
+ 
+                     readonly property int wsId: root.idAt(index)
+                     readonly property bool isShowingScratchpad: root.scratchpadOpen && index === root.activeSlot
++                    readonly property bool hasIcons: layout.implicitWidth > 0
+ 
+                     visible: root.isSlotVisible(index)
+                     implicitWidth: root.vertical
+                         ? root.iconBoxWrapperSize
+-                        : Math.max(layout.implicitWidth + 8, root.iconBoxWrapperSize)
++                        : Math.max(layout.implicitWidth + 8, root.slotMinLength)
+                     implicitHeight: root.vertical
+-                        ? Math.max(layout.implicitHeight + 8, root.iconBoxWrapperSize)
++                        ? Math.max(layout.implicitHeight + 8, root.slotMinLength)
+                         : root.iconBoxWrapperSize
+ 
+                     Behavior on implicitWidth {
+-                        animation: Appearance.animation.barResize.numberAnimation.createObject(this)
++                        animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+                     }
+                     Behavior on implicitHeight {
+-                        animation: Appearance.animation.barResize.numberAnimation.createObject(this)
++                        animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+                     }
+ 
+                     Item {
+@@ -567,23 +654,38 @@ Item {
+                             workspaceValue: background.wsId
+                             isActive: index === root.activeSlot
+                             isOccupied: root.isOccupied(index)
+-                            // A dot only where no icon sits over it.
+-                            visible: layout.implicitHeight + 8 < root.iconBoxWrapperSize
+-                                || Config.options.bar.workspaces.alwaysShowNumbers
+-                                || wsModel.numbersByInteraction
++                            hasIcons: background.hasIcons
+                         }
+ 
+-                        GridLayout {
+-                            id: layout
++                        Item {
++                            id: iconSurface
+                             anchors.centerIn: parent
+-                            columnSpacing: 0
+-                            rowSpacing: 0
+-                            columns: root.vertical ? 1 : 99
+-                            rows: root.vertical ? 99 : 1
+-
+-                            Repeater {
+-                                model: root.showIcons ? (wsModel.windows[background.wsId] ?? root.noWindows) : root.noWindows
+-                                delegate: WindowIcon {}
++                            // 8px spare on every side for the held icons' corner badges,
++                            // which the layer below would otherwise crop.
++                            width: layout.implicitWidth + 16
++                            height: layout.implicitHeight + 16
++
++                            // One desaturate-and-tint for every icon in the workspace, not
++                            // two effects per icon inside the repeated delegate.
++                            layer.enabled: root.cfg.monochromeIcons && background.hasIcons
++                            layer.effect: MultiEffect {
++                                saturation: -0.8
++                                colorization: 0.1
++                                colorizationColor: Appearance.colors.colOnLayer1
++                            }
++
++                            GridLayout {
++                                id: layout
++                                anchors.centerIn: parent
++                                columnSpacing: 0
++                                rowSpacing: 0
++                                columns: root.vertical ? 1 : 99
++                                rows: root.vertical ? 99 : 1
++
++                                Repeater {
++                                    model: root.showIcons ? (wsModel.windows[background.wsId] ?? root.noWindows) : root.noWindows
++                                    delegate: WindowIcon {}
++                                }
+                             }
+                         }
+                     }
+@@ -680,14 +782,9 @@ Item {
+         width: root.individualIconBoxHeight
+         height: root.individualIconBoxHeight
+ 
+-        layer.enabled: enableShapeMask
+-        layer.effect: OpacityMask {
+-            maskSource: iconMask
+-        }
+-
+         MaterialShape {
+             id: iconMask
+-            anchors.fill: parent
++            anchors.fill: mainAppIcon
+             shapeString: Config.options.appearance.icons.shapeMask
+             visible: false
+         }
+@@ -697,29 +794,33 @@ Item {
+             anchors {
+                 left: parent.left
+                 top: parent.top
+-                leftMargin: wsModel.numbersByInteraction ? 15 : 2
+-                topMargin: wsModel.numbersByInteraction ? 15 : 2
++                // Super held: tucked into the slot's corner, small, beside the number.
++                leftMargin: wsModel.numbersByInteraction ? root.iconBoxWrapperSize - root.heldIconSize : 2
++                topMargin: wsModel.numbersByInteraction ? root.iconBoxWrapperSize - root.heldIconSize : 2
+             }
+             source: iconContainer.modelData.icon
+-            implicitSize: iconContainer.baseIconSize * (wsModel.numbersByInteraction ? 1 / 1.5 : 1)
++            // Shrinks by scale, not size: a size change would decode the icon again on
++            // every frame of the morph.
++            implicitSize: iconContainer.baseIconSize
++            transformOrigin: Item.TopLeft
++            scale: wsModel.numbersByInteraction ? root.heldIconSize / iconContainer.baseIconSize : 1
+ 
+             // Force reload when the icon theme regenerates; decode at the stable
+-            // base size so hover animations don't re-decode every frame. Resolved
+-            // on this thread: the shared icon loader is not safe to read from Qt's
+-            // image thread while the theme is changing under it.
++            // base size. Resolved on this thread: the shared icon loader is not safe
++            // to read from Qt's image thread while the theme is changing under it.
+             asynchronous: false
+             backer.cache: false
+             backer.sourceSize: Qt.size(iconContainer.baseIconSize + TaskbarApps.iconThemeRevision,
+                 iconContainer.baseIconSize + TaskbarApps.iconThemeRevision)
+ 
+             Behavior on anchors.leftMargin {
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                NumbersMorph {}
+             }
+             Behavior on anchors.topMargin {
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                NumbersMorph {}
+             }
+-            Behavior on implicitSize {
+-                animation: Appearance.animation.barResize.numberAnimation.createObject(this)
++            Behavior on scale {
++                NumbersMorph {}
+             }
+ 
+             layer.enabled: iconContainer.enableShapeMask
+@@ -727,85 +828,70 @@ Item {
+                 maskSource: iconMask
+             }
+         }
+-
+-        Loader {
+-            active: Config.options.bar.workspaces.monochromeIcons
+-            anchors.fill: mainAppIcon
+-            sourceComponent: Item {
+-                Desaturate {
+-                    id: desaturatedIcon
+-                    visible: false
+-                    anchors.fill: parent
+-                    source: mainAppIcon
+-                    desaturation: 0.8
+-                    layer.enabled: iconContainer.enableShapeMask
+-                    layer.effect: OpacityMask {
+-                        maskSource: iconMask
+-                    }
+-                }
+-                ColorOverlay {
+-                    anchors.fill: desaturatedIcon
+-                    source: desaturatedIcon
+-                    color: ColorUtils.transparentize(widgetPalette.colBackground, Config.options.appearance.iconTintPercentage)
+-                }
+-            }
+-        }
+-    }
+-
+-    component HoverOverlay: Rectangle {
+-        property bool hover: false
+-
+-        anchors.fill: parent
+-        color: widgetPalette.colBackground
+-        radius: Appearance.rounding.full
+-        opacity: hover ? 0.1 : 0
+-
+-        Behavior on color {
+-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+-        }
+-        Behavior on opacity {
+-            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-        }
+     }
+ 
+     component WorkspaceBackgroundIndicator: Rectangle {
+         property int workspaceValue
+         property bool isActive
+         property bool isOccupied
+-        readonly property bool showNumbers: wsModel.showNumbers
++        // A workspace showing app icons has no dot, and its number only while Super is held.
++        property bool hasIcons
++        readonly property bool showNumbers: wsModel.numbersByInteraction || (wsModel.showNumbers && !hasIcons)
+         readonly property color indColor: {
+             if (isActive)
+                 return widgetPalette.colOnBackground;
+             if (isOccupied)
+-                return widgetPalette.colOnContainer;
+-            return ColorUtils.transparentize(widgetPalette.colOnContainer, 0.45);
++                return root.colOnOccupied;
++            return Appearance.colors.colOnLayer1Inactive;
+         }
+ 
+         anchors.centerIn: parent
+         width: root.workspaceDotSize
+         height: width
+         radius: width / 2
+-        color: showNumbers ? "transparent" : indColor
++        // Held visible until the number has faded: hiding on release cut it in one frame.
++        visible: !hasIcons || numberText.opacity > 0
++        color: !showNumbers && !hasIcons ? indColor : "transparent"
+ 
+         Behavior on color {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+ 
+         StyledText {
++            id: numberText
+             anchors.centerIn: parent
+             opacity: parent.showNumbers ? 1 : 0
+             text: wsModel.labelFor(parent.workspaceValue)
+-            font.weight: Font.Black
+             horizontalAlignment: Text.AlignHCenter
+             verticalAlignment: Text.AlignVCenter
+             elide: Text.ElideRight
+             color: parent.indColor
++            // Regular leaves StyledText's own axes alone; a heavier weight sets the
++            // variable axis too, which an explicit wght would otherwise override.
++            font.weight: root.numberWeight
++            font.variableAxes: {
++                const base = numberText.shouldUseNumberFont ? ({}) : Appearance.font.variableAxes.main;
++                if (root.numberWeight === Font.Normal)
++                    return base;
++                return Object.assign({}, base, { "wght": root.numberWeight });
++            }
++            // Pops in on the morph's spring. On the way out it only fades, and shrinks
++            // once invisible: the spring would carry it past 0 and mirror the glyph.
++            scale: parent.showNumbers || opacity > 0 ? 1 : 0
+ 
+             Behavior on color {
+                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+             }
++            // Opacity is an effect: fast effects both ways, never the overshooting spatial spec.
+             Behavior on opacity {
+-                animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(this)
++                NumberAnimation {
++                    duration: Appearance.animationCurves.expressiveFastEffectsDuration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                }
++            }
++            Behavior on scale {
++                NumbersMorph {}
+             }
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/WorkspacesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/WorkspacesConfig.qml
+index 95d9e77ccaa261a54461d14eeb7cc09c5da70f9b..6178f9d4f5c3642a6cf410476f399303f2862117 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/WorkspacesConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/WorkspacesConfig.qml
+@@ -27,6 +27,7 @@ Item {
+     readonly property var cfg: Config.options.bar.workspaces
+     readonly property bool showIcons: workspacesRoot.cfg.showAppIcons
+     readonly property bool dockStyle: Config.options.bar.styles.workspaces === "dock"
++    readonly property bool defaultStyle: (Config.options.bar.styles.workspaces ?? "default") === "default"
+ 
+     property alias contentY: page.contentY
+     property alias activeSubPage: subPageOverlay.activeSubPage
+@@ -171,7 +172,10 @@ Item {
+                 implicitHeight: countFlow.implicitHeight
+ 
+                 readonly property int fits: Math.max(1, Math.floor((width + workspacesRoot.tileGap) / (workspacesRoot.countMin + workspacesRoot.tileGap)))
+-                readonly property int columns: fits >= 3 ? 3 : 1
++                readonly property int cardCount: workspacesRoot.defaultStyle ? 4 : 3
++                // Never a lone card on its own row: four go 4, 2 + 2 or a column.
++                readonly property int columns: fits >= counts.cardCount ? counts.cardCount
++                    : (counts.cardCount === 4 && fits >= 2) ? 2 : 1
+                 readonly property int cardWidth: Math.floor((width - workspacesRoot.tileGap * (columns - 1)) / columns)
+ 
+                 Flow {
+@@ -221,12 +225,29 @@ Item {
+                         stepSize: 50
+                         onMoved: next => workspacesRoot.cfg.showNumberDelay = next
+                     }
++
++                    WorkspacesCountCard {
++                        width: counts.cardWidth
++                        visible: workspacesRoot.defaultStyle
++                        symbol: "space_bar"
++                        shape: MaterialShape.Shape.Pill
++                        title: Translation.tr("Spacing")
++                        hint: Translation.tr("Room each workspace takes")
++                        unit: Translation.tr("px")
++                        visual: "bar"
++                        value: workspacesRoot.cfg.slotSize
++                        from: 22
++                        to: 40
++                        stepSize: 2
++                        onMoved: next => workspacesRoot.cfg.slotSize = next
++                    }
+                 }
+             }
+         }
+ 
++        // The default style tints with a fixed desaturate; the dock style reads this.
+         ContentSection {
+-            visible: workspacesRoot.showIcons && workspacesRoot.cfg.monochromeIcons
++            visible: workspacesRoot.dockStyle && workspacesRoot.showIcons && workspacesRoot.cfg.monochromeIcons
+             title: Translation.tr("App icon tint")
+             icon: "humidity_percentage"
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
+index 0868bbb0aa1a090b7efe3ed4faf314bfa3c4f95b..b93116e4215c1a8ee973573eb1e59e11e4209393 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
+@@ -37,6 +37,56 @@ ColumnLayout {
+             currentValue: Config.options.bar.workspaces.colorMode
+             onSelected: newValue => Config.options.bar.workspaces.colorMode = String(newValue)
+         }
++
++        ContentSubsection {
++            title: Translation.tr("Occupied workspaces")
++            icon: "format_color_fill"
++
++            ConfigSelectionArray {
++                currentValue: Config.options.bar.workspaces.occupiedColor
++                onSelected: newValue => Config.options.bar.workspaces.occupiedColor = String(newValue)
++                options: [
++                    { displayName: Translation.tr("Secondary container"), icon: "layers", value: "secondaryContainer" },
++                    { displayName: Translation.tr("Colour treatment"), icon: "palette", value: "palette" },
++                    { displayName: Translation.tr("No fill"), icon: "format_color_reset", value: "none" }
++                ]
++            }
++        }
++
++        ContentSubsection {
++            title: Translation.tr("Number weight")
++            icon: "format_bold"
++
++            ConfigSelectionArray {
++                currentValue: Config.options.bar.workspaces.numberWeight
++                onSelected: newValue => Config.options.bar.workspaces.numberWeight = Number(newValue)
++                options: [
++                    { displayName: Translation.tr("Regular"), icon: "text_fields", value: 400 },
++                    { displayName: Translation.tr("Medium"), icon: "format_size", value: 500 },
++                    { displayName: Translation.tr("Bold"), icon: "format_bold", value: 700 },
++                    { displayName: Translation.tr("Black"), icon: "line_weight", value: 900 }
++                ]
++            }
++        }
++
++        ConfigSlider {
++            buttonIcon: "opacity"
++            text: Translation.tr("Active indicator opacity")
++            value: Config.options.bar.workspaces.activeIndicatorOpacity / 100
++            onMoved: Config.options.bar.workspaces.activeIndicatorOpacity = Math.round(value * 100)
++        }
++
++        ConfigSpinBox {
++            icon: "space_bar"
++            text: Translation.tr("Workspace spacing (px)")
++            value: Config.options.bar.workspaces.slotSize
++            from: 22
++            to: 40
++            stepSize: 2
++            onValueChanged: {
++                Config.options.bar.workspaces.slotSize = value;
++            }
++        }
+     }
+ 
+     ContentSection {
+@@ -88,7 +138,7 @@ ColumnLayout {
+         }
+ 
+         ConfigSlider {
+-            visible: Config.options.bar.workspaces.showAppIcons
++            visible: Config.options.bar.workspaces.showAppIcons && Config.options.bar.styles.workspaces === "dock"
+             buttonIcon: "humidity_percentage"
+             text: Translation.tr("Tint (%)")
+             value: Config.options.appearance.iconTintPercentage ?? 0.6
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
+index e7e1c438e66871456553afc95a76720ede6e4506..54861eb9f7cf531e59c9ffcd309b514e4cc0ff4b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
+@@ -11,7 +11,8 @@ import "WorkspaceShapes.js" as Shapes
+ /**
+  * What marks the workspace you are on. The three booleans behind it (material shape,
+  * random shape, direction arrow) are mutually exclusive in the widget, so the page
+- * shows them as one choice of four; the track under it plays the chosen behaviour.
++ * shows them as one choice of four; the track under it plays the chosen behaviour,
++ * at the opacity the slider under it sets.
+  */
+ WorkspacesPane {
+     id: root
+@@ -100,6 +101,14 @@ WorkspacesPane {
+         }
+     }
+ 
++    ConfigSlider {
++        Layout.fillWidth: true
++        buttonIcon: "opacity"
++        text: Translation.tr("Opacity")
++        value: root.cfg.activeIndicatorOpacity / 100
++        onMoved: root.cfg.activeIndicatorOpacity = Math.round(value * 100)
++    }
++
+     WorkspacesReveal {
+         Layout.fillWidth: true
+         open: root.shapePicking
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesNumeralPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesNumeralPane.qml
+index 2085428e705b008ed344e852b2e9dd13926a95ab..9da42f0b078b8b415729f2877a8bb86d1a4ef8d7 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesNumeralPane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesNumeralPane.qml
+@@ -5,12 +5,14 @@ import QtQuick.Layouts
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
++import qs.modules.settings.configs.island
+ import "WorkspaceNumerals.js" as Numerals
+ import "WorkspacesGrid.js" as GridMath
+ 
+ /**
+  * The glyphs a workspace is numbered with. Pure type: each card sets the same five
+- * sample ids (1 to 5) in its own numerals, and the chosen one grows heavier.
++ * sample ids (1 to 5) in its own numerals, and the chosen one grows heavier. Under
++ * them, the weight the default style draws its numbers in.
+  */
+ WorkspacesPane {
+     id: root
+@@ -19,6 +21,7 @@ WorkspacesPane {
+     readonly property real minCell: 132
+     readonly property real cardHeight: 96
+     readonly property real cardPadding: 14
++    readonly property real captionSpacing: 8
+     readonly property real sampleSize: Appearance.font.pixelSize.large
+     readonly property var axesIdle: ({ "wght": 640, "wdth": 100, "ROND": 100 })
+     readonly property var axesChosen: ({ "wght": 820, "wdth": 90, "ROND": 100 })
+@@ -36,11 +39,22 @@ WorkspacesPane {
+     readonly property var currentEntry: root.systems.find(entry => entry.id === root.currentId) ?? null
+     readonly property var hoveredEntry: root.systems.find(entry => entry.id === root.hoveredId) ?? null
+ 
++    readonly property var weights: [
++        { "value": "400", "label": Translation.tr("Regular"), "icon": "text_fields" },
++        { "value": "500", "label": Translation.tr("Medium"), "icon": "format_size" },
++        { "value": "700", "label": Translation.tr("Bold"), "icon": "format_bold" },
++        { "value": "900", "label": Translation.tr("Black"), "icon": "line_weight" }
++    ]
++    readonly property string currentWeight: String(Config.options.bar.workspaces.numberWeight ?? 400)
++    readonly property var currentWeightEntry: root.weights.find(entry => entry.value === root.currentWeight) ?? root.weights[0]
++    readonly property bool weightApplies: (Config.options.bar.styles.workspaces ?? "default") === "default"
++
+     symbol: "pin"
+     title: Translation.tr("Numerals")
+     engaged: root.hoveredId.length > 0
+     subtitle: root.hoveredEntry ? root.hoveredEntry.label
+-        : root.currentEntry ? root.currentEntry.label : Translation.tr("Custom")
++        : (root.currentEntry ? root.currentEntry.label : Translation.tr("Custom"))
++            + (root.weightApplies ? " · " + root.currentWeightEntry.label : "")
+ 
+     Item {
+         id: grid
+@@ -131,4 +145,24 @@ WorkspacesPane {
+             }
+         }
+     }
++
++    ColumnLayout {
++        Layout.fillWidth: true
++        visible: root.weightApplies
++        spacing: root.captionSpacing
++
++        StyledText {
++            text: Translation.tr("Weight")
++            font.pixelSize: Appearance.font.pixelSize.smaller
++            font.weight: Font.Bold
++            color: Appearance.colors.colSubtext
++        }
++
++        IslandSegmentedToggle {
++            Layout.fillWidth: true
++            options: root.weights
++            currentValue: root.currentWeight
++            onSelected: value => Config.options.bar.workspaces.numberWeight = parseInt(value)
++        }
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesStylePane.qml b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesStylePane.qml
+index 7b5c2a14eec507385a4238af230bdaac8c1fc2d1..cef13ee6c86002e2fa345c1156478a8939da76a4 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesStylePane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesStylePane.qml
+@@ -10,8 +10,9 @@ import "WorkspacesGrid.js" as GridMath
+ 
+ /**
+  * The workspace widget's look: five styles as cards (hovering one tries it on the
+- * stage above, through `tried`) and the colour treatment as swatches that pair the
+- * indicator's fill with its text, the way the bar will draw them.
++ * stage above, through `tried`), the colour treatment as swatches that pair the
++ * indicator's fill with its text, the way the bar will draw them, and the fill under
++ * occupied workspaces (the default style's).
+  */
+ WorkspacesPane {
+     id: root
+@@ -24,10 +25,12 @@ WorkspacesPane {
+     readonly property real swatchHeight: 72
+     readonly property real swatchSize: 34
+     readonly property real captionSpacing: 8
++    readonly property real barInset: 4
+ 
+     /** The style under the pointer, "" when none. */
+     property string tried: ""
+     property string hoveredColor: ""
++    property string hoveredOccupied: ""
+ 
+     readonly property var styles: [
+         { "value": "default", "label": Translation.tr("Default"), "symbol": "workspaces", "shape": "Cookie9Sided",
+@@ -54,17 +57,26 @@ WorkspacesPane {
+         { "value": "neutralContainer", "label": Translation.tr("Neutral container") }
+     ]
+ 
++    readonly property var occupiedFills: [
++        { "value": "secondaryContainer", "label": Translation.tr("Occupied in secondary container") },
++        { "value": "palette", "label": Translation.tr("Occupied in the colour treatment") },
++        { "value": "none", "label": Translation.tr("Occupied unfilled") }
++    ]
++
+     readonly property string currentStyle: Config.options.bar.styles.workspaces ?? "default"
+     readonly property var currentStyleEntry: root.styles.find(entry => entry.value === root.currentStyle) ?? root.styles[0]
+     readonly property var triedEntry: root.styles.find(entry => entry.value === root.tried) ?? null
+     readonly property var hoveredColorEntry: root.colors.find(entry => entry.value === root.hoveredColor) ?? null
+     readonly property var currentColorEntry: root.colors.find(entry => entry.value === currentPalette.effectiveMode) ?? root.colors[0]
++    readonly property string currentOccupied: Config.options.bar.workspaces.occupiedColor ?? "secondaryContainer"
++    readonly property var hoveredOccupiedEntry: root.occupiedFills.find(entry => entry.value === root.hoveredOccupied) ?? null
+ 
+     symbol: "style"
+     title: Translation.tr("Style")
+-    engaged: root.tried.length > 0 || root.hoveredColor.length > 0
++    engaged: root.tried.length > 0 || root.hoveredColor.length > 0 || root.hoveredOccupied.length > 0
+     subtitle: root.triedEntry ? root.triedEntry.label + " · " + root.triedEntry.line
+         : root.hoveredColorEntry ? root.hoveredColorEntry.label
++        : root.hoveredOccupiedEntry ? root.hoveredOccupiedEntry.label
+         : root.currentStyleEntry.label + " · " + root.currentColorEntry.label
+ 
+     BarWidgetPalette {
+@@ -130,6 +142,43 @@ WorkspacesPane {
+         }
+     }
+ 
++    // Only the default style draws occupied runs this way.
++    ColumnLayout {
++        Layout.fillWidth: true
++        visible: root.currentStyle === "default"
++        spacing: root.captionSpacing
++
++        StyledText {
++            text: Translation.tr("Occupied workspaces")
++            font.pixelSize: Appearance.font.pixelSize.smaller
++            font.weight: Font.Bold
++            color: Appearance.colors.colSubtext
++        }
++
++        Item {
++            id: occupiedGrid
++            Layout.fillWidth: true
++            implicitHeight: GridMath.rowCount(root.occupiedFills.length, occupiedGrid.cols) * (root.swatchHeight + root.gap) - root.gap
++
++            readonly property int cols: GridMath.columns(root.occupiedFills.length, occupiedGrid.width, root.gap, root.swatchMinCell)
++
++            Flow {
++                width: parent.width
++                spacing: root.gap
++
++                Repeater {
++                    model: root.occupiedFills
++                    delegate: OccupiedSwatch {
++                        required property var modelData
++                        required property int index
++                        entry: modelData
++                        width: GridMath.cellWidth(index, root.occupiedFills.length, occupiedGrid.width, root.gap, occupiedGrid.cols)
++                    }
++                }
++            }
++        }
++    }
++
+     component StyleCard: RippleButton {
+         id: card
+ 
+@@ -259,4 +308,69 @@ WorkspacesPane {
+             }
+         }
+     }
++
++    // A run of two occupied workspaces, filled the way the bar fills it.
++    component OccupiedSwatch: RippleButton {
++        id: occupiedSwatch
++
++        required property var entry
++        readonly property bool chosen: root.currentOccupied === occupiedSwatch.entry.value
++        readonly property color colFill: occupiedSwatch.entry.value === "palette"
++            ? ColorUtils.transparentize(currentPalette.colContainer, 0.4)
++            : occupiedSwatch.entry.value === "none" ? "transparent"
++            : ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.4)
++        readonly property color colOnFill: occupiedSwatch.entry.value === "palette" ? currentPalette.colOnContainer
++            : occupiedSwatch.entry.value === "none" ? Appearance.colors.colOnLayer2
++            : Appearance.colors.colOnSecondaryContainer
++
++        height: root.swatchHeight
++        toggled: occupiedSwatch.chosen
++        buttonRadius: occupiedSwatch.chosen ? Appearance.rounding.verylarge : Appearance.rounding.normal
++        buttonRadiusPressed: Appearance.rounding.small
++        colBackground: Appearance.colors.colLayer2
++        colBackgroundHover: Appearance.colors.colLayer2Hover
++        colBackgroundActive: Appearance.colors.colLayer2Active
++        colRipple: Appearance.colors.colLayer2Active
++        colBackgroundToggled: Appearance.colors.colSecondaryContainer
++        colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
++        colBackgroundToggledActive: Appearance.colors.colSecondaryContainerActive
++        colRippleToggled: Appearance.colors.colSecondaryContainerActive
++        onClicked: Config.options.bar.workspaces.occupiedColor = occupiedSwatch.entry.value
++        onHoveredChanged: {
++            if (occupiedSwatch.hovered)
++                root.hoveredOccupied = occupiedSwatch.entry.value;
++            else if (root.hoveredOccupied === occupiedSwatch.entry.value)
++                root.hoveredOccupied = "";
++        }
++
++        // A bit of the bar: its pill, and on it the run inset as the bar insets it.
++        contentItem: Item {
++            Rectangle {
++                id: barPill
++                anchors.centerIn: parent
++                implicitWidth: root.swatchSize * 2
++                implicitHeight: root.swatchSize
++                radius: Appearance.rounding.full
++                color: Appearance.colors.colLayer2
++
++                Rectangle {
++                    anchors {
++                        fill: parent
++                        margins: root.barInset
++                    }
++                    radius: Appearance.rounding.full
++                    color: occupiedSwatch.colFill
++                }
++
++                MaterialSymbol {
++                    anchors.centerIn: parent
++                    text: occupiedSwatch.chosen ? "check"
++                        : occupiedSwatch.entry.value === "none" ? "format_color_reset" : ""
++                    iconSize: Appearance.font.pixelSize.large
++                    fill: 1
++                    color: occupiedSwatch.colOnFill
++                }
++            }
++        }
++    }
+ }

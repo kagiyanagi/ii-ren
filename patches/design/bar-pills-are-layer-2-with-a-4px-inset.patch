@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 01:33:20 +0530
+Subject: [PATCH] design: bar pills are layer 2 with a 4px inset
+
+- The Pills group style draws surfaceContainer (colLayer2), not surfaceContainerLow,
+  as ii-ren's bar did; Island keeps layer 1
+- Group padding 5 -> 4 for every widget, legacy's inset
+---
+ dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml   | 2 +-
+ .../.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml | 2 +-
+ .../quickshell/ii/modules/ii/bar/groups/BarGroupTheme.qml    | 5 ++++-
+ 3 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+index 433c23aa757d086a3ff830b576a4f70400409f4d..69dd4da4938ee878798c42bd8f7d09183d66ae9c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+@@ -702,7 +702,7 @@ Item {
+ 
+         readonly property bool itemIsVisible: rootItem.selfVisibleOrEditing && rootItem.loadedItemVisible
+         readonly property bool paddingless: !itemIsVisible || registry.isPaddingless(modelData.id, rootItem.isExpressive) || rootItem.isMaterial || (modelData.id === "music_player" && rootItem.widgetStyle === "neural" && rootItem.vertical)
+-        padding: paddingless ? 0 : 5
++        padding: paddingless ? 0 : 4
+         // A touch-first bar widens anything narrower than its plate. The widget itself
+         // keeps its size and the grid lays it out from the left, so all of that extra
+         // width used to land on its right and read as a margin on one side. It is split
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
+index ba8cdb48e59c57b904e790b51949bdb38db8d22f..1e780a7f0ff1c13bc07c24a4399e781b0f5acd20 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
+@@ -5,7 +5,7 @@ import QtQuick.Layouts
+ Item {
+     id: root
+     property bool vertical: false
+-    property real padding: 5
++    property real padding: 4
+     property real leftPadding: padding
+     property real rightPadding: padding
+     property real topPadding: padding
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroupTheme.qml b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroupTheme.qml
+index 765b0f7312520462caf185937f798c97bd16e3aa..64de2556875d9f2e55045163c015a86934695e48 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroupTheme.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroupTheme.qml
+@@ -45,7 +45,10 @@ QtObject {
+         if (Config.options.bar.expressiveColors) return activeTheme.componentBackground;
+         if (Config.options.bar.expressiveGroupColor && (barGroupStyle === 0 || barGroupStyle === 1))
+             return Appearance.colors.colPrimaryContainer;
+-        if (barGroupStyle === 0 || barGroupStyle === 1) return Appearance.colors.colLayer1;
++        // Pills are layer 2 (surfaceContainer), as ii-ren's bar drew them; on layer 1 they
++        // all but vanished against the bar on a dark scheme.
++        if (barGroupStyle === 0) return Appearance.colors.colLayer2;
++        if (barGroupStyle === 1) return Appearance.colors.colLayer1;
+         return "transparent";
+     }
+ 
