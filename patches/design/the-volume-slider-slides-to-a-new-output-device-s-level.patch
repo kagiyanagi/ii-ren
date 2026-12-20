@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:21:13 +0530
+Subject: [PATCH] design: the volume slider slides to a new output device's
+ level
+
+---
+ .../androidStyle/AndroidSliderWidgetBase.qml  | 10 +++++++++-
+ .../AndroidVolumeSliderToggle.qml             | 20 ++++++++++++++++++-
+ 2 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+index 8e3434d87cd0e96889972f0bdd852998b0863c8d..cbd08d112e7a0f381460095b5d6aa711b2abd77f 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+@@ -82,7 +82,15 @@ Item {
+         staggerRatio: 0.1
+     }
+ 
+-    property real currentSliderValue: root.sliderValue * entranceProgress.progress
++    // A subclass raises this around a jump the user did not drag (a new output device),
++    // so the level slides there instead of snapping. Off by default: keys stay instant.
++    property bool animateValueChange: false
++    property real shownSliderValue: root.sliderValue
++    Behavior on shownSliderValue {
++        enabled: root.animateValueChange && !root.sliderPressed
++        animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(root)
++    }
++    property real currentSliderValue: root.shownSliderValue * entranceProgress.progress
+     property int _activeValueAnimDuration: 0
+ 
+     property string tooltipText: ""
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+index f508ae7186a91f8dabb889d5815ecd961bad361d..cf331e0062be931d5c89824eb3485a8598ace212 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import Quickshell
+ import qs.services
++import qs.modules.common
+ 
+ AndroidSliderWidgetBase {
+     id: root
+@@ -15,7 +16,24 @@ AndroidSliderWidgetBase {
+         if (vol <= 0.66) return "volume_down";
+         return "volume_up";
+     }
+-    sliderValue: Number(Audio.sink?.audio?.volume ?? 0)
++    // Follows its own copy of the sink, swapped only after the slide is armed: a
++    // binding on Audio.sink could update before the Connections below runs.
++    property var shownSink: null
++    Component.onCompleted: root.shownSink = Audio.sink
++    sliderValue: Number(root.shownSink?.audio?.volume ?? 0)
++    Connections {
++        target: Audio
++        function onSinkChanged() {
++            root.animateValueChange = true;
++            root.shownSink = Audio.sink;
++            deviceSlide.restart();
++        }
++    }
++    Timer {
++        id: deviceSlide
++        interval: Appearance.animation.elementMoveSmall.duration
++        onTriggered: root.animateValueChange = false
++    }
+     // A drag ticks at a gentler pace than a key; see SoundService.volumeDragging.
+     onSliderPressedChanged: SoundService.volumeDragging = root.sliderPressed
+     Component.onDestruction: SoundService.volumeDragging = false // a drag cut off by unloading

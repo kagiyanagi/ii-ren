@@ -55,3 +55,4 @@ design/the-wi-fi-dialog-s-network-rows-are-pills.patch
 features/keep-awake-remembers-when-a-timed-session-began.patch
 design/the-keep-awake-dialog-has-one-switch-one-status-row-and-one.patch
 design/the-eye-protection-dialog-s-slider-cards-join-their-rows-und.patch
+design/the-volume-slider-slides-to-a-new-output-device-s-level.patch
