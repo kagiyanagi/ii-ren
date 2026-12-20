@@ -59,7 +59,7 @@ design/the-volume-and-mic-sliders-slide-to-a-new-device-s-level.patch
 fixes/the-tailscale-and-vpn-dialogs-stop-jumping-on-every-status-p.patch
 design/the-wi-fi-dialog-s-scan-bar-connected-row-and-networks-come.patch
 design/the-audio-dialog-s-media-card-app-rows-and-track-changes-com.patch
-design/the-wi-fi-and-bluetooth-tiles-readings-names-and-icon-change.patch
+design/the-wi-fi-and-bluetooth-tiles-names-and-icon-change-with-mot.patch
 design/the-volume-protection-warning-fades-in-and-out.patch
 design/a-tile-s-status-line-changes-with-motion.patch
 design/the-bar-s-tray-resizes-smoothly-and-a-new-icon-grows-in.patch
