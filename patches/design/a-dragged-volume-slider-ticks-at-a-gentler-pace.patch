@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 17:44:51 +0530
+Subject: [PATCH] design: a dragged volume slider ticks at a gentler pace
+
+- Back to back, a drag's ticks were a stream of blips: one every ~90 ms
+- While the sidebar volume slider is held, each tick is followed by half its length of silence: one every ~130 ms
+- The level let go at still ticks; keys and scrolling keep their pace
+---
+ .../quickToggles/androidStyle/AndroidSliderWidgetBase.qml   | 1 +
+ .../quickToggles/androidStyle/AndroidVolumeSliderToggle.qml | 3 +++
+ dots/.config/quickshell/ii/services/SoundService.qml        | 6 ++++++
+ 3 files changed, 10 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+index 017fd60ffd8de0e84d66bca950708737a37baaa6..9d9bf7f609577485bf45e7983216dd7a967826f0 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+@@ -90,6 +90,7 @@ Item {
+     property string materialSymbol: ""
+     property string secondaryMaterialSymbol: ""
+     property real sliderValue: 0
++    readonly property bool sliderPressed: quickSliderHorizontal.pressed
+     signal moved(real value)
+     
+     // For specific toggles to handle right-click actions if they want
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+index ee2eb830bff38103169e0df2e42a55c3e287779d..f508ae7186a91f8dabb889d5815ecd961bad361d 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+@@ -16,6 +16,9 @@ AndroidSliderWidgetBase {
+         return "volume_up";
+     }
+     sliderValue: Number(Audio.sink?.audio?.volume ?? 0)
++    // A drag ticks at a gentler pace than a key; see SoundService.volumeDragging.
++    onSliderPressedChanged: SoundService.volumeDragging = root.sliderPressed
++    Component.onDestruction: SoundService.volumeDragging = false // a drag cut off by unloading
+     onMoved: function(value) {
+         if (Audio.sink && Audio.sink.audio) {
+             Audio.sink.audio.volume = value;
+diff --git a/dots/.config/quickshell/ii/services/SoundService.qml b/dots/.config/quickshell/ii/services/SoundService.qml
+index 95e3a93d85290062f837a45d67960fb84e600d1e..851f59f32fc0f91a92557c11c1f7cc8d048afff4 100644
+--- a/dots/.config/quickshell/ii/services/SoundService.qml
++++ b/dots/.config/quickshell/ii/services/SoundService.qml
+@@ -173,6 +173,11 @@ Singleton {
+         root.playEvent("volumeChange", "audio-volume-change");
+     }
+ 
++    // A volume slider being dragged: the helper spaces its ticks out, since back to
++    // back a drag was a stream of blips. Keys and scrolling keep their pace.
++    property bool volumeDragging: false
++    onVolumeDraggingChanged: root._send(["drag", root.volumeDragging])
++
+     // ── The helper ────────────────────────────────────────────────────────
+     // A MediaPlayer opened a new stream per tick and was restarted on each step,
+     // so a held key or a fast slide chopped the ticks into an uneven flicker.
+@@ -205,6 +210,7 @@ Singleton {
+         onStarted: {
+             root._send(["volume", root.volume]);
+             root._send(["tick", root._tickFile]);
++            root._send(["drag", root.volumeDragging]);
+         }
+     }
+ 

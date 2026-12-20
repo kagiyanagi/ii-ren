@@ -8,6 +8,7 @@ plays sounds once more when it ends, at the level reached by then.
 
 Usage: player.py <shell pid> <cache dir>, then one JSON array per line on stdin:
   ["want", path...] / ["tick", path or ""] / ["play", "blip"|"event", path] / ["volume", 0..1]
+  ["drag", true|false]: a volume slider is held, so the ticks are spaced out (DRAG_SPACING)
 """
 import array
 import ctypes
@@ -131,6 +132,11 @@ mainloop = context = blip = None
 general = []
 levels = Levels()
 tick = None  # the tick's samples, or None while the shell wants no tick; read on the mainloop thread
+spaced = None  # the tick and DRAG_SPACING of its length in silence, played while dragging
+dragging = False
+# Back to back, a dragged slider's ticks were a stream of blips: one every ~90 ms. With this
+# much silence after each, one every ~130 ms (measured on a null sink, 2026-12-20).
+DRAG_SPACING = 0.5
 
 
 def done(op):
@@ -179,7 +185,7 @@ def on_sink(_ctx, info, eol, _userdata):
         return
     volume = info.contents.volume
     if levels.report(info.contents.index, max(volume.values[:volume.channels], default=0)) and tick:
-        blip.request(tick)
+        blip.request(spaced if dragging else tick)
 
 
 @EVENT_CB
@@ -291,7 +297,7 @@ def decode(path, cache_dir):
 
 
 def main():
-    global mainloop, context, blip, general
+    global mainloop, context, blip, general, dragging
     shell_pid, cache_dir = sys.argv[1], sys.argv[2]
     decoded = {}  # path -> raw samples at full level
     scaled = {}   # path -> (volume, samples at that volume)
@@ -312,10 +318,12 @@ def main():
         return pcm
 
     def set_tick():
-        global tick
+        global tick, spaced
         pcm = samples(tick_path) if tick_path else None  # decoded here, not on the mainloop thread
+        gap = bytes(int(len(pcm) * DRAG_SPACING) // FRAME * FRAME) if pcm else b""
         ml_lock(mainloop)
         tick = pcm
+        spaced = pcm + gap if pcm else None
         ml_unlock(mainloop)
 
     mainloop = ml_new()
@@ -354,6 +362,10 @@ def main():
             elif command == "tick":
                 tick_path = args[0] if args else ""
                 set_tick()
+            elif command == "drag":
+                ml_lock(mainloop)
+                dragging = bool(args[0])
+                ml_unlock(mainloop)
             elif command == "play":
                 name, path = args
                 pcm = samples(path)
