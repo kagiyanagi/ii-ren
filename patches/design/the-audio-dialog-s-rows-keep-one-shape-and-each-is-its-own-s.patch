@@ -1,0 +1,697 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:37:09 +0530
+Subject: [PATCH] design: the audio dialog's rows keep one shape and each is
+ its own slider
+
+- Devices are one run of rows; the playing one fills from its icon, no check circle
+- Multi-output is an icon toggle; a check per row appears only while it is on
+- The fill never shrinks past the icon zone, so no row needs an OpacityMask
+- "Output"/"Apps" headers; no apps is one line of text, not a placeholder
+- Motion on Appearance specs; hover/press/drag films on every row
+---
+ .../volumeMixer/VolumeDialogContent.qml       | 530 ++++++++----------
+ 1 file changed, 231 insertions(+), 299 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..8fda2867a4ea16ac15e8272f064a8a58cd16d266 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -226,15 +226,15 @@ StyledFlickable {
+                     font.pixelSize: Appearance.font.pixelSize.normal
+                     font.bold: true
+                     color: Appearance.colors.colSubtext
+-                    text: root.isSink ? Translation.tr("Device Output") : Translation.tr("Device Input")
++                    text: root.isSink ? Translation.tr("Output") : Translation.tr("Input")
+                 }
+ 
+                 SelectionGroupButton {
+                     visible: root.isSink && (root.devices.length >= 2 || Audio.multiOutputActive)
+                     leftmost: true
+                     rightmost: true
++                    horizontalPadding: verticalPadding
+                     buttonIcon: "speaker_group"
+-                    buttonText: Translation.tr("Multi-output")
+                     toggled: root.multiOutputMode
+                     onClicked: root.setMultiOutputMode(!root.multiOutputMode)
+ 
+@@ -291,19 +291,28 @@ StyledFlickable {
+         ColumnLayout {
+             Layout.fillWidth: true
+             spacing: 6
+-            visible: root.hasApps
+ 
+             StyledText {
+                 Layout.fillWidth: true
+                 font.pixelSize: Appearance.font.pixelSize.normal
+                 font.bold: true
+                 color: Appearance.colors.colSubtext
+-                text: root.isSink ? Translation.tr("Program Playback") : Translation.tr("Program Recording")
++                text: Translation.tr("Apps")
++            }
++
++            // A line, not a placeholder: the dialog is small (TASTE 6.2)
++            StyledText {
++                Layout.fillWidth: true
++                visible: !root.hasApps
++                font.pixelSize: Appearance.font.pixelSize.small
++                color: Appearance.colors.colSubtext
++                text: root.isSink ? Translation.tr("No apps are playing sound") : Translation.tr("No apps are recording")
+             }
+ 
+             ColumnLayout {
+                 Layout.fillWidth: true
+                 spacing: 4
++                visible: root.hasApps
+ 
+                 Repeater {
+                     model: ScriptModel {
+@@ -320,16 +329,66 @@ StyledFlickable {
+             }
+         }
+ 
+-        Item {
+-            Layout.fillWidth: true
+-            Layout.preferredHeight: 120
+-            visible: !root.hasApps
++    }
+ 
+-            PagePlaceholder {
+-                icon: "widgets"
+-                title: Translation.tr("No applications")
+-                shown: !root.hasApps
+-                shape: MaterialShape.Shape.Cookie7Sided
++    // A row's level, from its icon to the value. It never shrinks past the icon
++    // zone, so its left corners always fit and no row needs a mask; near the end
++    // its right corners shrink with the row's, staying inside the row's curve.
++    component LevelFill: Rectangle {
++        required property real rowWidth
++        required property real zone
++        required property real level
++        required property real rowTopRight
++        required property real rowBottomRight
++        readonly property real seam: Appearance.rounding.verysmall
++        anchors.left: parent.left
++        anchors.top: parent.top
++        anchors.bottom: parent.bottom
++        width: zone + Math.max(0, rowWidth - zone) * Math.max(0, Math.min(1, level))
++        topRightRadius: Math.max(seam, rowTopRight - (rowWidth - width))
++        bottomRightRadius: Math.max(seam, rowBottomRight - (rowWidth - width))
++    }
++
++    // Drawn twice per device row: on the track, and again inside the fill in its
++    // own colour, so a name the fill half covers reads on both.
++    component DeviceRowContent: Item {
++        required property var entry
++        required property color contentColor
++        required property color nameColor
++
++        RowLayout {
++            anchors.fill: parent
++            anchors.leftMargin: (parent.height - 24) / 2
++            anchors.rightMargin: 16
++            spacing: 12
++
++            MaterialSymbol {
++                Layout.preferredWidth: 24
++                horizontalAlignment: Text.AlignHCenter
++                text: entry.iconName
++                iconSize: 22
++                color: contentColor
++            }
++
++            StyledText {
++                Layout.fillWidth: true
++                elide: Text.ElideRight
++                font.pixelSize: Appearance.font.pixelSize.small
++                font.bold: entry.isActive
++                color: nameColor
++                text: Audio.friendlyDeviceName(entry.node)
++                opacity: entry.isActive && entry.dragging ? 0 : 1
++                Behavior on opacity {
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                }
++            }
++
++            MaterialSymbol {
++                visible: entry.multiMode
++                text: entry.isActive ? "check_circle" : "circle"
++                fill: entry.isActive ? 1 : 0
++                iconSize: 24
++                color: entry.isActive ? contentColor : Appearance.colors.colOutline
+             }
+         }
+     }
+@@ -350,254 +409,128 @@ StyledFlickable {
+ 
+         implicitHeight: 56
+         height: implicitHeight
+-        
++
+         readonly property bool isBlocked: node ? (root.unavailableDevices.indexOf(node.name) !== -1) : false
+-        opacity: isBlocked ? 0.45 : 1.0
+-        
++        opacity: isBlocked ? 0.4 : 1.0
+         Behavior on opacity {
+-            NumberAnimation {
+-                duration: 150
+-            }
++            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+         }
+ 
+         readonly property bool isActive: node ? root.activeDeviceNames.indexOf(node.name) !== -1 : false
+-
+-        readonly property bool isFirst: index === 0
+-        readonly property bool isLast: index === totalCount - 1
+-        readonly property bool isPrevActive: root.deviceActiveAt(index + 1)
+-        readonly property bool isNextActive: root.deviceActiveAt(index - 1)
+-
+-        readonly property real rFull: height / 2
+-        readonly property real rOuter: Appearance?.rounding?.large ?? 23
+-        readonly property real rInner: Appearance?.rounding?.verysmall ?? 4
+-
+-        readonly property real topLeftRadius: isActive ? rFull : (isNextActive ? rFull : (isFirst ? rOuter : rInner))
+-        readonly property real topRightRadius: isActive ? rFull : (isNextActive ? rFull : (isFirst ? rOuter : rInner))
+-        readonly property real bottomLeftRadius: isActive ? rFull : (isPrevActive ? rFull : (isLast ? rOuter : rInner))
+-        readonly property real bottomRightRadius: isActive ? rFull : (isPrevActive ? rFull : (isLast ? rOuter : rInner))
+-
+-        readonly property real checkmarkCircleWidth: 56
+-        readonly property real spacingBetween: 8
+-        readonly property real targetWidth: isActive ? (parent.width - checkmarkCircleWidth - spacingBetween) : parent.width
+-
+-        Rectangle {
+-            id: checkmarkCircle
+-            anchors.right: parent.right
+-            anchors.verticalCenter: parent.verticalCenter
+-            width: devEntry.isActive ? devEntry.checkmarkCircleWidth : 0
+-            height: devEntry.checkmarkCircleWidth
+-            radius: width / 2
+-            color: Appearance.colors.colSecondaryContainer
+-            opacity: devEntry.isActive ? 1.0 : 0.0
+-            scale: devEntry.isActive ? 1.0 : 0.0
+-            visible: width > 0
+-
+-            Behavior on width {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutQuad
+-                }
+-            }
+-            Behavior on opacity {
+-                NumberAnimation {
+-                    duration: 200
+-                }
+-            }
+-            Behavior on scale {
+-                NumberAnimation {
+-                    duration: 200
+-                    easing.type: Easing.OutBack
+-                }
+-            }
+-
+-            MaterialSymbol {
+-                anchors.centerIn: parent
+-                text: "check"
+-                iconSize: 32
+-                color: Appearance.colors.colPrimary
+-            }
+-
+-            MouseArea {
+-                anchors.fill: parent
+-                enabled: root.multiOutputMode && root.activeDeviceNames.length > 1
+-                cursorShape: Qt.PointingHandCursor
+-                onClicked: root.toggleMultiOutputMember(devEntry.node)
+-            }
++        readonly property bool multiMode: root.multiOutputMode
++        readonly property bool muted: node?.audio?.muted ?? false
++        readonly property real volume: node?.audio?.volume ?? 0
++        readonly property bool dragging: mainMouseArea.pressed && mainMouseArea.wasActiveOnPress
++
++        // One shape whichever device plays: a run of rows, its ends rounded
++        readonly property real rEnd: Appearance.rounding.large
++        readonly property real rSeam: Appearance.rounding.verysmall
++        readonly property real rTop: index === 0 ? rEnd : rSeam
++        readonly property real rBottom: index === totalCount - 1 ? rEnd : rSeam
++
++        readonly property color contentColor: isActive ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnSurface
++        readonly property string iconName: {
++            if (devEntry.muted)
++                return devEntry.isSink ? "volume_off" : "mic_off";
++            // Zero reads as muted. An unbound node reads 0 until it is ready.
++            const vol = devEntry.node?.ready ? devEntry.volume : 1;
++            if (vol === 0) return devEntry.isSink ? "volume_off" : "mic_off";
++            if (!devEntry.isSink) return "mic";
++            return vol <= 0.5 ? "volume_down" : "volume_up";
+         }
+ 
+         Rectangle {
+             id: mainRect
+-            anchors.left: parent.left
+-            anchors.verticalCenter: parent.verticalCenter
+-            width: devEntry.targetWidth
+-            height: parent.implicitHeight
+-            
+-            topLeftRadius: devEntry.topLeftRadius
+-            topRightRadius: devEntry.topRightRadius
+-            bottomLeftRadius: devEntry.bottomLeftRadius
+-            bottomRightRadius: devEntry.bottomRightRadius
+-            
+-            color: devEntry.isActive ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.35) : Appearance.colors.colSurfaceContainerHighest
+-
+-            Behavior on width {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutQuad
+-                }
+-            }
+-
+-            Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-
++            anchors.fill: parent
++            topLeftRadius: devEntry.rTop
++            topRightRadius: devEntry.rTop
++            bottomLeftRadius: devEntry.rBottom
++            bottomRightRadius: devEntry.rBottom
++            color: devEntry.isActive ? Appearance.colors.colSecondaryContainer : Appearance.colors.colSurfaceContainerHighest
+             Behavior on color {
+-                ColorAnimation {
+-                    duration: 200
+-                }
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+             }
+ 
+-            layer.enabled: true
+-            layer.samples: 8
+-            layer.smooth: true
+-            layer.effect: OpacityMask {
+-                maskSource: Rectangle {
+-                    width: mainRect.width
+-                    height: mainRect.height
+-                    topLeftRadius: mainRect.topLeftRadius
+-                    topRightRadius: mainRect.topRightRadius
+-                    bottomLeftRadius: mainRect.bottomLeftRadius
+-                    bottomRightRadius: mainRect.bottomRightRadius
+-                }
++            DeviceRowContent {
++                anchors.fill: parent
++                entry: devEntry
++                contentColor: devEntry.contentColor
++                nameColor: devEntry.muted && !devEntry.isActive ? Appearance.colors.colSubtext : devEntry.contentColor
+             }
+ 
+-            Rectangle {
++            LevelFill {
+                 id: fillRect
+-                anchors.left: parent.left
+-                anchors.top: parent.top
+-                anchors.bottom: parent.bottom
+-                // Fill follows the card's dynamic radius (same system as mainRect), not a
+-                // hardcoded full pill — see the "Progress fill" pattern in AGENTS.md.
+-                topLeftRadius: devEntry.topLeftRadius
+-                topRightRadius: devEntry.topRightRadius
+-                bottomLeftRadius: devEntry.bottomLeftRadius
+-                bottomRightRadius: devEntry.bottomRightRadius
+-
+-                Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-
+-                property real displayVol: devEntry.node?.audio?.volume ?? 0
+-                Behavior on displayVol {
++                rowWidth: mainRect.width
++                zone: mainRect.height
++                rowTopRight: mainRect.topRightRadius
++                rowBottomRight: mainRect.bottomRightRadius
++                topLeftRadius: mainRect.topLeftRadius
++                bottomLeftRadius: mainRect.bottomLeftRadius
++                clip: true
++
++                // Grows out of the icon when the device is picked
++                property real shownLevel: devEntry.isActive ? devEntry.volume : 0
++                level: shownLevel
++                Behavior on shownLevel {
+                     enabled: !mainMouseArea.pressed
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutQuad
+-                    }
++                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                 }
+ 
+-                width: devEntry.isActive ? (mainRect.width * Math.min(1.0, displayVol)) : 0
+-                color: devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
+-                visible: devEntry.isActive
+-
+-                Behavior on width {
+-                    enabled: !mainMouseArea.pressed
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutQuad
+-                    }
+-                }
++                color: devEntry.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
+                 Behavior on color {
+-                    ColorAnimation {
+-                        duration: 200
+-                    }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                 }
+-            }
+ 
+-            RowLayout {
+-                anchors.fill: parent
+-                anchors.leftMargin: devEntry.isActive ? 20 : 16
+-                anchors.rightMargin: 16
+-                spacing: 12
+-
+-                MouseArea {
+-                    id: iconMouseArea
+-                    Layout.preferredWidth: 24
+-                    Layout.preferredHeight: 24
+-                    Layout.alignment: Qt.AlignVCenter
+-                    cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : (devEntry.isActive ? Qt.PointingHandCursor : Qt.ArrowCursor)
+-                    enabled: !devEntry.isBlocked
+-
+-                    onClicked: {
+-                        if (devEntry.isActive && devEntry.node && devEntry.node.audio) {
+-                            devEntry.node.audio.muted = !devEntry.node.audio.muted;
+-                        } else {
+-                            devEntry.activateDevice();
+-                        }
+-                    }
+-
+-                    MaterialSymbol {
+-                        anchors.centerIn: parent
+-                        text: {
+-                            if (devEntry.node?.audio?.muted) {
+-                                return devEntry.isSink ? "volume_off" : "mic_off";
+-                            }
+-                            // Zero reads as muted. An unbound node reads 0 until it is ready.
+-                            const vol = devEntry.node?.ready ? (devEntry.node.audio?.volume ?? 0) : 1;
+-                            if (vol === 0) return devEntry.isSink ? "volume_off" : "mic_off";
+-                            if (!devEntry.isSink) return "mic";
+-                            return vol <= 0.5 ? "volume_down" : "volume_up";
+-                        }
+-                        iconSize: 22
+-                        color: devEntry.isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
++                opacity: devEntry.isActive ? 1 : 0
++                visible: opacity > 0
++                Behavior on opacity {
++                    NumberAnimation {
++                        duration: devEntry.isActive ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMoveExit.duration
++                        easing.type: Easing.BezierSpline
++                        easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+                     }
+                 }
+ 
+-                StyledText {
+-                    id: deviceNameText
+-                    Layout.fillWidth: true
+-                    elide: Text.ElideRight
+-                    font.pixelSize: Appearance.font.pixelSize.small
+-                    color: devEntry.isActive ? Appearance.colors.colOnPrimary : devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colOnSurface
+-                    text: Audio.friendlyDeviceName(devEntry.node)
+-                    font.bold: devEntry.isActive
+-                    opacity: (devEntry.isActive && mainMouseArea.pressed) ? 0.0 : 1.0
+-                    Behavior on opacity {
+-                        NumberAnimation {
+-                            duration: 150
+-                        }
+-                    }
++                DeviceRowContent {
++                    width: mainRect.width
++                    height: mainRect.height
++                    entry: devEntry
++                    contentColor: Appearance.colors.colOnPrimary
++                    nameColor: Appearance.colors.colOnPrimary
+                 }
+             }
+ 
+             StyledText {
+                 id: percentageText
++                readonly property bool inside: fillRect.width - mainRect.height >= implicitWidth + 24
+                 anchors.verticalCenter: parent.verticalCenter
+-                x: {
+-                    let insideX = fillRect.width - width - 12;
+-                    let minSafeX = (devEntry.isActive ? 20 : 16) + 24 + 12;
+-                    if (insideX < minSafeX) {
+-                        return mainRect.width - width - 16;
+-                    }
+-                    return insideX;
+-                }
++                x: inside ? fillRect.width - width - 12 : mainRect.width - width - (devEntry.multiMode ? 56 : 16)
+                 font.pixelSize: Appearance.font.pixelSize.small
+                 font.bold: true
+-                color: devEntry.isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                text: Math.round((devEntry.node?.audio?.volume ?? 0) * 100) + "%"
+-                opacity: (devEntry.isActive && mainMouseArea.pressed) ? 1.0 : 0.0
++                color: inside ? Appearance.colors.colOnPrimary : devEntry.contentColor
++                text: Math.round(devEntry.volume * 100) + "%"
++                opacity: devEntry.dragging ? 1 : 0
+                 Behavior on opacity {
+-                    NumberAnimation {
+-                        duration: 150
+-                    }
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                 }
+             }
+ 
++            StateOverlay {
++                anchors.fill: parent
++                topLeftRadius: mainRect.topLeftRadius
++                topRightRadius: mainRect.topRightRadius
++                bottomLeftRadius: mainRect.bottomLeftRadius
++                bottomRightRadius: mainRect.bottomRightRadius
++                contentColor: devEntry.contentColor
++                hover: mainMouseArea.containsMouse
++                press: mainMouseArea.pressed
++                drag: devEntry.dragging
++            }
++
+             MouseArea {
+                 id: mainMouseArea
+                 anchors.fill: parent
+-                z: -1
++                hoverEnabled: true
+                 cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : Qt.PointingHandCursor
+                 enabled: !devEntry.isBlocked
+ 
+@@ -622,17 +555,47 @@ StyledFlickable {
+                 }
+ 
+                 onPositionChanged: mouse => {
+-                    if (wasActiveOnPress && devEntry.isActive) {
++                    if (pressed && wasActiveOnPress && devEntry.isActive) {
+                         updateVolume(mouse.x);
+                     }
+                 }
+ 
++                // The track starts past the icon zone, where the fill bottoms out
+                 function updateVolume(mouseX) {
+-                    let percentage = Math.max(0, Math.min(1.0, mouseX / mainRect.width));
+-                    if (devEntry.node && devEntry.node.audio) {
+-                        devEntry.node.audio.volume = percentage;
++                    const span = mainRect.width - mainRect.height;
++                    if (span <= 0 || !devEntry.node || !devEntry.node.audio)
++                        return;
++                    devEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
++                }
++
++                // The icon mutes the playing device, or picks one that is not
++                MouseArea {
++                    x: (mainRect.height - width) / 2
++                    anchors.verticalCenter: parent.verticalCenter
++                    width: 40
++                    height: 40
++                    enabled: !devEntry.isBlocked
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: {
++                        if (devEntry.isActive && devEntry.node && devEntry.node.audio) {
++                            devEntry.node.audio.muted = !devEntry.node.audio.muted;
++                        } else {
++                            devEntry.activateDevice();
++                        }
+                     }
+                 }
++
++                MouseArea {
++                    anchors.right: parent.right
++                    anchors.rightMargin: 8
++                    anchors.verticalCenter: parent.verticalCenter
++                    width: 40
++                    height: 40
++                    visible: devEntry.multiMode
++                    enabled: !devEntry.isBlocked && (!devEntry.isActive || root.activeDeviceNames.length > 1)
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: root.toggleMultiOutputMember(devEntry.node)
++                }
+             }
+ 
+             Connections {
+@@ -727,67 +690,32 @@ StyledFlickable {
+             bottomLeftRadius: progEntry.bottomLeftRadius
+             bottomRightRadius: progEntry.bottomRightRadius
+             
+-            color: ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.35)
+-
+-            Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-            Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-
+-            layer.enabled: true
+-            layer.samples: 8
+-            layer.smooth: true
+-            layer.effect: OpacityMask {
+-                maskSource: Rectangle {
+-                    width: mainRect.width
+-                    height: mainRect.height
+-                    topLeftRadius: mainRect.topLeftRadius
+-                    topRightRadius: mainRect.topRightRadius
+-                    bottomLeftRadius: mainRect.bottomLeftRadius
+-                    bottomRightRadius: mainRect.bottomRightRadius
+-                }
+-            }
++            color: Appearance.colors.colSurfaceContainerHighest
++
++            Behavior on topLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++            Behavior on topRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++            Behavior on bottomLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++            Behavior on bottomRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+ 
+-            Rectangle {
++            LevelFill {
+                 id: fillRect
+-                anchors.left: parent.left
+-                anchors.top: parent.top
+-                anchors.bottom: parent.bottom
+-                // Fill follows the card's dynamic radius (same system as mainRect), not a
+-                // hardcoded full pill — see the "Progress fill" pattern in AGENTS.md.
+-                topLeftRadius: progEntry.topLeftRadius
+-                topRightRadius: progEntry.topRightRadius
+-                bottomLeftRadius: progEntry.bottomLeftRadius
+-                bottomRightRadius: progEntry.bottomRightRadius
+-
+-                Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-
+-                property real displayVol: progEntry.node?.audio?.volume ?? 0
+-                Behavior on displayVol {
++                rowWidth: mainRect.width
++                zone: mainRect.height
++                rowTopRight: mainRect.topRightRadius
++                rowBottomRight: mainRect.bottomRightRadius
++                topLeftRadius: mainRect.topLeftRadius
++                bottomLeftRadius: mainRect.bottomLeftRadius
++
++                property real shownLevel: progEntry.node?.audio?.volume ?? 0
++                level: shownLevel
++                Behavior on shownLevel {
+                     enabled: !progMouseArea.pressed
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutQuad
+-                    }
++                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                 }
+ 
+-                width: mainRect.width * Math.min(1.0, displayVol)
+-                color: progEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colSecondaryContainer
+-
+-                Behavior on width {
+-                    enabled: !progMouseArea.pressed
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutQuad
+-                    }
+-                }
++                color: progEntry.node?.audio?.muted ? Appearance.colors.colOutlineVariant : Appearance.colors.colSecondaryContainer
+                 Behavior on color {
+-                    ColorAnimation {
+-                        duration: 200
+-                    }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                 }
+             }
+ 
+@@ -871,9 +799,7 @@ StyledFlickable {
+                     }
+                     opacity: progMouseArea.pressed ? 0.0 : 1.0
+                     Behavior on opacity {
+-                        NumberAnimation {
+-                            duration: 150
+-                        }
++                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                     }
+                 }
+ 
+@@ -922,30 +848,35 @@ StyledFlickable {
+             StyledText {
+                 id: percentageText
+                 anchors.verticalCenter: parent.verticalCenter
+-                x: {
+-                    let insideX = fillRect.width - width - 12;
+-                    let minSafeX = 16 + 24 + 12;
+-                    if (insideX < minSafeX) {
+-                        return mainRect.width - width - 16;
+-                    }
+-                    return insideX;
+-                }
++                readonly property bool inside: fillRect.width - mainRect.height >= implicitWidth + 24
++                x: inside ? fillRect.width - width - 12 : mainRect.width - width - 16
+                 font.pixelSize: Appearance.font.pixelSize.small
+                 font.bold: true
+                 color: Appearance.colors.colOnSecondaryContainer
+                 text: Math.round((progEntry.node?.audio?.volume ?? 0) * 100) + "%"
+                 opacity: progMouseArea.pressed ? 1.0 : 0.0
+                 Behavior on opacity {
+-                    NumberAnimation {
+-                        duration: 150
+-                    }
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                 }
+             }
+ 
++            StateOverlay {
++                anchors.fill: parent
++                topLeftRadius: mainRect.topLeftRadius
++                topRightRadius: mainRect.topRightRadius
++                bottomLeftRadius: mainRect.bottomLeftRadius
++                bottomRightRadius: mainRect.bottomRightRadius
++                contentColor: Appearance.colors.colOnSurface
++                hover: progMouseArea.containsMouse
++                press: progMouseArea.pressed
++                drag: progMouseArea.pressed
++            }
++
+             MouseArea {
+                 id: progMouseArea
+                 anchors.fill: parent
+                 z: -1
++                hoverEnabled: true
+                 cursorShape: Qt.PointingHandCursor
+ 
+                 onPressed: mouse => {
+@@ -965,11 +896,12 @@ StyledFlickable {
+                     updateVolume(mouse.x);
+                 }
+ 
++                // The track starts past the icon zone, where the fill bottoms out
+                 function updateVolume(mouseX) {
+-                    let percentage = Math.max(0, Math.min(1.0, mouseX / mainRect.width));
+-                    if (progEntry.node && progEntry.node.audio) {
+-                        progEntry.node.audio.volume = percentage;
+-                    }
++                    const span = mainRect.width - mainRect.height;
++                    if (span <= 0 || !progEntry.node || !progEntry.node.audio)
++                        return;
++                    progEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
+                 }
+             }
+ 
