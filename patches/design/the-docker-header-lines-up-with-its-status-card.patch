@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:59:59 +0530
+Subject: [PATCH] design: the Docker header lines up with its status card
+
+- Header row inset 14 each side, the status card's padding, so the whale and the toggle sit over the card's content instead of on the section's bare edges
+---
+ .../ii/modules/ii/bar/widgets/resources/DockerSection.qml     | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
+index 21badd22ff2fa44cab79a3b0d1a3284604d6f223..80e8c3a67e39fd642d4dd4b28921a6ee18795ef9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
+@@ -67,6 +67,10 @@ Item {
+         // ── Header row ────────────────────────────────────────────────────
+         RowLayout {
+             Layout.fillWidth: true
++            // The status card's own padding, so the whale and the toggle line up with
++            // its content instead of sitting on the section's bare edges.
++            Layout.leftMargin: 14
++            Layout.rightMargin: 14
+             spacing: 10
+ 
+             // Docker icon + label block
