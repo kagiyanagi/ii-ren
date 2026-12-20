@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:14:27 +0530
+Subject: [PATCH] design: the eye protection dialog's slider cards join their
+ rows, under quiet headings
+
+- A slider card takes its place in the run, as ConfigSwitch rows do
+- Section labels are small and grey, as in Wi-Fi, Bluetooth and audio; title to match
+- Brightness and Gamma fold into one Display section, labelled inside their cards
+- "Anti-flashbang" with a quiet "Experimental" note
+---
+ .../nightLight/NightLightDialog.qml           | 61 +++++++++++++------
+ 1 file changed, 41 insertions(+), 20 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
+index dc71973b05d1b6f66c757c7b40c1bd38c914a235..6ed7fdfc9e1192b736d9922f7f58871905a65d83 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
+@@ -12,23 +12,35 @@ WindowDialog {
+     property var brightnessMonitor: Brightness.getTargetMonitor()
+ 
+     /**
+-     * A section: one expressive title carrying the whole heading — no line
+-     * divider — and the rows under it. Rows land in at the reference dialogs'
+-     * spacing (4), and the extra 2 under the title separates heading from rows.
++     * A section: a small grey label, as the Wi-Fi, Bluetooth and audio dialogs
++     * head theirs, an optional quieter note beside it, and the rows under it.
+      */
+     component SectionBlock: ColumnLayout {
+         property alias title: sectionTitle.text
++        property alias note: sectionNote.text
+         spacing: 4
+         Layout.fillWidth: true
+ 
+-        StyledText {
+-            id: sectionTitle
++        RowLayout {
+             Layout.fillWidth: true
+             Layout.bottomMargin: 2
+-            font.family: Appearance.font.family.title
+-            font.pixelSize: Appearance.font.pixelSize.larger
+-            font.variableAxes: Appearance.font.variableAxes.title
+-            color: Appearance.colors.colOnLayer1
++            spacing: 8
++
++            StyledText {
++                id: sectionTitle
++                font.pixelSize: Appearance.font.pixelSize.normal
++                font.bold: true
++                color: Appearance.colors.colSubtext
++            }
++
++            StyledText {
++                id: sectionNote
++                Layout.fillWidth: true
++                visible: text.length > 0
++                elide: Text.ElideRight
++                font.pixelSize: Appearance.font.pixelSize.smaller
++                color: Appearance.colors.colSubtext
++            }
+         }
+     }
+ 
+@@ -49,9 +61,18 @@ WindowDialog {
+ 
+         Layout.fillWidth: true
+         implicitHeight: cardLayout.implicitHeight + 24
+-        radius: Appearance.rounding.large
+         color: Appearance.colors.colLayer2
+ 
++        // Joins the run of rows it sits in, as a ConfigSwitch does: large
++        // corners only at the run's ends, small ones where it meets a neighbour
++        readonly property GroupPosition groupPosition: GroupPosition { item: card }
++        readonly property real rEnd: Appearance.rounding.large
++        readonly property real rSeam: Appearance.rounding.verysmall
++        topLeftRadius: groupPosition.isFirst ? rEnd : rSeam
++        topRightRadius: groupPosition.isFirst ? rEnd : rSeam
++        bottomLeftRadius: groupPosition.isLast ? rEnd : rSeam
++        bottomRightRadius: groupPosition.isLast ? rEnd : rSeam
++
+         ColumnLayout {
+             id: cardLayout
+             anchors {
+@@ -90,9 +111,8 @@ WindowDialog {
+         StyledText {
+             Layout.fillWidth: true
+             text: Translation.tr("Eye protection")
+-            font.family: Appearance.font.family.title
+-            font.pixelSize: Appearance.font.pixelSize.title
+-            font.variableAxes: Appearance.font.variableAxes.title
++            font.pixelSize: Appearance.font.pixelSize.larger
++            font.weight: Font.Bold
+             color: Appearance.colors.colOnLayer1
+         }
+ 
+@@ -103,7 +123,7 @@ WindowDialog {
+     }
+ 
+     SectionBlock {
+-        title: Translation.tr("Night Light")
++        title: Translation.tr("Night light")
+ 
+         ConfigSwitch {
+             iconSize: Appearance.font.pixelSize.larger
+@@ -127,7 +147,8 @@ WindowDialog {
+     }
+ 
+     SectionBlock {
+-        title: Translation.tr("Anti-flashbang (experimental)")
++        title: Translation.tr("Anti-flashbang")
++        note: Translation.tr("Experimental")
+ 
+         ConfigSwitch {
+             iconSize: Appearance.font.pixelSize.larger
+@@ -157,19 +178,19 @@ WindowDialog {
+         }
+     }
+ 
++    // One section for the screen's two sliders: a section holding one control
++    // folds into its neighbour (TASTE 2.8)
+     SectionBlock {
+-        title: Translation.tr("Brightness")
++        title: Translation.tr("Display")
+ 
+         SliderCard {
++            text: Translation.tr("Brightness")
+             value: root.brightnessMonitor.brightness
+             onMoved: root.brightnessMonitor.setBrightness(value)
+         }
+-    }
+-
+-    SectionBlock {
+-        title: Translation.tr("Gamma")
+ 
+         SliderCard {
++            text: Translation.tr("Gamma")
+             from: Hyprsunset.gammaLowerLimit / 100
+             value: Hyprsunset.gamma / 100
+             tooltipContent: `${Math.round(value * 100)}%`
