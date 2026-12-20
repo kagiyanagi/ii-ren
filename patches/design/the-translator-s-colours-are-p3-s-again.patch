@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 20:23:37 +0530
+Subject: [PATCH] design: the translator's colours are p3's again
+
+- the translation pane flips to primary on a result, as p3 ships it
+- swap hinge, correction chip, dictionary accent and selected language take p3's hues
+- the Original and Translation header icons stay circles
+---
+ .../translator/TranslatorDictionaryCard.qml      |  2 +-
+ .../translator/TranslatorLanguageSheet.qml       | 14 +++++++-------
+ .../translator/TranslatorResultCard.qml          | 16 +++++++++-------
+ .../translator/TranslatorSourceCard.qml          | 10 +++++-----
+ .../translator/TranslatorSwapButton.qml          | 11 +++++------
+ 5 files changed, 27 insertions(+), 26 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml
+index 16f8ad01567a481a4831a724340420758c14abd7..f8457965e93a90de63dca7398cfa59c661d3c15b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorDictionaryCard.qml
+@@ -32,7 +32,7 @@ Rectangle {
+     signal lookupRequested(string word)
+ 
+     readonly property color colContent: ClockStyle.colOnSurface
+-    readonly property color colAccent: ClockStyle.colPrimary
++    readonly property color colAccent: ClockStyle.colTertiary
+ 
+     color: ClockStyle.colSurfaceHigh
+     radius: ClockStyle.radiusCard
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+index 8b63a1e36e623dada732f7c990dbb8cb8b9072b9..8a3abb68e43d31411974758c97870789aa097440 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+@@ -409,10 +409,10 @@ Rectangle {
+                     topRightRadius: row.rTop
+                     bottomLeftRadius: row.rBottom
+                     bottomRightRadius: row.rBottom
+-                    colBackground: row.selected ? ClockStyle.colSecondaryContainer
++                    colBackground: row.selected ? ClockStyle.colPrimary
+                         : row.keyboardCurrent ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+-                    colBackgroundHover: row.selected ? ClockStyle.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
+-                    colRipple: row.selected ? ClockStyle.colSecondaryContainerActive : Appearance.colors.colLayer2Active
++                    colBackgroundHover: row.selected ? ClockStyle.colPrimaryHover : Appearance.colors.colLayer2Hover
++                    colRipple: row.selected ? ClockStyle.colPrimaryActive : Appearance.colors.colLayer2Active
+                     onClicked: root.leave(row.modelData.code)
+ 
+                     contentItem: Item {
+@@ -434,7 +434,7 @@ Rectangle {
+                                     text: row.modelData.endonym
+                                     font.pixelSize: ClockStyle.textLarge - 1
+                                     font.weight: row.selected ? Font.DemiBold : Font.Normal
+-                                    color: row.selected ? ClockStyle.colOnSecondaryContainer : Appearance.colors.colOnLayer2
++                                    color: row.selected ? ClockStyle.colOnPrimary : Appearance.colors.colOnLayer2
+                                     elide: Text.ElideRight
+                                 }
+ 
+@@ -443,7 +443,7 @@ Rectangle {
+                                     visible: row.detectedText.length > 0
+                                     text: row.detectedText
+                                     font.pixelSize: Appearance.font.pixelSize.smallie
+-                                    color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
++                                    color: row.selected ? ClockStyle.colOnPrimary : ClockStyle.colSubtext
+                                     elide: Text.ElideRight
+                                 }
+                             }
+@@ -453,7 +453,7 @@ Rectangle {
+                                 visible: row.englishName.length > 0
+                                 text: row.englishName
+                                 font.pixelSize: Appearance.font.pixelSize.smallie
+-                                color: row.selected ? ClockStyle.colOnSecondaryContainer : ClockStyle.colSubtext
++                                color: row.selected ? ClockStyle.colOnPrimary : ClockStyle.colSubtext
+                                 elide: Text.ElideRight
+                             }
+ 
+@@ -461,7 +461,7 @@ Rectangle {
+                                 visible: row.selected
+                                 text: "check"
+                                 iconSize: ClockStyle.iconNormal - 2
+-                                color: ClockStyle.colOnSecondaryContainer
++                                color: ClockStyle.colOnPrimary
+                             }
+                         }
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
+index ca71470555ba4d42f3bb4374680371202c9989e7..276b8d7247def6c0cbf1bbd632754eda52c0bf89 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorResultCard.qml
+@@ -13,9 +13,9 @@ import qs.modules.ii.usage.limits
+ /**
+  * The translation, as the one thing the tab is about.
+  *
+- * A tonal secondary pane (error container when it fails), never a primary fill: the
+- * owner finds p3's saturated panes too loud. Everything on it is tinted with the pane's
+- * content colour. The header circle becomes the loading indicator while `trans` runs; a
++ * The pane takes the hue of its state — primary container while it waits, the primary
++ * itself once a translation lands — and everything on it is tinted with the pane's own
++ * content colour. The header shape becomes the loading indicator while `trans` runs; a
+  * scalloped ornament parked off the top-right corner turns with every swap.
+  */
+ Rectangle {
+@@ -44,8 +44,10 @@ Rectangle {
+     readonly property bool hasResult: root.text.length > 0
+     readonly property bool failed: root.error.length > 0 && !root.busy
+     readonly property bool hasAlternatives: root.alternatives.length > 0 || root.dictionary.length > 0
+-    readonly property color colPane: root.failed ? ClockStyle.colErrorContainer : ClockStyle.colSecondaryContainer
+-    readonly property color colContent: root.failed ? ClockStyle.colOnErrorContainer : ClockStyle.colOnSecondaryContainer
++    readonly property color colPane: root.failed ? ClockStyle.colErrorContainer
++        : root.hasResult ? ClockStyle.colPrimary : ClockStyle.colPrimaryContainer
++    readonly property color colContent: root.failed ? ClockStyle.colOnErrorContainer
++        : root.hasResult ? ClockStyle.colOnPrimary : ClockStyle.colOnPrimaryContainer
+     /// The alternative just copied, so its chip can say so.
+     property string copiedValue: ""
+ 
+@@ -152,8 +154,8 @@ Rectangle {
+                     iconSize: 20
+                     padding: 10
+                     shape: MaterialShape.Shape.Circle
+-                    color: ColorUtils.applyAlpha(root.colContent, 0.12)
+-                    colSymbol: root.colContent
++                    color: root.colContent
++                    colSymbol: root.colPane
+                     fill: 1
+                     opacity: root.busy ? 0 : 1
+                     visible: opacity > 0
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml
+index 10c252931309c17304fc34c6f014ee648912fd31..f02d79ce561dcd0921f2ecc84375f7db0017ec8e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSourceCard.qml
+@@ -202,9 +202,9 @@ Rectangle {
+             implicitHeight: correctionRow.implicitHeight + ClockStyle.gapSmall * 2
+             buttonRadius: ClockStyle.radiusNormal
+             buttonRadiusPressed: ClockStyle.radiusSmall
+-            colBackground: ClockStyle.colSecondaryContainer
+-            colBackgroundHover: ClockStyle.colSecondaryContainerHover
+-            colRipple: ClockStyle.colSecondaryContainerActive
++            colBackground: ClockStyle.colTertiaryContainer
++            colBackgroundHover: ClockStyle.colTertiaryContainerHover
++            colRipple: ClockStyle.colTertiaryContainerActive
+             onClicked: root.acceptCorrection()
+ 
+             contentItem: Item {
+@@ -222,7 +222,7 @@ Rectangle {
+                     MaterialSymbol {
+                         text: "spellcheck"
+                         iconSize: ClockStyle.iconSmall + 2
+-                        color: ClockStyle.colOnSecondaryContainer
++                        color: ClockStyle.colOnTertiaryContainer
+                     }
+ 
+                     StyledText {
+@@ -230,7 +230,7 @@ Rectangle {
+                         text: Translation.tr("Did you mean <b>%1</b>?").arg(StringUtils.escapeHtml(root.correction))
+                         textFormat: Text.StyledText
+                         font.pixelSize: ClockStyle.textNormal
+-                        color: ClockStyle.colOnSecondaryContainer
++                        color: ClockStyle.colOnTertiaryContainer
+                         wrapMode: Text.Wrap
+                         maximumLineCount: 3
+                         elide: Text.ElideRight
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
+index 63bead59efa5d85293716c8d166ecc3b38e53897..262f453af5a6d403a833d0e9af4b5553c263f613 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorSwapButton.qml
+@@ -4,8 +4,7 @@ import qs.modules.common.widgets
+ import qs.modules.ii.clock.components
+ 
+ /**
+- * The hinge of the language bar: a scalloped shape in the tiles' tone carrying the swap
+- * arrows.
++ * The hinge of the language bar: a scalloped tertiary shape carrying the swap arrows.
+  *
+  * Hover morphs it into a busier scallop; every swap turns it half a turn, counted
+  * across swaps so it never unwinds — the turn acknowledges the change.
+@@ -46,9 +45,9 @@ RippleButton {
+             height: root.size
+             shape: root.engaged ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Cookie9Sided
+             rotation: root.angle
+-            color: root.down ? ClockStyle.colSecondaryContainerActive
+-                : root.engaged ? ClockStyle.colSecondaryContainerHover
+-                : ClockStyle.colSecondaryContainer
++            color: root.down ? ClockStyle.colTertiaryContainerActive
++                : root.engaged ? ClockStyle.colTertiaryContainerHover
++                : ClockStyle.colTertiaryContainer
+             Behavior on color {
+                 animation: ClockStyle.motionFast.colorAnimation.createObject(this)
+             }
+@@ -58,7 +57,7 @@ RippleButton {
+             anchors.centerIn: parent
+             text: "swap_horiz"
+             iconSize: ClockStyle.iconNormal
+-            color: ClockStyle.colOnSecondaryContainer
++            color: ClockStyle.colOnTertiaryContainer
+             rotation: root.angle
+         }
+     }
