@@ -9,8 +9,8 @@ Subject: [PATCH] features: the battery pill is legacy ii-ren's
 - A click opens Settings > Power & Battery; the pill shows hover and press
 ---
  .../common/widgets/MaterialBarWidget.qml      |  12 ++
- .../bar/widgets/battery/BatteryIndicator.qml  | 133 +++++++-----------
- 2 files changed, 64 insertions(+), 81 deletions(-)
+ .../bar/widgets/battery/BatteryIndicator.qml  | 132 +++++++-----------
+ 2 files changed, 63 insertions(+), 81 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml b/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml
 index 390b30068c05a2cab47741d667597fdb510fbe66..76c2ad17a9756c3a759820a38fc5a488392ad3a3 100644
@@ -43,7 +43,7 @@ index 390b30068c05a2cab47741d667597fdb510fbe66..76c2ad17a9756c3a759820a38fc5a488
              anchors.fill: parent
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-index 8fda67f200352df6ba0c002b22312dbd595a0f40..cc3e57bc61f5a18617f1131b8d905e8f95734d6a 100755
+index 8fda67f200352df6ba0c002b22312dbd595a0f40..57f8452497f02a9447879a37118c4e17072a49d7 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 @@ -1,3 +1,4 @@
@@ -89,7 +89,7 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..cc3e57bc61f5a18617f1131b8d905e8f
                          font.family: Appearance.font.family.main
                          font.features: { "tnum": 1 }
                          font.pixelSize: Appearance.font.pixelSize.small
-@@ -394,90 +410,45 @@ MouseArea {
+@@ -394,90 +410,44 @@ MouseArea {
  
                  Component {
                      id: batteryIndicatorComponent
@@ -148,7 +148,6 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..cc3e57bc61f5a18617f1131b8d905e8f
 +                                MaterialSymbol {
 +                                    visible: root.effectivelyCharging || root.showCheck
 +                                    anchors.verticalCenter: parent.verticalCenter
-+                                    renderType: Text.QtRendering
 +                                    text: root.showCheck ? "check" : "bolt"
 +                                    iconSize: Appearance.font.pixelSize.smaller
 +                                    fill: 1
