@@ -11,8 +11,8 @@ Subject: [PATCH] design: the audio dialog's rows keep one shape and each is
 - Motion on Appearance specs; hover/press/drag films on every row
 ---
  .../volumeMixer/VolumeDialog.qml              |   4 +-
- .../volumeMixer/VolumeDialogContent.qml       | 515 ++++++++----------
- 2 files changed, 217 insertions(+), 302 deletions(-)
+ .../volumeMixer/VolumeDialogContent.qml       | 522 ++++++++----------
+ 2 files changed, 221 insertions(+), 305 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialog.qml
 index 0024e2d35f8629a5f15fe90d9f6e7bb917a73e17..c992b765175c06eab648c0c87d1e10fae4afbc64 100755
@@ -37,7 +37,7 @@ index 0024e2d35f8629a5f15fe90d9f6e7bb917a73e17..c992b765175c06eab648c0c87d1e10fa
              onClicked: {
                  Quickshell.execDetached(["bash", "-c", `${Config.options.apps.volumeMixer}`]);
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96e550aa39 100755
+index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f3379669637d5d014 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 @@ -226,15 +226,15 @@ StyledFlickable {
@@ -147,7 +147,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
              }
          }
      }
-@@ -350,254 +391,127 @@ StyledFlickable {
+@@ -350,254 +391,128 @@ StyledFlickable {
  
          implicitHeight: 56
          height: implicitHeight
@@ -326,26 +326,13 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
 -
 -                property real displayVol: devEntry.node?.audio?.volume ?? 0
 -                Behavior on displayVol {
-+                rowWidth: mainRect.width
-+                zone: mainRect.height
-+                rowTopRight: mainRect.topRightRadius
-+                rowBottomRight: mainRect.bottomRightRadius
-+                topLeftRadius: mainRect.topLeftRadius
-+                bottomLeftRadius: mainRect.bottomLeftRadius
-+                clip: true
-+
-+                // Grows out of the icon when the device is picked
-+                property real shownLevel: devEntry.isActive ? devEntry.volume : 0
-+                level: shownLevel
-+                Behavior on shownLevel {
-                     enabled: !mainMouseArea.pressed
+-                    enabled: !mainMouseArea.pressed
 -                    NumberAnimation {
 -                        duration: 200
 -                        easing.type: Easing.OutQuad
 -                    }
-+                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
-                 }
- 
+-                }
+-
 -                width: devEntry.isActive ? (mainRect.width * Math.min(1.0, displayVol)) : 0
 -                color: devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
 -                visible: devEntry.isActive
@@ -357,6 +344,23 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
 -                        easing.type: Easing.OutQuad
 -                    }
 -                }
++                rowWidth: mainRect.width
++                zone: mainRect.height
++                rowTopRight: mainRect.topRightRadius
++                rowBottomRight: mainRect.bottomRightRadius
++                topLeftRadius: mainRect.topLeftRadius
++                bottomLeftRadius: mainRect.bottomLeftRadius
++                clip: true
++
++                // Grows out of the icon when the device is picked. Only a volume drag
++                // skips it: a tap picks the device while the press is still down.
++                property real shownLevel: devEntry.isActive ? devEntry.volume : 0
++                level: shownLevel
++                Behavior on shownLevel {
++                    enabled: !devEntry.dragging
++                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
++                }
++
 +                color: devEntry.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
                  Behavior on color {
 -                    ColorAnimation {
@@ -365,7 +369,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
 +                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
                  }
 -            }
--
+ 
 -            RowLayout {
 -                anchors.fill: parent
 -                anchors.leftMargin: devEntry.isActive ? 20 : 16
@@ -379,7 +383,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
 -                    Layout.alignment: Qt.AlignVCenter
 -                    cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : (devEntry.isActive ? Qt.PointingHandCursor : Qt.ArrowCursor)
 -                    enabled: !devEntry.isBlocked
- 
+-
 -                    onClicked: {
 -                        if (devEntry.isActive && devEntry.node && devEntry.node.audio) {
 -                            devEntry.node.audio.muted = !devEntry.node.audio.muted;
@@ -484,7 +488,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
                  cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                  enabled: !devEntry.isBlocked
  
-@@ -622,17 +536,47 @@ StyledFlickable {
+@@ -622,17 +537,47 @@ StyledFlickable {
                  }
  
                  onPositionChanged: mouse => {
@@ -536,7 +540,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
              }
  
              Connections {
-@@ -727,67 +671,32 @@ StyledFlickable {
+@@ -727,67 +672,32 @@ StyledFlickable {
              bottomLeftRadius: progEntry.bottomLeftRadius
              bottomRightRadius: progEntry.bottomRightRadius
              
@@ -624,7 +628,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
                  }
              }
  
-@@ -871,9 +780,7 @@ StyledFlickable {
+@@ -871,9 +781,7 @@ StyledFlickable {
                      }
                      opacity: progMouseArea.pressed ? 0.0 : 1.0
                      Behavior on opacity {
@@ -635,7 +639,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
                      }
                  }
  
-@@ -922,30 +829,35 @@ StyledFlickable {
+@@ -922,30 +830,35 @@ StyledFlickable {
              StyledText {
                  id: percentageText
                  anchors.verticalCenter: parent.verticalCenter
@@ -682,7 +686,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..0b4636606bf816ba260b798b53aafb96
                  cursorShape: Qt.PointingHandCursor
  
                  onPressed: mouse => {
-@@ -961,15 +873,18 @@ StyledFlickable {
+@@ -961,15 +874,18 @@ StyledFlickable {
                      root.interactive = true;
                  }
  
