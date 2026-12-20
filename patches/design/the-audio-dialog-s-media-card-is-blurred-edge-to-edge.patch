@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:47:25 +0530
+Subject: [PATCH] design: the audio dialog's media card is blurred edge to edge
+
+- Drops the sharp copy of the cover laid over the blur's middle, and its two masks
+---
+ .../volumeMixer/VolumeDialogMedia.qml         | 57 -------------------
+ 1 file changed, 57 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
+index 3c528ed3ef078ef771dfbee687071a03fbf485a4..22a190ff12efb40aef58a926ac074ffe708ba8d7 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
+@@ -170,63 +170,6 @@ Item {
+                                     blur: cardRoot.artVignetteBlur / 128
+                                 }
+                             }
+-
+-                            Item {
+-                                id: artHost
+-                                anchors.fill: parent
+-                                layer.enabled: true
+-                                layer.effect: OpacityMask {
+-                                    maskSource: Rectangle {
+-                                        width: artHost.width
+-                                        height: artHost.height
+-                                        color: "transparent"
+-                                        gradient: Gradient {
+-                                            orientation: Gradient.Horizontal
+-                                            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
+-                                            GradientStop { position: 0.08; color: Qt.rgba(0, 0, 0, 0) }
+-                                            GradientStop { position: 0.2; color: Qt.rgba(0, 0, 0, 0.3) }
+-                                            GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.7) }
+-                                            GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 1) }
+-                                            GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 1) }
+-                                            GradientStop { position: 0.65; color: Qt.rgba(0, 0, 0, 0.7) }
+-                                            GradientStop { position: 0.8; color: Qt.rgba(0, 0, 0, 0.3) }
+-                                            GradientStop { position: 0.92; color: Qt.rgba(0, 0, 0, 0) }
+-                                            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0) }
+-                                        }
+-                                    }
+-                                }
+-
+-                                Item {
+-                                    anchors.fill: parent
+-                                    layer.enabled: true
+-                                    layer.effect: OpacityMask {
+-                                        maskSource: Rectangle {
+-                                            width: artHost.width
+-                                            height: artHost.height
+-                                            color: "transparent"
+-                                            gradient: Gradient {
+-                                                orientation: Gradient.Vertical
+-                                                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
+-                                                GradientStop { position: 0.15; color: Qt.rgba(0, 0, 0, 0.3) }
+-                                                GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.7) }
+-                                                GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 1) }
+-                                                GradientStop { position: 0.65; color: Qt.rgba(0, 0, 0, 0.7) }
+-                                                GradientStop { position: 0.85; color: Qt.rgba(0, 0, 0, 0.3) }
+-                                                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0) }
+-                                            }
+-                                        }
+-                                    }
+-
+-                                    Image {
+-                                        id: artExpanded
+-                                        anchors.fill: parent
+-                                        source: cardRoot.artSource
+-                                        fillMode: Image.PreserveAspectCrop
+-                                        opacity: 0.85
+-                                        visible: cardRoot.artSource !== ""
+-                                    }
+-                                }
+-                            }
+                         }
+ 
+                         // Dimming overlays

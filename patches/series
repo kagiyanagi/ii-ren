@@ -49,3 +49,4 @@ design/the-volume-and-mic-sliders-icons-read-muted-at-zero.patch
 design/the-volume-dialog-s-device-rows-tick-and-read-muted-as-the-s.patch
 design/the-audio-dialog-s-rows-keep-one-shape-and-each-is-its-own-s.patch
 fixes/a-centred-dialog-rests-on-a-whole-pixel-so-its-text-is-sharp.patch
+design/the-audio-dialog-s-media-card-is-blurred-edge-to-edge.patch
