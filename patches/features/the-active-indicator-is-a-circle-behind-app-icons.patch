@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:49:28 +0530
+Subject: [PATCH] features: the active indicator is a circle behind app icons
+
+- Default style: on a workspace that shows an app icon, the Shape, Random and Arrow modes
+  draw a plain circle; they play as set everywhere else
+- bar.workspaces.circleIndicatorBehindIcons, on by default; a switch on the Active
+  indicator card and in settings search
+- The Opacity slider and the switch round as one group of rows
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 ++
+ .../ii/bar/widgets/workspaces/Workspaces.qml  |  8 +++++
+ .../sections/WorkspacesOptionsSection.qml     | 10 ++++++
+ .../workspaces/WorkspacesIndicatorPane.qml    | 34 +++++++++++++++----
+ 4 files changed, 49 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 601a3381cd95430e9c9d18b89a2e05992ca46d4e..f88b939992bc5a1c99315cf25a3d69ded303646b 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5728,6 +5728,9 @@ Singleton {
+                     // precedence over the random shape while it is on.
+                     property bool useDirectionArrowForActiveIndicator: false
+                     property string activeIndicatorShape: "Pentagon"
++                    // A plain circle on a workspace that shows an app icon; the
++                    // shape, random or arrow mode only where none shows.
++                    property bool circleIndicatorBehindIcons: true
+                     property bool dockShowActiveIndicator: true
+                     property bool dockShowWindowDots: true
+                     property bool dockHoverEffect: true
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
+index 65eee3e6dca6380512485e065bcf8ec8422c8db6..5176fe38992db3967760c1e000a1de48eb2be9cb 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
+@@ -203,6 +203,12 @@ Item {
+     // across a multi-workspace pill would be sheared rather than rotated.
+     readonly property bool squareActiveIndicator: root.directionArrowEnabled || wsModel.useRandomShape
+ 
++    // On a workspace that shows an app icon the shape modes draw a plain circle (owner's
++    // call): a cookie or a triangle behind an icon fights its outline. The icon row's test.
++    readonly property bool circleBehindIcons: root.cfg.circleIndicatorBehindIcons
++        && root.showIcons
++        && (wsModel.windows[wsModel.activeId]?.length ?? 0) > 0
++
+     // `ShapeCanvas`' own morph runs on the M3 expressive fast-spatial bezier,
+     // whose third control point is 1.67 — it overshoots by construction. That
+     // is right for a shape *arriving* somewhere, and wrong for a polygon morph:
+@@ -355,6 +361,8 @@ Item {
+                     anchors.fill: parent
+                     transformOrigin: Item.Center
+                     shapeString: {
++                        if (root.circleBehindIcons)
++                            return "Circle";
+                         // The arrow outranks the random shape: a triangle that only
+                         // sometimes points the right way is worse than no arrow.
+                         if (root.directionArrowEnabled)
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
+index b93116e4215c1a8ee973573eb1e59e11e4209393..dab3d999a97a9989a5bd7a1ed7d0f94cfeeb0055 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/WorkspacesOptionsSection.qml
+@@ -298,6 +298,16 @@ ColumnLayout {
+                 text: Translation.tr("Switching workspaces morphs the circle into a triangle aimed at where you went, then back. It replaces the random shape while it is on, and follows the bar: right or left on a horizontal bar, down or up on a vertical one.")
+             }
+         }
++
++        ConfigSwitch {
++            buttonIcon: "circle"
++            text: Translation.tr("Circle behind app icons")
++            checked: Config.options.bar.workspaces.circleIndicatorBehindIcons
++            onCheckedChanged: Config.options.bar.workspaces.circleIndicatorBehindIcons = checked
++            StyledToolTip {
++                text: Translation.tr("Default style: on a workspace that shows an app icon the active indicator is a plain circle. The shape, random shape or arrow plays only where no icon shows.")
++            }
++        }
+     }
+ 
+     ContentSection {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
+index 54861eb9f7cf531e59c9ffcd309b514e4cc0ff4b..932eb0ae68be734d62adc201e3d86e21cc1576bc 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/workspaces/WorkspacesIndicatorPane.qml
+@@ -12,12 +12,16 @@ import "WorkspaceShapes.js" as Shapes
+  * What marks the workspace you are on. The three booleans behind it (material shape,
+  * random shape, direction arrow) are mutually exclusive in the widget, so the page
+  * shows them as one choice of four; the track under it plays the chosen behaviour,
+- * at the opacity the slider under it sets.
++ * at the opacity the slider under it sets. The switch under that keeps the default
++ * style's indicator a plain circle on a workspace that shows an app icon.
+  */
+ WorkspacesPane {
+     id: root
+ 
+     readonly property real hintSpacing: 4
++    readonly property real rowGap: 4
++    // Only the default style keeps a circle behind its icons.
++    readonly property bool circleApplies: (Config.options.bar.styles.workspaces ?? "default") === "default"
+ 
+     readonly property var cfg: Config.options.bar.workspaces
+     readonly property string mode: root.cfg.useDirectionArrowForActiveIndicator ? "arrow"
+@@ -101,12 +105,30 @@ WorkspacesPane {
+         }
+     }
+ 
+-    ConfigSlider {
++    // One group of rows, so they round as one: large outer corners, small inner ones.
++    ColumnLayout {
+         Layout.fillWidth: true
+-        buttonIcon: "opacity"
+-        text: Translation.tr("Opacity")
+-        value: root.cfg.activeIndicatorOpacity / 100
+-        onMoved: root.cfg.activeIndicatorOpacity = Math.round(value * 100)
++        spacing: root.rowGap
++
++        ConfigSlider {
++            Layout.fillWidth: true
++            buttonIcon: "opacity"
++            text: Translation.tr("Opacity")
++            value: root.cfg.activeIndicatorOpacity / 100
++            onMoved: root.cfg.activeIndicatorOpacity = Math.round(value * 100)
++        }
++
++        ConfigSwitch {
++            visible: root.circleApplies
++            enabled: root.mode !== "pill" && root.cfg.showAppIcons
++            buttonIcon: "circle"
++            text: Translation.tr("Circle behind app icons")
++            description: !root.cfg.showAppIcons ? Translation.tr("Needs app icons on")
++                : root.mode === "pill" ? Translation.tr("For Shape, Random and Arrow; the pill is round already")
++                : Translation.tr("A plain circle where an app icon shows, the mode above everywhere else")
++            checked: root.cfg.circleIndicatorBehindIcons
++            onCheckedChanged: root.cfg.circleIndicatorBehindIcons = checked
++        }
+     }
+ 
+     WorkspacesReveal {
