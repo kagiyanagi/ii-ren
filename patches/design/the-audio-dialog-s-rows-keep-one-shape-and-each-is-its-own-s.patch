@@ -10,11 +10,11 @@ Subject: [PATCH] design: the audio dialog's rows keep one shape and each is
 - "Output"/"Apps" headers; no apps is one line of text, not a placeholder
 - Motion on Appearance specs; hover/press/drag films on every row
 ---
- .../volumeMixer/VolumeDialogContent.qml       | 534 ++++++++----------
- 1 file changed, 234 insertions(+), 300 deletions(-)
+ .../volumeMixer/VolumeDialogContent.qml       | 533 ++++++++----------
+ 1 file changed, 233 insertions(+), 300 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f66c2f68fe 100755
+index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..6c1c0371e93ef6391f3afd38446acf40fa9cf609 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 @@ -226,15 +226,15 @@ StyledFlickable {
@@ -142,7 +142,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
              }
          }
      }
-@@ -350,254 +409,128 @@ StyledFlickable {
+@@ -350,254 +409,127 @@ StyledFlickable {
  
          implicitHeight: 56
          height: implicitHeight
@@ -227,11 +227,10 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
 +        readonly property real volume: node?.audio?.volume ?? 0
 +        readonly property bool dragging: mainMouseArea.pressed && mainMouseArea.wasActiveOnPress
 +
-+        // One shape whichever device plays: a run of rows, its ends rounded
-+        readonly property real rEnd: Appearance.rounding.large
-+        readonly property real rSeam: Appearance.rounding.verysmall
-+        readonly property real rTop: index === 0 ? rEnd : rSeam
-+        readonly property real rBottom: index === totalCount - 1 ? rEnd : rSeam
++        // One shape whichever device plays: every row a pill (owner's call, 2026-12-20).
++        // Half the height, not rounding.full, so the fill's corner maths stays finite.
++        readonly property real rTop: Math.min(Appearance.rounding.full, height / 2)
++        readonly property real rBottom: rTop
 +
 +        readonly property color contentColor: isActive ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnSurface
 +        readonly property string iconName: {
@@ -480,7 +479,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
                  cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                  enabled: !devEntry.isBlocked
  
-@@ -622,17 +555,47 @@ StyledFlickable {
+@@ -622,17 +554,47 @@ StyledFlickable {
                  }
  
                  onPositionChanged: mouse => {
@@ -532,7 +531,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
              }
  
              Connections {
-@@ -727,67 +690,32 @@ StyledFlickable {
+@@ -727,67 +689,32 @@ StyledFlickable {
              bottomLeftRadius: progEntry.bottomLeftRadius
              bottomRightRadius: progEntry.bottomRightRadius
              
@@ -620,7 +619,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
                  }
              }
  
-@@ -871,9 +799,7 @@ StyledFlickable {
+@@ -871,9 +798,7 @@ StyledFlickable {
                      }
                      opacity: progMouseArea.pressed ? 0.0 : 1.0
                      Behavior on opacity {
@@ -631,7 +630,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
                      }
                  }
  
-@@ -922,30 +848,35 @@ StyledFlickable {
+@@ -922,30 +847,35 @@ StyledFlickable {
              StyledText {
                  id: percentageText
                  anchors.verticalCenter: parent.verticalCenter
@@ -678,7 +677,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f6
                  cursorShape: Qt.PointingHandCursor
  
                  onPressed: mouse => {
-@@ -961,15 +892,18 @@ StyledFlickable {
+@@ -961,15 +891,18 @@ StyledFlickable {
                      root.interactive = true;
                  }
  
