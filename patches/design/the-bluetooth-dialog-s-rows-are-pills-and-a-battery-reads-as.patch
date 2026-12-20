@@ -1,0 +1,499 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:56:51 +0530
+Subject: [PATCH] design: the Bluetooth dialog's rows are pills and a battery
+ reads as a level
+
+- Available devices are pills, as the audio dialog's device rows are
+- A battery is a tonal track filled from the icon (LevelFill), no OpacityMask
+- An empty section is one line of text, not a cookie placeholder
+- Simple transitions on Appearance specs; the scan button dims to 0.4
+---
+ .../bluetoothDevices/BluetoothDeviceItem.qml  | 228 +++++++++---------
+ .../bluetoothDevices/BluetoothDialog.qml      |  42 ++--
+ 2 files changed, 135 insertions(+), 135 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
+index 70db5c6b2688bb17482d242d744d80d5311db4e9..98b312b1248a895a31d619cf86a29bc0e8828349 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
+@@ -45,9 +45,7 @@ Item {
+     Layout.preferredHeight: implicitHeight
+     clip: heightProgress < 1.0
+ 
+-    readonly property real rFull: 28
+-    readonly property real rOuter: Appearance?.rounding?.large ?? 23
+-    readonly property real rInner: Appearance?.rounding?.normal ?? 17
++    readonly property real rFull: Math.min(Appearance.rounding.full, 56 / 2)
+ 
+     Component.onCompleted: {
+         if (root.animateEntry && !Appearance.reducedMotion) {
+@@ -157,10 +155,7 @@ Item {
+         contentX: showActions ? (flick.width + 8) : 0
+ 
+         Behavior on contentX {
+-            NumberAnimation {
+-                duration: 400
+-                easing.type: Easing.OutExpo
+-            }
++            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+         }
+ 
+         Row {
+@@ -183,9 +178,12 @@ Item {
+                     readonly property bool showBatteryFill: isActive && (root.device?.batteryAvailable ?? false)
+                     readonly property real batteryLevel: Math.min(1.0, Math.max(0, root.device?.battery ?? 0))
+ 
++                    // With a battery the card is a level: a tonal track, filled from the icon
+                     color: {
+                         if (showBatteryFill) {
+-                            return ColorUtils.transparentize(Appearance.colors.colPrimary, 0.4);
++                            return cardMouse.containsPress ? Appearance.colors.colSecondaryContainerActive
++                                   : cardMouse.containsMouse ? Appearance.colors.colSecondaryContainerHover
++                                   : Appearance.colors.colSecondaryContainer;
+                         }
+                         if (isActive) {
+                             return cardMouse.containsPress ? Appearance.colors.colPrimaryActive
+@@ -197,39 +195,47 @@ Item {
+                                    : Appearance.colors.colSurfaceContainerHighest;
+                         }
+                     }
++                    readonly property color contentColor: showBatteryFill ? Appearance.colors.colOnSecondaryContainer
++                        : isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+ 
+                     Behavior on color {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+ 
+-                    layer.enabled: showBatteryFill
+-                    layer.samples: 8
+-                    layer.smooth: true
+-                    layer.effect: OpacityMask {
+-                        maskSource: Rectangle {
+-                            width: mainInfoCard.width
+-                            height: mainInfoCard.height
+-                            radius: mainInfoCard.radius
+-                        }
++                    CardContent {
++                        anchors.fill: parent
++                        contentColor: mainInfoCard.contentColor
+                     }
+ 
+-                    Rectangle {
++                    LevelFill {
+                         id: batteryFill
+-                        anchors.left: parent.left
+-                        anchors.top: parent.top
+-                        anchors.bottom: parent.bottom
+-                        radius: rFull
+-                        width: parent.showBatteryFill ? (parent.width * parent.batteryLevel) : 0
++                        rowWidth: mainInfoCard.width
++                        zone: mainInfoCard.height
++                        rowTopRight: mainInfoCard.radius
++                        rowBottomRight: mainInfoCard.radius
++                        topLeftRadius: mainInfoCard.radius
++                        bottomLeftRadius: mainInfoCard.radius
++                        clip: true
++                        visible: mainInfoCard.showBatteryFill
++
++                        property real shownLevel: mainInfoCard.showBatteryFill ? mainInfoCard.batteryLevel : 0
++                        level: shownLevel
++                        Behavior on shownLevel {
++                            animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
++                        }
++
+                         color: cardMouse.containsPress ? Appearance.colors.colPrimaryActive
+                                 : cardMouse.containsMouse ? Appearance.colors.colPrimaryHover
+                                 : Appearance.colors.colPrimary
+-                        visible: parent.showBatteryFill
+-
+-                        Behavior on width {
+-                            NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+-                        }
+                         Behavior on color {
+-                            ColorAnimation { duration: 150 }
++                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                        }
++
++                        // The same content again, so what the fill covers reads on it
++                        CardContent {
++                            width: mainInfoCard.width
++                            height: mainInfoCard.height
++                            contentColor: Appearance.colors.colOnPrimary
+                         }
+                     }
+ 
+@@ -248,61 +254,6 @@ Item {
+                             }
+                         }
+                     }
+-
+-                    RowLayout {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: 20
+-                        anchors.rightMargin: 20
+-                        spacing: 12
+-
+-                        // Left Device Icon (Dynamic Device Image or Material Symbol fallback)
+-                        Item {
+-                            width: 34
+-                            height: 34
+-
+-                            Image {
+-                                id: pairedDeviceImg
+-                                objectName: "pairedDeviceImg"
+-                                anchors.centerIn: parent
+-                                width: 34
+-                                height: 34
+-                                source: root.deviceImageSource
+-                                fillMode: Image.PreserveAspectFit
+-                                smooth: true
+-                                mipmap: true
+-                                visible: root.hasDeviceImage && status !== Image.Error
+-                            }
+-
+-                            MaterialSymbol {
+-                                id: pairedSymbol
+-                                objectName: "pairedSymbol"
+-                                anchors.centerIn: parent
+-                                iconSize: 24
+-                                text: Icons.getBluetoothDeviceMaterialSymbol(root.device?.icon || "")
+-                                color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                                visible: !pairedDeviceImg.visible
+-                            }
+-                        }
+-
+-                        // Name
+-                        StyledText {
+-                            Layout.fillWidth: true
+-                            text: root.device?.name || Translation.tr("Unknown device")
+-                            font.pixelSize: Appearance.font.pixelSize.normal
+-                            font.bold: true
+-                            color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                            elide: Text.ElideRight
+-                        }
+-
+-                        // Battery
+-                        StyledText {
+-                            visible: root.device?.connected && (root.device?.batteryAvailable ?? false)
+-                            text: Math.round((root.device?.battery ?? 0) * 100) + "%"
+-                            font.pixelSize: Appearance.font.pixelSize.normal
+-                            font.bold: true
+-                            color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                        }
+-                    }
+                 }
+ 
+                 // Action Button (Slide to Quick Settings / Cancel Connection)
+@@ -316,7 +267,7 @@ Item {
+                             : (isActive ? Appearance.colors.colPrimary : Appearance.colors.colSurfaceContainerHighest)
+ 
+                     Behavior on color {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+ 
+                     MouseArea {
+@@ -348,8 +299,8 @@ Item {
+                             visible: !root.isProcessing
+                             opacity: actionBtnMouse.containsMouse ? 0 : 1
+                             scale: actionBtnMouse.containsMouse ? 0.5 : 1
+-                            Behavior on opacity { NumberAnimation { duration: 150 } }
+-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                            Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                            Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+ 
+                         // Arrow Back
+@@ -361,8 +312,8 @@ Item {
+                             visible: !root.isProcessing
+                             opacity: actionBtnMouse.containsMouse ? 1 : 0
+                             scale: actionBtnMouse.containsMouse ? 1 : 0.5
+-                            Behavior on opacity { NumberAnimation { duration: 150 } }
+-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                            Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                            Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+ 
+                         // Rotating Cookie Loading shape
+@@ -375,8 +326,8 @@ Item {
+                             visible: root.isProcessing
+                             opacity: actionBtnMouse.containsMouse ? 0 : 1
+                             scale: actionBtnMouse.containsMouse ? 0.5 : 1
+-                            Behavior on opacity { NumberAnimation { duration: 150 } }
+-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                            Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                            Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+ 
+                             RotationAnimator on rotation {
+                                 from: 0
+@@ -396,8 +347,8 @@ Item {
+                             visible: root.isProcessing
+                             opacity: actionBtnMouse.containsMouse ? 1 : 0
+                             scale: actionBtnMouse.containsMouse ? 1 : 0.5
+-                            Behavior on opacity { NumberAnimation { duration: 150 } }
+-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                            Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                            Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+                     }
+                 }
+@@ -420,7 +371,7 @@ Item {
+                             : (isActive ? Appearance.colors.colPrimary : Appearance.colors.colSurfaceContainerHighest)
+ 
+                     Behavior on color {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+ 
+                     MouseArea {
+@@ -452,7 +403,7 @@ Item {
+                     border.color: disconnectBtnMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+ 
+                     Behavior on border.color {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+ 
+                     MouseArea {
+@@ -480,7 +431,7 @@ Item {
+                             text: isActive ? "bluetooth_disabled" : "bluetooth"
+                             iconSize: 18
+                             color: disconnectBtnMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                            Behavior on color { ColorAnimation { duration: 150 } }
++                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                         }
+                         
+                         StyledText {
+@@ -489,7 +440,7 @@ Item {
+                             font.bold: true
+                             color: disconnectBtnMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+                             elide: Text.ElideRight
+-                            Behavior on color { ColorAnimation { duration: 150 } }
++                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                         }
+                     }
+                 }
+@@ -506,7 +457,7 @@ Item {
+                             : Appearance.colors.colErrorContainer
+ 
+                     Behavior on color {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+ 
+                     MouseArea {
+@@ -550,17 +501,15 @@ Item {
+         visible: !root.isPairedSection
+         anchors.fill: parent
+ 
+-        topLeftRadius: root.isFirst ? rOuter : rInner
+-        topRightRadius: root.isFirst ? rOuter : rInner
+-        bottomLeftRadius: root.isLast ? rOuter : rInner
+-        bottomRightRadius: root.isLast ? rOuter : rInner
++        // A pill, as every device row in the audio dialog is (owner's call, 2026-12-20)
++        radius: rFull
+ 
+         color: availMouse.containsPress ? Appearance.colors.colSurfaceContainerHighestActive
+                : availMouse.containsMouse ? Appearance.colors.colSurfaceContainerHighestHover
+                : Appearance.colors.colSurfaceContainerHighest
+ 
+         Behavior on color {
+-            ColorAnimation { duration: 150 }
++            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+ 
+         MouseArea {
+@@ -599,8 +548,8 @@ Item {
+                     visible: root.hasDeviceImage && status !== Image.Error
+                     opacity: root.isProcessing ? 0 : 1
+                     scale: root.isProcessing ? 0.5 : 1
+-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                 }
+ 
+                 MaterialSymbol {
+@@ -613,8 +562,8 @@ Item {
+                     visible: !availDeviceImg.visible
+                     opacity: root.isProcessing ? 0 : 1
+                     scale: root.isProcessing ? 0.5 : 1
+-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                 }
+ 
+                 MaterialShape {
+@@ -625,8 +574,8 @@ Item {
+                     color: Appearance.colors.colOnSurface
+                     opacity: root.isProcessing ? 1 : 0
+                     scale: root.isProcessing ? 1 : 0.5
+-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+ 
+                     RotationAnimator on rotation {
+                         from: 0
+@@ -654,9 +603,66 @@ Item {
+                 iconSize: 24
+                 color: Appearance.colors.colSubtext
+                 opacity: root.isProcessing ? 0 : 0.7
+-                Behavior on opacity { NumberAnimation { duration: 150 } }
++                Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+             }
+         }
+     }
+ }
++
++    // The device card's content. Drawn twice under a battery fill: on the track,
++    // and again inside the fill in its own colour.
++    component CardContent: Item {
++        id: cardContent
++        required property color contentColor
++
++        RowLayout {
++            anchors.fill: parent
++            anchors.leftMargin: 20
++            anchors.rightMargin: 20
++            spacing: 12
++
++            // Device image, or its symbol when there is none
++            Item {
++                width: 34
++                height: 34
++
++                Image {
++                    id: cardImage
++                    anchors.centerIn: parent
++                    width: 34
++                    height: 34
++                    source: root.deviceImageSource
++                    fillMode: Image.PreserveAspectFit
++                    smooth: true
++                    mipmap: true
++                    visible: root.hasDeviceImage && status !== Image.Error
++                }
++
++                MaterialSymbol {
++                    anchors.centerIn: parent
++                    iconSize: 24
++                    text: Icons.getBluetoothDeviceMaterialSymbol(root.device?.icon || "")
++                    color: cardContent.contentColor
++                    visible: !cardImage.visible
++                }
++            }
++
++            StyledText {
++                Layout.fillWidth: true
++                text: root.device?.name || Translation.tr("Unknown device")
++                font.pixelSize: Appearance.font.pixelSize.normal
++                font.bold: true
++                color: cardContent.contentColor
++                elide: Text.ElideRight
++            }
++
++            StyledText {
++                visible: root.device?.connected && (root.device?.batteryAvailable ?? false)
++                text: Math.round((root.device?.battery ?? 0) * 100) + "%"
++                font.pixelSize: Appearance.font.pixelSize.normal
++                font.bold: true
++                color: cardContent.contentColor
++            }
++        }
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+index dd0a92f49d4d952acd73cb61576a43cd08bba14f..714800b2f03e79139697338b0e32e8a97e895f15 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+@@ -300,16 +300,13 @@ WindowDialog {
+                 }
+ 
+                 // Empty state for connected devices
+-                PagePlaceholder {
++                // A line, not a placeholder: the dialog is small (TASTE 6.2)
++                StyledText {
+                     Layout.fillWidth: true
+-                    Layout.preferredHeight: 120
+-                    fillParent: false
+-                    icon: "devices"
+-                    title: Translation.tr("No connected devices")
+-                    shape: MaterialShape.Shape.Cookie7Sided
+-                    iconSize: 30
+-                    titlePixelSize: Appearance.font.pixelSize.normal
+-                    shown: root.connectedDevices.length === 0
++                    visible: root.connectedDevices.length === 0
++                    font.pixelSize: Appearance.font.pixelSize.small
++                    color: Appearance.colors.colSubtext
++                    text: Translation.tr("No connected devices")
+                 }
+ 
+                 // Connected devices list
+@@ -355,16 +352,13 @@ WindowDialog {
+                 }
+ 
+                 // Empty state for saved devices
+-                PagePlaceholder {
++                // A line, not a placeholder: the dialog is small (TASTE 6.2)
++                StyledText {
+                     Layout.fillWidth: true
+-                    Layout.preferredHeight: 120
+-                    fillParent: false
+-                    icon: "bookmark"
+-                    title: Translation.tr("No saved devices")
+-                    shape: MaterialShape.Shape.Cookie7Sided
+-                    iconSize: 30
+-                    titlePixelSize: Appearance.font.pixelSize.normal
+-                    shown: root.savedDevices.length === 0
++                    visible: root.savedDevices.length === 0
++                    font.pixelSize: Appearance.font.pixelSize.small
++                    color: Appearance.colors.colSubtext
++                    text: Translation.tr("No saved devices")
+                 }
+ 
+                 // Saved devices list
+@@ -458,18 +452,18 @@ WindowDialog {
+                     
+                     // Disabled when discovering is active
+                     enabled: !(Bluetooth.defaultAdapter?.discovering ?? false)
+-                    opacity: enabled ? 1.0 : 0.5
++                    opacity: enabled ? 1.0 : 0.4
+                     
+                     colBackground: scanMouseArea.containsPress ? Appearance.colors.colSurfaceContainerHighestActive
+                                    : scanMouseArea.containsMouse ? Appearance.colors.colSurfaceContainerHighestHover
+                                    : Appearance.colors.colSurfaceContainerHighest
+                     
+                     Behavior on colBackground {
+-                        ColorAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                     }
+-                    
++
+                     Behavior on opacity {
+-                        NumberAnimation { duration: 150 }
++                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                     }
+ 
+                     MouseArea {
+@@ -545,7 +539,7 @@ WindowDialog {
+                 radius: parent.buttonEffectiveRadius
+ 
+                 Behavior on border.color {
+-                    ColorAnimation { duration: 150 }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                 }
+             }
+ 
+@@ -559,7 +553,7 @@ WindowDialog {
+                         "wght": 500
+                     })
+                 color: detailsBtn.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                Behavior on color { ColorAnimation { duration: 150 } }
++                Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+             }
+             onClicked: {
+                 GlobalStates.openSettingsPage("network", "", "Bluetooth");

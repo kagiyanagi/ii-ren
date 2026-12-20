@@ -1,0 +1,254 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:56:51 +0530
+Subject: [PATCH] design: the Wi-Fi dialog's network rows are pills
+
+- Every row is a pill; the password row no longer reshapes its neighbours
+- Simple transitions on Appearance specs; the dot wave, shake and spinners keep theirs
+---
+ .../wifiNetworks/WifiDialog.qml               |  4 +-
+ .../wifiNetworks/WifiDialogContent.qml        | 38 +++++++++----------
+ .../wifiNetworks/WifiNetworkItem.qml          | 31 ++++++---------
+ 3 files changed, 32 insertions(+), 41 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+index c3d5cf3746e673cc827a5a0cee92a36702864609..bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+@@ -90,7 +90,7 @@ WindowDialog {
+                 border.color: detailsBtn.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+                 radius: parent.buttonEffectiveRadius
+                 Behavior on border.color {
+-                    ColorAnimation { duration: 150 }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                 }
+             }
+ 
+@@ -102,7 +102,7 @@ WindowDialog {
+                 font.pixelSize: Appearance.font.pixelSize.small
+                 font.variableAxes: ({"wght": 500})
+                 color: detailsBtn.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                Behavior on color { ColorAnimation { duration: 150 } }
++                Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+             }
+             onClicked: {
+                 GlobalStates.openSettingsPage("network", "", Network.ethernet ? "Ethernet ports" : "Wi-Fi");
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768f2a18020 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+@@ -157,8 +157,9 @@ StyledFlickable {
+                     property: "x"
+                     from: -connectedFlick.width
+                     to: 0
+-                    duration: 500
+-                    easing.type: Easing.OutExpo
++                    duration: Appearance.animation.elementMoveEnter.duration
++                    easing.type: Appearance.animation.elementMoveEnter.type
++                    easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+                 }
+ 
+                 Connections {
+@@ -174,10 +175,7 @@ StyledFlickable {
+                 contentX: showActions ? (connectedFlick.width + 8) : 0
+ 
+                 Behavior on contentX {
+-                    NumberAnimation {
+-                        duration: 400
+-                        easing.type: Easing.OutExpo
+-                    }
++                    animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+                 }
+ 
+                 Row {
+@@ -256,7 +254,7 @@ StyledFlickable {
+                                    : Appearance.colors.colPrimary
+ 
+                             Behavior on color {
+-                                ColorAnimation { duration: 150 }
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                             }
+ 
+                             MouseArea {
+@@ -291,8 +289,8 @@ StyledFlickable {
+                                     color: Appearance.colors.colOnPrimary
+                                     opacity: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0
+                                     scale: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                                 }
+ 
+                                 MaterialSymbol {
+@@ -302,8 +300,8 @@ StyledFlickable {
+                                     color: Appearance.colors.colOnPrimary
+                                     opacity: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0
+                                     scale: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                                 }
+ 
+                                 MaterialShape {
+@@ -314,8 +312,8 @@ StyledFlickable {
+                                     color: Appearance.colors.colOnPrimary
+                                     opacity: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0
+                                     scale: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                                     RotationAnimator on rotation {
+                                         from: 0
+                                         to: 360
+@@ -332,8 +330,8 @@ StyledFlickable {
+                                     color: Appearance.colors.colOnPrimary
+                                     opacity: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0
+                                     scale: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+-                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
++                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
++                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                                 }
+                             }
+                         }
+@@ -356,7 +354,7 @@ StyledFlickable {
+                                    : Appearance.colors.colPrimary
+ 
+                             Behavior on color {
+-                                ColorAnimation { duration: 150 }
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                             }
+ 
+                             MouseArea {
+@@ -388,7 +386,7 @@ StyledFlickable {
+                             border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+ 
+                             Behavior on border.color {
+-                                ColorAnimation { duration: 150 }
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                             }
+ 
+                             MouseArea {
+@@ -411,7 +409,7 @@ StyledFlickable {
+                                     text: "wifi_off"
+                                     iconSize: 18
+                                     color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                                    Behavior on color { ColorAnimation { duration: 150 } }
++                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                                 }
+                                 
+                                 StyledText {
+@@ -420,7 +418,7 @@ StyledFlickable {
+                                     font.bold: true
+                                     color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+                                     elide: Text.ElideRight
+-                                    Behavior on color { ColorAnimation { duration: 150 } }
++                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                                 }
+                             }
+                         }
+@@ -438,7 +436,7 @@ StyledFlickable {
+                                    : Appearance.colors.colErrorContainer
+ 
+                             Behavior on color {
+-                                ColorAnimation { duration: 150 }
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                             }
+ 
+                             MouseArea {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml
+index f9438ff696b76c16f8af8f868459724cdff4c944..78a217dcf77cd012c3eb31aceadb1d2407bb6c5e 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml
+@@ -54,8 +54,7 @@ Item {
+     }
+ 
+     // Radius system
+-    readonly property real rFull: height / 2
+-    readonly property real rOuter: Appearance.rounding.large
++    readonly property real rFull: Math.min(Appearance.rounding.full, height / 2)
+     readonly property real rInner: Appearance.rounding.verysmall
+ 
+     readonly property int activePassIdx: {
+@@ -69,10 +68,11 @@ Item {
+     readonly property bool isPrevPasswordActive: activePassIdx === index + 1
+     readonly property bool isNextPasswordActive: activePassIdx === index - 1
+ 
+-    readonly property real topLeftRadius: isPasswordActive ? rFull : (isNextPasswordActive ? rFull : (isFirst ? rOuter : rInner))
+-    readonly property real topRightRadius: isPasswordActive ? rFull : (isNextPasswordActive ? rFull : (isFirst ? rOuter : rInner))
+-    readonly property real bottomLeftRadius: isPasswordActive ? rFull : (isPrevPasswordActive ? rFull : (isLast ? rOuter : rInner))
+-    readonly property real bottomRightRadius: isPasswordActive ? rFull : (isPrevPasswordActive ? rFull : (isLast ? rOuter : rInner))
++    // Every row a pill, as the audio dialog's device rows are (owner's call, 2026-12-20)
++    readonly property real topLeftRadius: rFull
++    readonly property real topRightRadius: rFull
++    readonly property real bottomLeftRadius: rFull
++    readonly property real bottomRightRadius: rFull
+ 
+     onIsAskingPasswordChanged: {
+         if (root.isAskingPassword) {
+@@ -119,10 +119,7 @@ Item {
+         contentX: root.isAskingPassword ? root.stepPage * (flick.width + 8) : 0
+ 
+         Behavior on contentX {
+-            NumberAnimation {
+-                duration: 400
+-                easing.type: Easing.OutExpo
+-            }
++            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+         }
+ 
+         Row {
+@@ -145,13 +142,9 @@ Item {
+                        : Appearance.colors.colSurfaceContainerHighest
+ 
+                 Behavior on color {
+-                    ColorAnimation { duration: 150 }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                 }
+ 
+-                Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+ 
+                 RowLayout {
+                     anchors {
+@@ -557,7 +550,7 @@ Item {
+                         iconSize: 22
+                         color: Appearance.colors.colOnPrimaryContainer
+                         opacity: root.isConnecting ? 0 : 1
+-                        Behavior on opacity { NumberAnimation { duration: 200 } }
++                        Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                     }
+ 
+                     // Spinner
+@@ -568,7 +561,7 @@ Item {
+                         shape: MaterialShape.Shape.Cookie7Sided
+                         color: Appearance.colors.colOnPrimaryContainer
+                         opacity: root.isConnecting ? 1 : 0
+-                        Behavior on opacity { NumberAnimation { duration: 200 } }
++                        Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                         RotationAnimator on rotation {
+                             from: 0
+                             to: 360
+@@ -729,7 +722,7 @@ Item {
+                 iconSize: 22
+                 color: Appearance.colors.colOnPrimaryContainer
+                 opacity: credentialStep.busy ? 0 : 1
+-                Behavior on opacity { NumberAnimation { duration: 200 } }
++                Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+             }
+ 
+             MaterialShape {
+@@ -739,7 +732,7 @@ Item {
+                 shape: MaterialShape.Shape.Cookie7Sided
+                 color: Appearance.colors.colOnPrimaryContainer
+                 opacity: credentialStep.busy ? 1 : 0
+-                Behavior on opacity { NumberAnimation { duration: 200 } }
++                Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                 RotationAnimator on rotation {
+                     from: 0
+                     to: 360
