@@ -353,6 +353,9 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
   Shapes and ornaments stay p3's: a shape becomes a circle only where the owner names
   it (the translator's two pane-header icons). Change exactly what was named, nothing
   near it [ii-sidebarPolicies-translator].
+- **The bar's workspace indicator** is a plain circle on a workspace that shows an app
+  icon, whatever its Shape, Random or Arrow mode, behind a switch that is on (2026-12-20).
+  Default style only; the dock keeps its shapes [ii-bar].
 - **No motion retiming** for now (2026-09-27).
 - **A maximized floating window** sits where a lone tiled window would, inside `gaps_out`
   with its border and rounded corners, not edge to edge as KWin's and Mutter's do
