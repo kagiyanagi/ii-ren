@@ -1,0 +1,242 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 14:52:15 +0530
+Subject: [PATCH] design: the dashboard pill's indicators are legacy ii-ren's
+ glyphs
+
+- Material Symbols at one size, 16 apart, instead of p3's hand-drawn vectors
+- Each glyph follows its state: wifi bars, bluetooth on/connected/off, hourglass, alarm
+---
+ .../dashboard/DashboardPanelButton.qml        | 153 +++++++-----------
+ 1 file changed, 56 insertions(+), 97 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
+index 084dbd72c3e535b513a8cf4062ba2c4b219d2775..7ab69741d9a2e6608a6114e407036ab7264f67f0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
+@@ -6,7 +6,6 @@ import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+-import qs.modules.ii.bar.widgets.dashboard.icons
+ 
+ RippleButton { // Right sidebar button
+     id: rightSidebarButton
+@@ -51,85 +50,70 @@ RippleButton { // Right sidebar button
+         return (typeof size === "number" && size > 0) ? size : 18;
+     }
+ 
+-    DashboardIconDriver {
+-        id: iconDriver
+-        wifiIcon: wifiIcon
+-        ethernetIcon: ethernetIcon
+-        hotspotIcon: hotspotIcon
+-        bluetoothIcon: bluetoothIcon
+-        volumeIcon: volumeIcon
+-        micIcon: micIcon
+-        caffeineIcon: caffeineIcon
+-        vpnIcon: vpnIcon
+-        tailscaleIcon: tailscaleIcon
+-        alarmIcon: alarmIcon
+-        countdownIcon: countdownIcon
++    // Legacy ii-ren's cluster: every indicator is a Material Symbol at one size,
++    // so all sit on the same 24-unit grid and the gaps read evenly. p3 drew each
++    // as its own vector, which came out at four different widths.
++    component Glyph: MaterialSymbol {
++        iconSize: rightSidebarButton.iconPixelSize
++        color: rightSidebarButton.colText
+     }
+ 
++    readonly property var countdowns: Array.from(TimerService.countdowns ?? [])
++    readonly property int alarmCount: Persistent.ready ? Persistent.states.alarms.length : 0
++
+     RowLayout {
+         id: indicatorsRowLayout
+         anchors.centerIn: parent
+-        property real realSpacing: 7
++        // Legacy's gap: 16 between 19px glyphs.
++        property real realSpacing: 16
+         spacing: 0
+ 
+         DashboardIconRevealer {
+             reveal: Config.options.bar.dashboardButton.showCaffeine && (Idle.inhibit ?? false)
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-            CoffeeIcon {
+-                id: caffeineIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                active: Idle.inhibit ?? false
++            Glyph {
++                text: "local_cafe"
+             }
+         }
+         DashboardIconRevealer {
+             reveal: Audio.sink?.audio?.muted ?? false
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-            VolumeIcon {
+-                id: volumeIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
++            Glyph {
++                text: "volume_off"
+             }
+         }
+         DashboardIconRevealer {
+             reveal: Audio.source?.audio?.muted ?? false
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-            MicIcon {
+-                id: micIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                muted: Audio.source?.audio?.muted ?? false
++            Glyph {
++                text: "mic_off"
+             }
+         }
+ 
+         DashboardIconRevealer {
+-            reveal: Config.options.bar.dashboardButton.showCountdowns && iconDriver.countdownVisible
++            reveal: Config.options.bar.dashboardButton.showCountdowns && rightSidebarButton.countdowns.length > 0
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-            HourglassIcon {
+-                id: countdownIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                running: iconDriver.countdownRunning
+-                paused: iconDriver.countdownPaused
+-                finished: iconDriver.countdownFinished
+-                progress: iconDriver.countdownProgress
++            Glyph {
++                text: {
++                    const pending = rightSidebarButton.countdowns.filter(c => !c?.notified);
++                    if (pending.some(c => !c?.paused))
++                        return "hourglass_top";
++                    return pending.length > 0 ? "hourglass_pause" : "hourglass_bottom";
++                }
+             }
+         }
+ 
+         DashboardIconRevealer {
+-            reveal: Config.options.bar.dashboardButton.showAlarms && iconDriver.alarmVisible
++            reveal: Config.options.bar.dashboardButton.showAlarms && rightSidebarButton.alarmCount > 0
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-            AlarmIcon {
+-                id: alarmIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                scheduled: iconDriver.alarmCount > 0
+-                ringing: iconDriver.alarmRinging
++            Glyph {
++                text: "alarm"
++                fill: GlobalStates.alarmRinging ? 1 : 0
+             }
+         }
+ 
+@@ -154,42 +138,27 @@ RippleButton { // Right sidebar button
+             reveal: true
+             layoutSpacing: indicatorsRowLayout.realSpacing
+             Layout.fillHeight: true
+-
+-            Item {
+-                implicitWidth: rightSidebarButton.iconPixelSize
+-                implicitHeight: rightSidebarButton.iconPixelSize
+-
+-                EthernetIcon {
+-                    id: ethernetIcon
+-                    anchors.centerIn: parent
+-                    visible: iconDriver.shownNetworkKind === "ethernet"
+-                    iconSize: rightSidebarButton.iconPixelSize
+-                    color: rightSidebarButton.colText
+-                    linked: Network.ethernet
+-                }
+-
+-                HotspotIcon {
+-                    id: hotspotIcon
+-                    anchors.centerIn: parent
+-                    visible: iconDriver.shownNetworkKind === "hotspot"
+-                    iconSize: rightSidebarButton.iconPixelSize
+-                    color: rightSidebarButton.colText
+-                    active: NetworkState.accessPointMode
+-                }
+-
+-                WifiIcon {
+-                    id: wifiIcon
+-                    anchors.centerIn: parent
+-                    visible: iconDriver.shownNetworkKind === "wifi"
+-                    iconSize: rightSidebarButton.iconPixelSize
+-                    color: rightSidebarButton.colText
+-                    bars: {
+-                        if (!Network.ready || Network.wifiStatus !== "connected")
+-                            return 0;
+-                        const strength = Number(Network.networkStrength);
+-                        if (isNaN(strength))
+-                            return 1;
+-                        return strength > 67 ? 3 : strength > 33 ? 2 : 1;
++            Glyph {
++                // Legacy's mapping: Android 16's arcs, three levels.
++                text: {
++                    if (NetworkState.accessPointMode)
++                        return "wifi_tethering";
++                    if (Network.ethernet)
++                        return "lan";
++                    switch (Network.wifiStatus) {
++                    case "connected":
++                        {
++                            const strength = Network.networkStrength;
++                            return strength > 66 ? "wifi" : strength > 33 ? "wifi_2_bar" : "wifi_1_bar";
++                        }
++                    case "connecting":
++                        return "signal_wifi_statusbar_not_connected";
++                    case "disconnected":
++                        return "wifi_find";
++                    case "disabled":
++                        return "signal_wifi_off";
++                    default:
++                        return "signal_wifi_bad";
+                     }
+                 }
+             }
+@@ -197,32 +166,22 @@ RippleButton { // Right sidebar button
+         DashboardIconRevealer {
+             reveal: BluetoothStatus.available
+             layoutSpacing: indicatorsRowLayout.realSpacing
+-            BluetoothIcon {
+-                id: bluetoothIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                connected: BluetoothStatus.connected
+-                poweredOff: !BluetoothStatus.enabled
++            Glyph {
++                text: BluetoothStatus.connected ? "bluetooth_connected" : BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
+             }
+         }
+         DashboardIconRevealer {
+             reveal: Config.options.bar.dashboardButton.showVpn && VpnService.active
+             layoutSpacing: indicatorsRowLayout.realSpacing
+-            VpnKeyIcon {
+-                id: vpnIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                connected: VpnService.active
++            Glyph {
++                text: "vpn_key"
+             }
+         }
+         DashboardIconRevealer {
+             reveal: Config.options.bar.dashboardButton.showTailscale && TailscaleService.active
+             layoutSpacing: indicatorsRowLayout.realSpacing
+-            TailscaleIcon {
+-                id: tailscaleIcon
+-                iconSize: rightSidebarButton.iconPixelSize
+-                color: rightSidebarButton.colText
+-                connected: TailscaleService.active
++            Glyph {
++                text: "hub"
+             }
+         }
+     }
