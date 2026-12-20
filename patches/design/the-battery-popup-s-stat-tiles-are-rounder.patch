@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:23:41 +0530
+Subject: [PATCH] design: the battery popup's stat tiles are rounder
+
+---
+ .../ii/modules/ii/bar/popups/battery/BatteryPopup.qml     | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
+index b0126f1117c6deb58c26341d793ac233ed60980d..3c2e21533762d1c77cf724075e9fcb5b6d3a13d3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
+@@ -509,7 +509,7 @@ StyledPopup {
+                 id: cellHealth
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: 70
+-                radius: Appearance.rounding.normal
++                radius: Appearance.rounding.largeIncreased
+                 color: Appearance.colors.colSurfaceContainerHigh
+ 
+                 opacity: 0.0
+@@ -607,7 +607,7 @@ StyledPopup {
+                 id: cellWattage
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: 70
+-                radius: Appearance.rounding.normal
++                radius: Appearance.rounding.largeIncreased
+                 color: Appearance.colors.colSurfaceContainerHigh
+ 
+                 opacity: 0.0
+@@ -705,7 +705,7 @@ StyledPopup {
+                 id: cellCycles
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: 70
+-                radius: Appearance.rounding.normal
++                radius: Appearance.rounding.largeIncreased
+                 color: Appearance.colors.colSurfaceContainerHigh
+ 
+                 opacity: 0.0
+@@ -808,7 +808,7 @@ StyledPopup {
+                 id: cellStatus
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: 70
+-                radius: Appearance.rounding.normal
++                radius: Appearance.rounding.largeIncreased
+                 color: Appearance.colors.colSurfaceContainerHigh
+ 
+                 opacity: 0.0
