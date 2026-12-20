@@ -4,14 +4,14 @@ Date: Sun, 20 Dec 2026 14:52:15 +0530
 Subject: [PATCH] design: the dashboard pill's indicators are legacy ii-ren's
  glyphs
 
-- Material Symbols at one size, 16 apart, instead of p3's hand-drawn vectors
+- Material Symbols at one size, 8 apart, instead of p3's hand-drawn vectors
 - Each glyph follows its state: wifi bars, bluetooth on/connected/off, hourglass, alarm
 ---
  .../dashboard/DashboardPanelButton.qml        | 153 +++++++-----------
  1 file changed, 56 insertions(+), 97 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
-index 084dbd72c3e535b513a8cf4062ba2c4b219d2775..7ab69741d9a2e6608a6114e407036ab7264f67f0 100755
+index 084dbd72c3e535b513a8cf4062ba2c4b219d2775..293dc7ff66fbe6cd436311fcf9da48bf5efb7ea0 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
 @@ -6,7 +6,6 @@ import qs
@@ -54,8 +54,8 @@ index 084dbd72c3e535b513a8cf4062ba2c4b219d2775..7ab69741d9a2e6608a6114e407036ab7
          id: indicatorsRowLayout
          anchors.centerIn: parent
 -        property real realSpacing: 7
-+        // Legacy's gap: 16 between 19px glyphs.
-+        property real realSpacing: 16
++        // Tighter than legacy's 16, at the owner's ask (2026-12-20).
++        property real realSpacing: 8
          spacing: 0
  
          DashboardIconRevealer {
