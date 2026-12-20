@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 17:44:51 +0530
+Subject: [PATCH] design: the volume slider ticks once, when it is let go
+
+- Every step of a drag ticked, a stream of blips; GNOME and KDE tick once on release
+- SoundService.holdTick() holds the tick while the sidebar volume slider is pressed
+- Keys and scrolling still tick on each step
+---
+ .../androidStyle/AndroidSliderWidgetBase.qml   |  1 +
+ .../androidStyle/AndroidVolumeSliderToggle.qml |  3 +++
+ .../quickshell/ii/services/SoundService.qml    | 18 +++++++++++++++++-
+ 3 files changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+index 017fd60ffd8de0e84d66bca950708737a37baaa6..9d9bf7f609577485bf45e7983216dd7a967826f0 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
+@@ -90,6 +90,7 @@ Item {
+     property string materialSymbol: ""
+     property string secondaryMaterialSymbol: ""
+     property real sliderValue: 0
++    readonly property bool sliderPressed: quickSliderHorizontal.pressed
+     signal moved(real value)
+     
+     // For specific toggles to handle right-click actions if they want
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+index ee2eb830bff38103169e0df2e42a55c3e287779d..dfe1a9ba7bbb43c0d962f2c4a534d600eee071ce 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidVolumeSliderToggle.qml
+@@ -16,6 +16,9 @@ AndroidSliderWidgetBase {
+         return "volume_up";
+     }
+     sliderValue: Number(Audio.sink?.audio?.volume ?? 0)
++    // One tick when the drag ends rather than one per step of it.
++    onSliderPressedChanged: SoundService.holdTick(root.sliderPressed)
++    Component.onDestruction: SoundService.holdTick(false) // a drag cut off by unloading
+     onMoved: function(value) {
+         if (Audio.sink && Audio.sink.audio) {
+             Audio.sink.audio.volume = value;
+diff --git a/dots/.config/quickshell/ii/services/SoundService.qml b/dots/.config/quickshell/ii/services/SoundService.qml
+index 95e3a93d85290062f837a45d67960fb84e600d1e..4cbc583afbef9edcfad5a5846445e56ca684241e 100644
+--- a/dots/.config/quickshell/ii/services/SoundService.qml
++++ b/dots/.config/quickshell/ii/services/SoundService.qml
+@@ -169,10 +169,26 @@ Singleton {
+     // A step of the output's level. The helper ticks on the output's own report of
+     // it; without the helper the tick plays here, as it used to.
+     function volumeTick() {
++        if (root.tickHeld) {
++            root._movedWhileHeld = true;
++            return;
++        }
+         if (root.live && eventPlayer.running && root._tickFile !== "") return;
+         root.playEvent("volumeChange", "audio-volume-change");
+     }
+ 
++    // A volume slider being dragged. Ticking every step of a drag was a stream of
++    // blips; as in GNOME and KDE, it ticks once when let go, at the level reached.
++    property bool tickHeld: false
++    property bool _movedWhileHeld: false
++    function holdTick(held) {
++        if (root.tickHeld === held) return;
++        root.tickHeld = held;
++        if (!held && root._movedWhileHeld)
++            root.playEvent("volumeChange", "audio-volume-change");
++        root._movedWhileHeld = false;
++    }
++
+     // ── The helper ────────────────────────────────────────────────────────
+     // A MediaPlayer opened a new stream per tick and was restarted on each step,
+     // so a held key or a fast slide chopped the ticks into an uneven flicker.
+@@ -185,7 +201,7 @@ Singleton {
+     readonly property string _soundCache: FileUtils.trimFileProtocol(`${Directories.cache}/sounds`)
+     // "" while there should be no tick; waits for the themes, which name the file.
+     readonly property string _tickFile: {
+-        if (!root.indexReady || root.themes.length === 0) return "";
++        if (root.tickHeld || !root.indexReady || root.themes.length === 0) return "";
+         if (!Config.options.sounds.enable || !Config.options.sounds.volumeChange) return "";
+         return FileUtils.trimFileProtocol(root._customUrl("volumeChange") || root.resolve("audio-volume-change"));
+     }

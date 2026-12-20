@@ -44,3 +44,4 @@ design/the-dashboard-pill-s-indicators-are-legacy-ii-ren-s-glyphs.patch
 fixes/the-volume-slider-s-icon-follows-the-slider.patch
 features/the-android-sound-theme-ships-with-the-shell.patch
 fixes/the-volume-tick-plays-whole-from-a-stream-that-stays-open.patch
+design/the-volume-slider-ticks-once-when-it-is-let-go.patch
