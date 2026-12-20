@@ -1,14 +1,51 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 19:21:13 +0530
-Subject: [PATCH] design: the volume slider slides to a new output device's
+Subject: [PATCH] design: the volume and mic sliders slide to a new device's
  level
 
 ---
+ .../androidStyle/AndroidMicSliderToggle.qml   | 19 +++++++++++++++++-
  .../androidStyle/AndroidSliderWidgetBase.qml  | 10 +++++++++-
  .../AndroidVolumeSliderToggle.qml             | 20 ++++++++++++++++++-
- 2 files changed, 28 insertions(+), 2 deletions(-)
+ 3 files changed, 46 insertions(+), 3 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidMicSliderToggle.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidMicSliderToggle.qml
+index e086728b8b740773c44ca40f130f7d842c70bc19..19a3e507d6fba32a904f7b4d49b5913711757057 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidMicSliderToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidMicSliderToggle.qml
+@@ -1,13 +1,30 @@
+ import QtQuick
+ import Quickshell
+ import qs.services
++import qs.modules.common
+ 
+ AndroidSliderWidgetBase {
+     id: root
+ 
+     tooltipText: Translation.tr("Microphone")
+     materialSymbol: "mic"
+-    sliderValue: (Audio.source && Audio.source.audio) ? Audio.source.audio.volume : 0
++    // As the volume slider: slides to a new input device's level instead of snapping.
++    property var shownSource: null
++    Component.onCompleted: root.shownSource = Audio.source
++    sliderValue: Number(root.shownSource?.audio?.volume ?? 0)
++    Connections {
++        target: Audio
++        function onSourceChanged() {
++            root.animateValueChange = true;
++            root.shownSource = Audio.source;
++            deviceSlide.restart();
++        }
++    }
++    Timer {
++        id: deviceSlide
++        interval: Appearance.animation.elementMoveSmall.duration
++        onTriggered: root.animateValueChange = false
++    }
+     onMoved: function(value) {
+         if (Audio.source && Audio.source.audio) {
+             Audio.source.audio.volume = value;
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
 index 8e3434d87cd0e96889972f0bdd852998b0863c8d..cbd08d112e7a0f381460095b5d6aa711b2abd77f 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidSliderWidgetBase.qml
