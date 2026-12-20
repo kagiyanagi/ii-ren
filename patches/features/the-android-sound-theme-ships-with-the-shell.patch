@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 16:54:36 +0530
+Subject: [PATCH] features: the Android sound theme ships with the shell
+
+- Legacy ii-ren's bundled theme (assets/sounds/aosp): AOSP's sounds plus the shell's own volume tick
+- SoundService lists the themes in assets/sounds beside the system's and the user's
+---
+ .../quickshell/ii/services/SoundService.qml       | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/SoundService.qml b/dots/.config/quickshell/ii/services/SoundService.qml
+index 8403c683a4593b641d7d08ce7aaeab3a84de88c2..5a37c839068581412635de0416f14aff9cf2ec3b 100644
+--- a/dots/.config/quickshell/ii/services/SoundService.qml
++++ b/dots/.config/quickshell/ii/services/SoundService.qml
+@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
+ 
+ import qs
+ import qs.modules.common
++import qs.modules.common.functions
+ import QtQuick
+ import QtMultimedia
+ import Quickshell
+@@ -11,9 +12,10 @@ import Quickshell.Io
+ /**
+  * XDG sound theme event player (freedesktop sound theme & naming specs, simplified).
+  *
+- * Discovers themes from /usr/share/sounds and ~/.local/share/sounds, resolves
+- * event names against the configured theme with fallback to inherited themes
+- * and freedesktop, and plays them in-process through Qt Multimedia.
++ * Discovers themes from /usr/share/sounds, ~/.local/share/sounds and the ones the
++ * shell ships (assets/sounds), resolves event names against the configured theme
++ * with fallback to inherited themes and freedesktop, and plays them in-process
++ * through Qt Multimedia.
+  *
+  * Playback entry points:
+  *  - playEvent(category, events): gated by Config.options.sounds.enable and
+@@ -51,6 +53,7 @@ Singleton {
+ 
+     readonly property real volume: (Config.options.sounds.volume ?? 100) / 100
+     readonly property list<string> _extensions: ["oga", "ogg", "wav"]
++    readonly property string _bundledDir: FileUtils.trimFileProtocol(Quickshell.shellPath("assets/sounds"))
+ 
+     function rescan() {
+         root.indexReady = false;
+@@ -430,7 +433,7 @@ Singleton {
+     Process {
+         id: themeScanProc
+         command: ["bash", "-c", `
+-            for dir in /usr/share/sounds/* "$HOME/.local/share/sounds"/*; do
++            for dir in /usr/share/sounds/* "$HOME/.local/share/sounds"/* "$0"/*; do
+                 [ -f "$dir/index.theme" ] || continue
+                 grep -q '^Hidden=true' "$dir/index.theme" && continue
+                 jq -n --arg id "$(basename "$dir")" --arg dir "$dir" \
+@@ -439,7 +442,7 @@ Singleton {
+                     --arg inherits "$(sed -n 's/^Inherits=//p' "$dir/index.theme" | head -1)" \
+                     '{id: $id, dir: $dir, name: (if $name == "" then $id else $name end), comment: $comment, inherits: $inherits}'
+             done | jq -s 'sort_by(.name)'
+-        `]
++        `, root._bundledDir]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 try {
+@@ -458,7 +461,7 @@ Singleton {
+ 
+     Process {
+         id: fileScanProc
+-        command: ["bash", "-c", `find -L /usr/share/sounds "$HOME/.local/share/sounds" -maxdepth 3 -type f \\( -name '*.oga' -o -name '*.ogg' -o -name '*.wav' \\) 2>/dev/null`]
++        command: ["bash", "-c", `find -L /usr/share/sounds "$HOME/.local/share/sounds" "$0" -maxdepth 3 -type f \\( -name '*.oga' -o -name '*.ogg' -o -name '*.wav' \\) 2>/dev/null`, root._bundledDir]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 const files = {};

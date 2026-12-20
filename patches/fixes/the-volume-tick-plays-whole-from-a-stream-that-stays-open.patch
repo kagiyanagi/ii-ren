@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 16:58:34 +0530
+Subject: [PATCH] fixes: the volume tick plays whole from a stream that stays
+ open
+
+- p3 restarted a MediaPlayer on every step, so a held key or a fast slide chopped the ticks
+- Legacy ii-ren's helper (scripts/sounds/player.py) ticks on the output's report, never cut short
+- Event sounds go through it too; the MediaPlayer stays the fallback and plays previews
+- Audio keeps the shell's own streams out of the mixer
+---
+ dots/.config/quickshell/ii/services/Audio.qml | 15 ++++-
+ .../quickshell/ii/services/SoundService.qml   | 56 +++++++++++++++++--
+ dots/.config/quickshell/ii/shell.qml          |  2 +-
+ 3 files changed, 65 insertions(+), 8 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/Audio.qml b/dots/.config/quickshell/ii/services/Audio.qml
+index 68f5b09d1d4da0a14068387e1c972c76d4a7b18c..d4ae5371ce2f9bd9eaf4d66d3d2c04e79a97e36f 100755
+--- a/dots/.config/quickshell/ii/services/Audio.qml
++++ b/dots/.config/quickshell/ii/services/Audio.qml
+@@ -39,9 +39,14 @@ Singleton {
+     function isMultiOutputNode(node) {
+         return node.name === root.multiOutputSinkName || node.name.startsWith(`output.${root.multiOutputSinkName}_`)
+     }
++    // The shell's own streams: SoundService's helper keeps three open, and they
++    // would sit in every mixer as rows. Their loudness is the system volume.
++    function isOwnStream(node) {
++        return Number(node.properties?.["application.process.id"] ?? 0) === Quickshell.processId
++    }
+     function appNodes(isSink) {
+         return Pipewire.nodes.values.filter((node) => { // Should be list<PwNode> but it breaks ScriptModel
+-            return root.correctType(node, isSink) && node.isStream && !root.isMultiOutputNode(node)
++            return root.correctType(node, isSink) && node.isStream && !root.isMultiOutputNode(node) && !root.isOwnStream(node)
+         })
+     }
+     function devices(isSink) {
+@@ -174,6 +179,12 @@ Singleton {
+         objects: [sink, source]
+     }
+ 
++    // An unbound node has empty properties, so isOwnStream() cannot see whose a
++    // stream is until something binds it. Streams are a handful of nodes.
++    PwObjectTracker {
++        objects: Pipewire.nodes.values.filter(node => node.isStream)
++    }
++
+     Connections { // Protection against sudden volume changes
+         target: sink?.audio ?? null
+         property bool lastReady: false
+@@ -184,7 +195,7 @@ Singleton {
+                 root.value = sink.audio.volume;
+                 // oldValue > 0 skips the initial readout on startup/reload
+                 if (!isNaN(root.value) && oldValue > 0 && Math.abs(root.value - oldValue) > 0.0001) {
+-                    SoundService.playEvent("volumeChange", "audio-volume-change");
++                    SoundService.volumeTick();
+                 }
+             }
+             if (!Config.options.audio.protection.enable) return;
+diff --git a/dots/.config/quickshell/ii/services/SoundService.qml b/dots/.config/quickshell/ii/services/SoundService.qml
+index 5a37c839068581412635de0416f14aff9cf2ec3b..95e3a93d85290062f837a45d67960fb84e600d1e 100644
+--- a/dots/.config/quickshell/ii/services/SoundService.qml
++++ b/dots/.config/quickshell/ii/services/SoundService.qml
+@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
+ import qs
+ import qs.modules.common
+ import qs.modules.common.functions
++import qs.modules.common.utils
+ import QtQuick
+ import QtMultimedia
+ import Quickshell
+@@ -14,8 +15,9 @@ import Quickshell.Io
+  *
+  * Discovers themes from /usr/share/sounds, ~/.local/share/sounds and the ones the
+  * shell ships (assets/sounds), resolves event names against the configured theme
+- * with fallback to inherited themes and freedesktop, and plays them in-process
+- * through Qt Multimedia.
++ * with fallback to inherited themes and freedesktop. Event sounds and the volume
++ * tick play in scripts/sounds/player.py, on streams that stay linked; previews,
++ * the alarm loop and the rest play in-process through Qt Multimedia.
+  *
+  * Playback entry points:
+  *  - playEvent(category, events): gated by Config.options.sounds.enable and
+@@ -157,9 +159,53 @@ Singleton {
+         const url = root._customUrl(category) || root.resolve(events);
+         if (url === "") return;
+         root._lastPlayed[category] = now;
+-        // Volume blips restart a dedicated player: rapid changes cut the
+-        // previous tick short instead of stacking overlapping ones.
+-        root._playUrl(url, category === "volumeChange" ? "blip" : "");
++        const blip = category === "volumeChange";
++        if (root.live && eventPlayer.running)
++            root._send(["play", blip ? "blip" : "event", FileUtils.trimFileProtocol(url)]);
++        else // the helper is starting, or this is not the shell's own instance
++            root._playUrl(url, blip ? "blip" : "");
++    }
++
++    // A step of the output's level. The helper ticks on the output's own report of
++    // it; without the helper the tick plays here, as it used to.
++    function volumeTick() {
++        if (root.live && eventPlayer.running && root._tickFile !== "") return;
++        root.playEvent("volumeChange", "audio-volume-change");
++    }
++
++    // ── The helper ────────────────────────────────────────────────────────
++    // A MediaPlayer opened a new stream per tick and was restarted on each step,
++    // so a held key or a fast slide chopped the ticks into an uneven flicker.
++    // Only the shell runs it (load()): another entry point would tick twice.
++    property bool live: false
++    function load() {
++        root.live = true;
++    }
++    readonly property string _playerScript: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/sounds/player.py"))
++    readonly property string _soundCache: FileUtils.trimFileProtocol(`${Directories.cache}/sounds`)
++    // "" while there should be no tick; waits for the themes, which name the file.
++    readonly property string _tickFile: {
++        if (!root.indexReady || root.themes.length === 0) return "";
++        if (!Config.options.sounds.enable || !Config.options.sounds.volumeChange) return "";
++        return FileUtils.trimFileProtocol(root._customUrl("volumeChange") || root.resolve("audio-volume-change"));
++    }
++    on_TickFileChanged: root._send(["tick", root._tickFile])
++    onVolumeChanged: root._send(["volume", root.volume])
++
++    function _send(command) {
++        if (eventPlayer.running) eventPlayer.write(JSON.stringify(command) + "\n");
++    }
++
++    KeepAliveProcess {
++        id: eventPlayer
++        wanted: root.live && Config.ready && Config.options.sounds.enable
++        // The shell's pid, stamped on the streams so Audio keeps them out of the mixer.
++        args: ["python3", root._playerScript, String(Quickshell.processId), root._soundCache]
++        stdinEnabled: true
++        onStarted: {
++            root._send(["volume", root.volume]);
++            root._send(["tick", root._tickFile]);
++        }
+     }
+ 
+     function playEventFile(category, path) {
+diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
+index f4843edc986fea68bb707677ceaccfa8ff11837a..4ae92de9943a877a50300622e2ec9472f61d4d2a 100755
+--- a/dots/.config/quickshell/ii/shell.qml
++++ b/dots/.config/quickshell/ii/shell.qml
+@@ -103,7 +103,7 @@ ShellRoot {
+         if (Config.options?.light?.darkMode?.automatic ?? false)
+             DarkModeService.automatic;
+         if (Config.options?.sounds?.enable)
+-            SoundService.indexReady; // Instantiate only if sound themes/effects are enabled
++            SoundService.load(); // Instantiate only if sound themes/effects are enabled; starts its helper
+         if (Config.options?.background?.mediaMode?.musicVideo?.enable)
+             VideoColorSampler.active;
+         if (Config.options?.waterReminder?.enable)
