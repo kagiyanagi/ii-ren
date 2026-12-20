@@ -10,11 +10,11 @@ Subject: [PATCH] design: the audio dialog's rows keep one shape and each is
 - "Output"/"Apps" headers; no apps is one line of text, not a placeholder
 - Motion on Appearance specs; hover/press/drag films on every row
 ---
- .../volumeMixer/VolumeDialogContent.qml       | 530 ++++++++----------
- 1 file changed, 231 insertions(+), 299 deletions(-)
+ .../volumeMixer/VolumeDialogContent.qml       | 534 ++++++++----------
+ 1 file changed, 234 insertions(+), 300 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..8fda2867a4ea16ac15e8272f064a8a58cd16d266 100755
+index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..dc4a95ec53c939ab062d8100f027a1f66c2f68fe 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 @@ -226,15 +226,15 @@ StyledFlickable {
@@ -557,13 +557,13 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..8fda2867a4ea16ac15e8272f064a8a58
 -                }
 -            }
 +            color: Appearance.colors.colSurfaceContainerHighest
-+
+ 
+-            Rectangle {
 +            Behavior on topLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on topRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on bottomLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on bottomRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
- 
--            Rectangle {
++
 +            LevelFill {
                  id: fillRect
 -                anchors.left: parent.left
@@ -678,8 +678,15 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..8fda2867a4ea16ac15e8272f064a8a58
                  cursorShape: Qt.PointingHandCursor
  
                  onPressed: mouse => {
-@@ -965,11 +896,12 @@ StyledFlickable {
-                     updateVolume(mouse.x);
+@@ -961,15 +892,18 @@ StyledFlickable {
+                     root.interactive = true;
+                 }
+ 
++                // Hover moves too, now that the row takes hover: only a press drags
+                 onPositionChanged: mouse => {
+-                    updateVolume(mouse.x);
++                    if (pressed)
++                        updateVolume(mouse.x);
                  }
  
 +                // The track starts past the icon zone, where the fill bottoms out

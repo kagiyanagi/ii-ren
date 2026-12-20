@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:41:37 +0530
+Subject: [PATCH] fixes: a centred dialog rests on a whole pixel, so its text
+ is sharp
+
+- Centring on an odd host height put the card at y.5 and blurred every line vertically
+---
+ .../quickshell/ii/modules/common/widgets/WindowDialog.qml      | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+index c7b126e9351c7170652c89c1ef3b8287e37f88c8..004b3df3e1cfcfb664aff1d6beb7a1d4982ac5be 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+@@ -123,7 +123,8 @@ Rectangle {
+         color: root.pageMode ? "transparent" : Appearance.m3colors.m3surfaceContainerHigh // Use opaque version of layer3
+ 
+         // A page is placed and animated by its host; it only fills it.
+-        property real targetY: root.pageMode ? 0 : root.height / 2 - root.backgroundHeight / 2
++        // A whole pixel: centred on an odd height, every line of text blurred by half a row
++        property real targetY: root.pageMode ? 0 : Math.round(root.height / 2 - root.backgroundHeight / 2)
+         // Enter decelerating, leave accelerating in half the time (DESIGN.md 2.5, 9); each
+         // spec is set inside the binding that drives it (2.9).
+         property QtObject moveSpec: Appearance.animation.surfaceEnter
