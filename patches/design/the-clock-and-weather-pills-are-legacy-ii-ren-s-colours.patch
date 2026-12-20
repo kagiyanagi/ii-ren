@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 08:56:19 +0530
+Subject: [PATCH] design: the clock and weather pills are legacy ii-ren's
+ colours
+
+- Clock (material) and weather (expressive) pills are layer 2, accents primary container
+- Text on the pill is colOnLayer2, on the accent colOnPrimaryContainer
+- The weather colour mode now colours only the icon circle
+- MaterialBarWidget takes colContainer/colAccent; battery and keyboard keep p3's
+---
+ .../ii/modules/common/widgets/MaterialBarWidget.qml       | 7 +++++--
+ .../ii/modules/ii/bar/widgets/clock/ClockWidget.qml       | 8 ++++++--
+ .../ii/bar/widgets/weather/ExpressiveWeatherBar.qml       | 8 +++++---
+ 3 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml b/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml
+index 377dd9eafbe2e4f8ff6fad35113fbe10a3f096fb..390b30068c05a2cab47741d667597fdb510fbe66 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml
+@@ -23,6 +23,9 @@ Item {
+     property real secondaryExtraMargin: 8
+     property real secondaryOnlyMargin: 8
+     property real componentsPadding: 8
++    // The clock sets legacy ii-ren's tonal pair; battery and keyboard keep p3's.
++    property color colContainer: Appearance.colors.colPrimaryContainer
++    property color colAccent: Appearance.colors.colPrimary
+ 
+     readonly property bool secondaryIsLeft: showPrimary && showSecondary && secondaryOpposite
+     readonly property bool onlySecondary: !showPrimary && showSecondary
+@@ -67,7 +70,7 @@ Item {
+         anchors.centerIn: parent
+         width: root.secondaryIsCircleWhenAlone && !showPrimary ? root.implicitHeight : root.implicitWidth
+         height: root.implicitHeight
+-        color: Appearance.colors.colPrimaryContainer
++        color: root.colContainer
+         radius: Appearance.rounding.full
+ 
+         Item {
+@@ -110,7 +113,7 @@ Item {
+         id: primaryWrapper
+ 
+         Rectangle {
+-            color: Appearance.colors.colPrimary
++            color: root.colAccent
+             radius: Appearance.rounding.full
+             implicitHeight: pill.height - root.primaryPadding
+             implicitWidth: root.primaryIsCircle ? implicitHeight
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
+index ae4b58c8725bf39141999a607cea9b85ad5b30bd..c0376e2c669cd8a30d4c0e7ce028c8ee5036aa6c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
+@@ -92,6 +92,10 @@ Item {
+         Component {
+             id: rowMaterial
+             MaterialBarWidget {
++                // Legacy ii-ren's tonal pill: layer 2 with a primary-container accent.
++                // p3's filled primary on a primary-container pill glared in the bar.
++                colContainer: Appearance.colors.colLayer2
++                colAccent: Appearance.colors.colPrimaryContainer
+                 primaryComponent: timeComponent
+                 secondaryComponent: dateComponent
+                 showSecondary: Config.options.bar.clock.showSecondary
+@@ -106,7 +110,7 @@ Item {
+                         anchors.verticalCenter: parent.verticalCenter
+                         anchors.verticalCenterOffset: 1
+                         font.pixelSize: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.smallie
+-                        color: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.colors.colPrimary : Appearance.colors.colOnPrimary
++                        color: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.colors.colOnLayer2 : Appearance.colors.colOnPrimaryContainer
+ 
+                         property var timeParts: DateTime.time.split(/[: ]/)
+                         property string hours: timeParts[0] ?? "00"
+@@ -132,7 +136,7 @@ Item {
+                     StyledText {
+                         anchors.verticalCenter: parent.verticalCenter
+                         anchors.verticalCenterOffset: 1
+-                        color: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary
++                        color: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2
+                         text: DateTime.longDate
+                         font.pixelSize: Config.options.bar.clock.swapPrimaryWithSecondary ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
+index af6c141dd610e4577a168d38d3526d8754273ccb..e986009de527b741e2878dea6d8ba34bed4a099d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
+@@ -72,7 +72,9 @@ MouseArea {
+         id: materialPill
+         visible: !root.vertical && root.isMaterial
+         anchors.centerIn: parent
+-        color: root.containsMouse ? palette.colBackgroundHover : palette.colBackground
++        // Legacy ii-ren's tonal pill: layer 2, with the colour mode on the icon's circle
++        // alone (primary container there is legacy's exactly).
++        color: root.containsMouse ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+         radius: Appearance.rounding.full
+         implicitHeight: Appearance.sizes.baseBarHeight - 8
+         height: implicitHeight
+@@ -86,7 +88,7 @@ MouseArea {
+             anchors.verticalCenter: parent.verticalCenter
+             anchors.verticalCenterOffset: 1
+             font.pixelSize: Appearance.font.pixelSize.small
+-            color: palette.colOnBackground
++            color: Appearance.colors.colOnLayer2
+             text: Weather.data?.temp ?? "--°"
+             verticalAlignment: Text.AlignVCenter
+         }
+@@ -99,7 +101,7 @@ MouseArea {
+             width: parent.height - 8
+             height: width
+             radius: Appearance.rounding.full
+-            color: root.containsMouse ? palette.colBackgroundVariantHover : palette.colBackgroundVariant
++            color: root.containsMouse ? palette.colBackgroundHover : palette.colBackground
+ 
+             Image {
+                 anchors.centerIn: parent
