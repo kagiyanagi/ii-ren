@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 11:38:06 +0530
+Subject: [PATCH] design: the battery popup's 100 yields to the charge-limit
+ label
+
+---
+ .../ii/modules/ii/bar/popups/battery/BatteryPopup.qml          | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
+index aef96d18fec062f1ab740eef0e8caf859b9d5bfb..ce21c4926871cd47138e48261b0ca099f6d2cdbc 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
+@@ -410,6 +410,8 @@ StyledPopup {
+                         text: "100"
+                         anchors.right: parent.right
+                         opacity: 0.0
++                        // Yield to the charge-limit label when they would sit closer than one digit
++                        visible: !(limitLabel.item && limitLabel.x + limitLabel.width > x - width / text.length)
+ 
+                         SequentialAnimation {
+                             id: label100Anim
+@@ -419,6 +421,7 @@ StyledPopup {
+                     }
+ 
+                     Loader {
++                        id: limitLabel
+                         active: root.showLimitLabel
+                         x: axisLabels.width * (Battery.chargeLimit / 100) - width / 2
+                         sourceComponent: AxisLabel {
