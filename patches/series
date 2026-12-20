@@ -34,3 +34,4 @@ design/the-default-resources-widget-clears-its-chip-s-round-ends.patch
 features/the-cookie-resources-style.patch
 features/the-active-indicator-is-a-circle-behind-app-icons.patch
 fixes/the-installer-starts-the-shell-through-hyprland.patch
+design/the-tray-s-dropdown-button-fills-its-island.patch

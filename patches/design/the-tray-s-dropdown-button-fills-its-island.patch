@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 11:17:48 +0530
+Subject: [PATCH] design: the tray's dropdown button fills its island
+
+- Its hover and open pill spans the button, 4px inside the island like the
+  clock's chips, instead of a 24px circle in a 43px-wide island
+- The tray takes the bar's full height, so the pill no longer rounds a pixel low
+- Default style on a horizontal bar only; expressive and vertical keep the circle
+---
+ .../ii/modules/ii/bar/widgets/tray/SysTray.qml        | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+index 32f55addb5c7fc783fa20d229acdb079e614e7f3..fbdb9bd40aa56c36bf3d7153e6f4715d05d96cbe 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+@@ -12,13 +12,17 @@ import qs.modules.common.widgets
+ Item {
+     id: sysTrayRoot
+     implicitWidth: hasItems ? gridLayout.implicitWidth : 0
+-    implicitHeight: hasItems ? gridLayout.implicitHeight : 0
++    // The bar's full height, as the other default widgets take: centring the 35px row
++    // in the 40px slot rounded the overflow pill a pixel low in its island.
++    implicitHeight: hasItems ? (islandButton ? Appearance.sizes.baseBarHeight : gridLayout.implicitHeight) : 0
+     property bool vertical: false
+     property bool invertSide: false
+     property bool trayOverflowOpen: false
+     property bool showSeparator: true
+     property bool showOverflowMenu: true
+     property bool circleItems: false
++    // The default style on a horizontal bar, where the tray sits in the group's island.
++    readonly property bool islandButton: !vertical && !circleItems
+     property var activeMenu: null
+ 
+     property var pinnedItems: TrayService.pinnedItems
+@@ -131,6 +135,11 @@ Item {
+             background.implicitWidth: 24
+             background.implicitHeight: 24
+             background.anchors.centerIn: this
++            // In the island the pill spans the button and sits 4px inside it, like the
++            // clock's chips; a 24px dot in the 35px-wide button read small there.
++            background.width: sysTrayRoot.islandButton ? width : 24
++            background.height: sysTrayRoot.islandButton ? Appearance.sizes.baseBarHeight - 16 : 24
++            buttonRadius: Appearance.rounding.full
+             colBackgroundToggled: Appearance.colors.colSecondaryContainer
+             colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
+             colRippleToggled: Appearance.colors.colSecondaryContainerActive
