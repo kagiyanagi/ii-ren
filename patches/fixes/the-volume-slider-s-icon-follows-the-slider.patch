@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 15:12:37 +0530
+Subject: [PATCH] fixes: the volume slider's icon follows the slider
+
+- Each volume step restarted the icon's push from its snapped size, so a drag held the waves small while the volume rose and big while it fell
+- A push already running is not restarted, and the slider host plays none
+- The far wave shows or leaves the moment the level crosses, not after the drag
+---
+ .../common/quickToggles/QuickToggleIcon.qml   |  5 +-
+ .../widgets/dashboard/icons/VolumeIcon.qml    | 97 +++++++++++++++++--
+ 2 files changed, 93 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+index a5f4cfa02c5934fa8dd8c69737b256e5c76f4a0e..2ec85e55e40e5e2723849ff0ea3ade0958e3b44f 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+@@ -140,7 +140,10 @@ Item {
+     }
+     Component {
+         id: volumeComponent
+-        VolumeIcon { waves: QuickToggleIconDriver.volumeWaves }
++        VolumeIcon {
++            waves: QuickToggleIconDriver.volumeWaves
++            bounces: root.toggleType !== "volumeSlider"
++        }
+     }
+     Component {
+         id: micComponent
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
+index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a50120adbce3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
+@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import QtQuick.Shapes
++import qs.modules.common
+ 
+ /**
+  * Volume, split into the speaker body and two sound waves.
+@@ -30,7 +31,14 @@ AnimatedIcon {
+ 
+     /** Waves lit at rest: 0 (muted), 1 (low), 2 (full). */
+     property int waves: 2
++    /**
++     * Whether each volume step plays the up/down push. The slider that sets the
++     * volume turns it off: its track already shows the step, and the icon only
++     * has to show the level.
++     */
++    property bool bounces: true
+     property bool busy: false
++    property bool settled: false
+     property real slashProgress: 0
+ 
+     readonly property real dimmed: 0.4
+@@ -67,6 +75,8 @@ AnimatedIcon {
+         property real rest: 8.0
+         property real shrunk: 5.4
+         property real radius: rest
++        /** 1 draws the wave back in to its shrunk radius while it is unlit. */
++        property real pull: 0
+         anchors.fill: parent
+         preferredRendererType: Shape.CurveRenderer
+         ShapePath {
+@@ -77,8 +87,8 @@ AnimatedIcon {
+             PathAngleArc {
+                 centerX: fw.centerX
+                 centerY: 12
+-                radiusX: fw.radius
+-                radiusY: fw.radius
++                radiusX: fw.radius - fw.pull * (fw.rest - fw.shrunk)
++                radiusY: fw.radius - fw.pull * (fw.rest - fw.shrunk)
+                 startAngle: -74
+                 sweepAngle: 148
+             }
+@@ -93,10 +103,25 @@ AnimatedIcon {
+         wave2.radius = root.muted ? wave2.shrunk : wave2.rest;
+         body.opacity = root.muted ? root.dimmed : 1;
+         wave1.opacity = root.muted ? root.dimmed : (root.waves >= 1 ? 1 : 0);
+-        wave2.opacity = root.muted ? root.dimmed : (root.waves >= 2 ? 1 : 0);
++        wave2.opacity = root.muted ? root.dimmed : 1;
+         root.slashProgress = root.muted ? 1 : 0;
+     }
+ 
++    // Whether the far wave is lit is farSlot's job, never a cue's: it follows
++    // `waves` the moment it changes. Cues used to own it, so a level crossed
++    // mid-push waited for the next step to show.
++    function showFarWave(animate: bool): void {
++        const lit = root.waves !== 1;
++        farIn.stop();
++        farOut.stop();
++        if (animate) {
++            (lit ? farIn : farOut).start();
++        } else {
++            wave2.pull = lit ? 0 : 1;
++            farSlot.opacity = lit ? 1 : 0;
++        }
++    }
++
+     function stopAll(): void {
+         upAnim.stop();
+         downAnim.stop();
+@@ -105,6 +130,12 @@ AnimatedIcon {
+     }
+ 
+     function play(cue: string): void {
++        // A drag or a held key sends a step every frame. Restarting the push on
++        // each one pinned the waves at its starting size: smaller while the
++        // volume rose, bigger while it fell.
++        const push = cue === "up" ? upAnim : cue === "down" ? downAnim : null;
++        if (push && (!root.bounces || push.running))
++            return;
+         root.stopAll();
+         root.busy = true;
+         switch (cue) {
+@@ -127,11 +158,17 @@ AnimatedIcon {
+     }
+ 
+     onWavesChanged: {
++        root.showFarWave(root.settled);
+         if (!root.busy)
+             root.applyRest();
+     }
+ 
+-    Component.onCompleted: root.applyRest()
++    Component.onCompleted: {
++        root.applyRest();
++        root.showFarWave(false);
++        // After the driver's own first read, so loading does not animate.
++        Qt.callLater(() => root.settled = true);
++    }
+ 
+     // ── Parts ────────────────────────────────────────────────────────────────
+     Shape {
+@@ -152,8 +189,12 @@ AnimatedIcon {
+     NearWave {
+         id: wave1
+     }
+-    FarWave {
+-        id: wave2
++    Item {
++        id: farSlot
++        anchors.fill: parent
++        FarWave {
++            id: wave2
++        }
+     }
+ 
+     Shape {
+@@ -174,6 +215,46 @@ AnimatedIcon {
+         }
+     }
+ 
++    // ── The far wave lit or unlit: grown out of the near wave, drawn back in ─
++    ParallelAnimation {
++        id: farIn
++        NumberAnimation {
++            target: wave2
++            property: "pull"
++            to: 0
++            duration: Appearance.animation.elementMoveEnter.duration
++            easing.type: Appearance.animation.elementMoveEnter.type
++            easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
++        }
++        NumberAnimation {
++            target: farSlot
++            property: "opacity"
++            to: 1
++            duration: Appearance.animation.elementMoveFast.duration
++            easing.type: Appearance.animation.elementMoveFast.type
++            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++        }
++    }
++    ParallelAnimation {
++        id: farOut
++        NumberAnimation {
++            target: wave2
++            property: "pull"
++            to: 1
++            duration: Appearance.animation.elementMoveExit.duration
++            easing.type: Appearance.animation.elementMoveExit.type
++            easing.bezierCurve: Appearance.animation.elementMoveExit.bezierCurve
++        }
++        NumberAnimation {
++            target: farSlot
++            property: "opacity"
++            to: 0
++            duration: Appearance.animation.elementMoveExit.duration
++            easing.type: Appearance.animation.elementMoveExit.type
++            easing.bezierCurve: Appearance.animation.elementMoveExit.bezierCurve
++        }
++    }
++
+     // ── Louder: the waves are pushed out and the cone recoils into them ─────
+     SequentialAnimation {
+         id: upAnim
+@@ -198,7 +279,7 @@ AnimatedIcon {
+                 PauseAnimation { duration: 100 }
+                 ParallelAnimation {
+                     NumberAnimation { target: wave2; property: "radius"; from: wave2.rest - 2.0; to: wave2.rest; duration: 400; easing.type: Easing.OutBack }
+-                    NumberAnimation { target: wave2; property: "opacity"; to: root.waves >= 2 ? 1 : 0; duration: 200 }
++                    NumberAnimation { target: wave2; property: "opacity"; to: 1; duration: 200 }
+                 }
+             }
+         }
+@@ -222,7 +303,7 @@ AnimatedIcon {
+             }
+             ParallelAnimation {
+                 NumberAnimation { target: wave2; property: "radius"; from: wave2.rest + 2.0; to: wave2.rest; duration: 400; easing.type: Easing.OutBack }
+-                NumberAnimation { target: wave2; property: "opacity"; to: root.waves >= 2 ? 1 : 0; duration: 240 }
++                NumberAnimation { target: wave2; property: "opacity"; to: 1; duration: 240 }
+             }
+             SequentialAnimation {
+                 PauseAnimation { duration: 100 }

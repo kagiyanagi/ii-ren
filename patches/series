@@ -41,3 +41,4 @@ features/the-battery-pill-is-legacy-ii-ren-s.patch
 design/the-battery-popup-s-stat-icons-sit-on-round-shapes.patch
 design/the-battery-popup-s-stat-tiles-are-rounder.patch
 design/the-dashboard-pill-s-indicators-are-legacy-ii-ren-s-glyphs.patch
+fixes/the-volume-slider-s-icon-follows-the-slider.patch
