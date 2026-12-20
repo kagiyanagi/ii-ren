@@ -4,7 +4,7 @@ Date: Sun, 20 Dec 2026 17:44:51 +0530
 Subject: [PATCH] design: a dragged volume slider ticks at a gentler pace
 
 - Back to back, a drag's ticks were a stream of blips: one every ~90 ms
-- While the sidebar volume slider is held, each tick is followed by half its length of silence: one every ~130 ms
+- While the sidebar volume slider is held, each tick is followed by 3/4 of its length in silence: one every ~150 ms
 - The level let go at still ticks; keys and scrolling keep their pace
 ---
  .../quickToggles/androidStyle/AndroidSliderWidgetBase.qml   | 1 +

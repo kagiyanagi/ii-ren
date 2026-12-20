@@ -135,8 +135,8 @@ tick = None  # the tick's samples, or None while the shell wants no tick; read o
 spaced = None  # the tick and DRAG_SPACING of its length in silence, played while dragging
 dragging = False
 # Back to back, a dragged slider's ticks were a stream of blips: one every ~90 ms. With this
-# much silence after each, one every ~130 ms (measured on a null sink, 2026-12-20).
-DRAG_SPACING = 0.5
+# much silence after each, one every ~150 ms (measured on a null sink, 2026-12-20).
+DRAG_SPACING = 0.75
 
 
 def done(op):
