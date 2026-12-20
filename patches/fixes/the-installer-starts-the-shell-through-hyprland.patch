@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:59:59 +0530
+Subject: [PATCH] fixes: the installer starts the shell through Hyprland
+
+- Started from the installer, the shell sat in the caller's cgroup: an agent's systemd
+  scope took it down when the agent's turn ended
+- The login tree now starts with execs.lua's lines through hyprctl eval, in the
+  session's cgroup and environment; the old start stays as the fallback
+- The tray watcher goes the same way
+---
+ setup-ii-p3drovfx.sh | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/setup-ii-p3drovfx.sh b/setup-ii-p3drovfx.sh
+index 531ca97500d2a9b5379b01740d827e5577bb8f35..e5d6308a0c08d1f2396142ee25fab68bd99b6a1a 100755
+--- a/setup-ii-p3drovfx.sh
++++ b/setup-ii-p3drovfx.sh
+@@ -2264,6 +2264,14 @@ stop_quickshell() {
+     return 0
+ }
+ 
++# hypr_exec <constant line>: start it through Hyprland as execs.lua does, in the session's
++# cgroup and environment. Started from here it shares the caller's scope, and an agent's
++# or a terminal's scope takes it down when that ends. Nothing is spliced into the line.
++hypr_exec() {
++    [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && have hyprctl || return 1
++    [[ "$(hyprctl eval "hl.dispatch(hl.dsp.exec_cmd([==[$1]==]))" 2>/dev/null)" == ok ]]
++}
++
+ start_quickshell() {
+     [[ "$OPT_RESTART" == true ]] || {
+         ui_note "Restart skipped (--no-restart)."
+@@ -2290,6 +2298,11 @@ start_quickshell() {
+         fi
+         sleep 0.5
+     fi
++
++    # The tree login starts goes through Hyprland, with the lines execs.lua uses.
++    local at_login_path=false
++    [[ "$TARGET_DIR" == "$HOME/.config/quickshell/ii" ]] && at_login_path=true
++
+     # Something that does not restart has to hold the tray's bus name, or every
+     # app with a tray icon loses it here: the protocol cannot tell a client that
+     # its watcher changed, so some apps never come back and some tear their icon
+@@ -2297,8 +2310,11 @@ start_quickshell() {
+     # instead of registering a watcher of its own. See scripts/tray/README.md.
+     local watcher="$TARGET_DIR/scripts/tray/sni_watcher"
+     if [[ -x "$watcher" ]] && ! { have pgrep && pgrep -x sni_watcher >/dev/null 2>&1; }; then
+-        nohup "$watcher" >/dev/null 2>&1 &
+-        disown 2>/dev/null || true
++        if ! { [[ "$at_login_path" == true ]] &&
++            hypr_exec 'exec "$HOME/.config/quickshell/ii/scripts/tray/sni_watcher"'; }; then
++            nohup "$watcher" >/dev/null 2>&1 &
++            disown 2>/dev/null || true
++        fi
+         ui_ok "Started" "tray watcher"
+     fi
+ 
+@@ -2315,7 +2331,10 @@ start_quickshell() {
+     # cannot start, since the shell is the notification daemon.
+     local args=(-c ii)
+     [[ "$TARGET_DIR" == "$QS_DIR/ii" ]] || args=(--path "$TARGET_DIR")
+-    if [[ -x "$guard" ]]; then
++    if [[ "$at_login_path" == true && -x "$guard" ]] &&
++        hypr_exec 'MALLOC_CONF=narenas:1 exec "$HOME/.config/quickshell/ii/scripts/quickshell-guard/qs-guard.sh" -c ii'; then
++        :
++    elif [[ -x "$guard" ]]; then
+         MALLOC_CONF=narenas:1 nohup setsid -f "$guard" "${args[@]}" >/dev/null 2>&1
+     else
+         MALLOC_CONF=narenas:1 nohup "$bin" "${args[@]}" >/dev/null 2>&1 &
