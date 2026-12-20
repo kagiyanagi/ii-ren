@@ -38,3 +38,4 @@ design/the-tray-s-dropdown-button-fills-its-island.patch
 design/the-tray-popup-keeps-its-one-row-corner-in-a-grid.patch
 design/the-battery-popup-s-100-yields-to-the-charge-limit-label.patch
 features/the-battery-pill-is-legacy-ii-ren-s.patch
+design/the-battery-popup-s-stat-icons-sit-on-round-shapes.patch
