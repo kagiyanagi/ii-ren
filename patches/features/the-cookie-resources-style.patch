@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:21:16 +0530
+Subject: [PATCH] features: the Cookie resources style
+
+- Default's widget with expressive's shapes and icons in place of the rings
+- The ring's size and colours: usage fills the shape, the rest is the ring's
+  half-alpha track, and the icon is cut out of it the same way
+- Usage is painted on the shape's own canvas, so it fills to the scalloped edge
+- Readings, chip, popup and order stay default's; the vertical bar keeps default's
+---
+ .../ii/modules/ii/bar/BarComponent.qml        | 12 +++-
+ .../ii/bar/widgets/resources/Resource.qml     | 63 +++++++++++++++++++
+ .../ii/bar/widgets/resources/Resources.qml    | 11 +++-
+ .../configs/widgets/SystemMonitorConfig.qml   |  1 +
+ 4 files changed, 84 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+index 69dd4da4938ee878798c42bd8f7d09183d66ae9c..7b841a5cc6a2b835599ed1c4c6ed4b420872af7c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+@@ -666,7 +666,8 @@ Item {
+             return true;
+         return false;
+     }
+-    readonly property bool isDefault: !rootItem.isExpressive && !rootItem.isMaterial && !rootItem.isMinimal && (rootItem.widgetStyle === "default" || rootItem.widgetStyle === "classic")
++    // Cookie is the default resources widget with shapes, so it joins its neighbours like it.
++    readonly property bool isDefault: !rootItem.isExpressive && !rootItem.isMaterial && !rootItem.isMinimal && (rootItem.widgetStyle === "default" || rootItem.widgetStyle === "classic" || rootItem.widgetStyle === "cookie")
+ 
+     // ── Radius convenience aliases (from upstream/dev) ──────────────────────
+     property real startRadius: groupTheme.startRadius
+@@ -827,6 +828,9 @@ Item {
+                 return systemMonitorCompExpressive;
+             if (style === "sculpt")
+                 return systemMonitorCompSculpt;
++            // Cookie has no vertical form of its own; the vertical bar keeps default's.
++            if (style === "cookie" && !isVert)
++                return systemMonitorCompCookie;
+             return isVert ? systemMonitorCompVert : systemMonitorComp;
+         case "clock":
+             if (isExp)
+@@ -1173,6 +1177,12 @@ Item {
+         id: systemMonitorCompVert
+         Vertical.Resources {}
+     }
++    Component {
++        id: systemMonitorCompCookie
++        Resources {
++            shaped: true
++        }
++    }
+     Component {
+         id: musicPlayerCompVert
+         Vertical.VerticalMedia {}
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resource.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resource.qml
+index 9f522c6cdcf18e370e50b7f9c47728d84d63d005..f9e02a614b141266866789f9c0b48003a5d272fd 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resource.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resource.qml
+@@ -2,6 +2,7 @@ import qs.modules.common
+ import qs.modules.common.widgets
+ import QtQuick
+ import QtQuick.Layouts
++import Qt5Compat.GraphicalEffects
+ 
+ Item {
+     id: root
+@@ -20,6 +21,10 @@ Item {
+     property color colorIcon: Appearance.colors.colOnSecondaryContainer
+     property color colorText: Appearance.colors.colOnLayer1
+ 
++    // The Cookie style: a MaterialShape name swaps the ring for the expressive
++    // style's shape, in the ring's colours, beside the same reading. Empty keeps the ring.
++    property string shape: ""
++
+     RowLayout {
+         id: resourceRowLayout
+         spacing: 4
+@@ -30,6 +35,7 @@ Item {
+ 
+         ClippedFilledCircularProgress {
+             id: resourceCircProg
++            visible: root.shape === ""
+             Layout.alignment: Qt.AlignVCenter
+             lineWidth: Appearance.rounding.unsharpen
+             value: percentage
+@@ -54,6 +60,63 @@ Item {
+             }
+         }
+ 
++        // The ring as a shape: its size, its fill for usage, its half-alpha track for the
++        // rest, and its icon cut out. Painting on the shape's own canvas takes the wedge
++        // out to the scalloped edge; a circle laid over it stopped short.
++        MaterialShape {
++            id: resourceShape
++            readonly property real usage: Math.max(0, Math.min(1, root.percentage))
++            visible: root.shape !== ""
++            Layout.alignment: Qt.AlignVCenter
++            implicitSize: resourceCircProg.implicitSize
++            shapeString: root.shape
++            color: resourceCircProg.colPrimary
++
++            Behavior on color {
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++            }
++
++            onUsageChanged: requestPaint()
++            // After MaterialShape's own handler fills the outline: what usage has not
++            // reached is cut down to the ring's track alpha.
++            onPaint: {
++                if (usage >= 1)
++                    return;
++                const ctx = getContext("2d");
++                ctx.save();
++                ctx.globalCompositeOperation = "destination-out";
++                ctx.fillStyle = Qt.rgba(0, 0, 0, 1 - resourceCircProg.colSecondary.a);
++                ctx.beginPath();
++                ctx.moveTo(pivotX, pivotY);
++                ctx.arc(pivotX, pivotY, width, -Math.PI / 2 + usage * 2 * Math.PI, Math.PI * 3 / 2, false);
++                ctx.closePath();
++                ctx.fill();
++                ctx.restore();
++            }
++
++            layer.enabled: visible
++            layer.effect: OpacityMask {
++                invert: true
++                maskSource: resourceShapeIcon
++            }
++        }
++
++        Item {
++            id: resourceShapeIcon
++            visible: false
++            width: resourceShape.width
++            height: resourceShape.height
++
++            MaterialSymbol {
++                anchors.centerIn: parent
++                font.weight: Font.DemiBold
++                fill: 1
++                text: root.iconName
++                iconSize: Appearance.font.pixelSize.normal
++                color: root.colorIcon
++            }
++        }
++
+         Item {
+             id: percentageTextContainer
+             Layout.alignment: Qt.AlignVCenter
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
+index 8562048702874fa7d9a411a1902d090c4226d500..eae0c72508c062adb37a4fa8fd0c571a0427af2e 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
+@@ -9,6 +9,8 @@ MouseArea {
+     id: root
+     property bool borderless: Config.options.bar.borderless
+     property bool vertical: false
++    // The Cookie style: expressive's shapes and icons in place of the rings.
++    property bool shaped: false
+ 
+     property bool _temperatureMetricRequested: false
+     property bool _diskMetricRequested: false
+@@ -74,15 +76,17 @@ MouseArea {
+         anchors.verticalCenter: parent.verticalCenter
+ 
+         Resource {
+-            iconName: "memory"
++            iconName: root.shaped ? "memory_alt" : "memory"
+             shown: Config.options.bar.resources.alwaysShowRam
++            shape: root.shaped ? "Circle" : ""
+             percentage: ResourceUsage.memoryUsedPercentage
+             warningThreshold: Config.options.bar.resources.memoryWarningThreshold
+         }
+ 
+         Resource {
+-            iconName: "planner_review"
++            iconName: root.shaped ? "memory" : "planner_review"
+             shown: Config.options.bar.resources.alwaysShowCpu
++            shape: root.shaped ? "Cookie12Sided" : ""
+             percentage: ResourceUsage.cpuUsage
+             Layout.leftMargin: shown ? 6 : 0
+             warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+@@ -91,6 +95,7 @@ MouseArea {
+         Resource {
+             iconName: "thermostat"
+             shown: Config.options.bar.resources.alwaysShowCpuTemp
++            shape: root.shaped ? "Sunny" : ""
+             percentage: ResourceUsage.cpuTemp / 100
+             Layout.leftMargin: shown ? 6 : 0
+         }
+@@ -98,6 +103,7 @@ MouseArea {
+         Resource {
+             iconName: "hard_drive"
+             shown: Config.options.bar.resources.alwaysShowDisk
++            shape: root.shaped ? "Cookie7Sided" : ""
+             percentage: ResourceUsage.diskUsedPercentage
+             Layout.leftMargin: shown ? 6 : 0
+         }
+@@ -105,6 +111,7 @@ MouseArea {
+         Resource {
+             iconName: "swap_horiz"
+             shown: Config.options.bar.resources.alwaysShowSwap
++            shape: root.shaped ? "Cookie9Sided" : ""
+             percentage: ResourceUsage.swapUsedPercentage
+             Layout.leftMargin: shown ? 6 : 0
+             warningThreshold: Config.options.bar.resources.swapWarningThreshold
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/SystemMonitorConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/SystemMonitorConfig.qml
+index 9eb43868d1a466047cb0a729e50c1b5a39d7316b..4e5f51ef25f72ae1424832bee359bc9927054414 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/SystemMonitorConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/SystemMonitorConfig.qml
+@@ -57,6 +57,7 @@ ContentPage {
+                 options: [
+                     { displayName: Translation.tr("Default"), icon: "dock_to_bottom", value: "default" },
+                     { displayName: Translation.tr("Expressive"), icon: "fluid_med", value: "expressive" },
++                    { displayName: Translation.tr("Cookie"), icon: "cookie", value: "cookie" },
+                     { displayName: Translation.tr("Sculpt"), icon: "shapes", value: "sculpt" }
+                 ]
+             }
