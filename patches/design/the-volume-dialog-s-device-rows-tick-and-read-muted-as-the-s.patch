@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:15:27 +0530
+Subject: [PATCH] design: the volume dialog's device rows tick and read muted
+ as the sidebar slider does
+
+- Dragging an output's row spaces its ticks out (SoundService.volumeDragging)
+- At zero a row's icon reads muted: volume_off, mic_off; not before the node is ready
+---
+ .../volumeMixer/VolumeDialogContent.qml       | 20 +++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index da6ef653abd9a515f185e865a0a18ca7903335f7..5c6d8ec13abf8980f469a11e2962109d7cd944ac 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -340,6 +340,9 @@ StyledFlickable {
+         required property bool isSink
+         required property int index
+         required property int totalCount
++        // An output's drag ticks at a gentler pace, as the sidebar slider's does.
++        property bool spacingTicks: false
++        Component.onDestruction: if (devEntry.spacingTicks) SoundService.volumeDragging = false
+ 
+         PwObjectTracker {
+             objects: [devEntry.node]
+@@ -540,14 +543,11 @@ StyledFlickable {
+                             if (devEntry.node?.audio?.muted) {
+                                 return devEntry.isSink ? "volume_off" : "mic_off";
+                             }
+-                            if (devEntry.isSink) {
+-                                let vol = devEntry.node?.audio?.volume ?? 0;
+-                                if (vol === 0) return "volume_mute";
+-                                if (vol <= 0.5) return "volume_down";
+-                                return "volume_up";
+-                            } else {
+-                                return "mic";
+-                            }
++                            // Zero reads as muted. An unbound node reads 0 until it is ready.
++                            const vol = devEntry.node?.ready ? (devEntry.node.audio?.volume ?? 0) : 1;
++                            if (vol === 0) return devEntry.isSink ? "volume_off" : "mic_off";
++                            if (!devEntry.isSink) return "mic";
++                            return vol <= 0.5 ? "volume_down" : "volume_up";
+                         }
+                         iconSize: 22
+                         color: devEntry.isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+@@ -638,6 +638,10 @@ StyledFlickable {
+             Connections {
+                 target: mainMouseArea
+                 function onPressedChanged() {
++                    if (devEntry.isSink || devEntry.spacingTicks) {
++                        devEntry.spacingTicks = mainMouseArea.pressed;
++                        SoundService.volumeDragging = mainMouseArea.pressed;
++                    }
+                     if (mainMouseArea.pressed) {
+                         if (devEntry.isSink) {
+                             root.activePlaybackDragIndex = devEntry.index;

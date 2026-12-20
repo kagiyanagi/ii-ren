@@ -46,3 +46,4 @@ features/the-android-sound-theme-ships-with-the-shell.patch
 fixes/the-volume-tick-plays-whole-from-a-stream-that-stays-open.patch
 design/a-dragged-volume-slider-ticks-at-a-gentler-pace.patch
 design/the-volume-and-mic-sliders-icons-read-muted-at-zero.patch
+design/the-volume-dialog-s-device-rows-tick-and-read-muted-as-the-s.patch
