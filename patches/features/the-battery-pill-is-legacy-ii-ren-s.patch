@@ -4,13 +4,13 @@ Date: Sun, 20 Dec 2026 12:12:37 +0530
 Subject: [PATCH] features: the battery pill is legacy ii-ren's
 
 - Material pill on the clock's tonal pair: layer 2, primary-container accent
+- The glyph is One UI's tipless pill, bolt or check cut out of the fill
 - Fill is on-accent, no hex green or profile colours; low red fill, critical red track
-- Bolt or check sits inside the body in two tones, split at the fill edge
 - A click opens Settings > Power & Battery; the pill shows hover and press
 ---
  .../common/widgets/MaterialBarWidget.qml      |  12 ++
- .../bar/widgets/battery/BatteryIndicator.qml  | 110 ++++++++++--------
- 2 files changed, 75 insertions(+), 47 deletions(-)
+ .../bar/widgets/battery/BatteryIndicator.qml  | 133 +++++++-----------
+ 2 files changed, 64 insertions(+), 81 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml b/dots/.config/quickshell/ii/modules/common/widgets/MaterialBarWidget.qml
 index 390b30068c05a2cab47741d667597fdb510fbe66..76c2ad17a9756c3a759820a38fc5a488392ad3a3 100644
@@ -43,7 +43,7 @@ index 390b30068c05a2cab47741d667597fdb510fbe66..76c2ad17a9756c3a759820a38fc5a488
              anchors.fill: parent
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178de720ab5 100755
+index 8fda67f200352df6ba0c002b22312dbd595a0f40..cc3e57bc61f5a18617f1131b8d905e8f95734d6a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 @@ -1,3 +1,4 @@
@@ -89,10 +89,33 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178
                          font.family: Appearance.font.family.main
                          font.features: { "tnum": 1 }
                          font.pixelSize: Appearance.font.pixelSize.small
-@@ -413,27 +429,13 @@ MouseArea {
-                                 radius: 4.5
+@@ -394,90 +410,45 @@ MouseArea {
  
-                                 value: root.percentage
+                 Component {
+                     id: batteryIndicatorComponent
+-                    Item {
+-                        id: android16Battery
++                    // One UI's battery: a tipless pill with the bolt or check (and the
++                    // number, if set) cut out of the fill, showing the accent through.
++                    ClippedProgressBar {
++                        id: batteryProgress
+                         anchors.centerIn: parent
+-                        width: 26
+-                        height: 14
+-                        implicitWidth: width
+-
+-                        Row {
+-                            id: batteryRow
+-                            anchors.centerIn: parent
+-                            spacing: 1
+-
+-                            ClippedProgressBar {
+-                                id: batteryProgress
+-                                width: 26
+-                                height: 14
+-                                radius: 4.5
+-
+-                                value: root.percentage
 -                                highlightColor: {
 -                                    if (root.isLow && !root.effectivelyCharging)
 -                                        return Appearance.m3colors.m3error;
@@ -104,7 +127,32 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178
 -                                        return "#42A5F5";
 -                                    var color = Config.options.bar.battery.swapPrimaryWithSecondary ? Appearance.colors.colPrimary : Appearance.colors.colPrimaryContainerHover
 -                                    return color;
--                                }
++                        // 4 in from the accent all round, in One UI's 30:18 proportion
++                        valueBarHeight: materialPill.implicitHeight - materialPill.primaryPadding - 8
++                        valueBarWidth: Math.round(Math.max(valueBarHeight * 5 / 3, maskRow.implicitWidth + valueBarHeight / 2))
++                        value: root.percentage
++                        // Tonal, as legacy ii-ren: charging is the bolt, not a green fill.
++                        // Low turns the fill red; critical the track as well.
++                        highlightColor: (root.isLow && !root.effectivelyCharging) ? Appearance.colors.colError : materialPill.colOnGlyphSurface
++                        trackColor: (root.isCritical && !root.effectivelyCharging) ? Appearance.colors.colErrorContainer
++                            : ColorUtils.mix(materialPill.colOnGlyphSurface, materialPill.colGlyphSurface, 0.28)
++
++                        textMask: Item {
++                            width: batteryProgress.valueBarWidth
++                            height: batteryProgress.valueBarHeight
++
++                            Row {
++                                id: maskRow
++                                anchors.centerIn: parent
++
++                                MaterialSymbol {
++                                    visible: root.effectivelyCharging || root.showCheck
++                                    anchors.verticalCenter: parent.verticalCenter
++                                    renderType: Text.QtRendering
++                                    text: root.showCheck ? "check" : "bolt"
++                                    iconSize: Appearance.font.pixelSize.smaller
++                                    fill: 1
+                                 }
 -                                trackColor: {
 -                                    if (root.isLow && !root.effectivelyCharging)
 -                                        return Appearance.m3colors.m3errorContainer;
@@ -112,21 +160,31 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178
 -                                    var opacity = Config.options.bar.battery.swapPrimaryWithSecondary ? 0.3 : 0.6
 -                                    return Qt.rgba(color.r, color.g, color.b, opacity);
 -                                }
-+                                // Tonal, as legacy ii-ren: charging is the bolt, not a green fill.
-+                                // Low turns the fill red; critical the track as well.
-+                                highlightColor: (root.isLow && !root.effectivelyCharging) ? Appearance.colors.colError : materialPill.colOnGlyphSurface
-+                                trackColor: (root.isCritical && !root.effectivelyCharging) ? Appearance.colors.colErrorContainer
-+                                    : ColorUtils.mix(materialPill.colOnGlyphSurface, materialPill.colGlyphSurface, 0.28)
- 
+-
 -                                // No knockout: the percentage is drawn over the bar in colText (below)
-+                                // No knockout: the content is drawn over the body in two tones (below)
-                                 textMask: Item {
-                                     width: 26
-                                     height: 14
-@@ -451,33 +453,47 @@ MouseArea {
+-                                textMask: Item {
+-                                    width: 26
+-                                    height: 14
++                                StyledText {
++                                    visible: Config.options.bar.battery.showPercentageInsideBattery
++                                    anchors.verticalCenter: parent.verticalCenter
++                                    renderType: Text.QtRendering
++                                    font: batteryProgress.font
++                                    text: batteryProgress.text
+                                 }
                              }
-                         }
- 
+-
+-                            // Battery Tip
+-                            Rectangle {
+-                                id: batteryTip
+-                                width: 2
+-                                height: 6
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                radius: 1
+-                                color: (root.percentage >= 0.98) ? batteryProgress.highlightColor : batteryProgress.trackColor
+-                            }
+-                        }
+-
 -                        // Centred on the bar body, positioned from the Row (Row children cannot take anchors)
 -                        StyledText {
 -                            visible: Config.options.bar.battery.showPercentageInsideBattery
@@ -146,35 +204,7 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178
 -                            anchors.verticalCenter: parent.verticalCenter
 -                            anchors.horizontalCenter: parent.right
 -                            anchors.horizontalCenterOffset: -1
-+                        // The bolt, check or number inside the body, drawn twice and split at the fill
-+                        // edge: over the fill in the track colour, over the track in the fill colour,
-+                        // so it reads at any level (legacy ii-ren's FillAwareContent).
-+                        Repeater {
-+                            model: 2
-+                            delegate: Item {
-+                                id: contentLayer
-+                                required property int index
-+                                readonly property bool overFill: index === 0
-+                                readonly property real fillWidth: batteryProgress.width * batteryProgress.visualPosition
-+                                readonly property real offset: overFill ? 0 : fillWidth
-+                                readonly property color colContent: overFill ? batteryProgress.trackColor : batteryProgress.highlightColor
-+
-+                                x: batteryRow.x + batteryProgress.x + offset
-+                                y: batteryRow.y + batteryProgress.y
-+                                width: overFill ? fillWidth : batteryProgress.width - fillWidth
-+                                height: batteryProgress.height
-+                                clip: true
-+
-+                                MaterialSymbol {
-+                                    visible: root.effectivelyCharging || root.showCheck
-+                                    x: (batteryProgress.width - width) / 2 - contentLayer.offset
-+                                    anchors.verticalCenter: parent.verticalCenter
-+                                    text: root.showCheck ? "check" : "bolt"
-+                                    iconSize: Appearance.font.pixelSize.smaller
-+                                    fill: 1
-+                                    color: contentLayer.colContent
-+                                }
- 
+-
 -                            text: root.showCheck ? "check" : "bolt"
 -                            iconSize: 14
 -                            fill: 1
@@ -182,18 +212,6 @@ index 8fda67f200352df6ba0c002b22312dbd595a0f40..2ed35d39eb17a594968e51f613370178
 -                            styleColor: batteryProgress.trackColor
 -                            color: root.colText
 -                            z: 2
-+                                StyledText {
-+                                    visible: Config.options.bar.battery.showPercentageInsideBattery && !(root.effectivelyCharging || root.showCheck)
-+                                    x: (batteryProgress.width - width) / 2 - contentLayer.offset
-+                                    anchors.verticalCenter: parent.verticalCenter
-+                                    font.pixelSize: 10
-+                                    // Single family: StyledText's numbers branch passes a family list, which ignores variable axes
-+                                    font.family: Appearance.font.family.main
-+                                    font.variableAxes: Object.assign({}, Appearance.font.variableAxes.main, { "wght": 750 })
-+                                    text: batteryProgress.text
-+                                    color: contentLayer.colContent
-+                                }
-+                            }
                          }
                      }
                  }
