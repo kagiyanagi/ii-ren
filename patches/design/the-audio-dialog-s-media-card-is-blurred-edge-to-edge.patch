@@ -5,14 +5,23 @@ Subject: [PATCH] design: the audio dialog's media card is blurred edge to edge
 
 - Drops the sharp copy of the cover laid over the blur's middle, and its two masks
 ---
- .../volumeMixer/VolumeDialogMedia.qml         | 57 -------------------
- 1 file changed, 57 deletions(-)
+ .../volumeMixer/VolumeDialogMedia.qml         | 63 +------------------
+ 1 file changed, 3 insertions(+), 60 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
-index 3c528ed3ef078ef771dfbee687071a03fbf485a4..22a190ff12efb40aef58a926ac074ffe708ba8d7 100644
+index 3c528ed3ef078ef771dfbee687071a03fbf485a4..23a9e6d727a708f5e78ffb56f179ab5bfe95543a 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
-@@ -170,63 +170,6 @@ Item {
+@@ -102,7 +102,7 @@ Item {
+ 
+                 readonly property string artSource: CoverArt.source(artUrl)
+ 
+-                property real artVignetteBlur: cardRoot.playing ? 50 : 90
++                property real artVignetteBlur: cardRoot.playing ? 100 : 128
+ 
+                 readonly property bool useDynamicColors: Config.options.media.dynamicAlbumColors && cardRoot.artSource !== ""
+ 
+@@ -170,69 +170,12 @@ Item {
                                      blur: cardRoot.artVignetteBlur / 128
                                  }
                              }
@@ -76,3 +85,19 @@ index 3c528ed3ef078ef771dfbee687071a03fbf485a4..22a190ff12efb40aef58a926ac074ffe
                          }
  
                          // Dimming overlays
+                         Item {
+                             anchors.fill: parent
+-                            opacity: cardRoot.playing ? 0.55 : 0.75
++                            opacity: cardRoot.playing ? 0.8 : 0.95
+ 
+                             Behavior on opacity {
+                                 NumberAnimation {
+@@ -254,7 +197,7 @@ Item {
+                             Rectangle {
+                                 anchors.fill: parent
+                                 color: Qt.rgba(0, 0, 0, 0.3)
+-                                opacity: cardRoot.playing ? 0.0 : 0.5
++                                opacity: cardRoot.playing ? 0.6 : 1.0
+ 
+                                 Behavior on opacity {
+                                     NumberAnimation {
