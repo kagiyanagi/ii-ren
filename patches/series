@@ -30,3 +30,4 @@ design/the-workspace-widget-is-legacy-ii-ren-s.patch
 design/the-clock-and-weather-pills-are-legacy-ii-ren-s-colours.patch
 design/the-forecast-row-fades-at-its-ends-and-grabs-on-drag.patch
 design/the-docker-header-lines-up-with-its-status-card.patch
+design/the-default-resources-widget-clears-its-chip-s-round-ends.patch

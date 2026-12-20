@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:13:33 +0530
+Subject: [PATCH] design: the default resources widget clears its chip's round
+ ends
+
+- 4 more on the left, where the ring already follows the round end
+- 8 more on the right, so the last reading clears the curve
+---
+ .../ii/modules/ii/bar/widgets/resources/Resources.qml     | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
+index 5f3f062dad6bb106631fdf911ce8306c7ef5cdde..8562048702874fa7d9a411a1902d090c4226d500 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
+@@ -60,14 +60,18 @@ MouseArea {
+         function onShowDockerChanged() { root.syncMetricRequests(); }
+     }
+ 
+-    implicitWidth: rowLayout.implicitWidth
++    // On top of the group's 4: 4 on the left, where the ring already follows the
++    // chip's round end, and 8 on the right for the reading to clear the curve.
++    implicitWidth: rowLayout.implicitWidth + 12
+     implicitHeight: Appearance.sizes.baseBarHeight
+     hoverEnabled: !BarInteraction.clickToShow
+ 
+     RowLayout {
+         id: rowLayout
+         spacing: 0
+-        anchors.centerIn: parent
++        anchors.left: parent.left
++        anchors.leftMargin: 4
++        anchors.verticalCenter: parent.verticalCenter
+ 
+         Resource {
+             iconName: "memory"
