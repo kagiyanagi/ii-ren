@@ -1,0 +1,448 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:09:19 +0530
+Subject: [PATCH] design: the keep awake dialog has one switch, one status row
+ and one filled button
+
+- On/off is a non-checkable switch beside the title, as in Wi-Fi and Bluetooth
+- A timed session drains in the status row (LevelFill); +N shows only while timed
+- Durations fill one even row; the stepper's value is its own tonal start button
+- Turn off and the filled Start are gone; Done is the only filled button
+---
+ .../idleInhibitor/IdleInhibitorDialog.qml     | 360 ++++++++++--------
+ 1 file changed, 196 insertions(+), 164 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
+index a1bd44989565c26620768dfcf7d956407b0ec2b2..06931ee93d3b184a13d36a70556500d2cf049093 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
+@@ -34,10 +34,44 @@ WindowDialog {
+             verticalAlignment: Text.AlignVCenter
+             text: stepButton.buttonIcon
+             iconSize: Appearance.font.pixelSize.larger
+-            color: stepButton.enabled ? Appearance.colors.colOnLayer2 : Appearance.m3colors.m3outline
++            color: Appearance.colors.colOnLayer2
+         }
+     }
+ 
++    // The status row's icon and words. Drawn twice while a timer runs: on the
++    // track, and again inside the draining fill in its own colour.
++    component StatusContent: Item {
++        id: statusContent
++        required property color contentColor
++        property real rightInset: 16
++
++        RowLayout {
++            anchors.fill: parent
++            anchors.leftMargin: 16
++            anchors.rightMargin: statusContent.rightInset
++            spacing: 12
++
++            MaterialSymbol {
++                text: Idle.inhibit ? "kettle" : "coffee"
++                iconSize: Appearance.font.pixelSize.hugeass
++                fill: Idle.inhibit ? 1 : 0
++                color: statusContent.contentColor
++            }
++
++            StyledText {
++                Layout.fillWidth: true
++                text: Idle.timed ? Translation.tr("%1 left").arg(Idle.remainingText)
++                    : Idle.inhibit ? Translation.tr("On until you turn it off")
++                    : Translation.tr("Screen sleeps as usual")
++                font.pixelSize: Appearance.font.pixelSize.large
++                elide: Text.ElideRight
++                color: statusContent.contentColor
++            }
++        }
++    }
++
++    // On/off beside the title, as Wi-Fi and Bluetooth have it. Not checkable:
++    // the service owns the state, so a session that ends on its own turns it off.
+     RowLayout {
+         Layout.fillWidth: true
+         Layout.leftMargin: 4
+@@ -51,62 +85,95 @@ WindowDialog {
+             font.weight: Font.Bold
+             color: Appearance.colors.colOnLayer1
+         }
++
++        StyledSwitch {
++            checkable: false
++            checked: Idle.inhibit
++            onClicked: Idle.toggleInhibit(!Idle.inhibit)
++        }
+     }
+ 
+-    // Current state, with the quick extend right next to it
+-    RowLayout {
++    // Status. A timed session is a level that drains as it runs; +N rides on it.
++    Rectangle {
++        id: statusRow
+         Layout.fillWidth: true
+-        spacing: 8
++        implicitHeight: 56
++        radius: Math.min(Appearance.rounding.full, height / 2)
++        color: Idle.timed ? Appearance.colors.colSecondaryContainer
++            : Idle.inhibit ? Appearance.colors.colPrimary : Appearance.colors.colLayer2
++        readonly property color contentColor: Idle.timed ? Appearance.colors.colOnSecondaryContainer
++            : Idle.inhibit ? Appearance.colors.colOnPrimary : Appearance.colors.colSubtext
++        readonly property real contentInset: extendButton.visible ? extendButton.width + 16 : 16
++
++        Behavior on color {
++            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++        }
+ 
+-        Rectangle {
+-            Layout.fillWidth: true
+-            implicitHeight: 56
+-            radius: Appearance.rounding.full
+-            color: Idle.inhibit ? Appearance.colors.colPrimaryContainer : Appearance.colors.colLayer2
++        StatusContent {
++            anchors.fill: parent
++            contentColor: statusRow.contentColor
++            rightInset: statusRow.contentInset
++        }
+ 
+-            Behavior on color {
+-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++        LevelFill {
++            rowWidth: statusRow.width
++            zone: statusRow.height
++            rowTopRight: statusRow.radius
++            rowBottomRight: statusRow.radius
++            topLeftRadius: statusRow.radius
++            bottomLeftRadius: statusRow.radius
++            clip: true
++            color: Appearance.colors.colPrimary
++
++            property real shownLevel: Idle.timed ? Idle.remainingFraction : 0
++            level: shownLevel
++            Behavior on shownLevel {
++                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+             }
+ 
+-            RowLayout {
+-                anchors {
+-                    left: parent.left
+-                    right: parent.right
+-                    verticalCenter: parent.verticalCenter
+-                    leftMargin: 16
+-                    rightMargin: 16
+-                }
+-                spacing: 12
+-
+-                MaterialSymbol {
+-                    text: Idle.inhibit ? "kettle" : "coffee"
+-                    iconSize: Appearance.font.pixelSize.hugeass
+-                    fill: Idle.inhibit ? 1 : 0
+-                    color: Idle.inhibit ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2
++            opacity: Idle.timed ? 1 : 0
++            visible: opacity > 0
++            Behavior on opacity {
++                NumberAnimation {
++                    duration: Idle.timed ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMoveExit.duration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+                 }
++            }
+ 
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: Idle.timed ? Translation.tr("%1 left").arg(Idle.remainingText) : Idle.inhibit ? Translation.tr("On indefinitely") : Translation.tr("Off")
+-                    font.pixelSize: Appearance.font.pixelSize.large
+-                    elide: Text.ElideRight
+-                    color: Idle.inhibit ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2
+-                }
++            StatusContent {
++                width: statusRow.width
++                height: statusRow.height
++                contentColor: Appearance.colors.colOnPrimary
++                rightInset: statusRow.contentInset
+             }
+         }
+ 
+         RippleButton {
+             id: extendButton
+-            implicitWidth: 56
+-            implicitHeight: 56
++            anchors.right: parent.right
++            anchors.rightMargin: 8
++            anchors.verticalCenter: parent.verticalCenter
++            implicitHeight: 40
++            implicitWidth: extendText.implicitWidth + 28
+             buttonRadius: Appearance.rounding.full
+-            enabled: Idle.timed
+-            colBackground: enabled ? Appearance.colors.colPrimary : Appearance.colors.colLayer2
+-            colBackgroundHover: Appearance.colors.colPrimaryHover
+-            colRipple: Appearance.colors.colPrimaryActive
++            colBackground: Appearance.colors.colLayer2
++            colBackgroundHover: Appearance.colors.colLayer2Hover
++            colRipple: Appearance.colors.colLayer2Active
++            // Only while a timer runs: an indefinite session has nothing to extend
++            opacity: Idle.timed ? 1 : 0
++            visible: opacity > 0
++            Behavior on opacity {
++                NumberAnimation {
++                    duration: Idle.timed ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMoveExit.duration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                }
++            }
+             onClicked: Idle.extendBy(Idle.extendMinutes)
+ 
+             contentItem: StyledText {
++                id: extendText
+                 text: Translation.tr("+%1").arg(Idle.extendMinutes)
+                 horizontalAlignment: Text.AlignHCenter
+                 verticalAlignment: Text.AlignVCenter
+@@ -114,159 +181,124 @@ WindowDialog {
+                 font.variableAxes: ({
+                         "wght": 700
+                     })
+-                color: extendButton.enabled ? Appearance.colors.colOnPrimary : Appearance.m3colors.m3outline
++                color: Appearance.colors.colOnLayer2
+             }
+-        }
+-    }
+ 
+-    WindowDialogSectionHeader {
+-        text: Translation.tr("Duration")
++            StyledToolTip {
++                text: Translation.tr("Keep awake %1 more").arg(Idle.formatMinutes(Idle.extendMinutes))
++            }
++        }
+     }
+ 
+-    // Recents plus indefinite, all on one row
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        Layout.topMargin: -12
+-        spacing: 4
++        spacing: 8
+ 
+-        Item {
++        StyledText {
+             Layout.fillWidth: true
++            text: Translation.tr("Duration")
++            font.pixelSize: Appearance.font.pixelSize.normal
++            font.bold: true
++            color: Appearance.colors.colSubtext
+         }
+ 
+-        Repeater {
+-            model: Idle.quickDurations
++        // Recents plus indefinite, one even row
++        RowLayout {
++            Layout.fillWidth: true
++            uniformCellSizes: true
++            spacing: 4
+ 
+-            delegate: SelectionGroupButton {
+-                required property int index
+-                required property var modelData
+-                leftmost: index === 0
+-                buttonText: Idle.formatMinutes(modelData)
+-                toggled: Idle.timed && Idle.sessionMinutes === modelData
+-                onClicked: Idle.inhibitFor(modelData)
+-            }
+-        }
++            Repeater {
++                model: Idle.quickDurations
+ 
+-        SelectionGroupButton {
+-            rightmost: true
+-            buttonIcon: "all_inclusive"
+-            toggled: Idle.inhibit && !Idle.timed
+-            onClicked: Idle.toggleInhibit(true)
+-        }
++                delegate: SelectionGroupButton {
++                    required property int index
++                    required property var modelData
++                    Layout.fillWidth: true
++                    Layout.preferredHeight: 40
++                    leftmost: index === 0
++                    buttonText: Idle.formatMinutes(modelData)
++                    toggled: Idle.timed && Idle.sessionMinutes === modelData
++                    onClicked: Idle.inhibitFor(modelData)
++                }
++            }
+ 
+-        Item {
+-            Layout.fillWidth: true
+-        }
+-    }
++            SelectionGroupButton {
++                Layout.fillWidth: true
++                Layout.preferredHeight: 40
++                rightmost: true
++                buttonIcon: "all_inclusive"
++                toggled: Idle.inhibit && !Idle.timed
++                onClicked: Idle.toggleInhibit(true)
+ 
+-    // Manual timer: step either side of the dialled value, then commit it
+-    RowLayout {
+-        Layout.fillWidth: true
+-        Layout.topMargin: 4
+-        spacing: 8
+-
+-        StepButton {
+-            buttonIcon: "remove"
+-            enabled: root.customMinutes > 5
+-            onClicked: root.customMinutes = Idle.stepMinutes(root.customMinutes, -1)
++                StyledToolTip {
++                    text: Translation.tr("Until you turn it off")
++                }
++            }
+         }
+ 
+-        Rectangle {
++        // Manual timer: step either side, and the value itself starts it
++        RowLayout {
+             Layout.fillWidth: true
+-            implicitHeight: 48
+-            radius: Appearance.rounding.full
+-            color: Appearance.colors.colLayer2
++            spacing: 8
+ 
+-            StyledText {
+-                anchors.centerIn: parent
+-                text: Idle.formatMinutes(root.customMinutes)
+-                font.pixelSize: Appearance.font.pixelSize.large
+-                font.variableAxes: ({
+-                        "wght": 700
+-                    })
+-                color: Appearance.colors.colOnLayer2
++            StepButton {
++                buttonIcon: "remove"
++                enabled: root.customMinutes > 5
++                onClicked: root.customMinutes = Idle.stepMinutes(root.customMinutes, -1)
+             }
+-        }
+ 
+-        StepButton {
+-            buttonIcon: "add"
+-            enabled: root.customMinutes < 1440
+-            onClicked: root.customMinutes = Idle.stepMinutes(root.customMinutes, 1)
+-        }
+-    }
++            RippleButton {
++                id: startButton
++                Layout.fillWidth: true
++                implicitHeight: 48
++                buttonRadius: Appearance.rounding.full
++                colBackground: Appearance.colors.colSecondaryContainer
++                colBackgroundHover: Appearance.colors.colSecondaryContainerHover
++                colRipple: Appearance.colors.colSecondaryContainerActive
++                onClicked: Idle.inhibitFor(root.customMinutes)
++
++                contentItem: Item {
++                    RowLayout {
++                        anchors.centerIn: parent
++                        spacing: 8
++
++                        MaterialSymbol {
++                            text: "play_arrow"
++                            fill: 1
++                            iconSize: Appearance.font.pixelSize.larger
++                            color: Appearance.colors.colOnSecondaryContainer
++                        }
++
++                        StyledText {
++                            text: Idle.formatMinutes(root.customMinutes)
++                            font.pixelSize: Appearance.font.pixelSize.large
++                            font.variableAxes: ({
++                                    "wght": 700
++                                })
++                            color: Appearance.colors.colOnSecondaryContainer
++                        }
++                    }
++                }
+ 
+-    RippleButton {
+-        id: startButton
+-        Layout.fillWidth: true
+-        Layout.topMargin: 4
+-        implicitHeight: 48
+-        buttonRadius: Appearance.rounding.full
+-        colBackground: Appearance.colors.colPrimary
+-        colBackgroundHover: Appearance.colors.colPrimaryHover
+-        colRipple: Appearance.colors.colPrimaryActive
+-        onClicked: Idle.inhibitFor(root.customMinutes)
++                StyledToolTip {
++                    text: Translation.tr("Keep awake for %1").arg(Idle.formatMinutes(root.customMinutes))
++                }
++            }
+ 
+-        contentItem: StyledText {
+-            text: Translation.tr("Start")
+-            horizontalAlignment: Text.AlignHCenter
+-            verticalAlignment: Text.AlignVCenter
+-            font.pixelSize: Appearance.font.pixelSize.large
+-            font.variableAxes: ({
+-                    "wght": 700
+-                })
+-            color: Appearance.colors.colOnPrimary
++            StepButton {
++                buttonIcon: "add"
++                enabled: root.customMinutes < 1440
++                onClicked: root.customMinutes = Idle.stepMinutes(root.customMinutes, 1)
++            }
+         }
+     }
+ 
+-    // Footer actions
+     RowLayout {
+         Layout.fillWidth: true
+-        Layout.topMargin: 8
++        Layout.topMargin: 4
+         spacing: 12
+ 
+-        RippleButton {
+-            id: turnOffButton
+-            buttonRadius: Appearance.rounding.full
+-            colBackground: "transparent"
+-            colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
+-            colRipple: Appearance.colors.colSurfaceContainerHighestActive
+-            implicitHeight: 36
+-            implicitWidth: turnOffText.implicitWidth + 32
+-            enabled: Idle.inhibit
+-            onClicked: Idle.toggleInhibit(false)
+-
+-            Rectangle {
+-                anchors.fill: parent
+-                color: "transparent"
+-                border.width: 1
+-                border.color: !turnOffButton.enabled ? Appearance.m3colors.m3outline : turnOffButton.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                radius: parent.buttonEffectiveRadius
+-
+-                Behavior on border.color {
+-                    ColorAnimation {
+-                        duration: 150
+-                    }
+-                }
+-            }
+-
+-            contentItem: StyledText {
+-                id: turnOffText
+-                text: Translation.tr("Turn off")
+-                horizontalAlignment: Text.AlignHCenter
+-                verticalAlignment: Text.AlignVCenter
+-                font.pixelSize: Appearance.font.pixelSize.small
+-                font.variableAxes: ({
+-                        "wght": 500
+-                    })
+-                color: !turnOffButton.enabled ? Appearance.m3colors.m3outline : turnOffButton.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-
+-                Behavior on color {
+-                    ColorAnimation {
+-                        duration: 150
+-                    }
+-                }
+-            }
+-        }
+-
+         Item {
+             Layout.fillWidth: true
+         }

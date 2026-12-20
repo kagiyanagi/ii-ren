@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:09:19 +0530
+Subject: [PATCH] features: keep awake remembers when a timed session began
+
+- startedAt is set on start, kept across extends, persisted and restored
+- remainingFraction is the share left, for the dialog's draining status row
+---
+ .../quickshell/ii/modules/common/Persistent.qml  |  1 +
+ dots/.config/quickshell/ii/services/Idle.qml     | 16 ++++++++++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 7bc361a5023903a5c3ef46401d2d6e95aa6a92e5..5fdbf77d008d2ac085239f44968d575455c4f22d 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -574,6 +574,7 @@ Singleton {
+                 property bool inhibit: false
+                 property real expiresAt: 0 // Epoch ms; 0 means indefinite. Must be real, not int
+                 property real durationMinutes: 0 // Preset the timed session started from, 0 if none
++                property real startedAt: 0 // Epoch ms the timed session began, for the share left
+                 property string sessionId: ""
+             }
+ 
+diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
+index 6da091dbfc267a3fa1121bd7e1555711104419be..cba33ae75d7ff49d581c976737ff18dd35e6523f 100755
+--- a/dots/.config/quickshell/ii/services/Idle.qml
++++ b/dots/.config/quickshell/ii/services/Idle.qml
+@@ -42,6 +42,15 @@ Singleton {
+     // extended, since the remaining time no longer matches the preset it came from.
+     property real sessionMinutes: 0
+ 
++    // When the timed session began, so the dialog can show the share of it left; extending
++    // keeps it, so the share grows back. 0 (indefinite, or an older saved state) reads as full.
++    property real startedAt: 0
++    readonly property real remainingFraction: {
++        const total = root.expiresAt - root.startedAt;
++        if (!root.timed || root.startedAt <= 0 || total <= 0) return 1;
++        return Math.max(0, Math.min(1, root.remainingMs / total));
++    }
++
+     function formatMinutes(minutes) {
+         if (minutes <= 0) return Translation.tr("Indefinite");
+         if (minutes < 60) return Translation.tr("%1 min").arg(Math.round(minutes));
+@@ -93,6 +102,7 @@ Singleton {
+             }
+             root.expiresAt = storedExpiry;
+             root.sessionMinutes = Persistent.states.idle.durationMinutes ?? 0;
++            root.startedAt = storedExpiry > 0 ? (Persistent.states.idle.startedAt ?? 0) : 0;
+             root._warned = false;
+             root.inhibit = Persistent.states.idle.inhibit ?? false;
+             root._tick();
+@@ -126,6 +136,7 @@ Singleton {
+         root.expiresAt = 0
+         root.remainingMs = 0
+         root.sessionMinutes = 0
++        root.startedAt = 0
+         root._warned = false
+         root.inhibit = next
+         root._persist()
+@@ -138,6 +149,7 @@ Singleton {
+             return;
+         }
+         root.expiresAt = Date.now() + minutes * 60000
++        root.startedAt = Date.now()
+         root.sessionMinutes = minutes
+         root._warned = false
+         root.inhibit = true
+@@ -181,6 +193,8 @@ Singleton {
+     function extendBy(minutes) {
+         if (minutes <= 0) return;
+         if (root.inhibit && root.expiresAt <= 0) return;
++        if (!root.timed)
++            root.startedAt = Date.now()
+         root.expiresAt = Math.max(Date.now(), root.expiresAt) + minutes * 60000
+         root.sessionMinutes = 0
+         root._warned = false
+@@ -225,6 +239,7 @@ Singleton {
+         root.expiresAt = 0
+         root.remainingMs = 0
+         root.sessionMinutes = 0
++        root.startedAt = 0
+         root._warned = false
+         root.inhibit = false
+     }
+@@ -234,6 +249,7 @@ Singleton {
+         Persistent.states.idle.inhibit = root.inhibit
+         Persistent.states.idle.expiresAt = root.expiresAt
+         Persistent.states.idle.durationMinutes = root.sessionMinutes
++        Persistent.states.idle.startedAt = root.startedAt
+         Persistent.states.idle.sessionId = root._sessionId
+     }
+ 

@@ -52,3 +52,5 @@ fixes/a-centred-dialog-rests-on-a-whole-pixel-so-its-text-is-sharp.patch
 design/the-audio-dialog-s-media-card-is-blurred-edge-to-edge.patch
 design/the-bluetooth-dialog-s-rows-are-pills-and-a-battery-reads-as.patch
 design/the-wi-fi-dialog-s-network-rows-are-pills.patch
+features/keep-awake-remembers-when-a-timed-session-began.patch
+design/the-keep-awake-dialog-has-one-switch-one-status-row-and-one.patch
