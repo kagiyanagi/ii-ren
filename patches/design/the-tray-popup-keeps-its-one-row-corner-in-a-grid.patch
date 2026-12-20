@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 11:27:12 +0530
+Subject: [PATCH] design: the tray popup keeps its one-row corner in a grid
+
+- The popup took every popup's large corner (28): a 40px row clamps it to a
+  circle or pill, but a two-row grid got all 28 and crowded its corner icons.
+- It now rounds by an icon's half-size plus the popup's padding
+  (largeIncreased), scaled with the content: one or two apps look as before.
+---
+ .../quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml      | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+index fbdb9bd40aa56c36bf3d7153e6f4715d05d96cbe..4b7969f14ecb2f573405305f8973cf144014cd45 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+@@ -165,6 +165,9 @@ Item {
+                 selfDismiss: false
+                 _clickActive: sysTrayRoot.trayOverflowOpen || _ipcActive
+                 active: sysTrayRoot.unpinnedItems.length > 0 && (_computedActive || _isClosing)
++                // An icon's half-size plus the popup's padding, scaled as the content is: one
++                // row still rounds to a pill, and a grid's corners follow its corner icons.
++                popupRadius: Math.round(Appearance.rounding.largeIncreased * overflowPopup.layoutScale)
+ 
+                 GridLayout {
+                     id: trayOverflowLayout
