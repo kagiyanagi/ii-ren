@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:43:26 +0530
+Subject: [PATCH] design: the audio dialog's media card, app rows and track
+ changes come and go with motion
+
+---
+ .../volumeMixer/VolumeDialogContent.qml       | 41 ++++++++++++-------
+ .../volumeMixer/VolumeDialogMedia.qml         | 26 ++++++++++++
+ 2 files changed, 52 insertions(+), 15 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 556f7809855d71fa03e5432f3379669637d5d014..e009dfaacfa4a2c692d94d6cf82cdff42885be5e 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -204,11 +204,20 @@ StyledFlickable {
+         anchors.topMargin: 20
+         spacing: 16
+ 
+-        VolumeDialogMedia {
+-            id: mediaWidget
++        // Unfolds when a player starts and folds when it quits. The gap below rides
++        // inside the fold and the margin takes it back, so the rows never jump by it.
++        Unfold {
+             Layout.fillWidth: true
+-            Layout.preferredHeight: 100
+-            visible: root.isSink && (Config.options.sidebar.volumeDialogMediaWidget ?? true) && MprisController.activePlayer !== null && MprisController.players.length > 0
++            Layout.bottomMargin: -mainLayout.spacing
++            shown: root.isSink && (Config.options.sidebar.volumeDialogMediaWidget ?? true) && MprisController.activePlayer !== null && MprisController.players.length > 0
++            Item {
++                implicitHeight: mediaWidget.height + mainLayout.spacing
++                VolumeDialogMedia {
++                    id: mediaWidget
++                    width: parent.width
++                    height: 100
++                }
++            }
+         }
+ 
+         // Section 1 Group (Title + List)
+@@ -301,25 +310,27 @@ StyledFlickable {
+             }
+ 
+             // A line, not a placeholder: the dialog is small (TASTE 6.2)
+-            StyledText {
++            Unfold {
+                 Layout.fillWidth: true
+-                visible: !root.hasApps
+-                font.pixelSize: Appearance.font.pixelSize.small
+-                color: Appearance.colors.colSubtext
+-                text: root.isSink ? Translation.tr("No apps are playing sound") : Translation.tr("No apps are recording")
++                shown: !root.hasApps
++                StyledText {
++                    font.pixelSize: Appearance.font.pixelSize.small
++                    color: Appearance.colors.colSubtext
++                    text: root.isSink ? Translation.tr("No apps are playing sound") : Translation.tr("No apps are recording")
++                }
+             }
+ 
+-            ColumnLayout {
++            // An app slides in when it starts making sound and out when it stops
++            Unfold {
+                 Layout.fillWidth: true
+-                spacing: 4
+-                visible: root.hasApps
+-
+-                Repeater {
++                shown: root.hasApps
++                ColumnListView {
++                    spacing: 4
+                     model: ScriptModel {
+                         values: root.appPwNodes
+                     }
+                     delegate: VolumeProgramEntry {
+-                        Layout.fillWidth: true
++                        width: ListView.view.width
+                         required property var modelData
+                         node: modelData
+                         isSink: root.isSink
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
+index 23a9e6d727a708f5e78ffb56f179ab5bfe95543a..c4986033194e5a502ccb459238a54ce417dc0f84 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogMedia.qml
+@@ -163,6 +163,28 @@ Item {
+                                 source: cardRoot.artSource
+                                 fillMode: Image.PreserveAspectCrop
+                                 visible: cardRoot.artSource !== ""
++                                // A new track's art fades through, as its title does
++                                Behavior on source {
++                                    SequentialAnimation {
++                                        NumberAnimation {
++                                            target: artBlurredUnderlay
++                                            property: "opacity"
++                                            to: 0
++                                            duration: Appearance.animation.elementMoveExit.duration
++                                            easing.type: Easing.BezierSpline
++                                            easing.bezierCurve: Appearance.animation.elementMoveExit.bezierCurve
++                                        }
++                                        PropertyAction {}
++                                        NumberAnimation {
++                                            target: artBlurredUnderlay
++                                            property: "opacity"
++                                            to: 1
++                                            duration: Appearance.animation.elementMoveFast.duration
++                                            easing.type: Easing.BezierSpline
++                                            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                                        }
++                                    }
++                                }
+                                 layer.enabled: cardRoot.artVignetteBlur > 0
+                                 layer.effect: MultiEffect {
+                                     blurEnabled: cardRoot.artVignetteBlur > 0
+@@ -295,6 +317,7 @@ Item {
+                                     font.styleName: "Rounded"
+                                     color: cardRoot.artTextColor
+                                     text: cardRoot.trackTitle
++                                    animateChange: true
+                                     maximumLineCount: 1
+                                     wrapMode: Text.WordWrap
+                                     elide: Text.ElideRight
+@@ -306,6 +329,7 @@ Item {
+                                     font.pixelSize: Appearance.font.pixelSize.small
+                                     color: cardRoot.artSubtextColor
+                                     text: cardRoot.trackArtist
++                                    animateChange: true
+                                     maximumLineCount: 1
+                                     elide: Text.ElideRight
+                                 }
+@@ -336,6 +360,8 @@ Item {
+                                     MaterialSymbol {
+                                         anchors.centerIn: parent
+                                         text: cardRoot.playing ? "pause" : "play_arrow"
++                                        animateChange: true
++                                        animationDistanceY: 0
+                                         iconSize: Appearance.font.pixelSize.huge
+                                         color: cardRoot.useDynamicColors ? cardRoot.blendedColors.colOnPrimaryContainer : Appearance.colors.colOnPrimaryContainer
+                                         fill: 1

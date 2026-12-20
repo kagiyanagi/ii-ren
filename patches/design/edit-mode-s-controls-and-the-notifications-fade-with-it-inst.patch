@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:49:18 +0530
+Subject: [PATCH] design: edit mode's controls and the notifications fade with
+ it instead of popping
+
+---
+ .../common/quickToggles/AndroidQuickPanel.qml | 28 +++++++++++++------
+ .../SidebarDashboardContent.qml               | 21 ++++++++++++--
+ 2 files changed, 38 insertions(+), 11 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86aaeb40a4 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+@@ -771,9 +771,8 @@ AbstractQuickPanel {
+         }
+ 
+         // Edit mode: the host's own controls, when it has no pages to manage
+-        FadeLoader {
++        EditModeLoader {
+             shown: root.editMode && !root.pagingEnabled && root.editToolbar !== null
+-            fade: false
+             keepAlive: false
+             anchors {
+                 left: parent.left
+@@ -783,9 +782,8 @@ AbstractQuickPanel {
+         }
+ 
+         // Edit mode: page navigation + add page buttons
+-        FadeLoader {
++        EditModeLoader {
+             shown: root.editMode && root.pagingEnabled
+-            fade: false
+             // Destroy page-nav controls when not in edit mode — they are only
+             // needed while the user is rearranging tiles and hold several
+             // RippleButton instances in memory when keepAlive is true.
+@@ -912,9 +910,8 @@ AbstractQuickPanel {
+         }
+ 
+         // Separator between used and unused toggles in edit mode
+-        FadeLoader {
++        EditModeLoader {
+             shown: root.editMode
+-            fade: false
+             keepAlive: false
+             anchors {
+                 left: parent.left
+@@ -932,10 +929,9 @@ AbstractQuickPanel {
+         // (up to ~40 toggle delegates) is destroyed when edit mode is off.
+         // This is the largest single contributor to idle RAM when quick toggles
+         // are configured: every unused toggle type creates a full QML delegate.
+-        FadeLoader {
++        EditModeLoader {
+             id: unusedTogglesLoader
+             shown: root.editMode
+-            fade: false
+             keepAlive: false
+             anchors {
+                 left: parent.left
+@@ -1206,4 +1202,20 @@ AbstractQuickPanel {
+         }
+     }
+ 
++    // Edit mode's controls and drawer fade in with it and fade out before they are
++    // unloaded (DESIGN.md 2.5), rather than popping in and vanishing.
++    component EditModeLoader: FadeLoader {
++        id: editLoader
++        active: editLoader.shown || editLoader.opacity > 0
++        property QtObject fadeSpec: Appearance.animation.elementMoveFast
++        opacity: {
++            editLoader.fadeSpec = editLoader.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return editLoader.shown ? 1 : 0;
++        }
++        animation: NumberAnimation {
++            duration: editLoader.fadeSpec.duration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++        }
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index 5419b6020d85c37f99c40a13b172a6ac98aa56a1..7ba772d69d905746602e61a1b05dbe4efae41ff9 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -234,7 +234,7 @@ Item {
+     readonly property bool compactModeRequired: SpaceArbitration.requiresCompactMode(
+         expandedNotificationsHeightBudget,
+         minimumExpandedNotificationsHeight,
+-        !editMode && centerGroup.visible && bottomGroup.visible && adaptiveGroups.availableHeight > 0
++        !editMode && centerGroup.visible && centerGroup.shown && bottomGroup.visible && adaptiveGroups.availableHeight > 0
+     )
+     readonly property var compactSpaceResolution: SpaceArbitration.resolve(
+         compactModeRequired,
+@@ -355,7 +355,8 @@ Item {
+         const fixedHeights = [
+             sidebarBanner.visible ? sidebarBanner.Layout.preferredHeight : -1,
+             headerRow.visible ? headerRow.implicitHeight + headerRow.Layout.topMargin : -1,
+-            centerGroup.visible ? centerGroup.implicitHeight : -1,
++            // shown, not only visible: the panel may take the room as the group starts to fade
++            centerGroup.visible && centerGroup.shown ? centerGroup.implicitHeight : -1,
+             bottomGroup.visible
+                 ? (bottomGroup.effectivelyCollapsed
+                     ? bottomGroup.collapsedHeight
+@@ -556,7 +557,21 @@ Item {
+                     anchors.bottom: bottomGroup.top
+                     anchors.bottomMargin: adaptiveGroups.groupSpacing
+                     height: animatedHeight
+-                    visible: !root.editMode
++                    // Steps aside for edit mode with a fade, as the panel above grows
++                    readonly property bool shown: !root.editMode
++                    property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                    opacity: {
++                        centerGroup.fadeSpec = centerGroup.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                        return centerGroup.shown ? 1 : 0;
++                    }
++                    Behavior on opacity {
++                        NumberAnimation {
++                            duration: centerGroup.fadeSpec.duration
++                            easing.type: Easing.BezierSpline
++                            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                        }
++                    }
++                    visible: opacity > 0
+                 }
+ 
+                 BottomWidgetGroup {

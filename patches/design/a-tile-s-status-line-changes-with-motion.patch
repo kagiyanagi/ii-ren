@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:45:51 +0530
+Subject: [PATCH] design: a tile's status line changes with motion
+
+---
+ .../quickToggles/androidStyle/QuickToggleMorphContent.qml       | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
+index cd383aadc3d0e316333bd9d031eacec940263add..cb77c9e5bb6976bddc688a94066bf5c80759c05f 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
+@@ -135,6 +135,7 @@ Item {
+             width: Math.min(implicitWidth, parent.width)
+             x: (parent.width - width) / 2 * root.tall * root.center
+             text: root.tile.statusText
++            animateChange: true // "Inactive" to "Connecting…" slides, not swaps
+             visible: text !== ""
+             font.pixelSize: root.tile.scaled(Appearance.font.pixelSize.smaller)
+             color: ColorUtils.transparentize(root.button.colText, root.tile.expandedStatusTransparency * root.tall)
+@@ -175,6 +176,7 @@ Item {
+                 id: expandedStatus
+                 width: parent.width
+                 text: root.tile.expandedStatus
++                animateChange: true
+                 visible: text !== ""
+                 font.pixelSize: root.tile.scaled(Appearance.font.pixelSize.smaller)
+                 color: ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.4)

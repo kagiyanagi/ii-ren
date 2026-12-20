@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:45:51 +0530
+Subject: [PATCH] design: the volume protection warning fades in and out
+
+---
+ .../ii/onScreenDisplay/OnScreenDisplay.qml    | 25 +++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
+index 7eec793ca3aff602f1ff8eaf79ca5f73c8e4ba38..abe54f4ac6df14540c8a2a33c77da080b820f92d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
+@@ -723,7 +723,28 @@ Scope {
+                     anchors.verticalCenter: osdGroupWrapper.verticalCenter
+                     implicitHeight: protectionMessageBackground.implicitHeight
+                     implicitWidth: protectionMessageBackground.implicitWidth
+-                    opacity: root.protectionMessage !== "" ? 1 : 0
++                    // Fades in and out beside the OSD; the last message stays while it fades
++                    readonly property bool shown: root.protectionMessage !== ""
++                    property string heldMessage: root.protectionMessage
++                    Connections {
++                        target: root
++                        function onProtectionMessageChanged() {
++                            if (root.protectionMessage !== "")
++                                protectionMessageWrapper.heldMessage = root.protectionMessage;
++                        }
++                    }
++                    property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                    opacity: {
++                        protectionMessageWrapper.fadeSpec = shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                        return shown ? 1 : 0;
++                    }
++                    Behavior on opacity {
++                        NumberAnimation {
++                            duration: protectionMessageWrapper.fadeSpec.duration
++                            easing.type: Easing.BezierSpline
++                            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                        }
++                    }
+                     visible: opacity > 0
+ 
+                     HoverHandler {
+@@ -756,7 +777,7 @@ Scope {
+                                 horizontalAlignment: Text.AlignHCenter
+                                 color: Appearance.m3colors.m3onError
+                                 wrapMode: Text.Wrap
+-                                text: root.protectionMessage
++                                text: protectionMessageWrapper.heldMessage
+                             }
+                         }
+                     }

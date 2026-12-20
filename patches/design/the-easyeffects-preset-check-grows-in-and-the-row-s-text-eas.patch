@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:46:55 +0530
+Subject: [PATCH] design: the EasyEffects preset check grows in and the row's
+ text eases to its colour
+
+---
+ .../easyEffects/EasyEffectsDialog.qml         | 30 ++++++++++++++++++-
+ 1 file changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/easyEffects/EasyEffectsDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/easyEffects/EasyEffectsDialog.qml
+index 8f7cc3d28894060315cdf4c4ca11ed11f0f95add..8536181795d520dfc9811bfd34e8ec97b069ff67 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/easyEffects/EasyEffectsDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/easyEffects/EasyEffectsDialog.qml
+@@ -150,6 +150,9 @@ WindowDialog {
+                             iconSize: Appearance.font.pixelSize.larger
+                             fill: row.current ? 1 : 0
+                             color: row.current ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2
++                            Behavior on color {
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                            }
+                         }
+ 
+                         ColumnLayout {
+@@ -163,6 +166,9 @@ WindowDialog {
+                                 font.pixelSize: Appearance.font.pixelSize.normal
+                                 font.weight: row.current ? Font.DemiBold : Font.Normal
+                                 color: row.current ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2
++                                Behavior on color {
++                                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                }
+                             }
+ 
+                             StyledText {
+@@ -170,11 +176,33 @@ WindowDialog {
+                                 text: Translation.tr("Default for this device")
+                                 font.pixelSize: Appearance.font.pixelSize.smaller
+                                 color: row.current ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
++                                Behavior on color {
++                                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                }
+                             }
+                         }
+ 
++                        // The check grows in on the picked preset; its slot is always kept, so
++                        // the name beside it never reflows
+                         MaterialSymbol {
+-                            visible: row.current
++                            id: currentCheck
++                            property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                            opacity: {
++                                currentCheck.fadeSpec = row.current ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                                return row.current ? 1 : 0;
++                            }
++                            Behavior on opacity {
++                                NumberAnimation {
++                                    duration: currentCheck.fadeSpec.duration
++                                    easing.type: Easing.BezierSpline
++                                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                                }
++                            }
++                            scale: row.current ? 1 : 0
++                            Behavior on scale {
++                                enabled: row.current
++                                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(currentCheck)
++                            }
+                             text: EasyEffects.bypassed ? "do_not_disturb_on" : "check"
+                             iconSize: Appearance.font.pixelSize.larger
+                             color: Appearance.colors.colOnPrimaryContainer

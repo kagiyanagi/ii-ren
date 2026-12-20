@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:51:09 +0530
+Subject: [PATCH] design: the Bluetooth dialog's empty lines unfold and
+ connecting fades to its spinner
+
+---
+ .../bluetoothDevices/BluetoothDeviceItem.qml  | 29 +++++++++++--------
+ .../bluetoothDevices/BluetoothDialog.qml      | 24 ++++++++-------
+ 2 files changed, 31 insertions(+), 22 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
+index 98b312b1248a895a31d619cf86a29bc0e8828349..6a7f83986357247baa3cae3091ab4a7f376fdcf8 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDeviceItem.qml
+@@ -296,9 +296,11 @@ Item {
+                             text: isActive ? "check" : "bluetooth"
+                             iconSize: 24
+                             color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                            visible: !root.isProcessing
+-                            opacity: actionBtnMouse.containsMouse ? 0 : 1
+-                            scale: actionBtnMouse.containsMouse ? 0.5 : 1
++                            // Connecting swaps it for the spinner with the same fade as a hover
++                            readonly property bool shown: !root.isProcessing && !actionBtnMouse.containsMouse
++                            visible: opacity > 0
++                            opacity: shown ? 1 : 0
++                            scale: shown ? 1 : 0.5
+                             Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                             Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+@@ -309,9 +311,10 @@ Item {
+                             text: "arrow_back"
+                             iconSize: 24
+                             color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                            visible: !root.isProcessing
+-                            opacity: actionBtnMouse.containsMouse ? 1 : 0
+-                            scale: actionBtnMouse.containsMouse ? 1 : 0.5
++                            readonly property bool shown: !root.isProcessing && actionBtnMouse.containsMouse
++                            visible: opacity > 0
++                            opacity: shown ? 1 : 0
++                            scale: shown ? 1 : 0.5
+                             Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                             Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+@@ -323,9 +326,10 @@ Item {
+                             height: 20
+                             shape: MaterialShape.Shape.Cookie7Sided
+                             color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                            visible: root.isProcessing
+-                            opacity: actionBtnMouse.containsMouse ? 0 : 1
+-                            scale: actionBtnMouse.containsMouse ? 0.5 : 1
++                            readonly property bool shown: root.isProcessing && !actionBtnMouse.containsMouse
++                            visible: opacity > 0
++                            opacity: shown ? 1 : 0
++                            scale: shown ? 1 : 0.5
+                             Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                             Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+ 
+@@ -344,9 +348,10 @@ Item {
+                             text: "close"
+                             iconSize: 24
+                             color: isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+-                            visible: root.isProcessing
+-                            opacity: actionBtnMouse.containsMouse ? 1 : 0
+-                            scale: actionBtnMouse.containsMouse ? 1 : 0.5
++                            readonly property bool shown: root.isProcessing && actionBtnMouse.containsMouse
++                            visible: opacity > 0
++                            opacity: shown ? 1 : 0
++                            scale: shown ? 1 : 0.5
+                             Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+                             Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+                         }
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+index 714800b2f03e79139697338b0e32e8a97e895f15..db6f1a96921661b8ab033c8275d84942e23386fc 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+@@ -301,12 +301,14 @@ WindowDialog {
+ 
+                 // Empty state for connected devices
+                 // A line, not a placeholder: the dialog is small (TASTE 6.2)
+-                StyledText {
++                Unfold {
+                     Layout.fillWidth: true
+-                    visible: root.connectedDevices.length === 0
+-                    font.pixelSize: Appearance.font.pixelSize.small
+-                    color: Appearance.colors.colSubtext
+-                    text: Translation.tr("No connected devices")
++                    shown: root.connectedDevices.length === 0
++                    StyledText {
++                        font.pixelSize: Appearance.font.pixelSize.small
++                        color: Appearance.colors.colSubtext
++                        text: Translation.tr("No connected devices")
++                    }
+                 }
+ 
+                 // Connected devices list
+@@ -353,12 +355,14 @@ WindowDialog {
+ 
+                 // Empty state for saved devices
+                 // A line, not a placeholder: the dialog is small (TASTE 6.2)
+-                StyledText {
++                Unfold {
+                     Layout.fillWidth: true
+-                    visible: root.savedDevices.length === 0
+-                    font.pixelSize: Appearance.font.pixelSize.small
+-                    color: Appearance.colors.colSubtext
+-                    text: Translation.tr("No saved devices")
++                    shown: root.savedDevices.length === 0
++                    StyledText {
++                        font.pixelSize: Appearance.font.pixelSize.small
++                        color: Appearance.colors.colSubtext
++                        text: Translation.tr("No saved devices")
++                    }
+                 }
+ 
+                 // Saved devices list

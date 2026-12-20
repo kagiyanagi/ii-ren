@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:30:38 +0530
+Subject: [PATCH] fixes: the Tailscale and VPN dialogs stop jumping on every
+ status poll
+
+---
+ .../tailscale/TailscaleDialogContent.qml      | 38 ++++++++++++++----
+ .../vpn/VpnDialogContent.qml                  | 39 +++++++++++++++----
+ 2 files changed, 62 insertions(+), 15 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
+index 183d824876b56eac125eed79e7050ac3b96ae8e5..615715a27dc83a2fcc0ff99d8a61deb9518732b3 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
+@@ -19,6 +19,10 @@ StyledFlickable {
+     readonly property real naturalHeight: mainLayout.y + root.contentHeight
+     clip: true
+ 
++    // Only the first check, before anything is known, gets the loading page; later
++    // polls and actions keep what is shown.
++    readonly property bool firstLoad: TailscaleService.loading && !TailscaleService.available
++
+     property string routeDraft: ""
+ 
+     layer.enabled: true
+@@ -60,6 +64,30 @@ StyledFlickable {
+         }
+     }
+ 
++    // The status poll re-runs every few seconds: the bar fades in the layout's top
++    // margin instead of pushing the whole dialog down and back each time.
++    StyledIndeterminateProgressBar {
++        id: busyBar
++        readonly property bool shown: TailscaleService.loading || TailscaleService.netcheckLoading
++        anchors.left: mainLayout.left
++        anchors.right: mainLayout.right
++        anchors.top: parent.top
++        height: valueBarHeight
++        property QtObject fadeSpec: Appearance.animation.elementMoveFast
++        opacity: {
++            busyBar.fadeSpec = busyBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return busyBar.shown ? 1 : 0;
++        }
++        visible: opacity > 0
++        Behavior on opacity {
++            NumberAnimation {
++                duration: busyBar.fadeSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++            }
++        }
++    }
++
+     ColumnLayout {
+         id: mainLayout
+         width: root.width
+@@ -68,14 +96,10 @@ StyledFlickable {
+         anchors.topMargin: 4
+         spacing: 12
+ 
+-        StyledIndeterminateProgressBar {
+-            visible: TailscaleService.loading || TailscaleService.netcheckLoading
+-            Layout.fillWidth: true
+-        }
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 160
+-            visible: TailscaleService.loading
++            visible: root.firstLoad
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible
+@@ -88,7 +112,7 @@ StyledFlickable {
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 180
+-            visible: !TailscaleService.loading && !TailscaleService.enabled
++            visible: !root.firstLoad && !TailscaleService.enabled
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible
+@@ -101,7 +125,7 @@ StyledFlickable {
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 180
+-            visible: !TailscaleService.loading && TailscaleService.enabled && !TailscaleService.available
++            visible: !root.firstLoad && TailscaleService.enabled && !TailscaleService.available
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
+index 4d91f2f6b5ded92e85df706ecac19c47d438a09f..ac2bf7fbd3cb70062394019b170132569173f87f 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
+@@ -11,6 +11,10 @@ import Qt5Compat.GraphicalEffects
+ StyledFlickable {
+     id: root
+ 
++    // Only the first check, before any backend is known, gets the loading page;
++    // later polls and actions keep what is shown.
++    readonly property bool firstLoad: VpnService.loading && !VpnService.available
++        && !VpnService.nordvpnAvailable && !VpnService.protonvpnAvailable
+ 
+     Layout.fillWidth: true
+     Layout.fillHeight: true
+@@ -64,6 +68,30 @@ StyledFlickable {
+         }
+     }
+ 
++    // The status poll re-runs every few seconds: the bar fades in the layout's top
++    // margin instead of pushing the whole dialog down and back each time.
++    StyledIndeterminateProgressBar {
++        id: busyBar
++        readonly property bool shown: VpnService.loading
++        anchors.left: mainLayout.left
++        anchors.right: mainLayout.right
++        anchors.top: parent.top
++        height: valueBarHeight
++        property QtObject fadeSpec: Appearance.animation.elementMoveFast
++        opacity: {
++            busyBar.fadeSpec = busyBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return busyBar.shown ? 1 : 0;
++        }
++        visible: opacity > 0
++        Behavior on opacity {
++            NumberAnimation {
++                duration: busyBar.fadeSpec.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++            }
++        }
++    }
++
+     ColumnLayout {
+         id: mainLayout
+         width: root.width
+@@ -72,15 +100,10 @@ StyledFlickable {
+         anchors.topMargin: 4
+         spacing: 12
+ 
+-        // Progress indicator
+-        StyledIndeterminateProgressBar {
+-            visible: VpnService.loading
+-            Layout.fillWidth: true
+-        }
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 160
+-            visible: VpnService.loading
++            visible: root.firstLoad
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible
+@@ -93,7 +116,7 @@ StyledFlickable {
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 180
+-            visible: !VpnService.loading && !VpnService.enabled
++            visible: !root.firstLoad && !VpnService.enabled
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible
+@@ -106,7 +129,7 @@ StyledFlickable {
+         Item {
+             Layout.fillWidth: true
+             Layout.preferredHeight: 180
+-            visible: !VpnService.loading && VpnService.enabled && !VpnService.available
++            visible: !root.firstLoad && VpnService.enabled && !VpnService.available
+             PagePlaceholder {
+                 anchors.fill: parent
+                 shown: parent.visible

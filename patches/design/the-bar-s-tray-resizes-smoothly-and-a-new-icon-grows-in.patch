@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:46:23 +0530
+Subject: [PATCH] design: the bar's tray resizes smoothly and a new icon grows
+ in
+
+---
+ .../modules/ii/bar/widgets/tray/SysTray.qml   | 42 +++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+index 4b7969f14ecb2f573405305f8973cf144014cd45..bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
+@@ -30,6 +30,20 @@ Item {
+     readonly property bool hasItems: pinnedItems.length > 0 || unpinnedItems.length > 0
+     visible: hasItems
+ 
++    // An icon arriving or leaving resizes the tray smoothly, so the widgets beside it
++    // slide over instead of jumping. Empty to not is BarComponent's, so it is left alone.
++    Behavior on implicitWidth {
++        enabled: sysTrayRoot.implicitWidth > 0 && sysTrayRoot.hasItems
++        animation: Appearance.animation.elementResize.numberAnimation.createObject(sysTrayRoot)
++    }
++    Behavior on implicitHeight {
++        enabled: sysTrayRoot.vertical && sysTrayRoot.implicitHeight > 0 && sysTrayRoot.hasItems
++        animation: Appearance.animation.elementResize.numberAnimation.createObject(sysTrayRoot)
++    }
++    // Icons already there when the bar loads do not play an entrance
++    property bool populated: false
++    Component.onCompleted: Qt.callLater(() => sysTrayRoot.populated = true)
++
+     onUnpinnedItemsChanged: {
+         if (unpinnedItems.length === 0)
+             closeOverflowMenu();
+@@ -208,6 +222,34 @@ Item {
+                 implicitWidth: useCircle ? 26 : trayItem.implicitWidth
+                 implicitHeight: useCircle ? 26 : trayItem.implicitHeight
+ 
++                // An app that adds an icon later: it grows in where it lands
++                Component.onCompleted: {
++                    if (sysTrayRoot.populated && !Appearance.reducedMotion) {
++                        circleDelegate.scale = 0;
++                        circleDelegate.opacity = 0;
++                        iconEnter.start();
++                    }
++                }
++                ParallelAnimation {
++                    id: iconEnter
++                    NumberAnimation {
++                        target: circleDelegate
++                        property: "scale"
++                        to: 1
++                        duration: Appearance.animation.elementMoveSmall.duration
++                        easing.type: Easing.BezierSpline
++                        easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
++                    }
++                    NumberAnimation {
++                        target: circleDelegate
++                        property: "opacity"
++                        to: 1
++                        duration: Appearance.animation.elementMoveFast.duration
++                        easing.type: Easing.BezierSpline
++                        easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                    }
++                }
++
+                 Rectangle {
+                     anchors.centerIn: parent
+                     width: parent.width

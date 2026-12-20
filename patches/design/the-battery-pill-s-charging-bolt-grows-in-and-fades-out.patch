@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 19:46:40 +0530
+Subject: [PATCH] design: the battery pill's charging bolt grows in and fades
+ out
+
+---
+ .../bar/widgets/battery/BatteryIndicator.qml  | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
+index 57f8452497f02a9447879a37118c4e17072a49d7..bed6e3c7eb0de774dc18c66708ebfe86ef625757 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
+@@ -433,8 +433,28 @@ MouseArea {
+                                 id: maskRow
+                                 anchors.centerIn: parent
+ 
++                                // Plugging in grows the bolt in and unplugging fades it, not a flash
+                                 MaterialSymbol {
+-                                    visible: root.effectivelyCharging || root.showCheck
++                                    id: chargeGlyph
++                                    readonly property bool shown: root.effectivelyCharging || root.showCheck
++                                    property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                                    opacity: {
++                                        chargeGlyph.fadeSpec = chargeGlyph.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                                        return chargeGlyph.shown ? 1 : 0;
++                                    }
++                                    Behavior on opacity {
++                                        NumberAnimation {
++                                            duration: chargeGlyph.fadeSpec.duration
++                                            easing.type: Easing.BezierSpline
++                                            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                                        }
++                                    }
++                                    scale: chargeGlyph.shown ? 1 : 0
++                                    Behavior on scale {
++                                        enabled: chargeGlyph.shown
++                                        animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(chargeGlyph)
++                                    }
++                                    visible: opacity > 0
+                                     anchors.verticalCenter: parent.verticalCenter
+                                     text: root.showCheck ? "check" : "bolt"
+                                     iconSize: Appearance.font.pixelSize.smaller
