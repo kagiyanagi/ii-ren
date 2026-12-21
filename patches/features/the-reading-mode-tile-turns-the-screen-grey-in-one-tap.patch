@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:41:58 +0530
+Subject: [PATCH] features: the Reading mode tile turns the screen grey in one
+ tap
+
+- Applies p3's own grayscale screen filter through ScreenShader; tile and Screen filter dialog share that state
+- Right-click opens the Screen filter dialog; picking another filter there turns the tile off
+- Ships assets/shaders/grayscale.glsl (Rec. 709 luma, as Android's), named as hyprshade's, so it works without hyprshade
+- Offered on every android grid host: all three already open the Screen filter dialog
+---
+ .../AndroidToggleDelegateChooser.qml          | 24 +++++++++++++++++++
+ .../androidStyle/QuickToggleCatalog.js        |  1 +
+ .../ii/services/QuickToggleRegistry.qml       |  3 +++
+ 3 files changed, 28 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+index 9f74755fdef430bfd0023823a3ed230aab52b04e..684cb7a654998b6aeed79806f95d5ccc3bf3092c 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+@@ -69,6 +69,30 @@ DelegateChooser {
+         }
+     }
+ 
++    DelegateChoice {
++        roleValue: "readingMode"
++        AndroidReadingModeToggle {
++            required property int index
++            required property var modelData
++            buttonIndex: index
++            isUnused: root.isUnused
++            buttonData: modelData
++            editMode: root.editMode
++            baseCellWidth: root.baseCellWidth
++            baseCellHeight: root.baseCellHeight
++            cellSpacing: root.spacing
++            cellSize: modelData.sizeW
++            pageIndex: root.pageIndex
++            gridColumns: root.gridColumns
++            panel: root.panel
++            gridRef: root.gridRef
++            entranceTrigger: root.entranceTrigger
++            onOpenMenu: {
++                root.openScreenShaderDialog();
++            }
++        }
++    }
++
+     DelegateChoice {
+         roleValue: "antiFlashbang"
+         AndroidAntiFlashbangToggle {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+index ae44ace0364f8fe74b49dbabd3d39a1d1c41ff5a..b80bf30dae3ff66291e313b6b780a739fdfb110a 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+@@ -76,6 +76,7 @@ var TOGGLE_TYPES = {
+     musicRecognition: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     antiFlashbang: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     screenShader: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
++    readingMode: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     soundcoreAnc: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     systemSounds: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     localSend: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+index 30f8198ff5c6b0f0ba4574e9d11e1dc413cd9b35..2a5843879499a438ee0196c5abe6212bffa9f0c9 100644
+--- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
++++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+@@ -79,6 +79,7 @@ Singleton {
+         "speedTest": speedTestComp,
+         "antiFlashbang": antiFlashbangComp,
+         "screenShader": screenShaderComp,
++        "readingMode": readingModeComp,
+         "soundcoreAnc": soundcoreAncComp,
+         "systemSounds": systemSoundsComp,
+         "localSend": localSendComp,
+@@ -122,6 +123,7 @@ Singleton {
+         { id: "speedTest", keywords: ["speed", "test", "internet", "bandwidth"], get model() { return root.getModel("speedTest"); } },
+         { id: "antiFlashbang", keywords: ["flash", "brightness", "brilho"], get model() { return root.getModel("antiFlashbang"); } },
+         { id: "screenShader", keywords: ["shader", "screen", "tela"], get model() { return root.getModel("screenShader"); } },
++        { id: "readingMode", keywords: ["reading", "grayscale", "greyscale", "monochrome", "leitura"], get model() { return root.getModel("readingMode"); } },
+         { id: "soundcoreAnc", keywords: ["anc", "noise", "cancelamento"], get model() { return root.getModel("soundcoreAnc"); } },
+         { id: "systemSounds", keywords: ["system sounds", "sons", "sistema"], get model() { return root.getModel("systemSounds"); } },
+         { id: "localSend", keywords: ["localsend", "send", "enviar"], get model() { return root.getModel("localSend"); } },
+@@ -170,6 +172,7 @@ Singleton {
+     Component { id: speedTestComp; SpeedTestToggle {} }
+     Component { id: antiFlashbangComp; AntiFlashbangToggle {} }
+     Component { id: screenShaderComp; ScreenShaderToggle {} }
++    Component { id: readingModeComp; ReadingModeToggle {} }
+     Component { id: soundcoreAncComp; SoundcoreAncToggle {} }
+     Component { id: systemSoundsComp; SystemSoundsToggle {} }
+     Component { id: localSendComp; LocalSendToggle {} }

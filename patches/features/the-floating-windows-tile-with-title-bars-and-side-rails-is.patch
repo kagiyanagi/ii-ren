@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:08:29 +0530
+Subject: [PATCH] features: the floating windows tile, with title bars and side
+ rails, is legacy ii-ren's
+
+- Tile and Ctrl+Super+Space float every window, KWin placement, Mutter auto-maximize
+- Title bars are hyprbars, patched and rebuilt for Hyprland 0.57.2; QML bars if it fails
+- An app's own minimize now comes through Lua's window.minimize, not a plugin hook
+- Reinstalls when p3's startup config reload wipes the Lua before the shell hears of it
+- Alt+Tab and the rails bring a minimized window back
+---
+ dots/.config/hypr/hyprland/keybinds.lua       |  1 +
+ dots/.config/hypr/hyprland/rules.lua          |  6 ++++++
+ .../quickshell/ii/modules/common/Config.qml   |  5 +++++
+ .../ii/modules/common/Persistent.qml          |  4 ++++
+ .../AndroidToggleDelegateChooser.qml          | 21 +++++++++++++++++++
+ .../androidStyle/QuickToggleCatalog.js        |  1 +
+ .../panelFamilies/IllogicalImpulseFamily.qml  |  7 +++++++
+ .../ii/services/QuickToggleRegistry.qml       |  3 +++
+ .../quickshell/ii/services/WindowSwitcher.qml |  3 ++-
+ 9 files changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
+index dc57172ca1b17c8ddf44543da76ac9db906b1d54..95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4 100644
+--- a/dots/.config/hypr/hyprland/keybinds.lua
++++ b/dots/.config/hypr/hyprland/keybinds.lua
+@@ -238,6 +238,7 @@ hl.bind("SUPER + Semicolon", hl.dsp.layout("splitratio -0.1"), { repeating = tru
+ hl.bind("SUPER + Apostrophe", hl.dsp.layout("splitratio +0.1"), { repeating = true })
+ --# Positioning mode
+ hl.bind("SUPER + ALT + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Window: Float/Tile" })
++hl.bind("CTRL + SUPER + Space", hl.dsp.global("quickshell:floatingModeToggle"), { description = "Window: Floating mode (all windows)" })
+ hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
+     { description = "Window: Maximize" })
+ hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),
+diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
+index bd50c9fc45eebd0b158f42dbff6653682339b306..33854da7ed018353241729e753ffee2c52ccee03 100644
+--- a/dots/.config/hypr/hyprland/rules.lua
++++ b/dots/.config/hypr/hyprland/rules.lua
+@@ -237,6 +237,12 @@ hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_anim = true}
+ hl.layer_rule({ match = { namespace = "quickshell:session" }, blur = true})
+ hl.layer_rule({ match = { namespace = "quickshell:session" }, no_anim = true})
+ hl.layer_rule({ match = { namespace = "quickshell:session" }, ignore_alpha = 0})
++-- Floating mode's rails: a screen-sized click-through layer, opaque where it paints.
++hl.layer_rule({ match = { namespace = "quickshell:floatingRails" }, no_anim = true})
++hl.layer_rule({ match = { namespace = "quickshell:floatingRails" }, blur = false})
++-- Floating mode's title bars are hyprbars, which the shell loads and turns on. A reload
++-- resets the plugin to "every window gets a bar" until the shell is back, so start it off.
++if hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { enabled = false } } }) end
+ -- Alt+Tab panel: animates itself (fade + scale); blur only behind the panel, not its shadow
+ hl.layer_rule({ match = { namespace = "quickshell:windowSwitcher" }, blur = true})
+ hl.layer_rule({ match = { namespace = "quickshell:windowSwitcher" }, ignore_alpha = 0.6})
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 017cacb4aef5b78802f8b3868adfc2c2f55d12f7..946992492c78f8373b85c14eee689225e95e55b9 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -8430,6 +8430,11 @@ Singleton {
+             property JsonObject windows: JsonObject {
+                 property bool showTitlebar: true // Client-side decoration for shell apps
+                 property bool centerTitle: true
++                // Floating mode: where a window's controls sit. "top" is a caption bar, "right" a rail.
++                property string floatingControls: "top"
++                // Floating mode: apps that draw their own close/maximize/minimize, by class regex,
++                // beyond the Chromium, Electron, Firefox and libadwaita ones it finds itself.
++                property list<string> ownControls: ["^org\\.telegram\\.desktop$", "^com\\.ayugram\\.desktop$", "^steam$", "^jetbrains-"]
+             }
+ 
+             property JsonObject hacks: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 952002c70ccbc38fb44e4ce1e1000acbe95fa1e0..7eec9422ced971347e59546e316153551bf49cc0 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -563,6 +563,10 @@ Singleton {
+ 
+             property JsonObject hyprland: JsonObject {
+                 property string layout: "dwindle"
++                property bool floatingMode: false
++                // Classes whose windows get a floating-mode bar, so an app's bar is on its
++                // first frame from its second launch on, reboots included.
++                property list<string> floatingBarClasses: []
+             }
+ 
+             property JsonObject overview: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+index 799e6a8f99ac795282c5e3fbb0879283e4ba6a95..e0d42248877ef171f010f349ce57fec9623f49a2 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+@@ -299,6 +299,27 @@ DelegateChooser {
+         }
+     }
+ 
++    DelegateChoice {
++        roleValue: "floatingMode"
++        AndroidFloatingModeToggle {
++            required property int index
++            required property var modelData
++            buttonIndex: index
++            isUnused: root.isUnused
++            buttonData: modelData
++            editMode: root.editMode
++            baseCellWidth: root.baseCellWidth
++            baseCellHeight: root.baseCellHeight
++            cellSpacing: root.spacing
++            cellSize: modelData.sizeW
++            pageIndex: root.pageIndex
++            gridColumns: root.gridColumns
++            panel: root.panel
++            gridRef: root.gridRef
++            entranceTrigger: root.entranceTrigger
++        }
++    }
++
+     DelegateChoice {
+         roleValue: "modes"
+         AndroidModesToggle {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+index 9018bf4da227ab6c3ff6d27a450b47c8bdb71059..46cd9152b81d2f7caade1d930d26b9c05159c229 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+@@ -66,6 +66,7 @@ var TOGGLE_TYPES = {
+     darkMode: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     cloudflareWarp: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     gameMode: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
++    floatingMode: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     screenSnip: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     screenRecord: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     liveDraw: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index 6bee77c49a039c6348caff098898811d86bed3a3..d2f75970e8e28c4209e01fc3dbcf566a976dbc9d 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -46,6 +46,7 @@ import qs.modules.ii.keypressDisplay
+ import qs.modules.ii.liveDraw
+ import qs.modules.ii.topLayer
+ import qs.modules.ii.tilingAssistant
++import qs.modules.ii.floatingRails
+ import qs.modules.ii.usage
+ import qs.modules.ii.modes
+ import qs.modules.ii.modeFlashPopup
+@@ -350,6 +351,12 @@ Scope {
+         extraCondition: Config.options.tiling.enable && Config.options.tiling.overlay.stackIndicator
+         panelUrl: Qt.resolvedUrl("../modules/ii/tilingAssistant/TilingStackBadges.qml")
+     }
++    // Floating mode's controls for windows that draw none (FloatingMode.qml). Reading
++    // FloatingMode here is also what starts it, so it reinstalls after a Hyprland reload.
++    PanelUrlLoader {
++        extraCondition: (FloatingMode.enabled && !FloatingMode.pluginBars) || FloatingMode.rails.length > 0
++        panelUrl: Qt.resolvedUrl("../modules/ii/floatingRails/FloatingRails.qml")
++    }
+     PanelUrlLoader {
+         extraCondition: GlobalStates.connectModeActive
+         panelUrl: Qt.resolvedUrl("../modules/ii/topLayer/TopLayer.qml")
+diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+index c02dada944d647924195cc864f5b67bdeca4fa25..b6274d1818586c75652c7810c328ae81d4024c48 100644
+--- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
++++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+@@ -62,6 +62,7 @@ Singleton {
+         "darkMode": darkModeComp,
+         "cloudflareWarp": cloudflareWarpComp,
+         "gameMode": gameModeComp,
++        "floatingMode": floatingModeComp,
+         "screenSnip": screenSnipComp,
+         "screenRecord": screenRecordComp,
+         "liveDraw": liveDrawComp,
+@@ -108,6 +109,7 @@ Singleton {
+         { id: "darkMode", keywords: ["dark", "light", "tema escuro"], get model() { return root.getModel("darkMode"); } },
+         { id: "cloudflareWarp", keywords: ["warp", "cloudflare", "vpn"], get model() { return root.getModel("cloudflareWarp"); } },
+         { id: "gameMode", keywords: ["game", "gaming", "jogo"], get model() { return root.getModel("gameMode"); } },
++        { id: "floatingMode", keywords: ["floating", "float", "windows", "title bar", "desktop"], get model() { return root.getModel("floatingMode"); } },
+         { id: "screenSnip", keywords: ["screenshot", "snip", "captura"], get model() { return root.getModel("screenSnip"); } },
+         { id: "screenRecord", keywords: ["record", "gravar", "screen"], get model() { return root.getModel("screenRecord"); } },
+         { id: "liveDraw", keywords: ["draw", "desenhar", "annotate", "anotar", "pen", "caneta"], get model() { return root.getModel("liveDraw"); } },
+@@ -159,6 +161,7 @@ Singleton {
+     Component { id: darkModeComp; DarkModeToggle {} }
+     Component { id: cloudflareWarpComp; CloudflareWarpToggle {} }
+     Component { id: gameModeComp; GameModeToggle {} }
++    Component { id: floatingModeComp; FloatingModeToggle {} }
+     Component { id: screenSnipComp; ScreenSnipToggle {} }
+     Component { id: screenRecordComp; ScreenRecordToggle {} }
+     Component { id: liveDrawComp; LiveDrawToggle {} }
+diff --git a/dots/.config/quickshell/ii/services/WindowSwitcher.qml b/dots/.config/quickshell/ii/services/WindowSwitcher.qml
+index 6917837834eb0f5cb711cd904326fe4af531c80c..19499a0321329cfcae0130e72269cd977a5292bb 100644
+--- a/dots/.config/quickshell/ii/services/WindowSwitcher.qml
++++ b/dots/.config/quickshell/ii/services/WindowSwitcher.qml
+@@ -522,7 +522,8 @@ end, { timeout = ${root.instantSwitchMs}, type = "oneshot" })`]);
+         const y0 = Math.round(entry.y);
+         const x1 = Math.round(entry.x + entry.width);
+         const y1 = Math.round(entry.y + entry.height);
+-        return `hl.dispatch(hl.dsp.focus({ window = "address:${entry.address}" }))
++        // Floating mode (FloatingMode.qml) brings a minimized window back as it focuses it.
++        return `if ii_fm and ii_fm_lib then ii_fm_lib.activate("${entry.address}") else hl.dispatch(hl.dsp.focus({ window = "address:${entry.address}" })) end
+ if hl.get_config("input.follow_mouse") == 1 and not hl.get_config("cursor.no_warps") then
+   local p = hl.get_cursor_pos()
+   if p and (p.x < ${x0} or p.x >= ${x1} or p.y < ${y0} or p.y >= ${y1}) then

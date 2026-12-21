@@ -75,3 +75,8 @@ design/every-loading-bar-is-the-wavy-one.patch
 features/ctrl-r-and-pull-to-refresh-in-the-wi-fi-bluetooth-and-locals.patch
 design/the-bluetooth-dialog-s-wavy-bar-shows-its-search.patch
 fixes/a-dialog-opening-dismisses-the-tooltip-under-it.patch
+features/the-reading-mode-tile-turns-the-screen-grey-in-one-tap.patch
+features/the-hotspot-tile-and-its-dialog-are-legacy-ii-ren-s.patch
+features/the-comfort-view-tile-and-its-dialog-are-legacy-ii-ren-s.patch
+features/custom-toggles-and-their-editor-are-legacy-ii-ren-s.patch
+features/the-floating-windows-tile-with-title-bars-and-side-rails-is.patch

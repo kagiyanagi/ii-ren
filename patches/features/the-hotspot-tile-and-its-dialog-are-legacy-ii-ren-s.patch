@@ -1,0 +1,208 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:48:08 +0530
+Subject: [PATCH] features: the Hotspot tile and its dialog are legacy ii-ren's
+
+- Runs on p3's Hotspot service and its ii-hotspot profile: no new service, secrets go over D-Bus as p3 stores them
+- Tap toggles; a tap that cannot start it yet (no password, dnsmasq missing) opens the dialog
+- The dialog is Android's hotspot page: switch, status line, name, password, security, band
+- The stored password is read once on open, from nmcli's stdout, never an argv
+- Sidebar only (families: ii); the tile draws p3's unfurling hotspot icon
+---
+ .../quickToggles/AbstractQuickPanel.qml       |  1 +
+ .../common/quickToggles/AndroidQuickPanel.qml |  2 ++
+ .../common/quickToggles/QuickToggleIcon.qml   |  1 +
+ .../AndroidToggleDelegateChooser.qml          | 25 +++++++++++++++++++
+ .../androidStyle/QuickToggleCatalog.js        |  1 +
+ .../SidebarDashboardContent.qml               | 15 ++++++++++-
+ .../ii/services/QuickToggleRegistry.qml       |  3 +++
+ 7 files changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+index 3e960d25a702430d4c9a62221f9789c7d2c6a13d..6cee7853a2a2c28cc87dc7b17d870803a173caaa 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+@@ -20,6 +20,7 @@ Rectangle {
+     signal openDnsOverTlsDialog
+     signal openDnsDialog
+     signal openLocationDialog
++    signal openHotspotDialog
+     signal openIdleInhibitorDialog
+     signal openScreenShaderDialog
+     signal openModesDialog
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+index b77cf903b8536a1a8f772556dc5ab99b90349db7..592594db53c97e3752726c35e2162a12c63d867c 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+@@ -576,6 +576,7 @@ AbstractQuickPanel {
+                     onOpenDnsOverTlsDialog: root.openDnsOverTlsDialog()
+                     onOpenDnsDialog: root.openDnsDialog()
+                     onOpenLocationDialog: root.openLocationDialog()
++                    onOpenHotspotDialog: root.openHotspotDialog()
+                     onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
+                     onOpenScreenShaderDialog: root.openScreenShaderDialog()
+                     onOpenModesDialog: root.openModesDialog()
+@@ -723,6 +724,7 @@ AbstractQuickPanel {
+                                         onOpenDnsOverTlsDialog: root.openDnsOverTlsDialog()
+                                         onOpenDnsDialog: root.openDnsDialog()
+                                         onOpenLocationDialog: root.openLocationDialog()
++                                        onOpenHotspotDialog: root.openHotspotDialog()
+                                         onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
+                                         onOpenScreenShaderDialog: root.openScreenShaderDialog()
+                                         onOpenModesDialog: root.openModesDialog()
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+index 060d76f43203408f724a6d2b7d8369a7f6971c6b..3d6222278eb356476ff642a426c05635fac1299f 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+@@ -27,6 +27,7 @@ Item {
+             case "hotspot": return hotspotComponent;
+             default: return wifiComponent;
+             }
++        case "hotspot": return hotspotComponent;
+         case "bluetooth": return bluetoothComponent;
+         case "audio": case "volumeSlider": return volumeComponent;
+         case "mic": case "micSlider": return micComponent;
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+index 684cb7a654998b6aeed79806f95d5ccc3bf3092c..ca78435367f2a7c6b506e3e541ae9ef6fcbbc94a 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+@@ -37,6 +37,7 @@ DelegateChooser {
+     signal openDnsOverTlsDialog
+     signal openDnsDialog
+     signal openLocationDialog
++    signal openHotspotDialog
+     signal openIdleInhibitorDialog
+     signal openScreenShaderDialog
+     signal openModesDialog
+@@ -2381,6 +2382,30 @@ DelegateChooser {
+         }
+     }
+ 
++    DelegateChoice {
++        roleValue: "hotspot"
++        AndroidHotspotToggle {
++            required property int index
++            required property var modelData
++            buttonIndex: index
++            isUnused: root.isUnused
++            buttonData: modelData
++            editMode: root.editMode
++            baseCellWidth: root.baseCellWidth
++            baseCellHeight: root.baseCellHeight
++            cellSpacing: root.spacing
++            cellSize: modelData.sizeW
++            pageIndex: root.pageIndex
++            gridColumns: root.gridColumns
++            panel: root.panel
++            gridRef: root.gridRef
++            entranceTrigger: root.entranceTrigger
++            onOpenMenu: {
++                root.openHotspotDialog();
++            }
++        }
++    }
++
+     DelegateChoice {
+         roleValue: "dnsOverTls"
+         AndroidDnsOverTlsToggle {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+index b80bf30dae3ff66291e313b6b780a739fdfb110a..94be10ea3b578fc15414f7f87eef8a2cb7e27c56 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+@@ -55,6 +55,7 @@ var TOGGLE_TYPES = {
+     dnsOverTls: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     dns: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     location: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
++    hotspot: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     idleInhibitor: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     easyEffects: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     nightLight: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index a61a4348de2b75c50e3eac2b4237559d4d6761d4..8949ffd81530757246c1284d2c22652a5247e365 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -31,6 +31,7 @@ import qs.modules.common.quickToggleDialogs.kdeConnect
+ import qs.modules.common.quickToggleDialogs.dnsOverTls
+ import qs.modules.common.quickToggleDialogs.dns
+ import qs.modules.common.quickToggleDialogs.location
++import qs.modules.common.quickToggleDialogs.hotspot
+ import qs.modules.common.quickToggleDialogs.easyEffects
+ import qs.modules.common.quickToggleDialogs.idleInhibitor
+ import qs.modules.common.quickToggleDialogs.screenShader
+@@ -60,6 +61,7 @@ Item {
+     property bool showDnsOverTlsDialog: false
+     property bool showDnsDialog: false
+     property bool showLocationDialog: false
++    property bool showHotspotDialog: false
+     property bool showIdleInhibitorDialog: false
+     property bool showScreenShaderDialog: false
+     property bool showModesDialog: false
+@@ -184,7 +186,7 @@ Item {
+ 
+     onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
+     onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
+-    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
++    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
+     property bool editMode: false
+     property bool isLoadedOnLeft: false
+     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
+@@ -314,6 +316,7 @@ Item {
+                 root.showDnsOverTlsDialog = false;
+                 root.showDnsDialog = false;
+                 root.showLocationDialog = false;
++                root.showHotspotDialog = false;
+                 root.showIdleInhibitorDialog = false;
+                 root.showScreenShaderDialog = false;
+                 root.showModesDialog = false;
+@@ -697,6 +700,13 @@ Item {
+         dialog: LocationDialog {}
+     }
+ 
++    DialogHostLoader {
++        owner: root
++        shownPropertyString: "showHotspotDialog"
++        dialogRadius: sidebarRightBackground.defaultRadius
++        dialog: HotspotDialog {}
++    }
++
+     ToggleDialog {
+         shownPropertyString: "showIdleInhibitorDialog"
+         dialog: IdleInhibitorDialog {}
+@@ -1431,6 +1441,9 @@ Item {
+             function onOpenLocationDialog() {
+                 root.showLocationDialog = true;
+             }
++            function onOpenHotspotDialog() {
++                root.showHotspotDialog = true;
++            }
+             function onOpenModesDialog() {
+                 root.showModesDialog = true;
+             }
+diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+index 2a5843879499a438ee0196c5abe6212bffa9f0c9..2afdab96739091827fbd65a52087b7075c614ebe 100644
+--- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
++++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+@@ -54,6 +54,7 @@ Singleton {
+         "dnsOverTls": dnsOverTlsComp,
+         "dns": dnsComp,
+         "location": locationComp,
++        "hotspot": hotspotComp,
+         "idleInhibitor": idleInhibitorComp,
+         "easyEffects": easyEffectsComp,
+         "nightLight": nightLightComp,
+@@ -98,6 +99,7 @@ Singleton {
+         { id: "dnsOverTls", keywords: ["dns", "tls", "secure dns"], get model() { return root.getModel("dnsOverTls"); } },
+         { id: "dns", keywords: ["dns", "private dns", "cloudflare", "quad9", "adguard"], get model() { return root.getModel("dns"); } },
+         { id: "location", keywords: ["location", "gps", "geoclue", "localizacao"], get model() { return root.getModel("location"); } },
++        { id: "hotspot", keywords: ["hotspot", "tethering", "access point", "share", "roteador"], get model() { return root.getModel("hotspot"); } },
+         { id: "idleInhibitor", keywords: ["idle", "sleep", "suspender"], get model() { return root.getModel("idleInhibitor"); } },
+         { id: "easyEffects", keywords: ["effects", "audio", "equalizer"], get model() { return root.getModel("easyEffects"); } },
+         { id: "nightLight", keywords: ["night", "light", "luz noturna"], get model() { return root.getModel("nightLight"); } },
+@@ -147,6 +149,7 @@ Singleton {
+     Component { id: dnsOverTlsComp; DnsOverTlsToggle {} }
+     Component { id: dnsComp; DnsToggle {} }
+     Component { id: locationComp; LocationToggle {} }
++    Component { id: hotspotComp; HotspotToggle {} }
+     Component { id: idleInhibitorComp; IdleInhibitorToggle {} }
+     Component { id: easyEffectsComp; EasyEffectsToggle {} }
+     Component { id: nightLightComp; NightLightToggle {} }

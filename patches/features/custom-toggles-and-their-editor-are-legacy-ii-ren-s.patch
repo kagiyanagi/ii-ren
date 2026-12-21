@@ -1,0 +1,368 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:57:37 +0530
+Subject: [PATCH] features: custom toggles and their editor are legacy ii-ren's
+
+- A tile you make: name, icon, a command; with an off command it switches, without one it only runs
+- Made from the + on the edit tray's Custom section; right-click a tile to edit or delete it
+- The editor searches p3's symbol catalogue, keeping only names the installed font draws
+- One type, many tiles: the tray and addToggle tell them apart by id
+- Sidebar only (families: ii)
+---
+ .../quickshell/ii/modules/common/Config.qml   |  2 +
+ .../ii/modules/common/Persistent.qml          |  2 +
+ .../quickToggles/AbstractQuickPanel.qml       |  2 +
+ .../common/quickToggles/AndroidQuickPanel.qml | 62 +++++++++++++++++--
+ .../AndroidToggleDelegateChooser.qml          | 22 +++++++
+ .../androidStyle/EditableQuickToggleItem.qml  |  2 +-
+ .../androidStyle/QuickToggleCatalog.js        |  6 +-
+ .../QuickToggleEditController.qml             |  8 ++-
+ .../SidebarDashboardContent.qml               | 19 +++++-
+ .../tst_QuickToggleEditController.qml         | 10 +++
+ 10 files changed, 124 insertions(+), 11 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 87fe1f8092750890097f59c8adb9715c18d8a32f..017cacb4aef5b78802f8b3868adfc2c2f55d12f7 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -8079,6 +8079,8 @@ Singleton {
+                     // Android style only: the Material 3 Expressive faces, one design per tile size.
+                     property bool expressive: false
+                     property bool useThreeWaySliders: true
++                    // The user's own tiles: { id, name, icon, commandStart, commandStop } (services/CustomToggles.qml)
++                    property list<var> customToggles: []
+                     property JsonObject classic: JsonObject {
+                         // Order matters: it is the order the toggles appear in.
+                         property list<var> toggles: ["network", "bluetooth", "vpn", "tailscale", "nightLight", "gameMode", "idleInhibitor", "modes", "easyEffects", "cloudflareWarp", "keyboardBacklight"]
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 5fdbf77d008d2ac085239f44968d575455c4f22d..952002c70ccbc38fb44e4ce1e1000acbe95fa1e0 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -529,6 +529,8 @@ Singleton {
+             }
+ 
+             property JsonObject sidebar: JsonObject {
++                // Custom tiles last switched on (services/CustomToggles.qml)
++                property list<string> activeCustomToggles: []
+                 property JsonObject policies: JsonObject {
+                     property int tab: 0
+                         property JsonObject phone: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+index 020ef50bc5fbe173717c54fe6012d8ffa96ac1d8..3164c497e30393f436755a38aad1fe848f381f44 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+@@ -22,6 +22,8 @@ Rectangle {
+     signal openLocationDialog
+     signal openHotspotDialog
+     signal openComfortViewDialog
++    /** A custom tile's editor; an empty id makes a new one. */
++    signal openCustomToggleDialog(string toggleId)
+     signal openIdleInhibitorDialog
+     signal openScreenShaderDialog
+     signal openModesDialog
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+index f94375bf6f2f08a1983c335ca2c540b2ba55aef0..fa28ae9273ba615175f160aa32da78f92f8a81b3 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+@@ -2,6 +2,7 @@ import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
++import qs.modules.common.functions
+ import QtQuick
+ import Qt5Compat.GraphicalEffects
+ import QtQuick.Layouts
+@@ -188,7 +189,7 @@ AbstractQuickPanel {
+     }
+ 
+     readonly property list<var> unusedToggles: {
+-        const types = availableToggleTypes.filter(type => root.isToggleVisible(type) && !allUsedTypes.includes(type));
++        const types = availableToggleTypes.filter(type => type !== "custom" && root.isToggleVisible(type) && !allUsedTypes.includes(type));
+         // A variant group is one entry: the design the user has cycled to, among the
+         // group's designs still off the grid.
+         const shown = [];
+@@ -204,7 +205,19 @@ AbstractQuickPanel {
+             seenGroups[group] = true;
+             shown.push(root.trayVariantFor(group, types));
+         }
+-        return shown.map(type => QuickToggleCatalog.item(type, type, undefined, undefined, root.columns));
++        const items = shown.map(type => QuickToggleCatalog.item(type, type, undefined, undefined, root.columns));
++        // Custom tiles share one type, so the grid is checked by id.
++        if (root.isToggleVisible("custom")) {
++            const usedIds = [];
++            for (const page of root.pages)
++                for (const item of (page ?? []))
++                    usedIds.push(item?.id);
++            for (const entry of CustomToggles.list) {
++                if (!usedIds.includes(entry.id))
++                    items.push(QuickToggleCatalog.item("custom", entry.id, undefined, undefined, root.columns));
++            }
++        }
++        return items;
+     }
+ 
+     // ── Variant groups in the tray ────────────────────────────────────────────
+@@ -326,7 +339,8 @@ AbstractQuickPanel {
+         connectivity: { label: Translation.tr("Connectivity"), icon: "wifi" },
+         system: { label: Translation.tr("System & tools"), icon: "tune" },
+         sliders: { label: Translation.tr("Sliders"), icon: "linear_scale" },
+-        widgets: { label: Translation.tr("Widgets"), icon: "widgets" }
++        widgets: { label: Translation.tr("Widgets"), icon: "widgets" },
++        custom: { label: Translation.tr("Custom"), icon: "terminal" }
+     })
+ 
+     /**
+@@ -359,7 +373,9 @@ AbstractQuickPanel {
+         for (let c = 0; c < order.length; c++) {
+             const id = order[c];
+             const items = root.unusedToggles.filter(item => QuickToggleCatalog.category(item.type) === id);
+-            if (items.length === 0)
++            // Custom stays while empty: its header holds the + that makes a tile.
++            const holdsAdd = id === "custom" && root.isToggleVisible("custom");
++            if (items.length === 0 && !holdsAdd)
+                 continue;
+             const packed = QuickToggleLayout.pack(items, root.columns, root.trayCellWidth, root.baseCellHeight, root.spacing);
+             const meta = root.trayCategoryMeta[id] ?? { label: id, icon: "category" };
+@@ -369,7 +385,8 @@ AbstractQuickPanel {
+                 icon: meta.icon,
+                 items: QuickToggleLayout.positionedItems(items, packed, root.trayCellWidth, root.baseCellHeight,
+                     root.spacing, root.compactRowHeight, root.compactToggleTypes),
+-                height: root.packedHeight(packed)
++                // An empty custom section holds one line saying what + makes.
++                height: items.length > 0 ? root.packedHeight(packed) : root.baseCellHeight
+             });
+         }
+         return sections;
+@@ -1070,6 +1087,30 @@ AbstractQuickPanel {
+                                         color: Appearance.colors.colSubtext
+                                     }
+                                     Item { Layout.fillWidth: true }
++                                    RippleButton {
++                                        visible: section.modelData.id === "custom"
++                                        implicitWidth: 32
++                                        implicitHeight: 32
++                                        buttonRadius: Appearance.rounding.full
++                                        colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2)
++                                        colBackgroundHover: Appearance.colors.colLayer2Hover
++                                        colRipple: Appearance.colors.colLayer2Active
++                                        colStateLayer: Appearance.colors.colOnLayer2
++                                        // Open, so the new tile shows up where it lands.
++                                        onClicked: {
++                                            root.trayExpandedSection = "custom";
++                                            root.openCustomToggleDialog("");
++                                        }
++                                        contentItem: MaterialSymbol {
++                                            horizontalAlignment: Text.AlignHCenter
++                                            text: "add"
++                                            iconSize: Appearance.font.pixelSize.large
++                                            color: Appearance.colors.colOnLayer2
++                                        }
++                                        StyledToolTip {
++                                            text: Translation.tr("New custom toggle")
++                                        }
++                                    }
+                                     MaterialSymbol {
+                                         text: "expand_more"
+                                         iconSize: Appearance.font.pixelSize.large
+@@ -1160,6 +1201,17 @@ AbstractQuickPanel {
+                                         }
+                                     }
+ 
++                                    StyledText {
++                                        anchors.fill: parent
++                                        visible: section.modelData.items.length === 0
++                                        horizontalAlignment: Text.AlignHCenter
++                                        verticalAlignment: Text.AlignVCenter
++                                        text: Translation.tr("Add a tile that runs a command")
++                                        font.pixelSize: Appearance.font.pixelSize.smaller
++                                        color: Appearance.colors.colSubtext
++                                        elide: Text.ElideRight
++                                    }
++
+                                     // Arrows over tiles that have other designs: on top of
+                                     // the tiles, placed from the same packed geometry.
+                                     Repeater {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+index 27dcc3ed8f284e3f94388ca61241ad14b4aa936c..799e6a8f99ac795282c5e3fbb0879283e4ba6a95 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+@@ -2383,6 +2383,28 @@ DelegateChooser {
+         }
+     }
+ 
++    // Opens its editor through the panel itself: the tile knows which one it is.
++    DelegateChoice {
++        roleValue: "custom"
++        AndroidCustomToggle {
++            required property int index
++            required property var modelData
++            buttonIndex: index
++            isUnused: root.isUnused
++            buttonData: modelData
++            editMode: root.editMode
++            baseCellWidth: root.baseCellWidth
++            baseCellHeight: root.baseCellHeight
++            cellSpacing: root.spacing
++            cellSize: modelData.sizeW
++            pageIndex: root.pageIndex
++            gridColumns: root.gridColumns
++            panel: root.panel
++            gridRef: root.gridRef
++            entranceTrigger: root.entranceTrigger
++        }
++    }
++
+     DelegateChoice {
+         roleValue: "hotspot"
+         AndroidHotspotToggle {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
+index 4f5c441edfc7f1684faedb962bcbc0269bd55030..5173e477906e1fd5f2cffe9ed485689bb47abd28 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
+@@ -241,7 +241,7 @@ Item {
+             if (!root.controller)
+                 return;
+             if (root.isUnused)
+-                root.controller.addToggle(root.target.buttonData.type, root.target.pageIndex);
++                root.controller.addToggle(root.target.buttonData.type, root.target.pageIndex, root.target.buttonData.id);
+             else
+                 root.controller.removeToggle(root.target.buttonData.id);
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+index a4ea477ab8027fd89ea797942af698dab19f3e95..9018bf4da227ab6c3ff6d27a450b47c8bdb71059 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
+@@ -57,6 +57,9 @@ var TOGGLE_TYPES = {
+     location: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     hotspot: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     comfortView: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
++    // The user's own tiles (services/CustomToggles.qml): one type, many tiles, each
++    // told apart by its id.
++    custom: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8, families: ["ii"] },
+     idleInhibitor: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     easyEffects: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+     nightLight: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
+@@ -300,12 +303,13 @@ function allTypes() {
+ // The tray groups what it offers into a few broad sections. Deliberately coarse: the
+ // grids are narrow, and a section per handful of toggles would be mostly headers. The
+ // labels and icons live in QML (they are translated); this is only the assignment.
+-var CATEGORY_ORDER = ["connectivity", "system", "sliders", "widgets"];
++var CATEGORY_ORDER = ["connectivity", "system", "sliders", "widgets", "custom"];
+ 
+ var TYPE_CATEGORIES = {
+     network: "connectivity", bluetooth: "connectivity", vpn: "connectivity",
+     tailscale: "connectivity", kdeConnect: "connectivity", dnsOverTls: "connectivity",
+     dns: "connectivity",
++    custom: "custom",
+     cloudflareWarp: "connectivity", localSend: "connectivity",
+     phoneCamera: "connectivity", phoneMic: "connectivity", phoneMirror: "connectivity", speedTest: "connectivity",
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleEditController.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleEditController.qml
+index af0e4078932c40d6a3915dddb39757baa80ad9a3..1b62f5b3ccdbe3ca0b537cfbb4fd4a0d7df92873 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleEditController.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleEditController.qml
+@@ -416,15 +416,17 @@ Item {
+         return persist(pages);
+     }
+ 
+-    function addToggle(type, pageIndex) {
++    // `id` only for a type with many tiles (custom); the rest are keyed by type.
++    function addToggle(type, pageIndex, id) {
+         if (!QuickToggleCatalog.hasType(type) || pageIndex < 0)
+             return false;
++        var itemId = id || type;
+         var mutator = function(pages) {
+             if (pageIndex >= pages.length)
+                 return;
+-            if (findItemInPages(pages, type).page >= 0)
++            if (findItemInPages(pages, itemId).page >= 0)
+                 return;
+-            pages[pageIndex].push(QuickToggleCatalog.item(type, type, undefined, undefined, root.columns));
++            pages[pageIndex].push(QuickToggleCatalog.item(type, itemId, undefined, undefined, root.columns));
+         };
+         if (updateOrPersist(mutator))
+             return true;
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index 4f75109d4bda31a69e947a80d6f4487af505550a..779bc0c2cecb7ab544c864202bd4da94bcef6c50 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -33,6 +33,7 @@ import qs.modules.common.quickToggleDialogs.dns
+ import qs.modules.common.quickToggleDialogs.location
+ import qs.modules.common.quickToggleDialogs.hotspot
+ import qs.modules.common.quickToggleDialogs.comfortView
++import qs.modules.common.quickToggleDialogs.customToggles
+ import qs.modules.common.quickToggleDialogs.easyEffects
+ import qs.modules.common.quickToggleDialogs.idleInhibitor
+ import qs.modules.common.quickToggleDialogs.screenShader
+@@ -64,6 +65,8 @@ Item {
+     property bool showLocationDialog: false
+     property bool showHotspotDialog: false
+     property bool showComfortViewDialog: false
++    property bool showCustomToggleDialog: false
++    property string customToggleDialogId: ""
+     property bool showIdleInhibitorDialog: false
+     property bool showScreenShaderDialog: false
+     property bool showModesDialog: false
+@@ -188,7 +191,7 @@ Item {
+ 
+     onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
+     onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
+-    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showComfortViewDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
++    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showComfortViewDialog || showCustomToggleDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
+     property bool editMode: false
+     property bool isLoadedOnLeft: false
+     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
+@@ -320,6 +323,7 @@ Item {
+                 root.showLocationDialog = false;
+                 root.showHotspotDialog = false;
+                 root.showComfortViewDialog = false;
++                root.showCustomToggleDialog = false;
+                 root.showIdleInhibitorDialog = false;
+                 root.showScreenShaderDialog = false;
+                 root.showModesDialog = false;
+@@ -717,6 +721,15 @@ Item {
+         dialog: ComfortViewDialog {}
+     }
+ 
++    DialogHostLoader {
++        owner: root
++        shownPropertyString: "showCustomToggleDialog"
++        dialogRadius: sidebarRightBackground.defaultRadius
++        dialog: CustomToggleDialog {
++            toggleId: root.customToggleDialogId
++        }
++    }
++
+     ToggleDialog {
+         shownPropertyString: "showIdleInhibitorDialog"
+         dialog: IdleInhibitorDialog {}
+@@ -1457,6 +1470,10 @@ Item {
+             function onOpenComfortViewDialog() {
+                 root.showComfortViewDialog = true;
+             }
++            function onOpenCustomToggleDialog(toggleId) {
++                root.customToggleDialogId = toggleId;
++                root.showCustomToggleDialog = true;
++            }
+             function onOpenModesDialog() {
+                 root.showModesDialog = true;
+             }
+diff --git a/dots/.config/quickshell/ii/tests/quickToggles/tst_QuickToggleEditController.qml b/dots/.config/quickshell/ii/tests/quickToggles/tst_QuickToggleEditController.qml
+index 9dafda6b80385552c72540f59b08989498db4240..c102ca3d8ef4ff19093ec6b8efd4c29406ac247a 100644
+--- a/dots/.config/quickshell/ii/tests/quickToggles/tst_QuickToggleEditController.qml
++++ b/dots/.config/quickshell/ii/tests/quickToggles/tst_QuickToggleEditController.qml
+@@ -283,4 +283,14 @@ TestCase {
+         verify(controller.removePage(1));
+         compare(fakeConfig.pages.length, 1);
+     }
++
++    function test_custom_tiles_share_a_type_and_are_added_by_id() {
++        fakeConfig.pages = sourcePages;
++        controller.persistedPages = sourcePages;
++        verify(controller.addToggle("custom", 0, "custom_1"));
++        verify(controller.addToggle("custom", 0, "custom_2"));
++        controller.addToggle("custom", 0, "custom_1");
++        compare(ids(fakeConfig.pages[0]), ["a", "b", "c", "custom_1", "custom_2"]);
++        compare(fakeConfig.pages[0][4].type, "custom");
++    }
+ }
