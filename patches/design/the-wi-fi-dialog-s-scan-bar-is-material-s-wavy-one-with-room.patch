@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 07:04:28 +0530
+Subject: [PATCH] design: the Wi-Fi dialog's scan bar is Material's wavy one,
+ with room around it
+
+---
+ .../wifiNetworks/WifiDialogContent.qml        |   8 +-
+ .../StyledIndeterminateProgressBar.qml        | 109 +++++++++++++++++-
+ 2 files changed, 109 insertions(+), 8 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+index 377d2087caae2edc29aadbe5fa77fb4779c152e6..cdf5729903c6d144736c87b8bb2d960d4fb1df3d 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+@@ -108,10 +108,13 @@ StyledFlickable {
+     StyledIndeterminateProgressBar {
+         id: scanBar
+         readonly property bool shown: Network.wifiScanning
++        wavy: true
+         anchors.left: mainLayout.left
+         anchors.right: mainLayout.right
++        anchors.leftMargin: 8
++        anchors.rightMargin: 8
+         anchors.top: parent.top
+-        height: valueBarHeight
++        height: waveHeight
+         property QtObject fadeSpec: Appearance.animation.elementMoveFast
+         opacity: {
+             scanBar.fadeSpec = scanBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
+@@ -132,7 +135,8 @@ StyledFlickable {
+         width: root.width
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.top: parent.top
+-        anchors.topMargin: 4
++        // Clear of the scan bar's whole strip, wave included, with room under it.
++        anchors.topMargin: scanBar.height + 8
+         spacing: 6
+ 
+         WiredConnectionSection {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
+index 4e64b31cde6a579d27b0ec22d21061799e54460d..77240a5be2cf4fe40eff366150060c2cdf73afbc 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
+@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
+ import qs.modules.common
+ import QtQuick
+ import QtQuick.Controls
++import QtQuick.Shapes
+ 
+ /**
+  * Material 3 indeterminate linear progress indicator.
+@@ -30,6 +31,17 @@ ProgressBar {
+     property color highlightColor: Appearance?.colors.colPrimary ?? "#685496"
+     property color trackColor: Appearance?.m3colors.m3secondaryContainer ?? "#F1D3F9"
+ 
++    // M3 Expressive's wavy form, Compose `LinearWavyProgressIndicator`: the segments
++    // are waves and the track breaks around them. Opt-in; flat is the default.
++    property bool wavy: false
++    // LinearProgressIndicatorTokens: LargeHeight, ActiveWaveAmplitude,
++    // IndeterminateActiveWaveWavelength (drifting one a second), TrackActiveSpace.
++    readonly property real waveHeight: 10
++    readonly property real waveAmplitude: 3
++    readonly property real wavelength: 20
++    readonly property real waveGap: 4
++    property real waveOffset: 0
++
+     // AOSP LinearAnimationDuration. One cycle; every window closes inside it.
+     readonly property int cycleMs: 1750
+     property real firstHead: 0
+@@ -98,15 +110,100 @@ ProgressBar {
+ 
+     contentItem: Item {
+         implicitWidth: root.valueBarWidth
+-        implicitHeight: root.valueBarHeight
++        implicitHeight: root.wavy ? root.waveHeight : root.valueBarHeight
++
++        Item {
++            anchors.fill: parent
++            visible: !root.wavy
++
++            Rectangle {
++                anchors.fill: parent
++                radius: Appearance.rounding.full
++                color: root.trackColor
++            }
+ 
+-        Rectangle {
++            Segment { head: root.firstHead;  tail: root.firstTail }
++            Segment { head: root.secondHead; tail: root.secondTail }
++        }
++
++        Loader {
+             anchors.fill: parent
+-            radius: Appearance.rounding.full
+-            color: root.trackColor
++            active: root.wavy
++            sourceComponent: WavyIndicator {}
+         }
++    }
++
++    // Transcribed from `LinearWavyProgressModifiers.kt`: each wave is cut out of one
++    // endless wave of quadratic arcs, sampled `waveOffset` along so it drifts, and the
++    // track is drawn right to left around the segments, a gap and both caps clear.
++    component WavyIndicator: Shape {
++        id: wave
++        preferredRendererType: Shape.CurveRenderer
++        property var waves: []
++        property var trackLines: []
+ 
+-        Segment { head: root.firstHead;  tail: root.firstTail }
+-        Segment { head: root.secondHead; tail: root.secondTail }
++        function update(): void {
++            const w = wave.width, cy = wave.height / 2;
++            const cap = root.valueBarHeight / 2;
++            const half = root.wavelength / 2;
++            const shift = root.waveOffset * root.wavelength;
++            const clamp = x => Math.max(cap, Math.min(w - cap, x));
++            const segments = [[root.firstTail, root.firstHead], [root.secondTail, root.secondHead]];
++            const waves = [], track = [];
++            let next = w - cap, gap = root.waveGap, shown = false;
++            for (let i = 0; i < segments.length; i++) {
++                const tail = segments[i][0] * w, head = segments[i][1] * w;
++                // A segment just entering has no room for a full gap yet.
++                if (i === 0) {
++                    gap = head < cap ? 0 : Math.min(head - cap, root.waveGap);
++                    shown = head >= cap;
++                }
++                const a = clamp(tail), b = clamp(head);
++                if (head > tail) {
++                    const points = [];
++                    for (let x = a; ; x = Math.min(x + 1, b)) {
++                        const u = (x + shift) / half, n = Math.floor(u), f = u - n;
++                        points.push(Qt.point(x, cy + (n % 2 === 0 ? 1 : -1) * 4 * root.waveAmplitude * f * (1 - f)));
++                        if (x >= b) break;
++                    }
++                    if (points.length === 1) points.push(points[0]);
++                    waves.push(points);
++                }
++                const spacing = shown ? gap + cap * 2 : gap;
++                if (next > b + spacing)
++                    track.push([Qt.point(next, cy), Qt.point(Math.max(cap, b + spacing), cy)]);
++                if (head > tail)
++                    next = Math.max(cap, a - spacing);
++            }
++            if (next > cap)
++                track.push([Qt.point(next, cy), Qt.point(cap, cy)]);
++            wave.waves = waves;
++            wave.trackLines = track;
++        }
++
++        FrameAnimation {
++            running: wave.visible
++            onTriggered: {
++                root.waveOffset = (root.waveOffset + frameTime) % 1;
++                wave.update();
++            }
++        }
++
++        ShapePath {
++            strokeColor: root.trackColor
++            strokeWidth: root.valueBarHeight
++            capStyle: ShapePath.RoundCap
++            fillColor: "transparent"
++            PathMultiline { paths: wave.trackLines }
++        }
++
++        ShapePath {
++            strokeColor: root.highlightColor
++            strokeWidth: root.valueBarHeight
++            capStyle: ShapePath.RoundCap
++            joinStyle: ShapePath.RoundJoin
++            fillColor: "transparent"
++            PathMultiline { paths: wave.waves }
++        }
+     }
+ }

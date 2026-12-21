@@ -9,8 +9,8 @@ Subject: [PATCH] design: progress indicators on AOSP timings
 - AOSP LoadingIndicator.kt, ProgressIndicator.kt; legacy d75bf8557
 ---
  .../widgets/MaterialLoadingIndicator.qml      |  21 ++--
- .../StyledIndeterminateProgressBar.qml        | 104 +++++++++++++++++-
- 2 files changed, 116 insertions(+), 9 deletions(-)
+ .../StyledIndeterminateProgressBar.qml        | 107 +++++++++++++++++-
+ 2 files changed, 119 insertions(+), 9 deletions(-)
  mode change 100755 => 100644 dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/MaterialLoadingIndicator.qml b/dots/.config/quickshell/ii/modules/common/widgets/MaterialLoadingIndicator.qml
@@ -68,10 +68,10 @@ index 18b5a37404052ffaf70ae6b6247bad4e516e0ff0..569e9549102ac5e8e5b6009bbc4a19c6
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
 old mode 100755
 new mode 100644
-index 030d3fc3db4d32d46a83ce17e8406a1d8ab5d99b..5336b909a01ecd71215b3c31aef7bf874fb4d6bc
+index 030d3fc3db4d32d46a83ce17e8406a1d8ab5d99b..4e64b31cde6a579d27b0ec22d21061799e54460d
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
-@@ -1,9 +1,109 @@
+@@ -1,9 +1,112 @@
 +pragma ComponentBehavior: Bound
  import qs.modules.common
  import QtQuick
@@ -120,6 +120,9 @@ index 030d3fc3db4d32d46a83ce17e8406a1d8ab5d99b..5336b909a01ecd71215b3c31aef7bf87
 +        property int startMs
 +        property int spanMs
 +
++        // Back to 0 as the cycle restarts: left at 1 through the pause, a tail
++        // sat ahead of its head and hid the segment for the pause's length.
++        PropertyAction { target: root; property: sweep.prop; value: 0 }
 +        PauseAnimation { duration: sweep.startMs }
 +        NumberAnimation {
 +            target: root
