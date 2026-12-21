@@ -1,0 +1,313 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:31:37 +0530
+Subject: [PATCH] design: the text field menu takes the desktop menu's look
+
+- Launcher3 popup rows in runs, 320px on the large corner, no border
+- a gap between runs instead of a line; disabled rows at 0.4
+- the ArrowPopup pop and its exit, out of the corner the click is at
+---
+ .../common/widgets/StyledTextContextMenu.qml  | 190 +++++++++++++-----
+ 1 file changed, 143 insertions(+), 47 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledTextContextMenu.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledTextContextMenu.qml
+index 997c725b30c7e34cc71ffa92b5e978e968239adb..8220b64230fe524d6a83f8c3f117d29e89ebc5dd 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledTextContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledTextContextMenu.qml
+@@ -7,23 +7,41 @@ import qs.modules.common.functions
+ import qs.services
+ import Quickshell
+ 
++/**
++ * A text field's Cut / Copy / Paste, in the desktop menu's look
++ * (DesktopMenuCard): Launcher3 popup rows in runs on a large-cornered card,
++ * a gap between runs rather than a line, and the ArrowPopup pop out of the
++ * corner the click is at.
++ */
+ Menu {
+     id: root
+ 
+     property var targetField: null
+-    property int menuPadding: 6
+-    readonly property int outerRadius: Appearance.rounding.windowRounding
+-    readonly property int innerRadius: Math.max(0, outerRadius - menuPadding)
++    property int menuPadding: 8
++    readonly property int outerRadius: Appearance.rounding.large
++    // The end of a run is concentric with the card; the seam between rows
++    // is a third of it (EditPanelRow).
++    readonly property real rEnd: Math.max(Appearance.rounding.verysmall, root.outerRadius - root.menuPadding)
++    readonly property real rSeam: Math.max(Appearance.rounding.unsharpen, Math.round(root.rEnd * 0.34))
+ 
+-    implicitWidth: 216
++    implicitWidth: 320
+     padding: menuPadding
+     topPadding: menuPadding
+     bottomPadding: menuPadding
+     leftPadding: menuPadding
+     rightPadding: menuPadding
+ 
++    contentItem: ListView {
++        implicitHeight: contentHeight
++        model: root.contentModel
++        interactive: false
++        clip: true
++        spacing: 2
++        currentIndex: root.currentIndex
++    }
++
+     background: Item {
+-        implicitWidth: 216
++        implicitWidth: root.implicitWidth
+         implicitHeight: root.contentHeight + (root.menuPadding * 2)
+ 
+         StyledRectangularShadow {
+@@ -35,8 +53,63 @@ Menu {
+             anchors.fill: parent
+             radius: root.outerRadius
+             color: Appearance.m3colors.m3surfaceContainer
+-            border.width: 1
+-            border.color: Appearance.colors.colLayer0Border
++        }
++    }
++
++    // The pop grows out of the corner the click is at: Menu flips to the
++    // other side of the click where the window runs out.
++    onAboutToShow: {
++        const win = root.parent?.Window.window;
++        const at = root.parent ? root.parent.mapToItem(null, root.x, root.y) : Qt.point(0, 0);
++        const flipX = win ? at.x + root.width > win.width : false;
++        const flipY = win ? at.y + root.height > win.height : false;
++        root.transformOrigin = flipY ? (flipX ? Popup.BottomRight : Popup.BottomLeft)
++            : (flipX ? Popup.TopRight : Popup.TopLeft);
++    }
++    enter: Transition {
++        enabled: !Appearance.reducedMotion
++        SequentialAnimation {
++            NumberAnimation {
++                property: "scale"
++                from: Appearance.animationCurves.arrowPopupScale
++                to: Appearance.animationCurves.arrowPopupOvershoot
++                duration: Appearance.animationCurves.arrowPopupScaleDuration
++                easing.type: Easing.Bezier
++                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
++            }
++            NumberAnimation {
++                property: "scale"
++                to: 1
++                duration: Appearance.animationCurves.arrowPopupScaleDuration
++                easing.type: Easing.Bezier
++                easing.bezierCurve: Appearance.animationCurves.arrowPopupSettle
++            }
++        }
++        NumberAnimation {
++            property: "opacity"
++            from: 0
++            to: 1
++            duration: Appearance.animationCurves.arrowPopupFadeDuration
++        }
++    }
++    exit: Transition {
++        enabled: !Appearance.reducedMotion
++        NumberAnimation {
++            property: "scale"
++            to: Appearance.animationCurves.arrowPopupScale
++            duration: Appearance.animationCurves.arrowPopupCloseDuration
++            easing.type: Easing.Bezier
++            easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
++        }
++        SequentialAnimation {
++            PauseAnimation {
++                duration: Appearance.animationCurves.arrowPopupFadeHold
++            }
++            NumberAnimation {
++                property: "opacity"
++                to: 0
++                duration: Appearance.animationCurves.arrowPopupFadeDuration
++            }
+         }
+     }
+ 
+@@ -81,6 +154,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "undo"
+         text: Translation.tr("Undo")
++        first: true
+         shortcutHint: "Ctrl+Z"
+         enabled: (root.targetField && root.targetField.canUndo !== undefined) ? root.targetField.canUndo : false
+         onTriggered: {
+@@ -94,6 +168,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "redo"
+         text: Translation.tr("Redo")
++        last: true
+         shortcutHint: "Ctrl+Y"
+         enabled: (root.targetField && root.targetField.canRedo !== undefined) ? root.targetField.canRedo : false
+         onTriggered: {
+@@ -109,6 +184,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "content_cut"
+         text: Translation.tr("Cut")
++        first: true
+         shortcutHint: "Ctrl+X"
+         enabled: root.targetField ? (root.targetField.selectionEnd > root.targetField.selectionStart) : false
+         onTriggered: {
+@@ -131,6 +207,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "content_paste"
+         text: Translation.tr("Paste")
++        last: true
+         shortcutHint: "Ctrl+V"
+         enabled: (root.targetField && root.targetField.canPaste !== undefined) ? root.targetField.canPaste : true
+         onTriggered: {
+@@ -146,6 +223,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "select_all"
+         text: Translation.tr("Select all")
++        first: true
+         shortcutHint: "Ctrl+A"
+         enabled: root.targetField ? (root.targetField.length > 0) : false
+         onTriggered: {
+@@ -159,6 +237,7 @@ Menu {
+     StyledContextMenuItem {
+         symbolName: "backspace"
+         text: Translation.tr("Clear")
++        last: true
+         shortcutHint: "Esc"
+         enabled: root.targetField ? (root.targetField.length > 0) : false
+         onTriggered: {
+@@ -171,61 +250,82 @@ Menu {
+         id: itemRoot
+         property string symbolName: ""
+         property string shortcutHint: ""
++        // The ends of a run take the card's concentric corner.
++        property bool first: false
++        property bool last: false
++        readonly property bool _lit: itemRoot.hovered || itemRoot.highlighted || itemRoot.visualFocus
++        readonly property real rPressed: Math.min(itemRoot.height / 2, Appearance.rounding.large * 2)
+ 
+-        implicitWidth: 204
+-        implicitHeight: 34
++        implicitWidth: root.implicitWidth - root.menuPadding * 2
++        implicitHeight: 52
+         padding: 0
+-        leftPadding: 8
+-        rightPadding: 8
++        leftPadding: 16
++        rightPadding: 16
+         topPadding: 0
+         bottomPadding: 0
++        opacity: itemRoot.enabled ? 1 : 0.4
+ 
+         background: Rectangle {
+-            radius: root.innerRadius
+-            color: itemRoot.down
+-                ? Appearance.colors.colLayer1Active
+-                : (itemRoot.hovered ? Appearance.colors.colLayer1Hover : "transparent")
++            id: pill
++            topLeftRadius: itemRoot.down ? itemRoot.rPressed : itemRoot.first ? root.rEnd : root.rSeam
++            topRightRadius: topLeftRadius
++            bottomLeftRadius: itemRoot.down ? itemRoot.rPressed : itemRoot.last ? root.rEnd : root.rSeam
++            bottomRightRadius: bottomLeftRadius
++            color: itemRoot.down ? Appearance.colors.colSurfaceContainerHighestActive : Appearance.colors.colSurfaceContainerHigh
+             Behavior on color {
+-                ColorAnimation { duration: 120 }
++                enabled: !Appearance.reducedMotion
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(pill)
++            }
++            Behavior on topLeftRadius {
++                enabled: !Appearance.reducedMotion
++                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(pill)
++            }
++            Behavior on bottomLeftRadius {
++                enabled: !Appearance.reducedMotion
++                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(pill)
++            }
++            // Hover and focus: the content colour at 8 % over the fill.
++            Rectangle {
++                id: hoverLayer
++                anchors.fill: parent
++                topLeftRadius: pill.topLeftRadius
++                topRightRadius: pill.topRightRadius
++                bottomLeftRadius: pill.bottomLeftRadius
++                bottomRightRadius: pill.bottomRightRadius
++                color: Appearance.colors.colOnSurface
++                opacity: itemRoot._lit && !itemRoot.down ? 0.08 : 0
++                Behavior on opacity {
++                    enabled: !Appearance.reducedMotion
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(hoverLayer)
++                }
+             }
+         }
+ 
+         contentItem: RowLayout {
+-            spacing: 10
++            spacing: 16
+ 
+             MaterialSymbol {
+                 Layout.alignment: Qt.AlignVCenter
+                 text: itemRoot.symbolName
+-                iconSize: 18
+-                color: itemRoot.enabled ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+-                opacity: itemRoot.enabled ? 1.0 : 0.38
++                iconSize: 20
++                color: Appearance.colors.colOnSurface
+             }
+ 
+             StyledText {
+                 Layout.fillWidth: true
+                 Layout.alignment: Qt.AlignVCenter
+                 text: itemRoot.text
+-                font.pixelSize: Appearance.font.pixelSize.small
+-                color: itemRoot.enabled ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+-                opacity: itemRoot.enabled ? 1.0 : 0.38
++                font.pixelSize: Appearance.font.pixelSize.normal
++                color: Appearance.colors.colOnSurface
++                elide: Text.ElideRight
+             }
+ 
+-            Rectangle {
++            StyledText {
+                 Layout.alignment: Qt.AlignVCenter
+                 visible: itemRoot.shortcutHint !== ""
+-                implicitWidth: shortcutText.implicitWidth + 10
+-                implicitHeight: 20
+-                radius: 4
+-                color: itemRoot.hovered ? Appearance.colors.colLayer2 : Appearance.colors.colLayer1
+-                opacity: itemRoot.enabled ? 0.8 : 0.3
+-
+-                StyledText {
+-                    id: shortcutText
+-                    anchors.centerIn: parent
+-                    text: itemRoot.shortcutHint
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colSubtext
+-                }
++                text: itemRoot.shortcutHint
++                font.pixelSize: Appearance.font.pixelSize.smaller
++                color: Appearance.colors.colSubtext
+             }
+         }
+ 
+@@ -237,16 +337,12 @@ Menu {
+         }
+     }
+ 
++    // A gap between runs, never a line: with the list's 2 px either side
++    // it is the desktop menu's 8.
+     component StyledContextMenuSeparator: MenuSeparator {
+-        implicitHeight: 9
+-        topPadding: 4
+-        bottomPadding: 4
+-        leftPadding: 4
+-        rightPadding: 4
+-        contentItem: Rectangle {
+-            implicitHeight: 1
+-            color: Appearance.colors.colLayer0Border
+-            opacity: 0.7
+-        }
++        implicitHeight: 4
++        padding: 0
++        contentItem: Item {}
++        background: Item {}
+     }
+ }
