@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:46:23 +0530
+Subject: [PATCH] design: a dragged dock app shows the grabbing cursor
+
+---
+ dots/.config/quickshell/ii/modules/ii/dock/Dock.qml | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
+index 5def7671e5903fec2ad4efc2e558f916196d6192..067ae89d3cda224710f6df659f507fca2066a9cc 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
+@@ -929,6 +929,19 @@ Scope {
+                     }
+                 }
+             }
++
++            // The grabbing hand for the whole of an app's reorder drag. Qt shows
++            // the cursor of what is under the pointer, not of the grab, so this
++            // sits over the window and holds it wherever the drag wanders.
++            MouseArea {
++                readonly property bool draggingApp: dockContent.dragging
++                    && dockContent.flattenedItems[dockContent.dragSourceIndex]?.type === "app"
++                anchors.fill: parent
++                visible: draggingApp
++                acceptedButtons: Qt.NoButton
++                // Unset, not just hidden, so the cursor is re-read on drop.
++                cursorShape: draggingApp ? Qt.ClosedHandCursor : undefined
++            }
+         }
+     }
+ }

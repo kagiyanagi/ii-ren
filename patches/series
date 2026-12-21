@@ -108,3 +108,4 @@ design/the-text-field-menu-takes-the-desktop-menu-s-look.patch
 design/the-overview-window-menu-takes-the-desktop-menu-s-look.patch
 design/the-context-menus-preview-shows-the-desktop-menu-s-look.patch
 design/dock-icons-squish-and-spring-back-on-click-as-legacy-ii-ren.patch
+design/a-dragged-dock-app-shows-the-grabbing-cursor.patch
