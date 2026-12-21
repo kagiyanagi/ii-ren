@@ -9,12 +9,12 @@ Subject: [PATCH] design: the dock's hover pill and window preview take the
 - Each window's title rides on its shot under a scrim; close shows on hover
 - Slots take the screen's shape, so a full window fills its card
 ---
- .../ii/dock/widgets/DockPreviewPopup.qml      | 203 ++++++++++++------
+ .../ii/dock/widgets/DockPreviewPopup.qml      | 205 ++++++++++++------
  .../ii/dock/widgets/DockTooltipHost.qml       |  18 +-
- 2 files changed, 157 insertions(+), 64 deletions(-)
+ 2 files changed, 159 insertions(+), 64 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7834323643e70f127a4e7326fc2dac2988fc1083..df66c4ccf65b46c38e4f8306f65acfec46c6f35f 100755
+index 7834323643e70f127a4e7326fc2dac2988fc1083..70d4f705e42c78a9b3c4e19452d93a882722c968 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -5,6 +5,7 @@ import Quickshell
@@ -237,23 +237,25 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..df66c4ccf65b46c38e4f8306f65acfec
                          // Rounds the live frame with four corner pieces in the
                          // card's colour instead of re-rendering it offscreen
                          // through a mask on every captured frame.
-@@ -682,6 +733,36 @@ PopupWindow {
+@@ -682,6 +733,38 @@ PopupWindow {
                              radius: Appearance.rounding.small
                              color: popupBackground.color
                          }
 +
++                        // In the header band's free right end, over its own
++                        // window, rather than on the shot's pixels.
 +                        RippleButton {
 +                            id: closeButton
 +                            anchors {
 +                                right: screencopyView.right
-+                                top: screencopyView.top
-+                                margins: 6
++                                bottom: previewSlot.top
++                                bottomMargin: page.spacing
 +                            }
-+                            implicitWidth: dockRoot.windowControlsHeight
-+                            implicitHeight: dockRoot.windowControlsHeight
++                            implicitWidth: dockRoot.windowControlsHeight - page.spacing
++                            implicitHeight: implicitWidth
 +                            padding: 0
 +                            buttonRadius: Appearance.rounding.full
-+                            colBackground: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.45)
++                            colBackground: Appearance.colors.colLayer2
 +                            colBackgroundHover: Appearance.colors.colError
 +                            // Out of the way until the card is under the pointer.
 +                            opacity: windowButton.hovered || closeButton.hovered ? 1 : 0
@@ -267,7 +269,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..df66c4ccf65b46c38e4f8306f65acfec
 +                                verticalAlignment: Text.AlignVCenter
 +                                text: "close"
 +                                iconSize: Appearance.font.pixelSize.normal
-+                                color: "#ffffff" // design-ok: on the scrim, as the title
++                                color: closeButton.hovered ? Appearance.colors.colOnError : Appearance.m3colors.m3onSurface
 +                            }
 +                            onClicked: windowButton.modelData?.close()
 +                        }
