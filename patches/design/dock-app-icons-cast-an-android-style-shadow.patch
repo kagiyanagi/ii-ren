@@ -3,8 +3,8 @@ From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 18:13:14 +0530
 Subject: [PATCH] design: dock app icons cast an Android-style shadow
 
-- Launcher3's shape: blurred, dropped, scaled by icon size/48
-- darker than AOSP (0.85, blur 6.6/48, drop 4/48) to read on a dark dock
+- Launcher3's: blurred, dropped, scaled by icon size/48
+- Android 9's alpha (30 + 61 of 255); blur 6.6/48, drop 4/48 so it shows
 - the same MultiEffect as monochrome: still one effect per icon
 ---
  .../ii/modules/common/dock/DockIcon.qml       | 23 ++++++++++++++-----
@@ -13,7 +13,7 @@ Subject: [PATCH] design: dock app icons cast an Android-style shadow
  3 files changed, 19 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-index a64615a51b423666e069bde93947caa6aee8d69e..d6ad3e3fbc3f94c1d62ecc837cacd5fe344c7082 100644
+index a64615a51b423666e069bde93947caa6aee8d69e..dacbb214bfaa36340f67ebcc87b95680462dab61 100644
 --- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 @@ -28,6 +28,8 @@ Item {
@@ -39,8 +39,8 @@ index a64615a51b423666e069bde93947caa6aee8d69e..d6ad3e3fbc3f94c1d62ecc837cacd5fe
      }
  
 +    // One effect per icon for both looks. Monochrome is legacy ii-ren's light
-+    // primary cast. The shadow is Launcher3's shape (blurred, dropped, scaled by
-+    // size/48) made darker so it reads on a dark dock: the owner's pick, 2026-12-21.
++    // primary cast. The shadow is Launcher3's: Android 9's alpha (30 + 61 of 255),
++    // blurred and dropped further (size/48 units) so it shows at dock size.
      Loader {
 -        active: Config.options.dock.monochromeIcons
 +        active: Config.options.dock.monochromeIcons || root.shadowed
@@ -58,7 +58,7 @@ index a64615a51b423666e069bde93947caa6aee8d69e..d6ad3e3fbc3f94c1d62ecc837cacd5fe
              colorizationColor: Appearance.colors.colPrimary
 +            shadowEnabled: root.shadowed
 +            shadowColor: "black"
-+            shadowOpacity: 0.85
++            shadowOpacity: (30 + 61) / 255
 +            blurMax: 8
 +            shadowBlur: Math.min(1, width * 6.6 / 48 / blurMax)
 +            shadowVerticalOffset: width * 4 / 48
