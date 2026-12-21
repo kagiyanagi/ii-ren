@@ -90,3 +90,5 @@ design/monochrome-dock-icons-are-legacy-ii-ren-s-light-tint.patch
 design/a-dock-app-icon-without-a-plate-is-35px-in-its-39px-button.patch
 fixes/a-newly-pinned-dock-app-joins-the-pinned-ones-not-the-open-o.patch
 design/dock-app-icons-cast-a-soft-shadow.patch
+features/the-dock-icon-shadow-can-be-turned-off-or-made-stronger.patch
+design/the-dock-s-apps-glyph-is-the-pin-s-size.patch
