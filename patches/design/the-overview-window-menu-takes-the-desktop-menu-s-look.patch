@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:33:08 +0530
+Subject: [PATCH] design: the overview window menu takes the desktop menu's
+ look
+
+- comfortable: one 320px card of Launcher3 popup rows, the groups as gaps
+- Fullscreen and Pin are switches; it pops out of the anchor's corner
+- the host's close runs as long as the ArrowPopup exit; compact keeps its unroll
+---
+ .../ii/modules/ii/overview/OverviewWindow.qml |   6 +-
+ .../ii/overview/OverviewWindowMenu.qml        | 106 +++++++++++++++++-
+ 2 files changed, 106 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+index 39e880921e9405dd79e81dc25718abdd2212012a..e89f1b375baebe594b38636b7f559782218833af 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+@@ -99,7 +99,9 @@ Item { // Window
+     Behavior on menuProgress {
+         enabled: root.animate
+         NumberAnimation {
+-            duration: root.menuOpen ? OverviewStyle.motionMove.duration : OverviewStyle.motionFast.duration
++            // Comfortable leaves on the ArrowPopup close: the loader lives as long.
++            duration: root.menuOpen ? OverviewStyle.motionMove.duration
++                : ContextMenus.compact ? OverviewStyle.motionFast.duration : Appearance.animationCurves.arrowPopupCloseDuration
+             easing.type: OverviewStyle.motionMove.type
+             easing.bezierCurve: root.menuOpen ? OverviewStyle.motionMove.bezierCurve : OverviewStyle.motionFast.bezierCurve
+         }
+@@ -518,6 +520,8 @@ Item { // Window
+             canScreenshot: windowPreview.hasContent
+             upwards: menuLoader.upwards
+             progress: root.menuProgress
++            open: root.menuOpen
++            anchorX: menuLoader.anchorX - menuLoader.x
+             animationsEnabled: root.animate
+             customTarget: root.address
+             onActionTriggered: id => root.runAction(id)
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowMenu.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowMenu.qml
+index 585a6f730051c7556016c54c4de4d1d0d8d4d2aa..0b8e9510cf9ef53e9a46e33ab08042e327b4c4aa 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowMenu.qml
+@@ -17,6 +17,10 @@ import qs.modules.ii.contextMenu
+  * own commands run with the window's address as $II_CONTEXT_TARGET, and the
+  * compact style shortens the rows, fits the width to them and puts the
+  * entries placed in the icon bar on a card of their own on top.
++ *
++ * Comfortable is the desktop menu's look (DesktopMenuCard): one card of
++ * Launcher3 popup rows, the groups as gaps, popping out of the corner the
++ * anchor is at instead of unrolling.
+  */
+ Item {
+     id: root
+@@ -29,6 +33,10 @@ Item {
+     property real progress: 0
+     property bool animationsEnabled: true
+     property string customTarget: ""
++    // Comfortable: whether the host still wants the menu (false starts the
++    // exit), and where the anchor is along the menu's width.
++    property bool open: true
++    property real anchorX: 0
+ 
+     signal actionTriggered(string id)
+ 
+@@ -40,14 +48,18 @@ Item {
+     readonly property var liveEntries: [
+         { id: "screenshot", symbol: "screenshot_region", title: Translation.tr("Screenshot"), toggled: false, shown: root.canScreenshot, danger: false },
+         { id: "float", symbol: root.floating ? "grid_view" : "picture_in_picture", title: root.floating ? Translation.tr("Tile") : Translation.tr("Float"), toggled: false, shown: true, danger: false },
+-        { id: "fullscreen", symbol: root.fullscreen ? "fullscreen_exit" : "fullscreen", title: Translation.tr("Fullscreen"), toggled: root.fullscreen, shown: true, danger: false },
+-        { id: "pin", symbol: "keep", title: root.pinned ? Translation.tr("Unpin") : Translation.tr("Pin"), toggled: root.pinned, shown: root.floating, danger: false },
++        { id: "fullscreen", symbol: root.fullscreen ? "fullscreen_exit" : "fullscreen", title: Translation.tr("Fullscreen"), toggled: root.fullscreen, toggle: true, shown: true, danger: false },
++        { id: "pin", symbol: "keep", title: root.pinned ? Translation.tr("Unpin") : Translation.tr("Pin"), toggled: root.pinned, toggle: true, shown: root.floating, danger: false },
+         { id: "close", symbol: "close", title: Translation.tr("Close"), toggled: false, shown: true, danger: true },
+         { id: "kill", symbol: "skull", title: Translation.tr("Force quit"), toggled: false, shown: true, danger: true }
+     ].filter(item => item.shown)
+     readonly property var arranged: ContextMenus.arrange("overviewWindow", root.liveEntries)
+     readonly property var groups: ContextMenus.groupsOf(root.arranged.rows)
+     readonly property var barEntries: root.arranged.bar.map(e => Object.assign({ "destructive": e.danger === true }, e))
++    // A switch says the state, so Pin keeps its name when on.
++    readonly property var popupRows: root.arranged.rows.map(e => e.separator ? e
++        : Object.assign({}, e, { "checked": e.toggled === true, "destructive": e.danger === true },
++            e.id === "pin" ? { "title": Translation.tr("Pin") } : {}))
+ 
+     function trigger(entry: var): void {
+         if (entry.custom)
+@@ -74,16 +86,100 @@ Item {
+     }
+     readonly property real baseWidth: root.dense
+         ? Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth, Math.ceil(root.naturalWidth)))
+-        : OverviewStyle.menuWidth
++        : 320
+     // The user's menu size: laid out at its own size, scaled from the corner,
+     // and reported to the chip at the size it takes on screen.
+     readonly property real zoom: ContextMenus.scale
+     implicitWidth: root.baseWidth * root.zoom
+-    implicitHeight: content.implicitHeight * root.zoom
+-    opacity: Math.min(1, root.progress * 2)
++    implicitHeight: (root.dense ? content.implicitHeight : popupCard.implicitHeight) * root.zoom
++    opacity: root.dense ? Math.min(1, root.progress * 2) : pop.opacity
++
++    // ── Comfortable: the pop ──────────────────────────────────────────────
++    // `pop` is a proxy; the card's own scale is the menu size.
++    Item {
++        id: pop
++        visible: false
++        width: 0
++        height: 0
++        opacity: 0
++        scale: Appearance.animationCurves.arrowPopupScale
++    }
++    ArrowPopupMotion {
++        id: motion
++        target: pop
++    }
++    function popOpen(): void {
++        if (root.animationsEnabled && !Appearance.reducedMotion) {
++            motion.open();
++            return;
++        }
++        pop.scale = 1;
++        pop.opacity = 1;
++    }
++    Component.onCompleted: { if (!root.dense) root.popOpen(); }
++    onOpenChanged: {
++        if (root.dense)
++            return;
++        if (root.open)
++            root.popOpen();
++        else if (root.animationsEnabled && !Appearance.reducedMotion)
++            motion.close();
++    }
++
++    Item {
++        visible: !root.dense
++        width: root.baseWidth
++        height: popupCard.implicitHeight
++        scale: root.zoom
++        transformOrigin: Item.TopLeft
++        transform: Scale {
++            origin.x: root.anchorX <= root.width / 2 ? 0 : root.baseWidth
++            origin.y: root.upwards ? popupCard.implicitHeight : 0
++            xScale: pop.scale
++            yScale: pop.scale
++        }
++
++        StyledRectangularShadow {
++            target: popupCard
++        }
++        Rectangle {
++            id: popupCard
++            width: parent.width
++            implicitHeight: popupColumn.implicitHeight + ContextMenus.comfortablePadding * 2
++            radius: Appearance.rounding.large
++            color: Appearance.m3colors.m3surfaceContainer
++
++            Column {
++                id: popupColumn
++                x: ContextMenus.comfortablePadding
++                y: ContextMenus.comfortablePadding
++                width: parent.width - ContextMenus.comfortablePadding * 2
++                spacing: 4
++
++                ContextMenuIconBar {
++                    width: parent.width
++                    visible: root.barEntries.length > 0
++                    entries: root.barEntries
++                    hostRadius: popupCard.radius
++                    hostPadding: ContextMenus.comfortablePadding
++                    onActivated: (entry, button) => root.trigger(entry)
++                }
++                ContextMenuList {
++                    width: parent.width
++                    rows: root.popupRows
++                    dense: false
++                    popup: true
++                    hostRadius: popupCard.radius
++                    hostPadding: ContextMenus.comfortablePadding
++                    onActivated: (entry, row) => root.trigger(entry)
++                }
++            }
++        }
++    }
+ 
+     Item {
+         id: scaler
++        visible: root.dense
+         width: root.baseWidth
+         height: content.implicitHeight
+         scale: root.zoom
