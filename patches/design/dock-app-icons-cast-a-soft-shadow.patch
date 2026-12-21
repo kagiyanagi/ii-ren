@@ -1,19 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 18:13:14 +0530
-Subject: [PATCH] design: dock app icons cast an Android-style shadow
+Subject: [PATCH] design: dock app icons cast a soft shadow
 
-- Launcher3's: blurred, dropped, scaled by icon size/48
-- Android 9's alpha (30 + 61 of 255); blur 6.6/48, drop 4/48 so it shows
+- a halo a little below the icon: 60% shadow colour, blur 1.4x elevation
+- scaled 1.04 so it spreads past the icon's edge on the dark dock
 - the same MultiEffect as monochrome: still one effect per icon
 ---
- .../ii/modules/common/dock/DockIcon.qml       | 23 ++++++++++++++-----
+ .../ii/modules/common/dock/DockIcon.qml       | 24 ++++++++++++++-----
  .../modules/ii/dock/widgets/DockAppIcon.qml   |  1 +
  .../modules/ii/dock/widgets/DockDragGhost.qml |  1 +
- 3 files changed, 19 insertions(+), 6 deletions(-)
+ 3 files changed, 20 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-index a64615a51b423666e069bde93947caa6aee8d69e..dacbb214bfaa36340f67ebcc87b95680462dab61 100644
+index a64615a51b423666e069bde93947caa6aee8d69e..a74b3f2dd36443c4af4a763d5b4ec04488cbc364 100644
 --- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 @@ -28,6 +28,8 @@ Item {
@@ -34,13 +34,13 @@ index a64615a51b423666e069bde93947caa6aee8d69e..dacbb214bfaa36340f67ebcc87b95680
              opacity: root.iconOpacity
              asynchronous: false
              backer.cache: false
-@@ -123,17 +125,26 @@ Item {
+@@ -123,17 +125,27 @@ Item {
          }
      }
  
 +    // One effect per icon for both looks. Monochrome is legacy ii-ren's light
-+    // primary cast. The shadow is Launcher3's: Android 9's alpha (30 + 61 of 255),
-+    // blurred and dropped further (size/48 units) so it shows at dock size.
++    // primary cast. The shadow is a soft halo picked by eye on the dark dock
++    // (2026-12-21): wider than the shell's elevation blur, a little below the icon.
      Loader {
 -        active: Config.options.dock.monochromeIcons
 +        active: Config.options.dock.monochromeIcons || root.shadowed
@@ -57,11 +57,12 @@ index a64615a51b423666e069bde93947caa6aee8d69e..dacbb214bfaa36340f67ebcc87b95680
 +            colorization: monochrome ? 0.1 : 0
              colorizationColor: Appearance.colors.colPrimary
 +            shadowEnabled: root.shadowed
-+            shadowColor: "black"
-+            shadowOpacity: (30 + 61) / 255
-+            blurMax: 8
-+            shadowBlur: Math.min(1, width * 6.6 / 48 / blurMax)
-+            shadowVerticalOffset: width * 4 / 48
++            shadowColor: Appearance.m3colors.m3shadow
++            shadowOpacity: 0.6
++            blurMax: 16
++            shadowBlur: Appearance.sizes.elevationMargin * 1.4 / blurMax
++            shadowVerticalOffset: 3
++            shadowScale: 1.04
 +            shadowHorizontalOffset: 0
          }
      }
