@@ -9,16 +9,16 @@ Subject: [PATCH] features: Ctrl+R and pull to refresh in the Wi-Fi, Bluetooth
 - Released past 80 it refreshes and holds there loading; the scan bar stands down
 - Ctrl+R in any dialog asks for the same refresh (WindowDialog.refreshRequested)
 ---
- .../bluetoothDevices/BluetoothDialog.qml      | 34 +++++++++++++++++++
- .../localSend/LocalSendDialog.qml             | 15 ++++++--
- .../wifiNetworks/WifiDialog.qml               |  3 ++
- .../wifiNetworks/WifiDialogContent.qml        | 15 ++++++--
- .../common/widgets/StyledFlickable.qml        | 24 +++++++++++--
+ .../bluetoothDevices/BluetoothDialog.qml      | 33 +++++++++++++++++++
+ .../localSend/LocalSendDialog.qml             | 10 ++++++
+ .../wifiNetworks/WifiDialog.qml               |  2 ++
+ .../wifiNetworks/WifiDialogContent.qml        |  9 +++++
+ .../common/widgets/StyledFlickable.qml        | 24 ++++++++++++--
  .../modules/common/widgets/WindowDialog.qml   |  5 +++
- 6 files changed, 89 insertions(+), 7 deletions(-)
+ 6 files changed, 80 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
-index db6f1a96921661b8ab033c8275d84942e23386fc..c050cf87b4519b86c1272d6d07e3fc128be9e1f6 100755
+index db6f1a96921661b8ab033c8275d84942e23386fc..13b4271ff8566a6ca683815861c354830648df4b 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
 @@ -146,12 +146,36 @@ WindowDialog {
@@ -53,12 +53,12 @@ index db6f1a96921661b8ab033c8275d84942e23386fc..c050cf87b4519b86c1272d6d07e3fc12
 +                Bluetooth.defaultAdapter.discovering = true;
 +        }
 +    }
-+    onRefreshRequested: pull.trigger()
++    onRefreshRequested: root.restartDiscovery()
 +
      Connections {
          target: BluetoothStatus
          function onEnabledChanged() {
-@@ -210,6 +234,16 @@ WindowDialog {
+@@ -210,6 +234,15 @@ WindowDialog {
          contentHeight: scrollContent.implicitHeight
          clip: true
  
@@ -68,7 +68,6 @@ index db6f1a96921661b8ab033c8275d84942e23386fc..c050cf87b4519b86c1272d6d07e3fc12
 +            id: pull
 +            flickable: scrollArea
 +            enabled: Bluetooth.defaultAdapter?.enabled ?? false
-+            refreshing: root.restartPending
 +            onRefresh: root.restartDiscovery()
 +        }
 +
@@ -76,18 +75,18 @@ index db6f1a96921661b8ab033c8275d84942e23386fc..c050cf87b4519b86c1272d6d07e3fc12
          layer.effect: OpacityMask {
              maskSource: Item {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
-index 17191abc24a93fb579099c3c25141d7f71f6c4b5..928a5931f399b66150e8e24617262bae5383ad6e 100755
+index 17191abc24a93fb579099c3c25141d7f71f6c4b5..4e6f5b94a501912a08d285bba456a03ff02e9cbd 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
 @@ -21,6 +21,7 @@ WindowDialog {
      Component.onDestruction: {
          LocalSend.stopScanning()
      }
-+    onRefreshRequested: pull.trigger()
++    onRefreshRequested: LocalSend.startScanning()
  
      // Header Row (Compact but clean)
      RowLayout {
-@@ -71,15 +72,25 @@ WindowDialog {
+@@ -71,6 +72,15 @@ WindowDialog {
          contentHeight: scrollContent.implicitHeight
          clip: true
  
@@ -97,45 +96,30 @@ index 17191abc24a93fb579099c3c25141d7f71f6c4b5..928a5931f399b66150e8e24617262bae
 +            id: pull
 +            flickable: scrollArea
 +            enabled: LocalSend.available
-+            refreshing: LocalSend.scanning
 +            onRefresh: LocalSend.startScanning()
 +        }
 +
          ColumnLayout {
              id: scrollContent
              width: parent.width
-             spacing: 24 // Highly spacious vertical layout
- 
--            // Progress bar when scanning
-+            // Progress bar when scanning, unless the pull's indicator shows that scan
-             StyledProgressBar {
-                 indeterminate: true
--                visible: LocalSend.scanning
-+                visible: LocalSend.scanning && !pull.active
-                 Layout.fillWidth: true
-                 Layout.topMargin: -8
-                 Layout.bottomMargin: -8
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-index bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d..83b01ca3d506633a9cff72623e2c4a7fa10b739c 100755
+index bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d..1a1af29d84bd2a76c93d5742192d0e31e7d734e3 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-@@ -60,8 +60,11 @@ WindowDialog {
+@@ -60,6 +60,8 @@ WindowDialog {
          }
      }
  
-+    onRefreshRequested: wifiContent.pullToRefresh.trigger()
++    onRefreshRequested: Network.rescanWifi()
 +
      // ── Content (scrollable) ──────────────────────────────
      WifiDialogContent {
-+        id: wifiContent
          Layout.fillWidth: true
-         Layout.fillHeight: true
-         Layout.topMargin: -4
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index 449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc..4e45e57c772c945e691727993f54277dd83e0952 100644
+index 449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc..2fbc04b73b59b1b806364e627d3409bda48dd176 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -103,11 +103,22 @@ StyledFlickable {
+@@ -103,6 +103,15 @@ StyledFlickable {
          }
      }
  
@@ -145,21 +129,12 @@ index 449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc..4e45e57c772c945e691727993f54277d
 +        id: pull
 +        flickable: root
 +        enabled: !root.wifiOff
-+        refreshing: Network.wifiScanning
 +        onRefresh: Network.rescanWifi()
 +    }
 +
      // A scan runs every few seconds: the bar fades in the layout's top margin instead
--    // of pushing the whole list down and back each time.
-+    // of pushing the whole list down and back each time. One the pull asked for is its
-+    // indicator's to show.
+     // of pushing the whole list down and back each time.
      StyledIndeterminateProgressBar {
-         id: scanBar
--        readonly property bool shown: Network.wifiScanning
-+        readonly property bool shown: Network.wifiScanning && !pull.active
-         anchors.left: mainLayout.left
-         anchors.right: mainLayout.right
-         anchors.leftMargin: 8
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
 index 192d2b857b43ed173df41f13a5d4c1ce295e99e2..cf0eccf7ff463cd742ef75012d9c993b65b76558 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml

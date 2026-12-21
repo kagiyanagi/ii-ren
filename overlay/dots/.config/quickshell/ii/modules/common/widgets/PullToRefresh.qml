@@ -11,16 +11,13 @@ import "ShapeMorphCache.js" as ShapeMorphCache
  * flickable. Dragged or two-finger scrolled down past its top, the content holds still
  * and a primary-container circle slides out from under the top edge, a circle inside it
  * turning into a soft burst as the pull nears the threshold. Let go past it and `refresh`
- * fires; the indicator holds at the threshold, loading, until `refreshing` ends.
- * trigger() is the same refresh for a key. Disabled, it pulls nothing.
+ * fires as the indicator goes away: the list's own loading bar shows the work.
+ * Disabled, it pulls nothing.
  */
 Item {
     id: root
 
     required property Flickable flickable
-    // The work refresh() started is still running. Read only for a refresh started here,
-    // so work that runs on its own never brings the indicator out.
-    property bool refreshing: false
     signal refresh()
 
     // PullToRefreshDefaults: PositionalThreshold, the same IndicatorMaxDistance, and
@@ -32,9 +29,6 @@ Item {
     // The pull so far, already halved
     property real pulled: 0
     property bool pulling: false
-    property bool holding: false
-    // Out or on its way: a loading bar for the same work stands down meanwhile
-    readonly property bool active: root.holding || root.distanceFraction > 0
 
     parent: root.flickable
     anchors.fill: parent
@@ -63,37 +57,15 @@ Item {
         const armed = root.pulled > root.threshold;
         root.pulled = 0;
         if (armed)
-            root.trigger();
-        else
-            root.settle();
-    }
-
-    function trigger(): void {
-        if (!root.enabled || root.holding)
-            return;
-        root.holding = true;
-        root.refresh();
-        // Nothing started (it was refused, or done at once): nothing to hold for
-        if (!root.refreshing)
-            root.holding = false;
+            root.refresh();
         root.settle();
     }
 
+    // It leaves at once, armed or not: an exit
     function settle(): void {
         settleAnim.stop();
-        // AOSP moves it on Animatable's default spring (ζ 1, stiffness 1500): default
-        // effects. Going away is an exit.
-        settleAnim.spec = root.holding ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
-        settleAnim.to = root.holding ? 1 : 0;
+        settleAnim.to = 0;
         settleAnim.start();
-    }
-
-    onRefreshingChanged: {
-        if (root.refreshing || !root.holding)
-            return;
-        root.holding = false;
-        if (!root.pulling)
-            root.settle();
     }
 
     onEnabledChanged: {
@@ -101,18 +73,16 @@ Item {
             return;
         root.pulling = false;
         root.pulled = 0;
-        root.holding = false;
         root.settle();
     }
 
     NumberAnimation {
         id: settleAnim
-        property QtObject spec: Appearance.animation.elementMoveFast
         target: root
         property: "distanceFraction"
-        duration: settleAnim.spec.duration
-        easing.type: settleAnim.spec.type
-        easing.bezierCurve: settleAnim.spec.bezierCurve
+        duration: Appearance.animation.elementMoveExit.duration
+        easing.type: Appearance.animation.elementMoveExit.type
+        easing.bezierCurve: Appearance.animation.elementMoveExit.bezierCurve
     }
 
     // At the top the content stops dead and the drag past it only reads as overshoot, so
@@ -134,7 +104,7 @@ Item {
     Connections {
         target: root.flickable
         function onVerticalOvershootChanged() {
-            if (!root.flickable.dragging || !root.enabled || root.holding)
+            if (!root.flickable.dragging || !root.enabled)
                 return;
             if (root.flickable.verticalOvershoot >= 0 && !root.pulling)
                 return;
@@ -153,7 +123,7 @@ Item {
      * scrolling back undoes the pull before the content moves, and the lift lets go.
      */
     function takeTouchpad(step: real, phase: int, contentTarget: real): bool {
-        if (!root.enabled || root.holding)
+        if (!root.enabled)
             return false;
         if (step !== 0) {
             const minY = root.flickable.originY - root.flickable.topMargin;
@@ -182,28 +152,28 @@ Item {
     // so it comes out from under the top edge (the flickable clips it).
     Rectangle {
         id: indicator
-        // LoadingIndicatorTokens: 48 container, 38 active shape; primary container
-        implicitWidth: 48
-        implicitHeight: 48
+        // The classic pull indicator's 40 container (SpinnerContainerSize), its shape at
+        // LoadingIndicatorTokens' 38 in 48; primary container
+        implicitWidth: 40
+        implicitHeight: 40
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(root.distanceFraction * root.threshold - height)
         visible: root.distanceFraction > 0
         radius: Appearance.rounding.full
         color: Appearance.colors.colPrimaryContainer
 
-        // Crossfades with the loading one on default effects, as Compose's Crossfade does.
         Canvas {
             id: pullShape
 
             // Built on the first pull, not with every dialog that has one
             property var morphEntry: null
-            property real shapeSize: 38
+            property real shapeSize: 0
             readonly property real progress: Math.min(1, root.distanceFraction)
             readonly property color shapeColor: Appearance.colors.colOnPrimaryContainer
 
             // LoadingIndicatorDefaults.DeterminateIndicatorPolygons: a 10-vertex circle
             // turned a twentieth to meet the soft burst's points, sized by AOSP's
-            // calculateScaleFactor to fit while turning, at 38 in 48.
+            // calculateScaleFactor to fit while turning.
             function prepare(): void {
                 if (pullShape.morphEntry)
                     return;
@@ -219,18 +189,13 @@ Item {
                     const m = polygon.calculateMaxBounds();
                     factor = Math.min(factor, Math.max((b[2] - b[0]) / (m[2] - m[0]), (b[3] - b[1]) / (m[3] - m[1])));
                 }
-                pullShape.shapeSize = 38 * factor;
+                pullShape.shapeSize = width * 38 / 48 * factor;
                 pullShape.morphEntry = ShapeMorphCache.entry(circle, burst);
             }
 
             anchors.fill: parent
             // Determinate: half a turn back over the pull, and on past the threshold
             rotation: -root.distanceFraction * 180
-            opacity: root.holding ? 0 : 1
-            visible: opacity > 0
-            Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-            }
 
             onProgressChanged: requestPaint()
             onShapeColorChanged: requestPaint()
@@ -245,26 +210,24 @@ Item {
                 const cubics = pullShape.morphEntry.morph.asCubics(pullShape.progress);
                 const s = pullShape.shapeSize;
                 ctx.fillStyle = pullShape.shapeColor;
+                // Centred on the outline's own bounds, as AOSP's processPath does: the
+                // polygons' boxes are not their middles
+                let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+                for (const c of cubics) {
+                    for (const [x, y] of [[c.anchor0X, c.anchor0Y], [c.control0X, c.control0Y], [c.control1X, c.control1Y]]) {
+                        x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+                        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+                    }
+                }
                 ctx.translate(width / 2, height / 2);
                 ctx.scale(s, s);
-                ctx.translate(-0.5, -0.5);
+                ctx.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
                 ctx.beginPath();
                 ctx.moveTo(cubics[0].anchor0X, cubics[0].anchor0Y);
                 for (const c of cubics)
                     ctx.bezierCurveTo(c.control0X, c.control0Y, c.control1X, c.control1Y, c.anchor1X, c.anchor1Y);
                 ctx.closePath();
                 ctx.fill();
-            }
-        }
-
-        MaterialLoadingIndicator {
-            anchors.fill: parent
-            color: "transparent"
-            loading: root.holding
-            opacity: root.holding ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
             }
         }
     }
