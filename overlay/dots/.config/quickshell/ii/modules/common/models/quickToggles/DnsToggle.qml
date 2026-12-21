@@ -11,7 +11,7 @@ QuickToggleModel {
         : Dns.encrypted ? Translation.tr("%1 · encrypted").arg(root.providerName)
         : root.providerName
     tooltipText: !available ? Translation.tr("Connect to a network to set its DNS")
-        : toggled ? Translation.tr("DNS: %1 (%2) | Right-click to choose a provider").arg(root.providerName).arg(Dns.servers)
+        : toggled ? Translation.tr("DNS: %1 | Right-click to choose a provider").arg(root.providerName)
         : Translation.tr("Using the network's DNS | Right-click to choose a provider")
     icon: toggled ? "dns" : "language"
 
