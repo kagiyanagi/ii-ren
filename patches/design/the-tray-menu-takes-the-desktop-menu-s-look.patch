@@ -1,0 +1,286 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:29:32 +0530
+Subject: [PATCH] design: the tray menu takes the desktop menu's look
+
+- one ContextMenuList per level: Launcher3 popup rows, the app's separators as gaps
+- checkboxes as switches, the checked radio as a check, the icon column kept
+- 320px minimum on the large corner, no border; pops out of the bar and leaves on its exit
+- ii only; compact and the tablet keep theirs
+---
+ .../ii/modules/common/tray/SysTrayMenu.qml    | 173 ++++++++++++++++--
+ 1 file changed, 157 insertions(+), 16 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenu.qml b/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenu.qml
+index f8996d949ca1f9035f4ca682ab94cb05e3c9cec4..d9ed156ec8a9f6f8ee04d5c49cb8a04b54d96c37 100755
+--- a/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenu.qml
++++ b/dots/.config/quickshell/ii/modules/common/tray/SysTrayMenu.qml
+@@ -28,7 +28,12 @@ PopupWindow {
+     // The tablet family keeps its own.
+     readonly property bool dense: ContextMenus.compact && PanelFamily.isIi
+     readonly property bool cascade: ContextMenus.cascade && PanelFamily.isIi
+-    readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : 4
++    // The desktop menu's comfortable look (DesktopMenuCard): Launcher3 popup
++    // rows on a large-cornered card that pops out of the bar. ii only.
++    readonly property bool popup: PanelFamily.isIi && !root.dense
++    readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : root.popup ? ContextMenus.comfortablePadding : 4
++    readonly property real cardRadius: root.popup ? Appearance.rounding.large : Appearance.rounding.windowRounding
++    readonly property real popupMinWidth: 320
+     readonly property real rowRadius: Math.max(Appearance.rounding.verysmall, Appearance.rounding.windowRounding - root.cardPadding)
+ 
+     // The app's entries are one block the user can move or hide; Pin, the
+@@ -54,7 +59,7 @@ PopupWindow {
+             // then defer the toggle so the menu PopupWindow finishes tearing
+             // down before its anchor host is removed from the bar/overflow.
+             const target = root.pinTarget;
+-            root.close();
++            root.close(true);
+             Qt.callLater(() => TrayService.togglePin(target));
+         }
+     }
+@@ -89,8 +94,13 @@ PopupWindow {
+             return;
+         root.openPending = false;
+         openFallback.stop();
++        root.closing = false;
++        popUnmap.stop();
+         root.visible = true;
+-        motion.playEnter(true);
++        if (root.popup)
++            root.popOpen();
++        else
++            motion.playEnter(true);
+         root.menuOpened(root);
+     }
+ 
+@@ -104,15 +114,49 @@ PopupWindow {
+         }
+     }
+ 
+-    function close() {
++    // The popup look leaves on its exit first; `instant` (the pin, which
++    // tears the anchor down) and the host's own unload skip it.
++    property bool closing: false
++    function close(instant) {
+         root.openPending = false;
+         openFallback.stop();
+         root.closeCascadesFrom(0);
++        if (root.popup && root.visible && instant !== true && !Appearance.reducedMotion) {
++            if (!root.closing) {
++                root.closing = true;
++                popMotion.close();
++            }
++            return;
++        }
++        root.finishClose();
++    }
++    function finishClose(): void {
++        root.closing = false;
++        popUnmap.stop();
+         root.visible = false;
+         while (stackView.depth > 1)
+             stackView.pop();
+         root.menuClosed();
+     }
++    function popOpen(): void {
++        if (!Appearance.reducedMotion) {
++            popMotion.open();
++            return;
++        }
++        popProxy.scale = 1;
++        popProxy.opacity = 1;
++    }
++    ArrowPopupMotion {
++        id: popMotion
++        target: popProxy
++        onClosed: popUnmap.restart()
++    }
++    // One more frame before the unmap, so the last buffer is the clear one.
++    Timer {
++        id: popUnmap
++        interval: 32
++        onTriggered: { if (root.closing) root.finishClose(); }
++    }
+ 
+     // ── Cascade ──────────────────────────────────────────────────────────────
+     // A submenu as a popup of its own beside the row that opened it, nested
+@@ -179,6 +223,17 @@ PopupWindow {
+             height: popupBackground.implicitHeight
+             scale: root.zoom
+             transformOrigin: Item.TopLeft
++            enabled: !root.closing
++
++        // What the popup look scales: resting values per ArrowPopupMotion.
++        Item {
++            id: popProxy
++            visible: false
++            width: 0
++            height: 0
++            opacity: 0
++            scale: Appearance.animationCurves.arrowPopupScale
++        }
+ 
+         StyledRectangularShadow {
+             target: popupBackground
+@@ -190,27 +245,36 @@ PopupWindow {
+             readonly property real padding: root.cardPadding
+             anchors.fill: parent
+ 
+-            color: root.dense ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
+-            radius: Appearance.rounding.windowRounding
+-            border.width: root.dense ? 0 : 1
++            color: root.dense || root.popup ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
++            radius: root.cardRadius
++            border.width: root.dense || root.popup ? 0 : 1
+             border.color: Appearance.colors.colLayer0Border
+             clip: true
+ 
+-            // Compact grows out of the bar edge on the shared menu motion;
+-            // comfortable only fades, as it always has.
+-            opacity: root.dense ? motion.reveal : (shownOnce ? 1 : 0)
++            // Compact grows out of the bar edge on the shared menu motion,
++            // the popup look pops out of it; the tablet's only fades.
++            opacity: root.dense ? motion.reveal : root.popup ? popProxy.opacity : (shownOnce ? 1 : 0)
+             property bool shownOnce: false
+             Component.onCompleted: shownOnce = true
+             scale: root.dense ? motion.scale : 1
+             transformOrigin: BarPlacement.vertical ? (BarPlacement.bottom ? Item.Right : Item.Left)
+                 : BarPlacement.bottom ? Item.Bottom : Item.Top
++            transform: Scale {
++                origin.x: !BarPlacement.vertical ? popupBackground.width / 2
++                    : BarPlacement.bottom ? popupBackground.width : 0
++                origin.y: BarPlacement.vertical ? popupBackground.height / 2
++                    : BarPlacement.bottom ? popupBackground.height : 0
++                xScale: root.popup ? popProxy.scale : 1
++                yScale: xScale
++            }
+             implicitWidth: root.dense
+                 ? Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth, stackView.implicitWidth + popupBackground.padding * 2))
++                : root.popup ? Math.max(root.popupMinWidth, stackView.implicitWidth + popupBackground.padding * 2)
+                 : stackView.implicitWidth + popupBackground.padding * 2
+             implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
+ 
+             Behavior on opacity {
+-                enabled: !root.dense
++                enabled: !root.dense && !root.popup
+                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+             }
+             Behavior on implicitHeight {
+@@ -353,8 +417,66 @@ PopupWindow {
+             }
+         }
+ 
++        // The popup look: the whole level as one ContextMenuList - Back, the
++        // arranged rows, the app's entries as a group of their own - with
++        // the app's separators as gaps, never lines.
++        readonly property var popupRows: root.popup ? submenu.buildPopupRows() : []
++        function appRows(): var {
++            const vals = menuOpener.children?.values ?? [];
++            const iconColumn = vals.some(e => e && !e.isSeparator && e.icon.length > 0);
++            return vals.map((e, i) => e.isSeparator ? { "separator": true } : {
++                "id": "__app" + i,
++                "menuEntry": e,
++                "title": e.text,
++                "iconSource": e.icon,
++                // A blank glyph holds the icon column for an entry without one.
++                "symbol": e.icon.length === 0 && iconColumn ? " " : "",
++                "enabled": e.enabled,
++                "submenu": e.hasChildren,
++                "toggle": e.buttonType === QsMenuButtonType.CheckBox,
++                "checked": e.checkState !== Qt.Unchecked,
++                "trailing": e.buttonType === QsMenuButtonType.RadioButton
++                    ? (e.checkState === Qt.Checked ? "check" : "none") : undefined
++            });
++        }
++        function buildPopupRows(): var {
++            let out = [];
++            if (submenu.mode === "stacked")
++                out.push({ "id": "__back", "symbol": "chevron_left", "title": Translation.tr("Back") }, { "separator": true });
++            const levelRows = submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }];
++            for (const r of levelRows) {
++                if (r.id === "appEntries")
++                    out.push({ "separator": true }, ...submenu.appRows(), { "separator": true });
++                else
++                    out.push(r);
++            }
++            // No gap at either end, and never two in a row.
++            out = out.filter((r, i) => !r.separator || (i > 0 && !out[i - 1].separator));
++            while (out.length > 0 && out[0].separator)
++                out.shift();
++            while (out.length > 0 && out[out.length - 1].separator)
++                out.pop();
++            return out;
++        }
++        function activatePopup(entry: var, row: Item): void {
++            if (entry.id === "__back") {
++                stackView.pop();
++                return;
++            }
++            if (!entry.menuEntry) {
++                root.triggerArranged(entry);
++                return;
++            }
++            if (entry.menuEntry.hasChildren) {
++                root.openSubmenu(entry.menuEntry, row, submenu.level);
++                return;
++            }
++            entry.menuEntry.triggered();
++            root.close();
++        }
++
+         PlainRow {
+-            visible: submenu.mode === "stacked"
++            visible: submenu.mode === "stacked" && !root.popup
+             symbol: "chevron_left"
+             label: Translation.tr("Back")
+             downAction: () => stackView.pop()
+@@ -369,10 +491,28 @@ PopupWindow {
+             onActivated: (entry, button) => root.triggerArranged(entry)
+         }
+ 
++        ContextMenuList {
++            visible: root.popup
++            Layout.fillWidth: true
++            rows: submenu.popupRows
++            dense: false
++            popup: true
++            hostRadius: root.cardRadius
++            hostPadding: root.cardPadding
++            onActivated: (entry, row) => submenu.activatePopup(entry, row)
++            onHovered: (entry, row) => {
++                if (!root.cascade)
++                    return;
++                hoverIntent.entry = entry.menuEntry ?? null;
++                hoverIntent.row = row;
++                hoverIntent.restart();
++            }
++        }
++
+         Repeater {
+             // Root: the arranged rows, the app's block among them. Other
+             // levels: only the block.
+-            model: submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }]
++            model: root.popup ? [] : submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }]
+             delegate: ColumnLayout {
+                 id: slot
+                 required property var modelData
+@@ -469,15 +609,16 @@ PopupWindow {
+                 y: root.padding
+                 width: implicitWidth
+                 height: implicitHeight
+-                color: root.dense ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
+-                radius: Appearance.rounding.windowRounding
+-                border.width: root.dense ? 0 : 1
++                color: root.dense || root.popup ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
++                radius: root.cardRadius
++                border.width: root.dense || root.popup ? 0 : 1
+                 border.color: Appearance.colors.colLayer0Border
+                 opacity: cascadeMotion.reveal
+                 scale: root.zoom * (0.95 + 0.05 * cascadeMotion.grow)
+                 transformOrigin: Item.TopLeft
+                 implicitWidth: root.dense
+                     ? Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth, cascadeLevel.implicitWidth + root.cardPadding * 2))
++                    : root.popup ? Math.max(root.popupMinWidth, cascadeLevel.implicitWidth + root.cardPadding * 2)
+                     : cascadeLevel.implicitWidth + root.cardPadding * 2
+                 implicitHeight: cascadeLevel.implicitHeight + root.cardPadding * 2
+ 

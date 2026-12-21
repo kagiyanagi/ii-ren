@@ -103,3 +103,4 @@ features/the-dock-app-menu-opens-on-a-new-workspace-and-into-groups.patch
 design/the-other-dock-menus-take-the-desktop-menu-s-look.patch
 design/the-desktop-icon-menu-takes-the-desktop-menu-s-look.patch
 design/the-edit-mode-menus-take-the-desktop-menu-s-look.patch
+design/the-tray-menu-takes-the-desktop-menu-s-look.patch
