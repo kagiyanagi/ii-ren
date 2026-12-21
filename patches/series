@@ -112,3 +112,4 @@ design/a-dragged-dock-app-shows-the-grabbing-cursor.patch
 fixes/the-dock-s-media-widget-opens-its-popup-at-the-dock-not-the.patch
 design/a-dragged-slider-shows-the-grabbing-cursor.patch
 design/dragged-lists-rows-and-handles-show-the-cursor-of-their-drag.patch
+design/the-tray-popup-is-a-size-larger.patch
