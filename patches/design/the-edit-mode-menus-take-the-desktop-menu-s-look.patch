@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:23:59 +0530
+Subject: [PATCH] design: the Edit Mode menus take the desktop menu's look
+
+- widget and bar menus: Launcher3 popup rows, 320px, the large corner
+- they pop on ArrowPopupMotion out of the corner nearest the click
+- the lock chooser beside the widget menu takes the same corner
+---
+ .../ii/modules/ii/editMode/EditBarMenu.qml    | 46 ++++++++++++++---
+ .../ii/editMode/EditModeChromeSurface.qml     |  2 +
+ .../ii/modules/ii/editMode/EditWidgetMenu.qml | 50 +++++++++++++++----
+ 3 files changed, 80 insertions(+), 18 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditBarMenu.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditBarMenu.qml
+index f28abfa0ec1ff8614e5fa2acd26fd90efcaed472..a41f0d682fe8a1369d81eb5c5bf020c7e75ec3c9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditBarMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditBarMenu.qml
+@@ -83,21 +83,49 @@ Rectangle {
+         }
+     }
+ 
+-    implicitWidth: !root.dense ? 244
++    implicitWidth: !root.dense ? 320
+         : Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth,
+             Math.ceil(Math.max(list.implicitWidth, bar.implicitWidth) + root.padding * 2)))
+     implicitHeight: column.implicitHeight + root.padding * 2
+-    radius: Appearance.rounding.windowRounding
++    radius: root.dense ? Appearance.rounding.windowRounding : Appearance.rounding.large
+     color: Appearance.colors.colSurfaceContainer
+ 
+-    // From the corner the pointer is at: the card belongs to a point.
+-    ContextMenuMotion {
++    // The desktop menu's pop (DesktopMenuCard): out of the corner nearest
++    // the click, judged against the card's midpoint so the host's edge clamp
++    // cannot flip it. `pop` is a proxy: the card's own scale is the menu size.
++    property point anchorPoint: Qt.point(root.x, root.y)
++    readonly property bool leftAligned: root.anchorPoint.x <= root.x + root.width * root.zoom / 2
++    readonly property bool topAligned: root.anchorPoint.y <= root.y + root.height * root.zoom / 2
++    Item {
++        id: pop
++        visible: false
++        width: 0
++        height: 0
++        opacity: 0
++        scale: Appearance.animationCurves.arrowPopupScale
++    }
++    ArrowPopupMotion {
+         id: motion
+-        Component.onCompleted: motion.playEnter(true)
++        target: pop
+     }
+-    opacity: motion.reveal
+-    scale: motion.scale * ContextMenus.scale
++    Component.onCompleted: {
++        if (!Appearance.reducedMotion) {
++            motion.open();
++            return;
++        }
++        pop.scale = 1;
++        pop.opacity = 1;
++    }
++    opacity: pop.opacity
++    readonly property real zoom: ContextMenus.scale
++    scale: root.zoom
+     transformOrigin: Item.TopLeft
++    transform: Scale {
++        origin.x: root.leftAligned ? 0 : root.width
++        origin.y: root.topAligned ? 0 : root.height
++        xScale: pop.scale
++        yScale: pop.scale
++    }
+ 
+     MouseArea {
+         anchors.fill: parent
+@@ -112,7 +140,7 @@ Rectangle {
+         id: column
+         anchors.fill: parent
+         anchors.margins: root.padding
+-        spacing: root.dense ? 4 : 3
++        spacing: root.dense ? 4 : 2
+ 
+         RowLayout {
+             Layout.fillWidth: true
+@@ -150,7 +178,9 @@ Rectangle {
+             Layout.fillWidth: true
+             rows: root.arranged.rows
+             dense: root.dense
++            popup: !root.dense
+             separators: root.dense
++            hostRadius: root.radius
+             hostPadding: root.padding
+             onActivated: (entry, row) => root.activate(entry)
+         }
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeChromeSurface.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeChromeSurface.qml
+index cad109e0e7d547916a33ed51503432a11ae8199c..3ed7c10eff6ebed1ca66f449c25e7e5babdf39a9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeChromeSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeChromeSurface.qml
+@@ -827,6 +827,7 @@ PanelWindow {
+                 readonly property point at: root.barMenuPoint()
+                 x: Math.min(Math.max(at.x, 8), root.width - width * ContextMenus.scale - 8)
+                 y: Math.min(Math.max(at.y, 8), root.height - height * ContextMenus.scale - 8)
++                anchorPoint: at
+                 controller: GlobalStates.editBarMenuController
+                 bucket: GlobalStates.editBarMenuBucket
+                 index: GlobalStates.editBarMenuIndex
+@@ -853,6 +854,7 @@ PanelWindow {
+                 id: menuCard
+                 x: Math.min(Math.max(GlobalStates.editWidgetMenuX, 8), root.width - width * ContextMenus.scale - 8)
+                 y: Math.min(Math.max(GlobalStates.editWidgetMenuY, 8), root.height - height * ContextMenus.scale - 8)
++                anchorPoint: Qt.point(GlobalStates.editWidgetMenuX, GlobalStates.editWidgetMenuY)
+                 canvas: GlobalStates.editWidgetMenuCanvas
+                 instanceId: GlobalStates.editWidgetMenuInstanceId
+                 onDismissRequested: GlobalStates.closeEditWidgetMenu()
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7081b8072 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+@@ -265,23 +265,51 @@ Item {
+         }
+     }
+ 
+-    implicitWidth: !root.dense ? 268
++    implicitWidth: !root.dense ? 320
+         : Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth,
+             Math.ceil(Math.max(list.implicitWidth, iconBar.implicitWidth) + root.padding * 2)))
+     implicitHeight: column.implicitHeight + root.padding * 2
+     width: implicitWidth
+     height: implicitHeight
+ 
+-    // From the corner the pointer is at: the card belongs to a point.
+-    ContextMenuMotion {
++    // The desktop menu's pop (DesktopMenuCard): out of the corner nearest
++    // the click, judged against the card's midpoint so the host's edge clamp
++    // cannot flip it. `pop` is a proxy: the card's own scale is the menu size.
++    property point anchorPoint: Qt.point(root.x, root.y)
++    readonly property bool leftAligned: root.anchorPoint.x <= root.x + root.width * root.zoom / 2
++    readonly property bool topAligned: root.anchorPoint.y <= root.y + root.height * root.zoom / 2
++    Item {
++        id: pop
++        visible: false
++        width: 0
++        height: 0
++        opacity: 0
++        scale: Appearance.animationCurves.arrowPopupScale
++    }
++    ArrowPopupMotion {
+         id: motion
+-        Component.onCompleted: motion.playEnter(true)
++        target: pop
+     }
+-    opacity: motion.reveal
++    Component.onCompleted: {
++        if (!Appearance.reducedMotion) {
++            motion.open();
++            return;
++        }
++        pop.scale = 1;
++        pop.opacity = 1;
++    }
++    opacity: pop.opacity
+     // The user's menu size; the parent is in screen units, this card in its own.
+     readonly property real zoom: ContextMenus.scale
+-    scale: motion.scale * root.zoom
++    scale: root.zoom
+     transformOrigin: Item.TopLeft
++    transform: Scale {
++        origin.x: root.leftAligned ? 0 : root.width
++        origin.y: root.topAligned ? 0 : root.height
++        xScale: pop.scale
++        yScale: pop.scale
++    }
++    readonly property real cardRadius: root.dense ? Appearance.rounding.windowRounding : Appearance.rounding.large
+ 
+     // Whether a side panel is showing, and which side of the card it opens on:
+     // the card is placed at a pointer that can be anywhere, so a panel flips
+@@ -345,7 +373,7 @@ Item {
+     Rectangle {
+         id: card
+         anchors.fill: parent
+-        radius: Appearance.rounding.windowRounding
++        radius: root.cardRadius
+         color: Appearance.m3colors.m3surfaceContainer
+     }
+ 
+@@ -353,7 +381,7 @@ Item {
+         id: column
+         anchors.fill: parent
+         anchors.margins: root.padding
+-        spacing: root.dense ? 4 : 3
++        spacing: root.dense ? 4 : 2
+ 
+         // The title. No body of its own - it names the card rather than
+         // offering anything - so it is the one thing here that is not a pill.
+@@ -393,7 +421,9 @@ Item {
+             Layout.fillWidth: true
+             rows: root.arranged.rows
+             dense: root.dense
++            popup: !root.dense
+             separators: root.dense
++            hostRadius: root.cardRadius
+             hostPadding: root.padding
+             openId: root.lockChooserOpen ? "lock" : root.configOpen ? "options" : ""
+             onActivated: (entry, row) => root.activate(entry, row)
+@@ -454,7 +484,7 @@ Item {
+             Rectangle {
+                 id: chooserCard
+                 anchors.fill: parent
+-                radius: Appearance.rounding.windowRounding
++                radius: root.cardRadius
+                 color: Appearance.m3colors.m3surfaceContainer
+             }
+ 
+@@ -471,7 +501,7 @@ Item {
+                         required property var modelData
+                         required property int index
+                         dense: root.dense
+-                        hostRadius: Appearance.rounding.windowRounding
++                        hostRadius: root.cardRadius
+                         hostPadding: root.padding
+                         Layout.fillWidth: true
+                         first: index === 0
