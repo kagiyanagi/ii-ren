@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 07:37:03 +0530
+Subject: [PATCH] design: the Bluetooth dialog's wavy bar shows its search
+
+- The whole time BlueZ discovers, as Android's pairing page does
+- Fades in the content's top margin, spaced like the Wi-Fi dialog's
+---
+ .../bluetoothDevices/BluetoothDialog.qml      | 30 ++++++++++++++++++-
+ 1 file changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+index 13b4271ff8566a6ca683815861c354830648df4b..f3810382543e41d42e67fb9c976266c83e4625b6 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+@@ -231,7 +231,7 @@ WindowDialog {
+         Layout.fillHeight: true
+         Layout.fillWidth: true
+         Layout.topMargin: -4
+-        contentHeight: scrollContent.implicitHeight
++        contentHeight: scrollContent.y + scrollContent.implicitHeight
+         clip: true
+ 
+         // Pulled down (or Ctrl+R) to search again
+@@ -313,9 +313,37 @@ WindowDialog {
+             }
+         }
+ 
++        // Searching runs the whole time the dialog is open, and the bar with it, as on
++        // Android's pairing page. It fades in the layout's top margin, as Wi-Fi's does.
++        StyledIndeterminateProgressBar {
++            id: scanBar
++            readonly property bool shown: Bluetooth.defaultAdapter?.discovering ?? false
++            anchors.left: scrollContent.left
++            anchors.right: scrollContent.right
++            anchors.leftMargin: 8
++            anchors.rightMargin: 8
++            anchors.top: parent.top
++            height: waveHeight
++            property QtObject fadeSpec: Appearance.animation.elementMoveFast
++            opacity: {
++                scanBar.fadeSpec = scanBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                return scanBar.shown ? 1 : 0;
++            }
++            visible: opacity > 0
++            Behavior on opacity {
++                NumberAnimation {
++                    duration: scanBar.fadeSpec.duration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                }
++            }
++        }
++
+         ColumnLayout {
+             id: scrollContent
+             width: parent.width
++            // Clear of the bar's whole strip, with room under it
++            y: scanBar.height + 8
+             spacing: 16
+ 
+             // Connected devices section
