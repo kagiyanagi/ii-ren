@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:21:58 +0530
+Subject: [PATCH] design: the desktop icon menu takes the desktop menu's look
+
+- Launcher3 popup rows, 320px, the large corner on plate and card
+- pops on ArrowPopupMotion out of the corner nearest the click
+- compact keeps its rows; it pops too, as the desktop menu does
+---
+ .../shortcuts/ItemContextDialog.qml           | 81 +++++++++++++++----
+ 1 file changed, 64 insertions(+), 17 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
+index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe98504337c5a56bb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
+@@ -16,7 +16,7 @@ import qs.modules.ii.contextMenu
+  *
+  * The card is the desktop menu's (DesktopMenuCard), so the two menus the
+  * desktop can open are one kind of object: EditPanelRow rows, the same card,
+- * the same enter/exit (ContextMenuMotion), pages that slide in from the
++ * the same pop out of the click (ArrowPopupMotion), pages that slide in from the
+  * right with their own header (EditMenuPageHeader) - or, in the cascade
+  * style, open on a second card beside this one. What stays its own is the
+  * plate - the item's icon, name and path above the card.
+@@ -66,7 +66,7 @@ FocusScope {
+     readonly property bool dense: ContextMenus.compact
+     readonly property bool cascade: ContextMenus.cascade
+     readonly property int padding: root.dense ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
+-    readonly property real cardRadius: Appearance.rounding.windowRounding
++    readonly property real cardRadius: root.dense ? Appearance.rounding.windowRounding : Appearance.rounding.large
+     readonly property real headerRowHeight: 40
+     readonly property real headerBlock: root.dense ? root.headerRowHeight + 9 : 0
+ 
+@@ -123,14 +123,54 @@ FocusScope {
+     }
+ 
+     // ── Enter and exit ───────────────────────────────────────────────────────
+-    // The desktop menu's motion: plate and card grow out of the corner under
+-    // the pointer as one while fading in, and leave as one. No row cascade.
+-    ContextMenuMotion {
++    // The desktop menu's pop (DesktopMenuCard): plate and card pop as one out
++    // of the corner nearest the click, judged against the body's midpoint so
++    // the edge clamp cannot flip it. `pop` is a proxy: body's own scale
++    // carries the menu size.
++    readonly property bool leftAligned: root.anchorPoint.x <= body.x + body.width * root.zoom / 2
++    readonly property bool topAligned: root.anchorPoint.y <= body.y + body.height * root.zoom / 2
++    readonly property real reveal: pop.opacity
++    Item {
++        id: pop
++        visible: false
++        width: 0
++        height: 0
++        opacity: 0
++        scale: Appearance.animationCurves.arrowPopupScale
++    }
++    ArrowPopupMotion {
+         id: motion
+-        closing: root.closing
+-        onExitFinished: root.closeRequested()
++        target: pop
++        onClosed: unmapDelay.restart()
++    }
++    // One more frame before the unmap, so the last buffer is the clear one.
++    Timer {
++        id: unmapDelay
++        interval: 32
++        onTriggered: { if (root.closing) root.closeRequested(); }
++    }
++    function popOpen(): void {
++        unmapDelay.stop();
++        if (!Appearance.reducedMotion) {
++            motion.open();
++            return;
++        }
++        pop.scale = 1;
++        pop.opacity = 1;
++    }
++    onClosingChanged: {
++        if (!root.closing) {
++            if (pop.opacity > 0)
++                root.popOpen();
++            return;
++        }
++        if (!Appearance.reducedMotion) {
++            motion.close();
++            return;
++        }
++        pop.opacity = 0;
++        unmapDelay.restart();
+     }
+-    readonly property real reveal: motion.reveal
+     readonly property bool _motion: !Appearance.reducedMotion
+ 
+     // ── Pages ────────────────────────────────────────────────────────────────
+@@ -243,7 +283,7 @@ FocusScope {
+             root.forceActiveFocus();
+         root.displayedPage = root.pageComponent;
+         root.displayedDepth = root.pageDepth;
+-        motion.playEnter(true);
++        root.popOpen();
+     }
+     Keys.onEscapePressed: event => {
+         event.accepted = true;
+@@ -285,7 +325,7 @@ FocusScope {
+     }
+ 
+     // ── Width ────────────────────────────────────────────────────────────────
+-    // Comfortable keeps its 300 px. Compact fits the rows and the bar; a
++    // Comfortable is the desktop menu's 320 px. Compact fits the rows and the bar; a
+     // page's fields and lists want a little more, so a page opened inside
+     // the card widens it, and the cascade card gets that width of its own.
+     property real actionsNaturalWidth: 0
+@@ -298,9 +338,9 @@ FocusScope {
+         font.pixelSize: Appearance.font.pixelSize.smallie + 1
+         font.weight: Font.Medium
+     }
+-    readonly property real pageWidth: root.dense ? Math.max(root.compactWidth, ContextMenus.compactPageWidth) : 300
++    readonly property real pageWidth: root.dense ? Math.max(root.compactWidth, ContextMenus.compactPageWidth) : 320
+     readonly property real menuWidth: Math.max(0, Math.min(
+-        root.dense ? (!root.cascade && root.displayedPage ? root.pageWidth : root.compactWidth) : 300,
++        root.dense ? (!root.cascade && root.displayedPage ? root.pageWidth : root.compactWidth) : 320,
+         root.width - 16))
+ 
+     // Edit Mode shrinks the whole desktop; a menu that shrinks with it is
+@@ -324,9 +364,15 @@ FocusScope {
+         y: Math.max(root.insets.top, Math.min(root.anchorPoint.y / root.counterScale, root.height - height * ContextMenus.scale - root.insets.bottom)) * root.counterScale
+         width: root.menuWidth
+         height: cards.implicitHeight
+-        opacity: motion.reveal
+-        scale: root.zoom * motion.scale
++        opacity: pop.opacity
++        scale: root.zoom
+         transformOrigin: Item.TopLeft
++        transform: Scale {
++            origin.x: root.leftAligned ? 0 : body.width
++            origin.y: root.topAligned ? 0 : body.height
++            xScale: pop.scale
++            yScale: pop.scale
++        }
+         enabled: !root.closing
+         Behavior on y {
+             enabled: root.counterScale === 1
+@@ -522,7 +568,7 @@ FocusScope {
+             readonly property real bodyX: body.x / root.zoom
+             readonly property bool flip: side.bodyX + body.width + side.gap + side.width + 8 > side.surfaceWidth
+             visible: root.cascade && body.sideProgress > 0 && root.displayedPage !== null
+-            width: root.dense ? root.pageWidth : 300
++            width: root.dense ? root.pageWidth : 320
+             height: sideCard.implicitHeight
+             x: side.flip ? -side.gap - side.width : body.width + side.gap
+             y: {
+@@ -579,7 +625,7 @@ FocusScope {
+     Component {
+         id: actionPage
+         ColumnLayout {
+-            spacing: root.dense ? 4 : 3
++            spacing: root.dense ? 4 : 2
+             Component.onCompleted: {
+                 root.actionRows = {
+                     "list": actionList,
+@@ -601,7 +647,8 @@ FocusScope {
+                 Layout.fillWidth: true
+                 rows: root.arranged.rows
+                 dense: root.dense
+-                // The comfortable menu has always been one run of pills.
++                popup: !root.dense
++                // The comfortable menu has always been one run of rows.
+                 separators: root.dense
+                 hostRadius: root.cardRadius
+                 hostPadding: root.padding
