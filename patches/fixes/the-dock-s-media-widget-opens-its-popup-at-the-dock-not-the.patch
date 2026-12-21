@@ -1,0 +1,357 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:45:10 +0530
+Subject: [PATCH] fixes: the dock's media widget opens its popup at the dock,
+ not the bar
+
+- The click (and the menu's Open media controls) opens a dock popup that
+  grows out of the widget on the dock's edge, instead of the bar's popup
+- The players' cards move to MediaPlayersColumn, shared by both popups
+- DockContextMenuBase gains bareContent: custom content with no card around it
+---
+ .../modules/ii/dock/DockMediaContextMenu.qml  |   4 +-
+ .../ii/modules/ii/dock/DockMediaWidget.qml    |  66 +++++++--
+ .../ii/dock/widgets/DockContextMenuBase.qml   |   8 +-
+ .../ii/mediaControls/MediaControls.qml        | 128 +-----------------
+ 4 files changed, 64 insertions(+), 142 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
+index d111bab3285f9f9f1c057e7609436b0ac6851c51..f67f10fd81132219ac587f5b6361f4f850b070cb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
+@@ -53,7 +53,7 @@ DockContextMenuBase {
+             {
+                 id: "controls",
+                 icon: "queue_music",
+-                text: GlobalStates.mediaControlsOpen ? Translation.tr("Close media controls") : Translation.tr("Open media controls")
++                text: (root.anchorItem?.mediaPopupOpen ?? false) ? Translation.tr("Close media controls") : Translation.tr("Open media controls")
+             }
+         ],
+         root.isVertical || root.inStack ? [] : [
+@@ -73,7 +73,7 @@ DockContextMenuBase {
+         case "playPause": MprisController.togglePlaying(); break;
+         case "next": MprisController.next(); break;
+         case "previous": MprisController.previous(); break;
+-        case "controls": GlobalStates.mediaControlsOpen = !GlobalStates.mediaControlsOpen; break;
++        case "controls": root.anchorItem?.toggleMediaPopup(); break;
+         case "square": Config.options.dock.mediaSquare = true; break;
+         case "wide": Config.options.dock.mediaSquare = false; break;
+         case "settings": GlobalStates.openSettingsPage("dock", "widgets/DockUtilitiesConfig.qml"); break;
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+index e43e53d2a9bcb410d26af15156e77ab94436f5cb..b961c234e4ca5ee89007a154c5c7b3bf42ca74b2 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+@@ -15,6 +15,7 @@ import qs.modules.common.widgets
+ import qs.modules.common.functions
+ import qs.modules.common.models
+ import qs.modules.common.utils
++import qs.modules.ii.mediaControls
+ import "./widgets"
+ 
+ Item {
+@@ -424,10 +425,14 @@ Item {
+                 hoverEnabled: true
+                 property real pressCoord: 0
+                 property bool dragActive: false
++                // Sampled on press: the press itself ends the popup's focus grab,
++                // so by the release it already reads as closing and would reopen.
++                property bool popupWasOpen: false
+ 
+                 onPressed: (event) => {
+                     if (event.button === Qt.LeftButton) {
+                         pressCoord = root.isVertical ? event.y : event.x;
++                        popupWasOpen = mediaPopup.active;
+                     }
+                 }
+                 onPositionChanged: (event) => {
+@@ -449,7 +454,10 @@ Item {
+                         return;
+                     }
+                     if (event.button === Qt.LeftButton) {
+-                        GlobalStates.mediaControlsOpen = !GlobalStates.mediaControlsOpen;
++                        if (popupWasOpen)
++                            mediaPopup.close();
++                        else
++                            mediaPopup.open();
+                     } else if (event.button === Qt.MiddleButton) {
+                         MprisController.togglePlaying();
+                     } else if (event.button === Qt.RightButton) {
+@@ -877,28 +885,60 @@ Item {
+         }
+     }
+ 
++    // ── Media popup ────────────────────────────────────────────────────────
++    // The bar popup's cards, grown out of this widget on the dock's edge. The
++    // bar's own popup places itself at the bar widget, so it is not used here.
++    readonly property bool mediaPopupOpen: mediaPopup.active && !mediaPopup.isClosing
++    function toggleMediaPopup() {
++        if (root.mediaPopupOpen)
++            mediaPopup.close();
++        else
++            mediaPopup.open();
++    }
++
++    DockContextMenuBase {
++        id: mediaPopup
++        anchorItem: root
++        popupLook: true
++        showHeader: false
++        bareContent: true
++        contentComponent: Component {
++            MediaPlayersColumn {
++                visualizerPoints: CavaService.visualizerPoints
++            }
++        }
++    }
++
+     // ── Context menu ───────────────────────────────────────────────────────
+     DockMediaContextMenu {
+         id: mediaContextMenu
+         anchorItem: root
+     }
+ 
++    // The popup and the menu hold the dock open while they show.
++    function _holdDock(open) {
++        if (!root.dockContent)
++            return;
++        if (open)
++            root.dockContent.registerContextMenuOpen();
++        else
++            root.dockContent.registerContextMenuClose();
++    }
+     Connections {
+         target: mediaContextMenu
+-        function onActiveChanged() {
+-            if (!root.dockContent)
+-                return;
+-            if (mediaContextMenu.active)
+-                root.dockContent.registerContextMenuOpen();
+-            else
+-                root.dockContent.registerContextMenuClose();
+-        }
++        function onActiveChanged() { root._holdDock(mediaContextMenu.active); }
++    }
++    Connections {
++        target: mediaPopup
++        function onActiveChanged() { root._holdDock(mediaPopup.active); }
+     }
+ 
+-    // If this widget goes away with its menu open, release the dock.
++    // If this widget goes away with either open, release the dock.
+     Component.onDestruction: {
+-        if (root.dockContent && mediaContextMenu.active)
+-            root.dockContent.registerContextMenuClose();
++        if (mediaContextMenu.active)
++            root._holdDock(false);
++        if (mediaPopup.active)
++            root._holdDock(false);
+     }
+ 
+     // ── Tooltip ────────────────────────────────────────────────────────────
+@@ -906,7 +946,7 @@ Item {
+         id: mediaTooltip
+         parentItem: root
+         text: root.hasTrack ? (root.displayTitle + " · " + root.displayArtist) : Translation.tr("No media")
+-        showTooltip: root.mediaHovered
++        showTooltip: root.mediaHovered && !mediaPopup.active
+         tooltipOffset: -root.dotMargin * 0.5
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+index dbd610bf3e04ff1e2b1dab72f82f5e4d3a5a350b..191987a20bbd6f9060b85bcd62269f801dcdcb85 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+@@ -55,7 +55,10 @@ Loader {
+     property bool popupLook: false
+     readonly property bool _popup: root.popupLook && !root.dense
+     readonly property real cardRadius: root._popup ? Appearance.rounding.large : Appearance.rounding.windowRounding
+-    readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : 8
++    // Content that draws its own surfaces (the media cards): no card, padding
++    // or shadow around it, so it is not a card inside a card.
++    property bool bareContent: false
++    readonly property real cardPadding: root.bareContent ? 0 : root.dense ? ContextMenus.compactPadding : 8
+     readonly property real plateHeight: 88
+     readonly property real surfaceGap: 6
+     // Compact has no plate: what the menu is about is the card's own first
+@@ -544,6 +547,7 @@ Loader {
+             // The card: the actions, or the custom content it hosts.
+             StyledRectangularShadow {
+                 target: card
++                visible: !root.bareContent
+                 // Under Hyprland's popup blur threshold (ignore_alpha 0.19 on
+                 // quickshell.*): a darker shadow gets the wallpaper behind it
+                 // blurred, a light halo around a card over a bright wallpaper.
+@@ -556,7 +560,7 @@ Loader {
+                 height: implicitHeight
+                 implicitHeight: menuContent.cardContentHeight + root.cardPadding * 2
+                 radius: root.cardRadius
+-                color: root.surfaceColor
++                color: root.bareContent ? "transparent" : root.surfaceColor
+                 // While the height animates the content is already at its new
+                 // size; clip it to the card instead of letting it spill out.
+                 clip: heightAnimation.running
+diff --git a/dots/.config/quickshell/ii/modules/ii/mediaControls/MediaControls.qml b/dots/.config/quickshell/ii/modules/ii/mediaControls/MediaControls.qml
+index bd18bde6f3f71fbc9c15dbd27310fa9bfc31a594..8b5782f076aca2c808633eb7f9e4a55fc032e88f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/mediaControls/MediaControls.qml
++++ b/dots/.config/quickshell/ii/modules/ii/mediaControls/MediaControls.qml
+@@ -20,11 +20,7 @@ Scope {
+     property bool visible: false
+     readonly property MprisPlayer activePlayer: MprisController.activePlayer
+     readonly property var realPlayers: MprisController.players
+-    readonly property var meaningfulPlayers: filterDuplicatePlayers(realPlayers)
+     readonly property real osdWidth: Appearance.sizes.osdWidth
+-    readonly property real widgetWidth: Appearance.sizes.mediaControlsWidth
+-    readonly property real widgetHeight: Appearance.sizes.mediaControlsHeight
+-    property real popupRounding: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+     property list<real> visualizerPoints: mediaControlsLoader.active ? CavaService.visualizerPoints : []
+     readonly property bool targetHovered: GlobalStates.mediaWidgetHovered
+     property bool popupHovered: false
+@@ -104,37 +100,6 @@ Scope {
+         }
+     }
+ 
+-    function filterDuplicatePlayers(players) {
+-        let filtered = [];
+-        let used = new Set();
+-
+-        for (let i = 0; i < players.length; ++i) {
+-            if (used.has(i))
+-                continue;
+-            let p1 = players[i];
+-            let group = [i];
+-
+-            // Find duplicates by trackTitle prefix
+-            for (let j = i + 1; j < players.length; ++j) {
+-                let p2 = players[j];
+-                if (p1.trackTitle && p2.trackTitle && (p1.trackTitle.includes(p2.trackTitle) || p2.trackTitle.includes(p1.trackTitle)) || (Math.abs(p1.position - p2.position) <= 2 && Math.abs(p1.length - p2.length) <= 2)) {
+-                    group.push(j);
+-                }
+-            }
+-
+-            // Pick the one with non-empty trackArtUrl, or fallback to the first
+-            let chosenIdx = group.find(idx => players[idx].trackArtUrl && players[idx].trackArtUrl.length > 0);
+-            if (chosenIdx === undefined)
+-                chosenIdx = group[0];
+-
+-            filtered.push(players[chosenIdx]);
+-            group.forEach(idx => used.add(idx));
+-        }
+-        return filtered;
+-    }
+-
+-
+-
+     Loader {
+         id: mediaControlsLoader
+         active: GlobalStates.mediaControlsOpen
+@@ -274,107 +239,20 @@ Scope {
+                     onHoveredChanged: root.popupHovered = hovered
+                 }
+ 
+-                ColumnLayout {
++                MediaPlayersColumn {
+                     id: playerColumnLayout
+                     anchors.centerIn: parent
+                     width: implicitWidth
+                     height: implicitHeight
+                     scale: panelWindow.layoutScale
+-                    // Positive gap: each card carries its own shadow (StyledRectangularShadow
+-                    // bleeding past the card bounds), and a negative spacing here made the
+-                    // card surfaces themselves overlap when two or more players are open.
+-                    spacing: Appearance.sizes.elevationMargin
+-
+-                Repeater {
+-                    model: ScriptModel {
+-                        values: root.meaningfulPlayers
+-                    }
+-                    delegate: Loader {
+-                        id: delegateLoader
+-                        required property MprisPlayer modelData
+-
+-                        sourceComponent: {
+-                            switch (Config.options.bar.mediaPlayer.popupStyle) {
+-                            case "expressive": return expressiveComp;
+-                            case "android": return androidComp;
+-                            default: return standardComp;
+-                            }
+-                        }
+-
+-                        Component {
+-                            id: expressiveComp
+-                            ExpressiveMediaCard {
+-                                player: delegateLoader.modelData
+-                            }
+-                        }
+-
+-                        Component {
+-                            id: androidComp
+-                            AndroidMediaPopup {
+-                                player: delegateLoader.modelData
+-                                visualizerPoints: root.visualizerPoints
+-                                implicitWidth: root.widgetWidth
+-                                implicitHeight: root.widgetHeight
+-                            }
+-                        }
+-
+-                        Component {
+-                            id: standardComp
+-                            PlayerControl {
+-                                player: delegateLoader.modelData
+-                                visualizerPoints: root.visualizerPoints
+-                                implicitWidth: root.widgetWidth
+-                                implicitHeight: root.widgetHeight
+-                                radius: root.popupRounding
+-                            }
+-                        }
+-                    }
+-                }
+-
+-                Item {
+-                    // No player placeholder
+-                    Layout.alignment: {
++                    visualizerPoints: root.visualizerPoints
++                    placeholderAlignment: {
+                         if (panelWindow.anchors.left)
+                             return Qt.AlignLeft;
+                         if (panelWindow.anchors.right)
+                             return Qt.AlignRight;
+                         return Qt.AlignHCenter;
+                     }
+-                    Layout.leftMargin: Appearance.sizes.hyprlandGapsOut
+-                    Layout.rightMargin: Appearance.sizes.hyprlandGapsOut
+-                    visible: root.meaningfulPlayers.length === 0
+-                    implicitWidth: placeholderBackground.implicitWidth + Appearance.sizes.elevationMargin
+-                    implicitHeight: placeholderBackground.implicitHeight + Appearance.sizes.elevationMargin
+-
+-                    StyledRectangularShadow {
+-                        target: placeholderBackground
+-                    }
+-
+-                    Rectangle {
+-                        id: placeholderBackground
+-                        anchors.centerIn: parent
+-                        color: Appearance.colors.colLayer0
+-                        radius: root.popupRounding
+-                        property real padding: 20
+-                        implicitWidth: placeholderLayout.implicitWidth + padding * 2
+-                        implicitHeight: placeholderLayout.implicitHeight + padding * 2
+-
+-                        ColumnLayout {
+-                            id: placeholderLayout
+-                            anchors.centerIn: parent
+-
+-                            StyledText {
+-                                text: Translation.tr("No active player")
+-                                font.pixelSize: Appearance.font.pixelSize.large
+-                            }
+-                            StyledText {
+-                                color: Appearance.colors.colSubtext
+-                                text: Translation.tr("Make sure your player has MPRIS support\nor try turning off duplicate player filtering")
+-                                font.pixelSize: Appearance.font.pixelSize.small
+-                            }
+-                        }
+-                    }
+-                }
+                 }
+             }
+         }
