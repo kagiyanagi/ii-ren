@@ -9,12 +9,12 @@ Subject: [PATCH] design: the dock's hover pill and window preview take the
 - Each window's title rides on its shot under a scrim; close shows on hover
 - Slots take the screen's shape, so a full window fills its card
 ---
- .../ii/dock/widgets/DockPreviewPopup.qml      | 200 ++++++++++++------
+ .../ii/dock/widgets/DockPreviewPopup.qml      | 203 ++++++++++++------
  .../ii/dock/widgets/DockTooltipHost.qml       |  18 +-
- 2 files changed, 154 insertions(+), 64 deletions(-)
+ 2 files changed, 157 insertions(+), 64 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b4512396e9dc 100755
+index 7834323643e70f127a4e7326fc2dac2988fc1083..df66c4ccf65b46c38e4f8306f65acfec46c6f35f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -5,6 +5,7 @@ import Quickshell
@@ -49,7 +49,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b451
          id: page
          property var app: null
          property bool isFront: false
-@@ -578,78 +587,75 @@ PopupWindow {
+@@ -578,78 +587,78 @@ PopupWindow {
          // renderer skips a transparent subtree, so it costs no drawing.
          visible: page.app !== null
          opacity: page.isFront ? 1 : 0
@@ -80,14 +80,16 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b451
 +        // titles. Takes the old per-card title bar's height, so the popup's
 +        // fixed allowance still fits.
 +        RowLayout {
++            id: header
 +            Layout.fillWidth: true
 +            Layout.leftMargin: 4
 +            Layout.preferredHeight: dockRoot.windowControlsHeight - page.spacing
 +            spacing: 6
 +
++            // Its own width until the row runs out; a fill-width label was
++            // handed a share of the row and elided names that fit.
 +            StyledText {
-+                Layout.fillWidth: true
-+                Layout.maximumWidth: implicitWidth
++                Layout.maximumWidth: Math.max(0, header.width - (windowCount.visible ? windowCount.implicitWidth + header.spacing : 0))
 +                text: {
 +                    const id = page.app?.appId ?? "";
 +                    return TaskbarApps.getCachedDesktopEntry(id)?.name || id;
@@ -125,6 +127,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b451
 +                elide: Text.ElideRight
 +            }
 +            StyledText {
++                id: windowCount
 +                // One window is plain from its single card; the count only
 +                // earns its place when there are several.
 +                visible: (page.app?.toplevels?.length ?? 0) > 1
@@ -185,7 +188,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b451
  
                          ScreencopyView {
                              id: screencopyView
-@@ -673,6 +679,48 @@ PopupWindow {
+@@ -673,6 +682,48 @@ PopupWindow {
                              }
                          }
  
@@ -234,7 +237,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b451
                          // Rounds the live frame with four corner pieces in the
                          // card's colour instead of re-rendering it offscreen
                          // through a mask on every captured frame.
-@@ -682,6 +730,36 @@ PopupWindow {
+@@ -682,6 +733,36 @@ PopupWindow {
                              radius: Appearance.rounding.small
                              color: popupBackground.color
                          }
