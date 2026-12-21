@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 18:05:08 +0530
-Subject: [PATCH] design: a dock app icon without a plate is 33px in its 39px
+Subject: [PATCH] design: a dock app icon without a plate is 35px in its 39px
  button
 
-- Appearance.sizes.dockIconSize: 0.85 of the button, the owner's pick
+- Appearance.sizes.dockIconSize: 0.9 of the button, the owner's pick
 - DockIcon.bareSize; the ii dock's app icons and drag ghost use it
 - adaptive plates, shape-masked icons and the pin/apps plates keep their size
 ---
@@ -15,16 +15,16 @@ Subject: [PATCH] design: a dock app icon without a plate is 33px in its 39px
  4 files changed, 11 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index c47efcd626fd3421c72494566e321a05a7069158..6c61cc1ccd779a5be760da82cbe3478355675623 100755
+index c47efcd626fd3421c72494566e321a05a7069158..2b9e6183df2849f03f81a19ae8b5a4b1ea303a32 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 @@ -1203,6 +1203,9 @@ Singleton {
          property real wallpaperSelectorItemMargins: 8
          property real wallpaperSelectorItemPadding: 6
          property int dockButtonSize: Math.round((Config.options?.dock.height ?? 60) * 0.85)
-+        // An app icon with no plate behind it sits inside its button: 33px in
++        // An app icon with no plate behind it sits inside its button: 35px in
 +        // legacy ii-ren's 39px button (height 46), the owner's pick (2026-12-21).
-+        property int dockIconSize: Math.round(dockButtonSize * 0.85)
++        property int dockIconSize: Math.round(dockButtonSize * 0.9)
      }
  
      syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"

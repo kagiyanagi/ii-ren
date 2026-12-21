@@ -87,5 +87,5 @@ features/the-pin-button-s-icon-and-shape-are-yours-to-pick-as-the-ove.patch
 design/the-dock-s-spacing-is-legacy-ii-ren-s.patch
 design/the-dock-s-pin-and-apps-buttons-are-legacy-ii-ren-s.patch
 design/monochrome-dock-icons-are-legacy-ii-ren-s-light-tint.patch
-design/a-dock-app-icon-without-a-plate-is-33px-in-its-39px-button.patch
+design/a-dock-app-icon-without-a-plate-is-35px-in-its-39px-button.patch
 fixes/a-newly-pinned-dock-app-joins-the-pinned-ones-not-the-open-o.patch
