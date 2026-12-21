@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:48:56 +0530
+Subject: [PATCH] design: a dragged slider shows the grabbing cursor
+
+- DragCursorArea: a closed hand laid over a drag in progress, taking no input
+- Styled/StyledVertical/W sliders show it while pressed, past the track too,
+  so the quick panel tiles' pointing hand no longer shows through mid-drag
+- Hand-rolled sliders and scrubbers (device/app volume rows, Buds states,
+  hue bar, EasyEffects and preset carousel scrubbers) close their hand too
+---
+ .../quickToggleDialogs/volumeMixer/VolumeDialogContent.qml | 5 +++--
+ .../quickshell/ii/modules/common/widgets/StyledSlider.qml  | 7 +++++++
+ .../ii/modules/common/widgets/StyledVerticalSlider.qml     | 7 +++++++
+ .../modules/common/widgets/bluetooth/MultiStateSlider.qml  | 2 +-
+ .../ii/modules/ii/easyEffects/tabs/EffectSheet.qml         | 2 +-
+ .../ii/modules/ii/editMode/EditPresetCarousel.qml          | 2 +-
+ .../modules/settings/configs/colors/ColorsSchemeEditor.qml | 2 +-
+ .../.config/quickshell/ii/modules/waffle/looks/WSlider.qml | 6 ++++++
+ 8 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index e009dfaacfa4a2c692d94d6cf82cdff42885be5e..495242767e44c043b412207c49f96f4194218bad 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -524,7 +524,8 @@ StyledFlickable {
+                 id: mainMouseArea
+                 anchors.fill: parent
+                 hoverEnabled: true
+-                cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : Qt.PointingHandCursor
++                cursorShape: devEntry.isBlocked ? Qt.ArrowCursor
++                    : devEntry.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                 enabled: !devEntry.isBlocked
+ 
+                 property bool wasActiveOnPress: false
+@@ -870,7 +871,7 @@ StyledFlickable {
+                 anchors.fill: parent
+                 z: -1
+                 hoverEnabled: true
+-                cursorShape: Qt.PointingHandCursor
++                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+ 
+                 onPressed: mouse => {
+                     root.interactive = false;
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
+index 9d8da92f57cefffba9cc7d737a2d733bc26c5596..1cfffd400756226e672fb010f9905fccbb42fed3 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
+@@ -116,6 +116,13 @@ Slider {
+         cursorShape: root.pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor 
+     }
+ 
++    // The grab holds for the whole drag: past the track, and over a caller's own
++    // cursor area (the quick panel tiles lay a pointing hand over theirs).
++    DragCursorArea {
++        active: root.pressed
++        anchors.margins: -Math.max(root.width, root.height)
++    }
++
+     background: Item {
+         id: background
+         anchors.verticalCenter: parent?.verticalCenter
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledVerticalSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledVerticalSlider.qml
+index 1ba8cb218e0a75a867eca1bd305def2ae80ae4a8..2d56ac61bc7d13743f8190e5e27a050f41fe1de0 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledVerticalSlider.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledVerticalSlider.qml
+@@ -99,6 +99,13 @@ Slider {
+         cursorShape: root.pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor 
+     }
+ 
++    // The grab holds for the whole drag: past the track, and over a caller's own
++    // cursor area (the quick panel tiles lay a pointing hand over theirs).
++    DragCursorArea {
++        active: root.pressed
++        anchors.margins: -Math.max(root.width, root.height)
++    }
++
+     background: Item {
+         id: background
+         anchors.verticalCenter: parent.verticalCenter
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/bluetooth/MultiStateSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/bluetooth/MultiStateSlider.qml
+index fc7288e4224ee373681b07149c08ed2fe2040968..31ae77c78254a66e4107a8da766c6ceda4a57091 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/bluetooth/MultiStateSlider.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/bluetooth/MultiStateSlider.qml
+@@ -147,7 +147,7 @@ Item {
+         id: dragArea
+         anchors.fill: parent
+         hoverEnabled: true
+-        cursorShape: Qt.PointingHandCursor
++        cursorShape: root.isDraggingKnob ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+ 
+         property real startMouseX: 0
+         property real startKnobX: 0
+diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
+index a609b424e07528d18219a148b6d95372dd02b132..42124abdd45f61fd147fb67f747de86dd863fbb8 100644
+--- a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
+@@ -399,7 +399,7 @@ EasyEffectsSheet {
+                     anchors.topMargin: -EasyEffectsStyle.gapSmall
+                     anchors.bottomMargin: -EasyEffectsStyle.gapSmall
+                     preventStealing: true
+-                    cursorShape: Qt.PointingHandCursor
++                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                     onPressed: mouse => follow(mouse.x)
+                     onPositionChanged: mouse => follow(mouse.x)
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
+index 6246dd2fce3514521377c748e3a74fbededa700e..5ba201d0a66aee54ec69d4e9c80f65cdc306c0ac 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
+@@ -245,7 +245,7 @@ Item {
+ 
+         HoverHandler {
+             id: scrubHover
+-            cursorShape: Qt.PointingHandCursor
++            cursorShape: scrub.pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+         }
+         MouseArea {
+             id: scrub
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsSchemeEditor.qml b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsSchemeEditor.qml
+index 1aea763dd67a91e7e9996ec536459d13d968c99d..9557bfbba0c43da599aea45d876f1b0fba0e4649 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsSchemeEditor.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsSchemeEditor.qml
+@@ -300,7 +300,7 @@ ColumnLayout {
+                         id: hueArea
+                         anchors.fill: parent
+                         anchors.margins: -6
+-                        cursorShape: Qt.PointingHandCursor
++                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                         preventStealing: true
+                         function pick(mouse) {
+                             root.editing = true;
+diff --git a/dots/.config/quickshell/ii/modules/waffle/looks/WSlider.qml b/dots/.config/quickshell/ii/modules/waffle/looks/WSlider.qml
+index 0cb65c327bc49ebde34d50f72766790fcdd82501..6439f92fe8a1724fa0723c70fc9df0d928cad85d 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/looks/WSlider.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/looks/WSlider.qml
+@@ -69,6 +69,12 @@ Slider {
+         }
+     }
+ 
++    // Past the track too, so the grab holds for the whole drag
++    DragCursorArea {
++        active: root.pressed
++        anchors.margins: -Math.max(root.width, root.height)
++    }
++
+     handle: Circle {
+         id: handle
+         anchors.verticalCenter: parent.verticalCenter

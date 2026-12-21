@@ -110,3 +110,4 @@ design/the-context-menus-preview-shows-the-desktop-menu-s-look.patch
 design/dock-icons-squish-and-spring-back-on-click-as-legacy-ii-ren.patch
 design/a-dragged-dock-app-shows-the-grabbing-cursor.patch
 fixes/the-dock-s-media-widget-opens-its-popup-at-the-dock-not-the.patch
+design/a-dragged-slider-shows-the-grabbing-cursor.patch
