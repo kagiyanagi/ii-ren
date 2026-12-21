@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 07:08:08 +0530
+Subject: [PATCH] design: every loading bar is the wavy one
+
+---
+ .../tailscale/TailscaleDialogContent.qml                   | 7 +++++--
+ .../common/quickToggleDialogs/vpn/VpnDialogContent.qml     | 7 +++++--
+ .../quickToggleDialogs/wifiNetworks/WifiDialogContent.qml  | 1 -
+ .../common/widgets/StyledIndeterminateProgressBar.qml      | 5 +++--
+ .../ii/wallpaperSelector/WallpaperSelectorContent.qml      | 5 +++--
+ .../ii/modules/waffle/looks/WIndeterminateProgressBar.qml  | 1 +
+ 6 files changed, 17 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
+index 615715a27dc83a2fcc0ff99d8a61deb9518732b3..62f2c84a60af35b4be4b0b23f11bac7a4f527d66 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/tailscale/TailscaleDialogContent.qml
+@@ -71,8 +71,10 @@ StyledFlickable {
+         readonly property bool shown: TailscaleService.loading || TailscaleService.netcheckLoading
+         anchors.left: mainLayout.left
+         anchors.right: mainLayout.right
++        anchors.leftMargin: 8
++        anchors.rightMargin: 8
+         anchors.top: parent.top
+-        height: valueBarHeight
++        height: waveHeight
+         property QtObject fadeSpec: Appearance.animation.elementMoveFast
+         opacity: {
+             busyBar.fadeSpec = busyBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
+@@ -93,7 +95,8 @@ StyledFlickable {
+         width: root.width
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.top: parent.top
+-        anchors.topMargin: 4
++        // Clear of the busy bar's whole strip, wave included, with room under it.
++        anchors.topMargin: busyBar.height + 8
+         spacing: 12
+ 
+         Item {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
+index ac2bf7fbd3cb70062394019b170132569173f87f..4a08dad651708354d290a438ca7864b420e87d6a 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/vpn/VpnDialogContent.qml
+@@ -75,8 +75,10 @@ StyledFlickable {
+         readonly property bool shown: VpnService.loading
+         anchors.left: mainLayout.left
+         anchors.right: mainLayout.right
++        anchors.leftMargin: 8
++        anchors.rightMargin: 8
+         anchors.top: parent.top
+-        height: valueBarHeight
++        height: waveHeight
+         property QtObject fadeSpec: Appearance.animation.elementMoveFast
+         opacity: {
+             busyBar.fadeSpec = busyBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
+@@ -97,7 +99,8 @@ StyledFlickable {
+         width: root.width
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.top: parent.top
+-        anchors.topMargin: 4
++        // Clear of the busy bar's whole strip, wave included, with room under it.
++        anchors.topMargin: busyBar.height + 8
+         spacing: 12
+ 
+         Item {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+index cdf5729903c6d144736c87b8bb2d960d4fb1df3d..449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+@@ -108,7 +108,6 @@ StyledFlickable {
+     StyledIndeterminateProgressBar {
+         id: scanBar
+         readonly property bool shown: Network.wifiScanning
+-        wavy: true
+         anchors.left: mainLayout.left
+         anchors.right: mainLayout.right
+         anchors.leftMargin: 8
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
+index 77240a5be2cf4fe40eff366150060c2cdf73afbc..2017e7c2d1e0739bdb2e297115a0d1a2ef6a30ef 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
+@@ -32,8 +32,9 @@ ProgressBar {
+     property color trackColor: Appearance?.m3colors.m3secondaryContainer ?? "#F1D3F9"
+ 
+     // M3 Expressive's wavy form, Compose `LinearWavyProgressIndicator`: the segments
+-    // are waves and the track breaks around them. Opt-in; flat is the default.
+-    property bool wavy: false
++    // are waves and the track breaks around them. Every loading bar's, unless flat
++    // is asked for.
++    property bool wavy: true
+     // LinearProgressIndicatorTokens: LargeHeight, ActiveWaveAmplitude,
+     // IndeterminateActiveWaveWavelength (drifting one a second), TrackActiveSpace.
+     readonly property real waveHeight: 10
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+index ead3fb5fde5b0f174992829dfd743c4e0f16c706..9a050aa2c6b5c1bcf75e195ba0fc60c40c56b415 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+@@ -1411,13 +1411,14 @@ function moveToTrashFile(modelData) {
+                     StyledProgressBar {
+                         visible: wallpaperSelectorContent.colorCacheProgress > 0 && wallpaperSelectorContent.colorCacheProgress < 1
+                         value: wallpaperSelectorContent.colorCacheProgress
+-                        anchors.fill: indeterminateProgressBar
++                        // Its own 4px, centred on the wavy bar's taller strip.
++                        anchors { left: indeterminateProgressBar.left; right: indeterminateProgressBar.right; verticalCenter: indeterminateProgressBar.verticalCenter }
+                     }
+ 
+                     StyledProgressBar {
+                         visible: Wallpapers.thumbnailGenerationRunning && value > 0
+                         value: Wallpapers.thumbnailGenerationProgress
+-                        anchors.fill: indeterminateProgressBar
++                        anchors { left: indeterminateProgressBar.left; right: indeterminateProgressBar.right; verticalCenter: indeterminateProgressBar.verticalCenter }
+                     }
+ 
+                     Item {
+diff --git a/dots/.config/quickshell/ii/modules/waffle/looks/WIndeterminateProgressBar.qml b/dots/.config/quickshell/ii/modules/waffle/looks/WIndeterminateProgressBar.qml
+index f1618be83abc2b6677fc49c4a11eb321e7d8bdac..4edfe679f3bba6bd32da2b9381e719371f32e5e6 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/looks/WIndeterminateProgressBar.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/looks/WIndeterminateProgressBar.qml
+@@ -10,6 +10,7 @@ import qs.modules.waffle.looks
+ StyledIndeterminateProgressBar {
+     id: progressBar
+     implicitHeight: 3
++    wavy: false // Windows' bar is flat
+     background: null
+     layer.enabled: true
+     layer.effect: OpacityMask {
