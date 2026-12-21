@@ -72,3 +72,4 @@ features/the-dns-tile-and-its-dialog-are-legacy-ii-ren-s.patch
 features/the-location-tile-and-its-dialog-are-legacy-ii-ren-s.patch
 design/the-wi-fi-dialog-s-scan-bar-is-material-s-wavy-one-with-room.patch
 design/every-loading-bar-is-the-wavy-one.patch
+features/ctrl-r-and-pull-to-refresh-in-the-wi-fi-bluetooth-and-locals.patch

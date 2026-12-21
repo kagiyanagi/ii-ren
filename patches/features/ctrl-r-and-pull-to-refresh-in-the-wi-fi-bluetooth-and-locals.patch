@@ -1,0 +1,239 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 07:26:09 +0530
+Subject: [PATCH] features: Ctrl+R and pull to refresh in the Wi-Fi, Bluetooth
+ and LocalSend lists
+
+- PullToRefresh: Compose's PullToRefreshBox with the Expressive loading indicator
+- Drag or two-finger scroll down at the top; the list holds still, the shape forms
+- Released past 80 it refreshes and holds there loading; the scan bar stands down
+- Ctrl+R in any dialog asks for the same refresh (WindowDialog.refreshRequested)
+---
+ .../bluetoothDevices/BluetoothDialog.qml      | 34 +++++++++++++++++++
+ .../localSend/LocalSendDialog.qml             | 15 ++++++--
+ .../wifiNetworks/WifiDialog.qml               |  3 ++
+ .../wifiNetworks/WifiDialogContent.qml        | 15 ++++++--
+ .../common/widgets/StyledFlickable.qml        | 24 +++++++++++--
+ .../modules/common/widgets/WindowDialog.qml   |  5 +++
+ 6 files changed, 89 insertions(+), 7 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+index db6f1a96921661b8ab033c8275d84942e23386fc..c050cf87b4519b86c1272d6d07e3fc128be9e1f6 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+@@ -146,12 +146,36 @@ WindowDialog {
+ 
+     function cleanupAfterClose() {
+         root._scanWhenEnabled = false;
++        root.restartPending = false;
+         BluetoothStatus.stopDiscovery();
+         root.syncListsImmediately();
+     }
+ 
+     property bool _scanWhenEnabled: false
+ 
++    // A refresh restarts discovery, starting again only once BlueZ has confirmed the
++    // stop: a StartDiscovery sent while it is still stopping is refused.
++    property bool restartPending: false
++    function restartDiscovery(): void {
++        const adapter = Bluetooth.defaultAdapter;
++        if (!adapter?.enabled || root.restartPending)
++            return;
++        root.restartPending = true;
++        adapter.discovering = !adapter.discovering;
++    }
++    Connections {
++        target: Bluetooth.defaultAdapter
++        function onDiscoveringChanged() {
++            if (!root.restartPending)
++                return;
++            if (Bluetooth.defaultAdapter.discovering)
++                root.restartPending = false;
++            else
++                Bluetooth.defaultAdapter.discovering = true;
++        }
++    }
++    onRefreshRequested: pull.trigger()
++
+     Connections {
+         target: BluetoothStatus
+         function onEnabledChanged() {
+@@ -210,6 +234,16 @@ WindowDialog {
+         contentHeight: scrollContent.implicitHeight
+         clip: true
+ 
++        // Pulled down (or Ctrl+R) to search again
++        pullToRefresh: pull
++        PullToRefresh {
++            id: pull
++            flickable: scrollArea
++            enabled: Bluetooth.defaultAdapter?.enabled ?? false
++            refreshing: root.restartPending
++            onRefresh: root.restartDiscovery()
++        }
++
+         layer.enabled: true
+         layer.effect: OpacityMask {
+             maskSource: Item {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
+index 17191abc24a93fb579099c3c25141d7f71f6c4b5..928a5931f399b66150e8e24617262bae5383ad6e 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/localSend/LocalSendDialog.qml
+@@ -21,6 +21,7 @@ WindowDialog {
+     Component.onDestruction: {
+         LocalSend.stopScanning()
+     }
++    onRefreshRequested: pull.trigger()
+ 
+     // Header Row (Compact but clean)
+     RowLayout {
+@@ -71,15 +72,25 @@ WindowDialog {
+         contentHeight: scrollContent.implicitHeight
+         clip: true
+ 
++        // Pulled down (or Ctrl+R) to scan the network again
++        pullToRefresh: pull
++        PullToRefresh {
++            id: pull
++            flickable: scrollArea
++            enabled: LocalSend.available
++            refreshing: LocalSend.scanning
++            onRefresh: LocalSend.startScanning()
++        }
++
+         ColumnLayout {
+             id: scrollContent
+             width: parent.width
+             spacing: 24 // Highly spacious vertical layout
+ 
+-            // Progress bar when scanning
++            // Progress bar when scanning, unless the pull's indicator shows that scan
+             StyledProgressBar {
+                 indeterminate: true
+-                visible: LocalSend.scanning
++                visible: LocalSend.scanning && !pull.active
+                 Layout.fillWidth: true
+                 Layout.topMargin: -8
+                 Layout.bottomMargin: -8
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+index bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d..83b01ca3d506633a9cff72623e2c4a7fa10b739c 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+@@ -60,8 +60,11 @@ WindowDialog {
+         }
+     }
+ 
++    onRefreshRequested: wifiContent.pullToRefresh.trigger()
++
+     // ── Content (scrollable) ──────────────────────────────
+     WifiDialogContent {
++        id: wifiContent
+         Layout.fillWidth: true
+         Layout.fillHeight: true
+         Layout.topMargin: -4
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+index 449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc..4e45e57c772c945e691727993f54277dd83e0952 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
+@@ -103,11 +103,22 @@ StyledFlickable {
+         }
+     }
+ 
++    // Pulled down (or Ctrl+R) for a scan now
++    pullToRefresh: pull
++    PullToRefresh {
++        id: pull
++        flickable: root
++        enabled: !root.wifiOff
++        refreshing: Network.wifiScanning
++        onRefresh: Network.rescanWifi()
++    }
++
+     // A scan runs every few seconds: the bar fades in the layout's top margin instead
+-    // of pushing the whole list down and back each time.
++    // of pushing the whole list down and back each time. One the pull asked for is its
++    // indicator's to show.
+     StyledIndeterminateProgressBar {
+         id: scanBar
+-        readonly property bool shown: Network.wifiScanning
++        readonly property bool shown: Network.wifiScanning && !pull.active
+         anchors.left: mainLayout.left
+         anchors.right: mainLayout.right
+         anchors.leftMargin: 8
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
+index 192d2b857b43ed173df41f13a5d4c1ce295e99e2..cf0eccf7ff463cd742ef75012d9c993b65b76558 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
+@@ -23,6 +23,9 @@ Flickable {
+     property real scrollTargetY: 0
+     // Touchpad: the content follows the fingers and glides on after they lift
+     TouchpadKinetic { id: kinetic; flickable: root }
++    // A PullToRefresh on this: touchpad steps go to it first, and it may pull with
++    // nothing to scroll
++    property var pullToRefresh: null
+ 
+     readonly property real minY: root.originY - root.topMargin
+     readonly property real maxY: Math.max(minY, root.originY + root.contentHeight - root.height + root.bottomMargin)
+@@ -84,6 +87,10 @@ Flickable {
+ 
+         if (!ScrollWheel.isNotch(angle, root, wheelEvent.phase)) {
+             const px = ScrollWheel.touchpadStep(angle, wheelEvent.pixelDelta.y, root);
++            if (root.pullToRefresh?.takeTouchpad(px, wheelEvent.phase, kinetic.target)) {
++                wheelEvent.accepted = true;
++                return;
++            }
+             // The lift (ScrollEnd) carries no delta: no step to show
+             if (px !== 0)
+                 root.wheelScrolled(px, false);
+@@ -122,7 +129,9 @@ Flickable {
+             targetY = root.maxY + newOvershoot;
+         }
+ 
+-        if (!root.bounceEffectsEnabled) {
++        // A pull to refresh holds the content still at the top (it reads back clamped, so
++        // an overshoot there would never rebound): nothing to bounce past it.
++        if (!root.bounceEffectsEnabled || (rawTarget < root.minY && (root.pullToRefresh?.enabled ?? false))) {
+             // No rubber-banding: clamp hard to the bounds, no rebound.
+             targetY = Math.max(root.minY, Math.min(root.maxY, rawTarget));
+             isOvershooting = false;
+@@ -143,9 +152,18 @@ Flickable {
+     // Do not overlay the content with a MouseArea: that would replace every
+     // delegate's pointer cursor with the default arrow while scrolling is on.
+     WheelHandler {
+-        enabled: root.interactive && root.canScrollVertically
++        enabled: root.interactive && (root.canScrollVertically || root.pullToRefresh !== null)
+         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+-        onWheel: wheelEvent => root.scrollByWheel(wheelEvent)
++        onWheel: wheelEvent => {
++            if (root.canScrollVertically) {
++                root.scrollByWheel(wheelEvent);
++                return;
++            }
++            // Nothing to scroll: here for the pull alone, which a mouse wheel can't make
++            const angle = wheelEvent.angleDelta.y;
++            wheelEvent.accepted = !ScrollWheel.isNotch(angle, root, wheelEvent.phase)
++                && root.pullToRefresh.takeTouchpad(ScrollWheel.touchpadStep(angle, wheelEvent.pixelDelta.y, root), wheelEvent.phase, root.minY);
++        }
+     }
+ 
+     Behavior on contentY {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+index 004b3df3e1cfcfb664aff1d6beb7a1d4982ac5be..38b55194aa4737b44ca1d7669a1aeccea3d65748 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+@@ -84,10 +84,15 @@ Rectangle {
+     }
+ 
+     signal dismiss()
++    // Ctrl+R: a dialog with a list to reload handles it, the rest ignore it
++    signal refreshRequested()
+     Keys.onPressed: (event) => {
+         if (event.key === Qt.Key_Escape) {
+             root.dismiss();
+             event.accepted = true;
++        } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
++            root.refreshRequested();
++            event.accepted = true;
+         }
+     }
+ 
