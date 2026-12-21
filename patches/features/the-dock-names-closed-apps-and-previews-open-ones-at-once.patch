@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:46:25 +0530
+Subject: [PATCH] features: the dock names closed apps and previews open ones
+ at once
+
+- The name pill skips running apps while previews are on
+- Name and Preview are independent chips; both are on by default
+- The search section gains a "Both" choice
+---
+ .../quickshell/ii/modules/common/Config.qml   |  2 +-
+ .../ii/modules/ii/dock/DockAppButton.qml      |  3 +++
+ .../modules/settings/configs/DockConfig.qml   | 19 ++++++++-----------
+ .../configs/sections/DockLookSection.qml      | 11 +++++++----
+ 4 files changed, 19 insertions(+), 16 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 80cdd4dd08745fae2473fcd7082d58ed79b63196..66e0406273f494a59aac7f6aaa273977176905c0 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6149,7 +6149,7 @@ Singleton {
+                 property real hoverRegionHeight: 2
+                 property bool pinnedOnStartup: false
+                 property bool enablePreview: true
+-                property bool enableAppTooltip: false
++                property bool enableAppTooltip: true
+                 property bool hoverToReveal: true
+                 property bool blockHoverInFullscreen: true
+                 property bool enableMediaWidget: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+index 7d7d4f827c806c086aa0d469b7363008e584f6cd..1f789c8d8205ac062f5fd16f27d75687447b8711 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+@@ -392,7 +392,10 @@ DockButton {
+         sourceComponent: DockTooltip {
+             parentItem: root
+             text: root.desktopEntry?.name ?? (root.appToplevel?.appId ?? "")
++            // A running app is named by the preview's header, which opens in
++            // the same place; Edit Mode has no preview, so it names them all.
+             showTooltip: tooltipLoader.tooltipsEnabled && tooltipLoader.hovered
++                && !(root.appIsRunning && Config.options.dock.enablePreview && !GlobalStates.editMode)
+         }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
+index bd4adffbe0d5ba46996a5642b3db127a2bd99bef..675bb199caac1c2adc53dbc22dd7f3dbc778b58e 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
+@@ -446,27 +446,27 @@ Item {
+                         symbol: "preview"
+                         shapeOn: MaterialShape.Shape.Flower
+                         title: Translation.tr("On hover")
+-                        summary: dockConfigRoot.dock.enablePreview ? Translation.tr("Window previews over running apps")
++                        // Two independent chips: with both, a closed app shows
++                        // its name and an open one its windows.
++                        summary: dockConfigRoot.dock.enablePreview && dockConfigRoot.dock.enableAppTooltip ? Translation.tr("Names, and window previews over running apps")
++                            : dockConfigRoot.dock.enablePreview ? Translation.tr("Window previews over running apps")
+                             : dockConfigRoot.dock.enableAppTooltip ? Translation.tr("The app's name over its icon")
+                             : Translation.tr("Nothing opens over the icons")
+                         checked: dockConfigRoot.dock.enablePreview || dockConfigRoot.dock.enableAppTooltip
+                         onToggled: value => {
+                             Config.options.dock.enablePreview = value;
+-                            Config.options.dock.enableAppTooltip = false;
++                            Config.options.dock.enableAppTooltip = value;
+                         }
+ 
+                         ColorsChip {
+                             enabled: hoverTile.checked
+                             label: Translation.tr("Name")
+                             symbol: "subtitles"
+-                            chosen: dockConfigRoot.dock.enableAppTooltip && !dockConfigRoot.dock.enablePreview
++                            chosen: dockConfigRoot.dock.enableAppTooltip
+                             colContent: hoverTile.colContent
+                             colChosen: Appearance.colors.colPrimary
+                             colOnChosen: Appearance.colors.colOnPrimary
+-                            onClicked: {
+-                                Config.options.dock.enablePreview = false;
+-                                Config.options.dock.enableAppTooltip = true;
+-                            }
++                            onClicked: Config.options.dock.enableAppTooltip = !Config.options.dock.enableAppTooltip
+                         }
+                         ColorsChip {
+                             enabled: hoverTile.checked
+@@ -476,10 +476,7 @@ Item {
+                             colContent: hoverTile.colContent
+                             colChosen: Appearance.colors.colPrimary
+                             colOnChosen: Appearance.colors.colOnPrimary
+-                            onClicked: {
+-                                Config.options.dock.enablePreview = true;
+-                                Config.options.dock.enableAppTooltip = false;
+-                            }
++                            onClicked: Config.options.dock.enablePreview = !Config.options.dock.enablePreview
+                         }
+                     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/DockLookSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/DockLookSection.qml
+index 272af109210b4d1c401ca5da68edc4fa2bff97d7..696b755d48fd783788139357d3e2b59ef67548b8 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/DockLookSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/DockLookSection.qml
+@@ -98,15 +98,18 @@ ColumnLayout {
+             title: Translation.tr("Hover content")
+             icon: "touch_app"
+             ConfigSelectionArray {
+-                currentValue: Config.options.dock.enablePreview ? "preview" : (Config.options.dock.enableAppTooltip ? "tooltip" : "none")
++                currentValue: Config.options.dock.enablePreview
++                    ? (Config.options.dock.enableAppTooltip ? "both" : "preview")
++                    : (Config.options.dock.enableAppTooltip ? "tooltip" : "none")
+                 onSelected: newValue => {
+-                    Config.options.dock.enablePreview = (newValue === "preview");
+-                    Config.options.dock.enableAppTooltip = (newValue === "tooltip");
++                    Config.options.dock.enablePreview = (newValue === "preview" || newValue === "both");
++                    Config.options.dock.enableAppTooltip = (newValue === "tooltip" || newValue === "both");
+                 }
+                 options: [
+                     { displayName: Translation.tr("None"), icon: "block", value: "none" },
+                     { displayName: Translation.tr("App Name"), icon: "subtitles", value: "tooltip" },
+-                    { displayName: Translation.tr("Window Preview"), icon: "preview", value: "preview" }
++                    { displayName: Translation.tr("Window Preview"), icon: "preview", value: "preview" },
++                    { displayName: Translation.tr("Both"), icon: "select_all", value: "both" }
+                 ]
+             }
+         }

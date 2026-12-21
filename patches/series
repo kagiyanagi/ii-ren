@@ -92,3 +92,5 @@ fixes/a-newly-pinned-dock-app-joins-the-pinned-ones-not-the-open-o.patch
 design/dock-app-icons-cast-a-soft-shadow.patch
 features/the-dock-icon-shadow-can-be-turned-off-or-made-stronger.patch
 design/the-dock-s-apps-glyph-is-the-pin-s-size.patch
+design/the-dock-s-hover-pill-and-window-preview-take-the-legacy-loo.patch
+features/the-dock-names-closed-apps-and-previews-open-ones-at-once.patch

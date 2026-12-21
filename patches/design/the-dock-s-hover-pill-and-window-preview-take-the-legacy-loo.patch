@@ -1,0 +1,339 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:46:25 +0530
+Subject: [PATCH] design: the dock's hover pill and window preview take the
+ legacy look
+
+- Name pill: full round, semi-bold, 16/8 padding, the preview's shadow
+- Preview card: the app's name and window count head it
+- Each window's title rides on its shot under a scrim; close shows on hover
+- Slots take the screen's shape, so a full window fills its card
+---
+ .../ii/dock/widgets/DockPreviewPopup.qml      | 200 ++++++++++++------
+ .../ii/dock/widgets/DockTooltipHost.qml       |  18 +-
+ 2 files changed, 154 insertions(+), 64 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+index 7834323643e70f127a4e7326fc2dac2988fc1083..5d6d2abd1eaad2e1576dbecb0303b4512396e9dc 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+@@ -5,6 +5,7 @@ import Quickshell
+ import Quickshell.Wayland
+ import Quickshell.Widgets
+ import qs
++import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+@@ -35,6 +36,14 @@ PopupWindow {
+         return Math.max(1, Math.floor((availableSpace + spacing) / (previewSize + spacing)))
+     }
+ 
++    // Slots take the screen's shape, so a full-size window fills its card
++    // instead of sitting in bars of empty card above and below.
++    readonly property real slotHeight: {
++        const scr = dockWindow?.screen;
++        const fit = scr && scr.width > 0 ? Math.round(dockRoot.maxWindowPreviewWidth * scr.height / scr.width) : dockRoot.maxWindowPreviewHeight;
++        return Math.min(dockRoot.maxWindowPreviewHeight, fit);
++    }
++
+     property bool show: false
+     readonly property bool shouldShow:
+         !dockRoot.dragging &&
+@@ -547,7 +556,7 @@ PopupWindow {
+     // One row of window previews for one app. Pages are centred in the card
+     // so the crossfade between two rows of different widths stays centred
+     // while the card's width eases between them.
+-    component PreviewPage: GridLayout {
++    component PreviewPage: ColumnLayout {
+         id: page
+         property var app: null
+         property bool isFront: false
+@@ -578,78 +587,75 @@ PopupWindow {
+         // renderer skips a transparent subtree, so it costs no drawing.
+         visible: page.app !== null
+         opacity: page.isFront ? 1 : 0
+-        flow: isVertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+-        columnSpacing: 6
+-        rowSpacing: 6
+-
+-        Repeater {
+-            id: windowRepeater
+-            model: ScriptModel { values: page.windows }
+-            onCountChanged: page.updateReady()
+-
+-            delegate: RippleButton {
+-                id: windowButton
+-                required property var modelData
+-                readonly property bool frameReady: screencopyView.hasContent
+-                onFrameReadyChanged: page.updateReady()
+-                padding: 0
+-                enabled: page.isFront
+-
+-                onClicked: {
+-                    modelData?.activate()
+-                    dockRoot.buttonHovered = false
+-                    dockRoot.lastHoveredButton = null
++        spacing: 4
++
++        // The one place a running app is named: the cards below carry window
++        // titles. Takes the old per-card title bar's height, so the popup's
++        // fixed allowance still fits.
++        RowLayout {
++            Layout.fillWidth: true
++            Layout.leftMargin: 4
++            Layout.preferredHeight: dockRoot.windowControlsHeight - page.spacing
++            spacing: 6
++
++            StyledText {
++                Layout.fillWidth: true
++                Layout.maximumWidth: implicitWidth
++                text: {
++                    const id = page.app?.appId ?? "";
++                    return TaskbarApps.getCachedDesktopEntry(id)?.name || id;
+                 }
+-                middleClickAction: () => modelData?.close()
+-
+-                contentItem: ColumnLayout {
+-                    ButtonGroup {
+-                        contentWidth: parent.width - anchors.margins * 2
+-
+-                        WrapperRectangle {
+-                            Layout.fillWidth: true
+-                            color: ColorUtils.transparentize(Appearance.colors.colSurfaceContainer)
+-                            radius: Appearance.rounding.small
+-                            margin: 5
+-
+-                            StyledText {
+-                                Layout.fillWidth: true
+-                                font.pixelSize: Appearance.font.pixelSize.small
+-                                text: windowButton.modelData?.title ?? ""
+-                                elide: Text.ElideRight
+-                                color: Appearance.m3colors.m3onSurface
+-                            }
+-                        }
+-
+-                        RippleButton {
+-                            id: closeButton
+-                            colBackground: ColorUtils.transparentize(Appearance.colors.colSurfaceContainer)
+-                            implicitWidth: dockRoot.windowControlsHeight
+-                            implicitHeight: dockRoot.windowControlsHeight
+-                            buttonRadius: Appearance.rounding.full
++                font.pixelSize: Appearance.font.pixelSize.normal
++                font.weight: Font.DemiBold
++                color: Appearance.m3colors.m3onSurface
++                elide: Text.ElideRight
++            }
++            StyledText {
++                // One window is plain from its single card; the count only
++                // earns its place when there are several.
++                visible: (page.app?.toplevels?.length ?? 0) > 1
++                text: "\u00b7 " + Translation.tr("%1 windows").arg(page.app?.toplevels?.length ?? 0)
++                font.pixelSize: Appearance.font.pixelSize.small
++                color: Appearance.colors.colSubtext
++            }
++            Item { Layout.fillWidth: true }
++        }
+ 
+-                            contentItem: MaterialSymbol {
+-                                anchors.centerIn: parent
+-                                text: "close"
+-                                iconSize: Appearance.font.pixelSize.normal
+-                                color: Appearance.m3colors.m3onSurface
+-                            }
+-                            onClicked: windowButton.modelData?.close()
+-                        }
++        GridLayout {
++            flow: isVertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
++            columnSpacing: 6
++            rowSpacing: 6
++
++            Repeater {
++                id: windowRepeater
++                model: ScriptModel { values: page.windows }
++                onCountChanged: page.updateReady()
++
++                delegate: RippleButton {
++                    id: windowButton
++                    required property var modelData
++                    readonly property bool frameReady: screencopyView.hasContent
++                    onFrameReadyChanged: page.updateReady()
++                    padding: 0
++                    enabled: page.isFront
++
++                    onClicked: {
++                        modelData?.activate()
++                        dockRoot.buttonHovered = false
++                        dockRoot.lastHoveredButton = null
+                     }
++                    middleClickAction: () => modelData?.close()
+ 
+                     // Fixed geometry, never the captured frame's: the first
+                     // frame arrives later (or never, for a window the
+                     // compositor refuses to export), and a popup that resizes
+                     // to chase it keeps resizing its surface under the cursor
+                     // while the dock magnifies.
+-                    Item {
++                    contentItem: Item {
+                         id: previewSlot
+                         objectName: "previewSlot"
+-                        Layout.fillWidth: true
+-                        Layout.fillHeight: true
+                         implicitWidth: dockRoot.maxWindowPreviewWidth
+-                        implicitHeight: dockRoot.maxWindowPreviewHeight
++                        implicitHeight: previewPopup.slotHeight
+ 
+                         ScreencopyView {
+                             id: screencopyView
+@@ -673,6 +679,48 @@ PopupWindow {
+                             }
+                         }
+ 
++                        // Rounds the live frame with four corner pieces in the
++                        // card's colour instead of re-rendering it offscreen
++                        // through a mask on every captured frame.
++                        // The title rides on the shot instead of a bar of its
++                        // own. Its own bottom radii match the shot's, so the
++                        // translucent card needs no second mask for it.
++                        Rectangle {
++                            visible: screencopyView.hasContent
++                            anchors {
++                                left: screencopyView.left
++                                right: screencopyView.right
++                                bottom: screencopyView.bottom
++                            }
++                            height: windowTitle.implicitHeight + 18
++                            bottomLeftRadius: Appearance.rounding.small
++                            bottomRightRadius: Appearance.rounding.small
++                            gradient: Gradient {
++                                GradientStop { position: 0.0; color: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 1) }
++                                GradientStop { position: 0.45; color: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.55) }
++                                GradientStop { position: 1.0; color: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.18) }
++                            }
++
++                            StyledText {
++                                id: windowTitle
++                                anchors {
++                                    left: parent.left
++                                    right: parent.right
++                                    bottom: parent.bottom
++                                    leftMargin: 10
++                                    rightMargin: 10
++                                    bottomMargin: 6
++                                }
++                                font.pixelSize: Appearance.font.pixelSize.small
++                                text: windowButton.modelData?.title ?? ""
++                                elide: Text.ElideRight
++                                // On the shot's own pixels under a black scrim,
++                                // not a themed surface: a themed tint is
++                                // unreadable on half the wallpapers.
++                                color: "#ffffff" // design-ok
++                            }
++                        }
++
+                         // Rounds the live frame with four corner pieces in the
+                         // card's colour instead of re-rendering it offscreen
+                         // through a mask on every captured frame.
+@@ -682,6 +730,36 @@ PopupWindow {
+                             radius: Appearance.rounding.small
+                             color: popupBackground.color
+                         }
++
++                        RippleButton {
++                            id: closeButton
++                            anchors {
++                                right: screencopyView.right
++                                top: screencopyView.top
++                                margins: 6
++                            }
++                            implicitWidth: dockRoot.windowControlsHeight
++                            implicitHeight: dockRoot.windowControlsHeight
++                            padding: 0
++                            buttonRadius: Appearance.rounding.full
++                            colBackground: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.45)
++                            colBackgroundHover: Appearance.colors.colError
++                            // Out of the way until the card is under the pointer.
++                            opacity: windowButton.hovered || closeButton.hovered ? 1 : 0
++                            visible: opacity > 0
++                            Behavior on opacity {
++                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                            }
++
++                            contentItem: MaterialSymbol {
++                                horizontalAlignment: Text.AlignHCenter
++                                verticalAlignment: Text.AlignVCenter
++                                text: "close"
++                                iconSize: Appearance.font.pixelSize.normal
++                                color: "#ffffff" // design-ok: on the scrim, as the title
++                            }
++                            onClicked: windowButton.modelData?.close()
++                        }
+                     }
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTooltipHost.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTooltipHost.qml
+index 338a55f3b526da4f8c340669b355c4e1d1562e27..9bab6dcc3db1ea0c390270752c97166d42b580c6 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTooltipHost.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTooltipHost.qml
+@@ -4,6 +4,7 @@ import Quickshell.Wayland
+ import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
++import qs.modules.common.functions
+ 
+ /**
+  * The dock's one tooltip. Every item used to own a PopupWindow of its own:
+@@ -37,7 +38,7 @@ PopupWindow {
+     readonly property real windowH: host.dockWindow?.height ?? 0
+ 
+     readonly property real gap: 8
+-    readonly property real labelPadH: 12
++    readonly property real labelPadH: 16
+     // The longest label the bubble takes: past it the text ends in an
+     // ellipsis, so the bubble is never drawn wider than the surface.
+     readonly property real maxLabelWidth: 200
+@@ -331,17 +332,26 @@ PopupWindow {
+         objectName: "tooltipStage"
+         anchors.fill: parent
+ 
++    // The same lift as the window preview it hands over to, so the pill and
++    // the card read as one surface family.
++    StyledRectangularShadow {
++        target: bubble
++        scale: bubble.scale
++        transformOrigin: bubble.transformOrigin
++        color: ColorUtils.transparentize(Appearance.m3colors.m3shadow, 0.83)
++    }
++
+     Rectangle {
+         id: bubble
+         objectName: "tooltipBubble"
+         readonly property real padH: host.labelPadH
+-        readonly property real padV: 6
++        readonly property real padV: 8
+         // Eases from the old label's width to the new one's with the swap.
+         readonly property real targetWidth: Math.ceil(Math.min(incomingMetrics.advanceWidth, host.labelRoom)) + bubble.padH * 2
+         readonly property real fromWidth: host.outgoing.length > 0 ? Math.ceil(Math.min(outgoingMetrics.advanceWidth, host.labelRoom)) + bubble.padH * 2 : bubble.targetWidth
+         width: Math.round(bubble.fromWidth + (bubble.targetWidth - bubble.fromWidth) * Math.min(1, host.swapProgress * 1.25))
+         height: Math.ceil(incomingText.implicitHeight) + bubble.padV * 2
+-        radius: Math.min(height / 2, Appearance.rounding.small)
++        radius: Appearance.rounding.full
+         color: Config.options.appearance.transparency.popups ? Appearance.colors.colLayer0 : Appearance.m3colors.m3surfaceContainer
+         visible: host.reveal > 0.001 && host.target !== null
+ 
+@@ -376,6 +386,7 @@ PopupWindow {
+             text: host.label
+             color: Appearance.colors.colOnSurface
+             font.pixelSize: Appearance.font.pixelSize.small
++            font.weight: Font.DemiBold
+             opacity: host.outgoing.length > 0 ? Math.min(1, Math.max(0, host.swapProgress * 1.6 - 0.3)) : 1
+         }
+         // The outgoing one, leaving against the travel.
+@@ -388,6 +399,7 @@ PopupWindow {
+             text: host.outgoing
+             color: Appearance.colors.colOnSurface
+             font.pixelSize: Appearance.font.pixelSize.small
++            font.weight: Font.DemiBold
+             opacity: Math.max(0, 1 - host.swapProgress * 2)
+         }
+     }
