@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 07:43:48 +0530
+Subject: [PATCH] fixes: a dialog opening dismisses the tooltip under it
+
+- A tile that opens its dialog on a press stays hovered under a still pointer
+- Its tooltip then sat on top of the dialog until the pointer moved
+- WindowDialog asks showing tooltips to give way; each comes back on its next hover
+---
+ dots/.config/quickshell/ii/GlobalStates.qml         |  2 ++
+ .../ii/modules/common/widgets/StyledToolTip.qml     | 13 ++++++++++++-
+ .../ii/modules/common/widgets/WindowDialog.qml      |  4 ++++
+ 3 files changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index 60fcd1c3774b0879cead67d5053ee94cb00686d1..ff75fd40a2acb050be31b871cca547da4e4d4475 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -485,6 +485,8 @@ Singleton {
+     // selector. The composer has no way of reaching it otherwise: it is a
+     // Scope in the shell tree, not a singleton.
+     signal snipForAiRequested
++    // A dialog came up: whatever tooltip is showing gives way (StyledToolTip)
++    signal dismissTooltips()
+     property bool sessionOpen: false
+     // The panel-family chooser. Every family loads it, because a family with no way out of
+     // itself is a family the user can be stuck in — and until this existed, the only ways
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
+index 8441b6c5fcd441e0b82f453c56e19177a739a125..85396afcbd57a3d489e6ccc0ac8eda76feff5ace 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
+@@ -25,8 +25,19 @@ ToolTip {
+         return true;
+     }
+ 
++    // Set when a dialog opens over this one's parent; cleared once the pointer leaves it
++    property bool dismissed: false
++    onParentHoveredChanged: if (!root.parentHovered) root.dismissed = false
++    Connections {
++        target: GlobalStates
++        function onDismissTooltips() {
++            // A parent with no hover of its own would never clear it
++            root.dismissed = root.parentHovered && (root.parent?.hovered !== undefined || root.parent?.containsMouse !== undefined);
++        }
++    }
++
+     readonly property bool internalVisibleCondition: Config.options.bar.tooltips.enableTooltips
+-        && ((extraVisibleCondition && root.parentHovered) || alternativeVisibleCondition)
++        && ((extraVisibleCondition && root.parentHovered && !root.dismissed) || alternativeVisibleCondition)
+         && parent?.visible !== false
+         && (!requireOverlay || sidebarOpen)
+     verticalPadding: 6
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+index 38b55194aa4737b44ca1d7669a1aeccea3d65748..baee12a34b78577d5ecc3bd442aea2569e616f70 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/WindowDialog.qml
+@@ -1,3 +1,4 @@
++import qs
+ import QtQuick
+ import QtQuick.Layouts
+ import QtQuick.Effects
+@@ -10,6 +11,9 @@ Rectangle {
+     id: root
+ 
+     property bool show: false
++    // Opened by a press, it leaves its opener hovered under a still pointer, and that
++    // tooltip would sit on top of the dialog
++    onShowChanged: if (root.show) GlobalStates.dismissTooltips()
+     default property alias contentData: contentColumn.data
+     // A page has no rounded card, so its margins (not the card radius) frame the column;
+     // counting the zero radius left every page's cap 24 px short of its content.
