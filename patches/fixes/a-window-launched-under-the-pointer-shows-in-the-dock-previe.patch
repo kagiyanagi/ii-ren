@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 19:19:51 +0530
+Subject: [PATCH] fixes: a window launched under the pointer shows in the dock
+ preview
+
+- A capture started before the window's first frame stayed blank for good
+- Each preview restarts its capture every 250 ms until a frame lands
+---
+ .../modules/ii/dock/widgets/DockPreviewPopup.qml  | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+index 8a99634f80d732f3bcc57fd957e811fb527d2605..28e016f9bfa96ae2f33d420b869eff360527bc55 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+@@ -638,6 +638,19 @@ PopupWindow {
+                     id: windowButton
+                     required property var modelData
+                     readonly property bool frameReady: screencopyView.hasContent
++                    // A window captured before its first frame stays blank for
++                    // good (just launched, still under the pointer); starting
++                    // the capture again picks it up within a frame.
++                    property bool rearming: false
++                    Timer {
++                        interval: 250
++                        repeat: true
++                        running: previewPopup.active && !screencopyView.hasContent && windowButton.modelData !== null
++                        onTriggered: {
++                            windowButton.rearming = true
++                            windowButton.rearming = false
++                        }
++                    }
+                     onFrameReadyChanged: page.updateReady()
+                     padding: 0
+                     enabled: page.isFront
+@@ -663,7 +676,7 @@ PopupWindow {
+                         ScreencopyView {
+                             id: screencopyView
+                             anchors.centerIn: parent
+-                            captureSource: previewPopup.active ? windowButton.modelData : null
++                            captureSource: previewPopup.active && !windowButton.rearming ? windowButton.modelData : null
+                             live: true
+                             paintCursor: true
+                             // Fits the frame inside the slot; it is the

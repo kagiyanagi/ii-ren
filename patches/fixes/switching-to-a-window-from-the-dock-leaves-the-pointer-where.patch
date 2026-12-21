@@ -49,7 +49,7 @@ index e9d51bf0b69531b620060ac99e1658572f1b3452..9dc972f5fb52632452083ca24a15fc09
          }
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 70d4f705e42c78a9b3c4e19452d93a882722c968..bc7c568f8bf949232449a794d72e354229570b46 100755
+index 79c7ef6c813b203d432fa501ec9e080505ba5a29..8a99634f80d732f3bcc57fd957e811fb527d2605 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -643,7 +643,7 @@ PopupWindow {

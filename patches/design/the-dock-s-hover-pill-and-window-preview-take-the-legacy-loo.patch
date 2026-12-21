@@ -9,12 +9,12 @@ Subject: [PATCH] design: the dock's hover pill and window preview take the
 - Each window's title rides on its shot under a scrim; close shows on hover
 - Slots take the screen's shape, so a full window fills its card
 ---
- .../ii/dock/widgets/DockPreviewPopup.qml      | 205 ++++++++++++------
+ .../ii/dock/widgets/DockPreviewPopup.qml      | 206 ++++++++++++------
  .../ii/dock/widgets/DockTooltipHost.qml       |  18 +-
- 2 files changed, 159 insertions(+), 64 deletions(-)
+ 2 files changed, 160 insertions(+), 64 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7834323643e70f127a4e7326fc2dac2988fc1083..70d4f705e42c78a9b3c4e19452d93a882722c968 100755
+index 7834323643e70f127a4e7326fc2dac2988fc1083..79c7ef6c813b203d432fa501ec9e080505ba5a29 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -5,6 +5,7 @@ import Quickshell
@@ -237,7 +237,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..70d4f705e42c78a9b3c4e19452d93a88
                          // Rounds the live frame with four corner pieces in the
                          // card's colour instead of re-rendering it offscreen
                          // through a mask on every captured frame.
-@@ -682,6 +733,38 @@ PopupWindow {
+@@ -682,6 +733,39 @@ PopupWindow {
                              radius: Appearance.rounding.small
                              color: popupBackground.color
                          }
@@ -247,7 +247,8 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..70d4f705e42c78a9b3c4e19452d93a88
 +                        RippleButton {
 +                            id: closeButton
 +                            anchors {
-+                                right: screencopyView.right
++                                // The slot's edge until a frame gives the shot a size.
++                                right: screencopyView.hasContent ? screencopyView.right : previewSlot.right
 +                                bottom: previewSlot.top
 +                                bottomMargin: page.spacing
 +                            }
