@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:07:28 +0530
+Subject: [PATCH] fixes: a newly pinned dock app joins the pinned ones, not the
+ open ones
+
+- pinned apps missing from dock.order were appended after the open apps,
+  on the far side of the pinned/open divider
+- they now go after the last pinned app
+---
+ .../ii/modules/ii/dock/DockContent.qml        | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index a9adcacd18e2c5807184a3e2f24c12c8180adbd6..4208b0ac243ebef2502ff21f0603d25b8abf553d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -2553,6 +2553,28 @@ Item {
+             }
+         }
+ 
++        // A newly pinned app joins the pinned ones, before the open ones
++        // (and legacy ii-ren's divider between them), not after them.
++        var leftoverPinned = remainingApps.filter(a => a.appData?.pinned ?? false);
++        if (leftoverPinned.length > 0) {
++            remainingApps = remainingApps.filter(a => !(a.appData?.pinned ?? false));
++            var pinnedTarget = -1;
++            for (var pi = result.length - 1; pi >= 0; pi--) {
++                if (result[pi].type === "app" && (result[pi].appData?.pinned ?? false)) {
++                    pinnedTarget = pi + 1;
++                    break;
++                }
++            }
++            if (pinnedTarget === -1)
++                pinnedTarget = result.findIndex(r => r.type === "app");
++            if (pinnedTarget !== -1) {
++                for (var pm = 0; pm < leftoverPinned.length; pm++)
++                    result.splice(pinnedTarget + pm, 0, leftoverPinned[pm]);
++            } else {
++                remainingApps = leftoverPinned.concat(remainingApps);
++            }
++        }
++
+         if (remainingApps.length > 0) {
+             var targetIndex = -1;
+             for (var idx = result.length - 1; idx >= 0; idx--) {
