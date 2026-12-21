@@ -98,3 +98,5 @@ fixes/switching-to-a-window-from-the-dock-leaves-the-pointer-where.patch
 fixes/a-window-launched-under-the-pointer-shows-in-the-dock-previe.patch
 fixes/the-dock-preview-stays-open-with-the-pointer-on-its-header.patch
 design/the-desktop-menu-takes-the-legacy-launcher-popup-look.patch
+design/the-dock-app-menu-takes-the-desktop-menu-s-look.patch
+features/the-dock-app-menu-opens-on-a-new-workspace-and-into-groups.patch

@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:11:28 +0530
+Subject: [PATCH] features: the dock app menu opens on a new workspace and into
+ groups
+
+- legacy's Open in new workspace: the next empty one, without leaving this
+- legacy's folders as p3's groups: Group with <apps>, or New group
+- DockContent.joinAppGroup is the drop without the drag
+---
+ .../ii/modules/ii/dock/DockContent.qml        | 31 ++++++++++
+ .../ii/modules/ii/dock/DockContextMenu.qml    | 58 +++++++++++++++++++
+ .../quickshell/ii/services/ContextMenus.qml   |  4 ++
+ 3 files changed, 93 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index eb9f7c85104e0c2e4a4474c53274f404a7f4ba2d..81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -1861,6 +1861,37 @@ Item {
+         );
+     }
+ 
++    // The app menu's way into a group (the legacy dock's folders): the drop
++    // without the drag. An unknown or empty groupId starts a new group.
++    function joinAppGroup(appId, groupId) {
++        const sourceId = String(appId ?? "").trim();
++        if (!root.enableAppGroups || !sourceId || root.appGroupByAppId[sourceId])
++            return false;
++        const nextGroups = root.appGroups.map(group => ({
++            id: group.id,
++            apps: Array.from(group.apps)
++        }));
++        let group = nextGroups.find(g => g.id === String(groupId ?? ""));
++        const creating = !group;
++        if (creating) {
++            group = { id: root._newAppGroupId(), apps: [] };
++            nextGroups.push(group);
++        }
++        if (group.apps.length >= root.maxGroupApps)
++            return false;
++        group.apps.push(sourceId);
++
++        const source = root.flattenedItems.find(item => item && item.type === "app" && item.appId === sourceId);
++        const preferredKeys = {};
++        if (source)
++            preferredKeys[sourceId] = source.orderKey;
++        return root._queueGroupMutation(nextGroups, creating ? "create" : "add", group.id, [sourceId], {
++            appIds: group.apps,
++            anchorAppId: group.apps[0],
++            preferredKeys: preferredKeys
++        });
++    }
++
+     function _orderKeyForAppId(order, appId) {
+         for (const entry of order) {
+             if (root._orderEntryAppId(entry) === appId)
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
+index 84cd5ae31251260afb69abb4967187cf34d4fb37..53f409a2bd20a2a79a91acda11fd55a30b9e2f47 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import qs.modules.common
++import qs.modules.common.functions
+ import qs.modules.common.widgets
+ import qs.modules.common.dock
+ import qs.services
+@@ -15,6 +16,40 @@ DockContextMenuBase {
+ 
+     readonly property int windowCount: root.appToplevel?.toplevels?.length ?? 0
+     readonly property bool pinned: !!root.appToplevel && TaskbarApps.isPinned(root.appToplevel.appId)
++    readonly property var dockContent: root.anchorItem?.dockContent ?? null
++    readonly property string appId: root.appToplevel?.appId ?? ""
++    // Groups this app can join, as the legacy dock's folders: not while it is
++    // already in one, and not into a full one.
++    readonly property bool canGroup: !!root.dockContent && root.dockContent.enableAppGroups
++        && root.appId !== "" && !root.dockContent.appGroupByAppId[root.appId]
++    readonly property var joinableGroups: root.canGroup
++        ? root.dockContent.appGroups.filter(g => g.apps.length < root.dockContent.maxGroupApps) : []
++
++    function groupName(group): string {
++        const names = group.apps.slice(0, 2).map(id => TaskbarApps.getCachedDesktopEntry(id)?.name || id);
++        return names.join(", ") + (group.apps.length > 2 ? " +" + (group.apps.length - 2) : "");
++    }
++
++    // The legacy dock's: on the monitor's next empty workspace, staying here.
++    // An app that reuses its process opens where it is, so it is moved after.
++    function launchOnNewWorkspace(): void {
++        const entry = root.desktopEntry;
++        if (!entry)
++            return;
++        const cls = String(entry.startupClass || root.appId || entry.id).toLowerCase();
++        const cmd = entry.command.map(a => "'" + StringUtils.shellSingleQuoteEscape(a) + "'").join(" ");
++        const run = entry.runInTerminal ? `${Config.options.apps.terminal} -e ${cmd}` : cmd;
++        Quickshell.execDetached(["hyprctl", "eval", `
++            local cls, from, done, sub = ${JSON.stringify(cls)}, hl.get_active_workspace().id, false
++            hl.dispatch(hl.dsp.exec_cmd(${JSON.stringify(run)}, { workspace = "emptym silent" }))
++            local function stop() if not done then done = true sub:remove() end end
++            sub = hl.on("window.open", function(w)
++                if done or (w.class or ""):lower() ~= cls or not w.workspace or w.workspace.id ~= from then return end
++                stop()
++                hl.dispatch(hl.dsp.window.move({ workspace = "emptym", follow = false, window = w }))
++            end)
++            hl.timer(stop, { timeout = 10000, type = "oneshot" })`]);
++    }
+ 
+     // The app's notifications, newest first: the three on show, the rest as a count.
+     readonly property var appNotifications: root.menuOpen
+@@ -60,6 +95,12 @@ DockContextMenuBase {
+         })),
+         [
+             { id: "launch", icon: "launch", text: Translation.tr("Launch") },
++            {
++                id: "newWorkspace",
++                icon: "add_to_queue",
++                visible: !!root.desktopEntry,
++                text: Translation.tr("Open in new workspace")
++            },
+             {
+                 id: "livePreview",
+                 icon: "live_tv",
+@@ -79,6 +120,17 @@ DockContextMenuBase {
+             // the panel on the dock's own page, where its looks and apps live.
+             { id: "edit", icon: "edit", text: Translation.tr("Edit dock"), visible: !GlobalStates.editMode }
+         ],
++        root.joinableGroups.map(group => ({
++            id: "group:" + group.id,
++            block: "dockGroups",
++            icon: "folder",
++            text: Translation.tr("Group with %1").arg(root.groupName(group))
++        })).concat([{
++            id: "newGroup",
++            icon: "create_new_folder",
++            visible: root.canGroup,
++            text: Translation.tr("New group")
++        }]),
+         [
+             {
+                 id: "close",
+@@ -101,6 +153,12 @@ DockContextMenuBase {
+             action?.execute();
+         } else if (actionId === "launch") {
+             root.desktopEntry?.execute();
++        } else if (actionId === "newWorkspace") {
++            root.launchOnNewWorkspace();
++        } else if (actionId.startsWith("group:")) {
++            root.dockContent?.joinAppGroup(root.appId, actionId.substring(6));
++        } else if (actionId === "newGroup") {
++            root.dockContent?.joinAppGroup(root.appId, "");
+         } else if (actionId === "livePreview") {
+             Config.options.dock.enableLivePreviewWidget = true;
+             DockLivePreviewService.selectApp(root.appToplevel.appId);
+diff --git a/dots/.config/quickshell/ii/services/ContextMenus.qml b/dots/.config/quickshell/ii/services/ContextMenus.qml
+index 1f26251c84ef273f9d857ddf2d0ad8e5a05fa83a..765b3211bee72f1cffd1061e809a7343d4f6fef0 100644
+--- a/dots/.config/quickshell/ii/services/ContextMenus.qml
++++ b/dots/.config/quickshell/ii/services/ContextMenus.qml
+@@ -180,9 +180,13 @@ Singleton {
+                 { "id": "appActions", "symbol": "arrow_outward", "title": "App actions", "block": true },
+                 { "id": "separator", "separator": true },
+                 { "id": "launch", "symbol": "launch", "title": "Launch", "bar": true },
++                { "id": "newWorkspace", "symbol": "add_to_queue", "title": "Open in new workspace", "bar": true },
+                 { "id": "livePreview", "symbol": "live_tv", "title": "Live Preview", "bar": true },
+                 { "id": "pin", "symbol": "keep", "title": "Pin to dock" },
+                 { "id": "edit", "symbol": "edit", "title": "Edit dock", "bar": true },
++                { "id": "separator-3", "separator": true },
++                { "id": "dockGroups", "symbol": "folder", "title": "Add to group", "block": true },
++                { "id": "newGroup", "symbol": "create_new_folder", "title": "New group" },
+                 { "id": "separator-2", "separator": true },
+                 { "id": "close", "symbol": "close", "title": "Close window", "bar": true }
+             ]

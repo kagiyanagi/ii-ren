@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:11:28 +0530
+Subject: [PATCH] design: the dock app menu takes the desktop menu's look
+
+- popupLook on DockContextMenuBase: 320px card on the large corner, Launcher3 popup rows
+- pops on ArrowPopupMotion out of the icon, the edge clamp counted
+- opt-in: the file, trash, media and phone menus keep theirs
+---
+ .../ii/modules/ii/dock/DockContextMenu.qml    |  2 +
+ .../ii/dock/widgets/DockContextMenuBase.qml   | 98 ++++++++++++++++---
+ .../ii/dock/widgets/DockMenuGroups.qml        |  7 +-
+ 3 files changed, 94 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
+index b7a910da058253e717282d0ce52a07628de140a4..84cd5ae31251260afb69abb4967187cf34d4fb37 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
+@@ -21,6 +21,8 @@ DockContextMenuBase {
+         ? Notifications.notificationsForApp(root.appToplevel?.appId ?? "", root.desktopEntry?.name ?? "") : []
+ 
+     menuId: "dockApp"
++    popupLook: true
++    menuWidth: 320
+     customTarget: root.appToplevel?.appId ?? ""
+     headerText: root.desktopEntry?.name ?? (root.appToplevel ? root.appToplevel.appId : "")
+     headerSubtitle: root.windowCount > 1 ? Translation.tr("%1 windows").arg(root.windowCount)
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d3a5a350b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+@@ -50,7 +50,11 @@ Loader {
+     property string dockPos: root.anchorItem?.dockContent?.dockPos ?? (typeof dock !== "undefined" ? dock.dockEffectivePosition : "bottom")
+     property real motionMargin: 0
+     property color surfaceColor: Appearance.m3colors.m3surfaceContainer
+-    readonly property real cardRadius: Appearance.rounding.windowRounding
++    // The desktop menu's comfortable look (DesktopMenuCard): Launcher3 popup
++    // rows on a large-cornered card that pops out of the icon. Opt-in.
++    property bool popupLook: false
++    readonly property bool _popup: root.popupLook && !root.dense
++    readonly property real cardRadius: root._popup ? Appearance.rounding.large : Appearance.rounding.windowRounding
+     readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : 8
+     readonly property real plateHeight: 88
+     readonly property real surfaceGap: 6
+@@ -88,14 +92,43 @@ Loader {
+         // Only the context menus follow the style; app groups and stacks
+         // keep their motion.
+         compact: root.dense
+-        closing: root.isClosing
++        closing: root.isClosing && !root._popup
+         onExitFinished: {
+             root.active = false;
+             root.isClosing = false;
+         }
+     }
+-    readonly property real grow: motion.grow
+-    readonly property real reveal: motion.reveal
++    // The popup look runs ArrowPopupMotion on a proxy in the surface (its
++    // first-frame gate needs the window); `grow` follows its fade.
++    readonly property Item _pop: root.item?.popProxy ?? null
++    ArrowPopupMotion {
++        id: popMotion
++        target: root._pop
++        onClosed: popUnmap.restart()
++    }
++    // One more frame before the unmap, so the last buffer is the clear one.
++    Timer {
++        id: popUnmap
++        interval: 32
++        onTriggered: {
++            if (!root.isClosing)
++                return;
++            root.active = false;
++            root.isClosing = false;
++        }
++    }
++    onIsClosingChanged: {
++        if (!root.isClosing || !root._popup || !root._pop)
++            return;
++        if (!Appearance.reducedMotion) {
++            popMotion.close();
++            return;
++        }
++        root._pop.opacity = 0;
++        popUnmap.restart();
++    }
++    readonly property real grow: root._popup ? (root._pop?.opacity ?? 0) : motion.grow
++    readonly property real reveal: root._popup ? (root._pop?.opacity ?? 0) : motion.reveal
+     readonly property real popupProgress: root.grow
+ 
+     // ── Arranged entries ─────────────────────────────────────────────────────
+@@ -159,7 +192,19 @@ Loader {
+     }
+ 
+     function _playEnter(fromStart) {
+-        motion.playEnter(fromStart);
++        if (!root._popup) {
++            motion.playEnter(fromStart);
++            return;
++        }
++        popUnmap.stop();
++        if (!root._pop)
++            return;
++        if (!Appearance.reducedMotion) {
++            popMotion.open();
++            return;
++        }
++        root._pop.scale = 1;
++        root._pop.opacity = 1;
+     }
+ 
+     signal closed()
+@@ -191,6 +236,7 @@ Loader {
+         if (!root.active) {
+             root.menuOpen = false
+             motion.stop()
++            popUnmap.stop()
+             root.pointerInsidePopup = false
+             root.closed()
+         }
+@@ -207,6 +253,18 @@ Loader {
+         color: "transparent"
+ 
+         property real dockMargin: -16
++        // What the popup look scales: resting values per ArrowPopupMotion.
++        readonly property Item popProxy: popProxyItem
++        Item {
++            id: popProxyItem
++            visible: false
++            width: 0
++            height: 0
++            opacity: 0
++            scale: Appearance.animationCurves.arrowPopupScale
++        }
++        // How far the edge clamp moved the card off the icon, along the dock.
++        property real originShift: 0
+         property real shadowMargin: Math.max(20, root.motionMargin)
+         readonly property real slideDistance: Appearance.sizes.elevationMargin * 2
+         readonly property real slideOffsetX: root.useDockSlideAnimation
+@@ -247,7 +305,7 @@ Loader {
+                 const itemHalfH = Math.abs(bottomRight.y - topLeft.y) / 2
+                 const itemHalfW = Math.abs(bottomRight.x - topLeft.x) / 2
+ 
+-                let x, y
++                let x, y, x0, y0
+                 if (pos === "bottom") {
+                     x = mapped.x - popupWindow.implicitWidth / 2
+                     y = mapped.y - itemHalfH - popupWindow.implicitHeight - dm
+@@ -268,6 +326,8 @@ Loader {
+                 // minus other exclusive zones, so its edges are the limits;
+                 // the shadow envelope may hang outside, the card may not. A
+                 // card longer than the screen keeps its start visible.
++                x0 = x
++                y0 = y
+                 const win = popupWindow.anchor.window
+                 if (win) {
+                     const sm = popupWindow.shadowMargin
+@@ -283,6 +343,7 @@ Loader {
+                 // one re-ran this handler forever (a polish loop per open).
+                 anchor.rect.x = Math.round(x)
+                 anchor.rect.y = Math.round(y)
++                popupWindow.originShift = pos === "left" || pos === "right" ? y - y0 : x - x0
+             }
+         }
+ 
+@@ -377,16 +438,30 @@ Loader {
+             // One clock for the pair: the grow runs the whole transition, the
+             // fade is over in its first half so the rows are readable at once.
+             opacity: root.reveal
+-            scale: motion.scale * root.zoom
++            scale: (root._popup ? 1 : motion.scale) * root.zoom
+             transformOrigin: root.dockPos === "top" ? Item.Top
+                 : root.dockPos === "left" ? Item.Left
+                 : root.dockPos === "right" ? Item.Right
+                 : Item.Bottom
+             enabled: !root.isClosing
+-            transform: Translate {
+-                x: popupWindow.slideOffsetX * (1 - root.grow)
+-                y: popupWindow.slideOffsetY * (1 - root.grow)
+-            }
++            transform: [
++                // The popup look pops out of the icon, wherever the clamp left it.
++                Scale {
++                    readonly property real extent: root.dockPos === "left" || root.dockPos === "right" ? menuContent.height : menuContent.width
++                    readonly property real inset: Math.min(root.cardRadius, extent / 2)
++                    readonly property real clamped: Math.max(inset, Math.min(extent / 2 - popupWindow.originShift / root.zoom, extent - inset))
++                    origin.x: root.dockPos === "left" ? 0 : root.dockPos === "right" ? menuContent.width
++                        : clamped
++                    origin.y: root.dockPos === "top" ? 0 : root.dockPos === "bottom" ? menuContent.height
++                        : clamped
++                    xScale: root._popup ? (root._pop?.scale ?? 1) : 1
++                    yScale: xScale
++                },
++                Translate {
++                    x: root._popup ? 0 : popupWindow.slideOffsetX * (1 - root.grow)
++                    y: root._popup ? 0 : popupWindow.slideOffsetY * (1 - root.grow)
++                }
++            ]
+ 
+             Keys.onEscapePressed: event => {
+                 event.accepted = true;
+@@ -581,6 +656,7 @@ Loader {
+                     width: menuContent.cardContentWidth
+                     groups: menuContent.dataDriven ? root.shownGroups : []
+                     dense: root.dense
++                    popup: root._popup
+                     hostRadius: root.cardRadius
+                     hostPadding: root.cardPadding
+                     onTriggered: actionId => root._trigger(actionId)
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockMenuGroups.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockMenuGroups.qml
+index 7ce49d9d135a60d8d0689fbd52417e122398f963..be321a60e772bc79b21850a18112e92cfb4d8fb4 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockMenuGroups.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockMenuGroups.qml
+@@ -26,8 +26,10 @@ Item {
+ 
+     property var groups: []
+     property bool dense: false
+-    property real rowHeight: root.dense ? 34 : 58
+-    property real rowSpacing: root.dense ? 1 : 3
++    // EditPanelRow.popup on every row: the desktop menu's comfortable look.
++    property bool popup: false
++    property real rowHeight: root.dense ? 34 : root.popup ? 52 : 58
++    property real rowSpacing: root.dense ? 1 : root.popup ? 2 : 3
+     property real groupSpacing: root.dense ? 9 : 8
+     property real hostRadius: Appearance.rounding.windowRounding
+     property real hostPadding: 8
+@@ -113,6 +115,7 @@ Item {
+                         height: root.rowHeight
+                         implicitHeight: root.rowHeight
+                         dense: root.dense
++                        popup: root.popup
+                         hostRadius: root.hostRadius
+                         hostPadding: root.hostPadding
+                         first: index === 0
