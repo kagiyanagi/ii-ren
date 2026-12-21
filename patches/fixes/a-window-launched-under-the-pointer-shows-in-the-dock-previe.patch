@@ -11,7 +11,7 @@ Subject: [PATCH] fixes: a window launched under the pointer shows in the dock
  1 file changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 8a99634f80d732f3bcc57fd957e811fb527d2605..28e016f9bfa96ae2f33d420b869eff360527bc55 100755
+index fb7c3e93602063e47ec30fa6a01dda5caf8ab3bc..7bbfc8e5e427e11213b0e447089c5b300712ca46 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -638,6 +638,19 @@ PopupWindow {

@@ -9,12 +9,12 @@ Subject: [PATCH] design: the dock's hover pill and window preview take the
 - Each window's title rides on its shot under a scrim; close shows on hover
 - Slots take the screen's shape, so a full window fills its card
 ---
- .../ii/dock/widgets/DockPreviewPopup.qml      | 206 ++++++++++++------
+ .../ii/dock/widgets/DockPreviewPopup.qml      | 208 +++++++++++++-----
  .../ii/dock/widgets/DockTooltipHost.qml       |  18 +-
- 2 files changed, 160 insertions(+), 64 deletions(-)
+ 2 files changed, 162 insertions(+), 64 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7834323643e70f127a4e7326fc2dac2988fc1083..79c7ef6c813b203d432fa501ec9e080505ba5a29 100755
+index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb728b916c1 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -5,6 +5,7 @@ import Quickshell
@@ -237,7 +237,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..79c7ef6c813b203d432fa501ec9e0805
                          // Rounds the live frame with four corner pieces in the
                          // card's colour instead of re-rendering it offscreen
                          // through a mask on every captured frame.
-@@ -682,6 +733,39 @@ PopupWindow {
+@@ -682,6 +733,41 @@ PopupWindow {
                              radius: Appearance.rounding.small
                              color: popupBackground.color
                          }
@@ -258,8 +258,10 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..79c7ef6c813b203d432fa501ec9e0805
 +                            buttonRadius: Appearance.rounding.full
 +                            colBackground: Appearance.colors.colLayer2
 +                            colBackgroundHover: Appearance.colors.colError
-+                            // Out of the way until the card is under the pointer.
-+                            opacity: windowButton.hovered || closeButton.hovered ? 1 : 0
++                            // Out of the way until the card is under the pointer;
++                            // anywhere on it, so crossing the header to reach it
++                            // cannot fade it first.
++                            opacity: backgroundHover.hovered || windowButton.hovered || closeButton.hovered ? 1 : 0
 +                            visible: opacity > 0
 +                            Behavior on opacity {
 +                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)

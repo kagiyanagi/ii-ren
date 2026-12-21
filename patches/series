@@ -96,3 +96,4 @@ design/the-dock-s-hover-pill-and-window-preview-take-the-legacy-loo.patch
 features/the-dock-names-closed-apps-and-previews-open-ones-at-once.patch
 fixes/switching-to-a-window-from-the-dock-leaves-the-pointer-where.patch
 fixes/a-window-launched-under-the-pointer-shows-in-the-dock-previe.patch
+fixes/the-dock-preview-stays-open-with-the-pointer-on-its-header.patch
