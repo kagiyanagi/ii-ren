@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:19:41 +0530
+Subject: [PATCH] design: the other dock menus take the desktop menu's look
+
+- file, trash, media, phone, dock-button, widget and edit menus: popupLook, 320px
+- the widget panels and the add/options sheets keep their widths, on the large corner
+- app groups and stacks keep their fly-out: an icon grid, not a menu
+---
+ .../.config/quickshell/ii/modules/ii/dock/DockActionButton.qml | 2 ++
+ dots/.config/quickshell/ii/modules/ii/dock/DockEditMenu.qml    | 3 ++-
+ .../quickshell/ii/modules/ii/dock/DockFileContextMenu.qml      | 2 ++
+ .../quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml     | 2 ++
+ .../quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml     | 2 ++
+ .../quickshell/ii/modules/ii/dock/DockUtilityWidget.qml        | 3 +++
+ .../ii/modules/ii/dock/widgets/DockTrashContextMenu.qml        | 2 ++
+ 7 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+index 9f72955bc927ec2a6bc6692fc739a274bccd34fe..e31726675e8ff39b6b7de286ee66b3a9dd8c3a04 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+@@ -169,6 +169,8 @@ DockButton {
+         headerSubtitle: root.actionId === "overview" ? Translation.tr("Dock button") : Translation.tr("Drop an app here to pin it")
+         headerSymbol: root.symbolName
+         menuId: "dockButton"
++        popupLook: true
++        menuWidth: 320
+         menuGroups: actionMenu.menuOpen ? [
+             root.actionId === "overview" ? [
+                 { id: "open", icon: "open_in_full", text: Translation.tr("Open overview") }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockEditMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockEditMenu.qml
+index b1968896113184863abff721edddfcfea7da2d1d..781384a5c2d4d33254fc6c841e0f354ab2789773 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockEditMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockEditMenu.qml
+@@ -53,7 +53,8 @@ DockContextMenuBase {
+         root.optionsPage = "";
+     }
+ 
+-    menuWidth: root.mode === "add" ? 404 : (root.mode === "options" ? 460 : 312)
++    menuWidth: root.mode === "add" ? 404 : (root.mode === "options" ? 460 : 320)
++    popupLook: true
+     headerText: root.mode === "add" ? Translation.tr("Add to the dock") : (root.info.title ?? "")
+     headerSubtitle: root.mode === "add" ? Translation.tr("Click to add, click again to take off")
+         : root.mode === "options" ? Translation.tr("Options") : (root.info.subtitle ?? "")
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockFileContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockFileContextMenu.qml
+index ba1be009cf040a56609cadc03d60ffd0b009405a..bf043b790d4e34772f90af73d43fe69382272da7 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockFileContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockFileContextMenu.qml
+@@ -23,6 +23,8 @@ DockContextMenuBase {
+     }
+     headerSubtitle: root.filePath
+     menuId: "dockFile"
++    popupLook: true
++    menuWidth: 320
+     customTarget: root.filePath
+     headerSymbol: root.anchorItem?.mimeIcon ?? "insert_drive_file"
+     headerIcon: root.xdgIcon !== "" ? xdgIconComponent : null
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
+index 93e3302e8e5321e3a405b49b779685e0b2e14ec2..d111bab3285f9f9f1c057e7609436b0ac6851c51 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaContextMenu.qml
+@@ -20,6 +20,8 @@ DockContextMenuBase {
+     readonly property string artSource: root.anchorItem?.effectiveArtSource ?? ""
+ 
+     menuId: "dockMedia"
++    popupLook: true
++    menuWidth: 320
+     headerText: root.hasTrack ? (root.anchorItem?.title ?? "") : Translation.tr("No media")
+     headerSubtitle: root.hasTrack ? (root.anchorItem?.artist ?? "") : ""
+     headerSymbol: "music_note"
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
+index 4b5609d898bdec726d04687cdc7960306cb342db..71ff6b9dccc07449c01022a596caa07aa6b80739 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
+@@ -13,6 +13,8 @@ DockContextMenuBase {
+     readonly property bool isRunning: root.anchorItem?.isRunning ?? false
+ 
+     menuId: "dockPhone"
++    popupLook: true
++    menuWidth: 320
+     customTarget: root.deviceId
+     headerText: root.anchorItem?.deviceName ?? ""
+     headerSubtitle: {
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
+index 586f6e28ba244ea84b208046548aa01da48c1059..dfa24a39f9320593a77300e65f0305ffbdafa7b6 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
+@@ -246,6 +246,7 @@ Item {
+         headerSubtitle: root.tile?.panelSubtitle ?? ""
+         headerSymbol: root.symbol
+         menuWidth: root.tile?.panelWidth ?? 340
++        popupLook: true
+         contentComponent: root.hasPanel ? panelComponent : null
+     }
+ 
+@@ -267,6 +268,8 @@ Item {
+         headerSubtitle: root.wide ? Translation.tr("Wide widget") : Translation.tr("Square widget")
+         headerSymbol: root.symbol
+         menuId: "dockWidget"
++        popupLook: true
++        menuWidth: 320
+         menuGroups: widgetMenu.menuOpen ? [
+             // The widget's own actions move and hide as one entry.
+             (root.tile?.menuActions ?? []).map(action => Object.assign({ "block": "widgetActions" }, action)).concat(root.hasPanel ? [
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml
+index a78a96811f0f8a559a75b3f28773ed21315bc18c..f444770d8ab0996e1c69f5dd5a407d181494cb4e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml
+@@ -12,6 +12,8 @@ DockContextMenuBase {
+     property int trashCount: 0
+ 
+     menuId: "dockTrash"
++    popupLook: true
++    menuWidth: 320
+     headerText: Translation.tr("Trash")
+     headerSubtitle: root.trashCount === 1 ? Translation.tr("1 item")
+         : root.trashCount > 0 ? Translation.tr("%1 items").arg(root.trashCount)
