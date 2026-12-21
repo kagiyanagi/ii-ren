@@ -1,0 +1,193 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:46:23 +0530
+Subject: [PATCH] design: dock icons squish and spring back on click, as legacy
+ ii-ren's
+
+- Replaces the held shrink (0.88 while pressed, on an effects curve)
+- DockButton.bounce(): 0.88 on iconPressSquish, back on clickBounce
+- Played on app, file and action buttons, as legacy did
+- A centred Scale in the transform list, so magnification is untouched
+---
+ .../ii/modules/common/Appearance.qml          |  8 +++++
+ .../ii/modules/ii/dock/DockActionButton.qml   |  9 +++--
+ .../ii/modules/ii/dock/DockAppButton.qml      | 13 ++-----
+ .../ii/modules/ii/dock/DockFileButton.qml     | 12 ++-----
+ .../ii/modules/ii/dock/widgets/DockButton.qml | 35 +++++++++++++++++++
+ .../ii/tests/dockScene/tst_DockPopups.qml     |  4 ++-
+ 6 files changed, 58 insertions(+), 23 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 2b9e6183df2849f03f81a19ae8b5a4b1ea303a32..91c51127579cf0305a16a1f984f3c6f5ca5c06b0 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -1059,6 +1059,14 @@ Singleton {
+             }
+         }
+ 
++        // Legacy ii-ren's dock click squish: short and decelerating, so the
++        // clickBounce leg after it is what the eye reads.
++        property QtObject iconPressSquish: QtObject {
++            property int duration: Math.round(90 * root.animMultiplier)
++            property int type: Easing.BezierSpline
++            property list<real> bezierCurve: animationCurves.standardDecel
++        }
++
+         // One lens shared by every dock icon. pointerLag smooths the pointer the
+         // lens follows (critically damped, never overshoots); strengthDuration
+         // is how long the lens takes to grow in on enter. Past the window edge
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+index e31726675e8ff39b6b7de286ee66b3a9dd8c3a04..b914475309ab372f9da43c17a84dc818ae400eb0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+@@ -68,7 +68,7 @@ DockButton {
+ 
+     readonly property string launchAnimation: Config.options?.dock?.launchAnimation ?? "bounce"
+ 
+-    transform: [attention.shift, attention.grow, attention.turn]
++    transform: [attention.shift, attention.grow, attention.turn, root.pressSquish]
+ 
+     DockAttentionAnimation {
+         id: attention
+@@ -76,9 +76,12 @@ DockButton {
+         dockPos: root.dockContent?.dockPos ?? "bottom"
+     }
+ 
+-    onClicked: attention.playLaunch(root.launchAnimation)
++    onClicked: {
++        root.bounce();
++        attention.playLaunch(root.launchAnimation);
++    }
+ 
+-    scale: (_pressed ? 0.88 : 1.0) * magScale
++    scale: magScale
+     // Two tiers (see the delegate wrapper's z): no per-frame render stack reorder.
+     z: magScale > 1.01 ? 2 : 1
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+index e509feb3bb6cc0685ccacffae9898a5e31fc0bf0..7059d77a27e13b159545b950c0d5e9e03142d44d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+@@ -63,7 +63,7 @@ DockButton {
+     readonly property string launchAnimation: Config.options?.dock?.launchAnimation ?? "bounce"
+     readonly property string notificationAnimation: Config.options?.dock?.notificationAnimation ?? "bounce"
+ 
+-    transform: [attention.shift, attention.grow, attention.turn]
++    transform: [attention.shift, attention.grow, attention.turn, root.pressSquish]
+ 
+     DockAttentionAnimation {
+         id: attention
+@@ -85,15 +85,7 @@ DockButton {
+             attention.settle();
+     }
+ 
+-    property real pressProgress: _pressed ? 1 : 0
+-    scale: (1 - pressProgress * 0.12) * magScale
+-    Behavior on pressProgress {
+-        NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-        }
+-    }
++    scale: magScale
+     // Two tiers only (see the delegate wrapper's z): the proportional form
+     // re-ordered the render stack on every frame the lens moved.
+     z: magScale > 1.01 ? 2 : 1
+@@ -279,6 +271,7 @@ DockButton {
+                     dockContextMenu.open();
+                     return;
+                 }
++                root.bounce();
+                 if (event.button === Qt.MiddleButton) {
+                     root.playLaunchAnimation();
+                     root.desktopEntry?.execute();
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
+index 59e03d7077b178ad0183d42b7cf1d71878ebd7e3..56fda7f68b692630aadcf9d63d1ab650bc44c70e 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
+@@ -116,15 +116,8 @@ DockButton {
+         return Item.Bottom;
+     }
+ 
+-    property real pressProgress: _pressed ? 1 : 0
+-    scale: (1 - pressProgress * 0.12) * magScale
+-    Behavior on pressProgress {
+-        NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-        }
+-    }
++    scale: magScale
++    transform: root.pressSquish
+     // Two tiers (see the delegate wrapper's z): no per-frame render stack reorder.
+     z: magScale > 1.01 ? 2 : 1
+ 
+@@ -207,6 +200,7 @@ DockButton {
+                     fileContextMenu.open();
+                     return;
+                 }
++                root.bounce();
+                 if (root.isDirectory) {
+                     stackPopup.open();
+                     return;
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockButton.qml
+index 5c87b942b2217ac906b616f740a6ee3942ebddab..a0debb9524cb2269ae900ac9758d94e01e130e61 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockButton.qml
+@@ -31,4 +31,39 @@ RippleButton {
+     colBackgroundHover: "transparent"
+     colBackgroundToggled: "transparent"
+     colBackgroundToggledHover: "transparent"
++
++    // Legacy ii-ren's click feedback: squish in, then spring back on
++    // clickBounce, whose overshoot is the pop. A transform about the centre, so
++    // it multiplies onto the edge-anchored magnification scale.
++    property real pressScale: 1.0
++    readonly property Scale pressSquish: Scale {
++        origin.x: root.width / 2
++        origin.y: root.height / 2
++        xScale: root.pressScale
++        yScale: root.pressScale
++    }
++
++    function bounce() {
++        pressBounce.restart();
++    }
++
++    SequentialAnimation {
++        id: pressBounce
++        NumberAnimation {
++            target: root
++            property: "pressScale"
++            to: 0.88
++            duration: Appearance.animation.iconPressSquish.duration
++            easing.type: Appearance.animation.iconPressSquish.type
++            easing.bezierCurve: Appearance.animation.iconPressSquish.bezierCurve
++        }
++        NumberAnimation {
++            target: root
++            property: "pressScale"
++            to: 1.0
++            duration: Appearance.animation.clickBounce.duration
++            easing.type: Appearance.animation.clickBounce.type
++            easing.bezierCurve: Appearance.animation.clickBounce.bezierCurve
++        }
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/tests/dockScene/tst_DockPopups.qml b/dots/.config/quickshell/ii/tests/dockScene/tst_DockPopups.qml
+index 70bd33880aea3d42f86fac453a97252e7e3e4f32..9c7f605c6bf68a5ddf611464dc156a9d94456b83 100644
+--- a/dots/.config/quickshell/ii/tests/dockScene/tst_DockPopups.qml
++++ b/dots/.config/quickshell/ii/tests/dockScene/tst_DockPopups.qml
+@@ -277,7 +277,9 @@ TestCase {
+         mouseRelease(testCase, cursor.x, cursor.y);
+         compare(appWindow.activations, 1);
+         compare(fakeDock.dragStarts, 0);
+-        tryCompare(app, "pressProgress", 0);
++        // A click squishes and springs back (legacy ii-ren's feedback).
++        tryVerify(() => app.pressScale < 1);
++        tryCompare(app, "pressScale", 1);
+         tryCompare(app, "dockMagnificationScale", 1.8);
+     }
+ }
