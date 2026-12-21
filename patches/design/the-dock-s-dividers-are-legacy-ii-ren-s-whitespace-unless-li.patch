@@ -1,0 +1,242 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:39:02 +0530
+Subject: [PATCH] design: the dock's dividers are legacy ii-ren's, whitespace
+ unless Line or Dot is picked
+
+- DockSeparator is legacy's: Empty by default, a 3px line or a dot on request
+- DockContent and the Settings preview draw it in the divider's slot
+- dock.separatorStyle, picked under Dock > Details
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 ++
+ .../ii/modules/ii/dock/DockContent.qml        | 52 +++++--------------
+ .../modules/ii/dock/widgets/DockSeparator.qml | 30 ++++++++---
+ .../configs/dock/DockPreviewStage.qml         | 28 +++++-----
+ .../configs/widgets/DockUtilitiesConfig.qml   | 20 ++++++-
+ 5 files changed, 69 insertions(+), 64 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 946992492c78f8373b85c14eee689225e95e55b9..2a07cdb0ec5e157ba08f15b8d327e7b354dc785b 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -1992,6 +1992,7 @@ Singleton {
+             "bar.workspaces.occupiedColor": ["secondaryContainer", "palette", "none"],
+             "bar.workspaces.numberWeight": [400, 500, 700, 900],
+             "bar.barBackgroundStyle": [0, 1, 2, 3],
++            "dock.separatorStyle": ["Empty", "Line", "Dot"],
+             "dock.dockStyle": ["floating", "islands", "hug", "dynamic_island", "transparent", "full_width", "full_width_concave"],
+             "bar.mediaPlayer.popupStyle": ["default", "expressive", "android"],
+             "cheatsheet.aminoAcidScheme": ["five", "seven", "four"],
+@@ -6247,6 +6248,8 @@ Singleton {
+                 property bool livePreviewFollowActiveWindow: true
+                 property bool showPhoneButton: false
+                 property bool showDividers: true
++                // What a divider draws in its slot: whitespace, a line or a dot.
++                property string separatorStyle: "Empty"
+                 property bool showOverviewButton: true
+                 property bool showPinButton: true
+                 property bool showTrashButton: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index 09fa6a63bb58234d496a84b4de49ac706553cc9b..a20c85400b6488c3455b76a34441aae6e0ca5879 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -3479,54 +3479,26 @@ Item {
+             readonly property real _separatorSlot: Math.max(root.dotMargin, root.sepThickness * 2)
+             readonly property real _separatorBeforeSpace: _sepShowBefore ? _separatorSlot : 0
+             readonly property real _separatorAfterSpace: _sepShowAfter ? _separatorSlot : 0
+-            readonly property real _separatorLineMargin: (_separatorSlot - root.sepThickness) / 2
+ 
+             width: root.isVertical ? itemHeight : leadingIslandGap + bodyMainExtent
+             height: root.isVertical ? leadingIslandGap + bodyMainExtent : itemHeight
+ 
+-            // Horizontal mode: left vertical line
+-            Rectangle {
+-                visible: delegateWrapper._sepShowBefore && !root.isVertical
++            // Each divider fills its own slot (legacy ii-ren's DockSeparator).
++            DockSeparator {
++                visible: delegateWrapper._sepShowBefore
++                isVertical: root.isVertical
+                 anchors.left: parent.left
+-                anchors.leftMargin: delegateWrapper._separatorLineMargin
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: root.sepThickness
+-                height: parent.height - root.dotMarginV * 2
+-                radius: Appearance.rounding.full
+-                color: Appearance.colors.colOutlineVariant
+-            }
+-            // Horizontal mode: right vertical line
+-            Rectangle {
+-                visible: delegateWrapper._sepShowAfter && !root.isVertical
+-                anchors.right: parent.right
+-                anchors.rightMargin: delegateWrapper._separatorLineMargin
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: root.sepThickness
+-                height: parent.height - root.dotMarginV * 2
+-                radius: Appearance.rounding.full
+-                color: Appearance.colors.colOutlineVariant
+-            }
+-            // Vertical mode: top horizontal line
+-            Rectangle {
+-                visible: delegateWrapper._sepShowBefore && root.isVertical
+                 anchors.top: parent.top
+-                anchors.topMargin: delegateWrapper._separatorLineMargin
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                width: parent.width - root.dotMargin * 2
+-                height: root.sepThickness
+-                radius: Appearance.rounding.full
+-                color: Appearance.colors.colOutlineVariant
++                width: root.isVertical ? parent.width : delegateWrapper._separatorSlot
++                height: root.isVertical ? delegateWrapper._separatorSlot : parent.height
+             }
+-            // Vertical mode: bottom horizontal line
+-            Rectangle {
+-                visible: delegateWrapper._sepShowAfter && root.isVertical
++            DockSeparator {
++                visible: delegateWrapper._sepShowAfter
++                isVertical: root.isVertical
++                anchors.right: parent.right
+                 anchors.bottom: parent.bottom
+-                anchors.bottomMargin: delegateWrapper._separatorLineMargin
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                width: parent.width - root.dotMargin * 2
+-                height: root.sepThickness
+-                radius: Appearance.rounding.full
+-                color: Appearance.colors.colOutlineVariant
++                width: root.isVertical ? parent.width : delegateWrapper._separatorSlot
++                height: root.isVertical ? delegateWrapper._separatorSlot : parent.height
+             }
+ 
+             Loader {
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockSeparator.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockSeparator.qml
+index cccebe8892325ff0d813d38b6294b9e0926a4317..aa53c2e5e8258f30fe782834a6f48c79d563a673 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockSeparator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockSeparator.qml
+@@ -3,27 +3,43 @@ import qs.modules.common
+ import qs.services
+ import qs
+ 
++// Legacy ii-ren's divider: whitespace unless the config picks Line or Dot
++// (TASTE.md 9). Fills its slot and draws in the middle of it.
+ Item {
+     id: root
+-    
++
+     readonly property string dockEffectivePosition: {
+         const pos = Config.options?.dock.position ?? "bottom"
+         if (pos !== "auto") return pos
+         return (Config.options?.bar.bottom && !Config.options?.bar.vertical) ? "top" : "bottom"
+     }
+-    readonly property bool isVertical: dockEffectivePosition === "left" || dockEffectivePosition === "right"
+-    property real marginScale: 0.2
++    property bool isVertical: dockEffectivePosition === "left" || dockEffectivePosition === "right"
++    property real marginScale: 0.3
++    // design-ok: drawn only for a Line/Dot the user's config picked (TASTE.md 9)
+     property color color: Appearance.colors.colOutlineVariant
++    readonly property string style: Config.options?.dock?.separatorStyle ?? "Empty"
+ 
+     Rectangle {
+         id: line
+-        readonly property real currentMargin: Math.round((root.isVertical 
++        visible: root.style === "Line"
++        readonly property real currentMargin: Math.round((root.isVertical
+             ? root.width : root.height) * root.marginScale)
++        readonly property real thickness: 3
+ 
+         anchors.centerIn: parent
+-        width: root.isVertical ? root.width - currentMargin * 2 : root.width
+-        height: root.isVertical ? root.height : root.height - currentMargin * 2
++        width: root.isVertical ? root.width - currentMargin * 2 : thickness
++        height: root.isVertical ? thickness : root.height - currentMargin * 2
+         radius: Appearance.rounding.full
+         color: root.color
+     }
+-}
+\ No newline at end of file
++
++    Rectangle {
++        id: dot
++        visible: root.style === "Dot"
++        anchors.centerIn: parent
++        width: Math.min((root.isVertical ? root.width : root.height) * 0.3, 6)
++        height: width
++        radius: width / 2
++        color: root.color
++    }
++}
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
+index 03e9068fd449c54c2d68c1340758ec2abd41337e..a13fd8a95601333c0cd936f31f79f9d9fafd36ce 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
+@@ -353,25 +353,21 @@ Item {
+                     height: root.vertical ? slotItem.extent : root.cross
+ 
+                     // Dividers sit in their own slots on either side (DockContent's wrapper).
+-                    Rectangle {
++                    DockSeparator {
+                         visible: (slotItem.place?.before ?? 0) > 0
+-                        readonly property real offset: -(slotItem.place?.before ?? 0) + ((slotItem.place?.before ?? 0) - root.sepThickness) / 2
+-                        x: root.vertical ? ctx.dotMargin : offset
+-                        y: root.vertical ? offset : ctx.dotMarginV
+-                        width: root.vertical ? parent.width - ctx.dotMargin * 2 : root.sepThickness
+-                        height: root.vertical ? root.sepThickness : parent.height - ctx.dotMarginV * 2
+-                        radius: Appearance.rounding.full
+-                        color: Appearance.colors.colOutlineVariant
++                        isVertical: root.vertical
++                        x: root.vertical ? 0 : -(slotItem.place?.before ?? 0)
++                        y: root.vertical ? -(slotItem.place?.before ?? 0) : 0
++                        width: root.vertical ? parent.width : (slotItem.place?.before ?? 0)
++                        height: root.vertical ? (slotItem.place?.before ?? 0) : parent.height
+                     }
+-                    Rectangle {
++                    DockSeparator {
+                         visible: (slotItem.place?.after ?? 0) > 0
+-                        readonly property real offset: slotItem.extent + ((slotItem.place?.after ?? 0) - root.sepThickness) / 2
+-                        x: root.vertical ? ctx.dotMargin : offset
+-                        y: root.vertical ? offset : ctx.dotMarginV
+-                        width: root.vertical ? parent.width - ctx.dotMargin * 2 : root.sepThickness
+-                        height: root.vertical ? root.sepThickness : parent.height - ctx.dotMarginV * 2
+-                        radius: Appearance.rounding.full
+-                        color: Appearance.colors.colOutlineVariant
++                        isVertical: root.vertical
++                        x: root.vertical ? 0 : slotItem.extent
++                        y: root.vertical ? slotItem.extent : 0
++                        width: root.vertical ? parent.width : (slotItem.place?.after ?? 0)
++                        height: root.vertical ? (slotItem.place?.after ?? 0) : parent.height
+                     }
+ 
+                     DockItemView {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+index 0259c9e7a0ae26fd8fa2f979df85c0944c4fa398..bb37d24042e66520d5a0a18f7dae2d5373980cc4 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+@@ -374,11 +374,29 @@ Item {
+                     checked: subPageRoot.dock.showDividers
+                     onCheckedChanged: Config.options.dock.showDividers = checked
+                     StyledToolTip {
+-                        text: Translation.tr("Lines between the apps, the widgets and the buttons. The Islands style never draws them")
++                        text: Translation.tr("Room between the apps, the widgets and the buttons. The Islands style never makes it")
+                     }
+                 }
+             }
+ 
++            ContentSubsection {
++                title: Translation.tr("Divider style")
++                icon: "more_vert"
++                Layout.fillWidth: true
++                enabled: subPageRoot.dock.showDividers
++                opacity: enabled ? 1 : 0.4
++
++                ConfigSelectionArray {
++                    currentValue: subPageRoot.dock.separatorStyle
++                    onSelected: newValue => Config.options.dock.separatorStyle = newValue
++                    options: [
++                        { "displayName": Translation.tr("Empty"), "icon": "space_bar", "value": "Empty" },
++                        { "displayName": Translation.tr("Line"), "icon": "more_vert", "value": "Line" },
++                        { "displayName": Translation.tr("Dot"), "icon": "fiber_manual_record", "value": "Dot" }
++                    ]
++                }
++            }
++
+             ConfigSwitch {
+                 buttonIcon: "crop_square"
+                 text: Translation.tr("Square media widget")

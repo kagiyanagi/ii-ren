@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:39:19 +0530
+Subject: [PATCH] design: a dock icon without a plate is legacy ii-ren's size
+
+- Appearance.sizes.dockIconSize: 39px at the default height, as legacy drew it
+- DockIcon.bareSize; the ii dock's app icons and drag ghost use it
+- adaptive plates and shape-masked icons keep their size
+---
+ dots/.config/quickshell/ii/modules/common/Appearance.qml  | 3 +++
+ .../quickshell/ii/modules/common/dock/DockIcon.qml        | 8 ++++++--
+ .../quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml | 1 +
+ .../ii/modules/ii/dock/widgets/DockDragGhost.qml          | 1 +
+ 4 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index c47efcd626fd3421c72494566e321a05a7069158..36531ba20400999418b1becc1726d117b6103ec8 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -1203,6 +1203,9 @@ Singleton {
+         property real wallpaperSelectorItemMargins: 8
+         property real wallpaperSelectorItemPadding: 6
+         property int dockButtonSize: Math.round((Config.options?.dock.height ?? 60) * 0.85)
++        // An app icon with no plate behind it: legacy ii-ren's 39px at p3's
++        // default height of 56, so a bare icon is not drawn edge to edge.
++        property int dockIconSize: Math.round((Config.options?.dock.height ?? 60) * 0.7)
+     }
+ 
+     syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"
+diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
+index fa7b642c8a38030e0598b06dcbc5f42b004ec86b..3b6d5698a0482b133b81b12e8dec931f0cc2c2a2 100644
+--- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
+@@ -26,6 +26,8 @@ Item {
+     // Largest scale a parent transform will draw this icon at. Decode for it
+     // once so magnification stays sharp; keep it constant while animating.
+     property real renderScale: 1
++    // How big the icon is drawn when no adaptive plate sits behind it.
++    property real bareSize: width
+     property real iconOpacity: isRunning ? 1.0 : (Config.options.dock.dimInactiveIcons ? 0.55 : 1.0)
+ 
+     readonly property string iconPath: {
+@@ -83,8 +85,10 @@ Item {
+     Item {
+         id: iconContent
+         anchors.fill: parent
+-        readonly property real adaptiveMargin: Config.options.dock.enableShapeMask && !root.isThemedIcon
+-            ? root.width * 0.18 : 0
++        // On a plate: inset onto it. Masked into the shape: full size. Bare: bareSize.
++        readonly property real adaptiveMargin: !Config.options.dock.enableShapeMask
++            ? Math.max(0, (root.width - root.bareSize) / 2)
++            : (root.isThemedIcon ? 0 : root.width * 0.18)
+         anchors.margins: adaptiveMargin
+ 
+         IconImage {
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml
+index 0b1be8b8b25b4791e206726a1880f4022d4ea9b5..bb17063094f3fb112d695a2eb089b8009a5ef288 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml
+@@ -16,6 +16,7 @@ Item {
+         desktopEntry: root.desktopEntry
+         isRunning: root.appIsRunning
+         renderScale: root.dockContent?.magnificationRenderScale ?? 1
++        bareSize: Appearance.sizes.dockIconSize
+         width: root.buttonSize
+         height: root.buttonSize
+         anchors.centerIn: parent
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockDragGhost.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockDragGhost.qml
+index b20f0103631cc94a3272880defd24aba50aa144c..0f94f24ec6116d3128643b7e74d1f43f7a05c772 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockDragGhost.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockDragGhost.qml
+@@ -48,6 +48,7 @@ Item {
+                 anchors.centerIn: parent
+                 implicitWidth: Appearance.sizes.dockButtonSize
+                 implicitHeight: Appearance.sizes.dockButtonSize
++                bareSize: Appearance.sizes.dockIconSize
+                 appId: root.draggedAppId
+                 isRunning: true
+             }

@@ -1,0 +1,221 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:40:08 +0530
+Subject: [PATCH] features: the pin button's icon and shape are yours to pick,
+ as the overview button's
+
+- dock.pinButton: symbol or picture, plate shape, plate always up
+- the overview button's page draws for either; DockPinButtonConfig opens it
+- reached from the pin's right-click menu, Dock > Buttons and edit mode
+- the default, a Cookie9Sided that turns when pinned, looks as before
+---
+ .../quickshell/ii/modules/common/Config.qml   |  8 +++++++
+ .../modules/common/SettingsPageRegistry.qml   |  1 +
+ .../ii/modules/ii/dock/DockActionButton.qml   |  8 +++++--
+ .../ii/modules/ii/dock/DockContent.qml        | 23 +++++++++++--------
+ .../ii/modules/ii/dock/DockEditController.qml |  3 ++-
+ .../widgets/DockOverviewButtonConfig.qml      | 19 +++++++++------
+ .../configs/widgets/DockUtilitiesConfig.qml   |  2 ++
+ 7 files changed, 44 insertions(+), 20 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 2a07cdb0ec5e157ba08f15b8d327e7b354dc785b..9f53500fed8270fdc8b979c2c722d635be5d56c0 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6176,6 +6176,14 @@ Singleton {
+                     property string shape: "SoftBurst"
+                     property bool alwaysShowShape: false
+                 }
++                // The pin button's look, as the overview button's (empty symbol: "keep").
++                property JsonObject pinButton: JsonObject {
++                    property string iconFile: ""
++                    property string symbol: ""
++                    property bool iconTint: true
++                    property string shape: "Cookie9Sided"
++                    property bool alwaysShowShape: false
++                }
+                 property list<var> utilityWidgets: []
+                 property JsonObject utilities: JsonObject {
+                     property JsonObject stopwatch: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index c9bb8a7d3fe8fa5102a9a11dd83306f515f6c2f7..3da9839967746c2fc5ade5d1040e55d28a96c334 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -128,6 +128,7 @@ Singleton {
+             "subPages": [
+                 "widgets/DockUtilitiesConfig.qml",
+                 "widgets/DockOverviewButtonConfig.qml",
++                "widgets/DockPinButtonConfig.qml",
+                 "widgets/DockAppearanceConfig.qml",
+                 "widgets/DockLivePreviewConfig.qml",
+                 "widgets/DockMagnificationConfig.qml"
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+index 28eeb9a06205d2f96b84ce6e57838d8fb47e97bf..f0cb9dd4587c62c3502f9fbd97d8e93878486c64 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+@@ -173,7 +173,8 @@ DockButton {
+             [
+                 root.actionId === "overview"
+                     ? { id: "settings", icon: "palette", text: Translation.tr("Icon and shape") }
+-                    : { id: "settings", icon: "settings", text: Translation.tr("Dock settings") },
++                    : { id: "look", icon: "palette", text: Translation.tr("Icon and shape") },
++                ...(root.actionId === "pin" ? [{ id: "settings", icon: "settings", text: Translation.tr("Dock settings") }] : []),
+                 { id: "remove", icon: "remove_circle", text: Translation.tr("Remove from dock"), destructive: true }
+             ]
+         ].filter(group => group.length > 0) : []
+@@ -190,6 +191,9 @@ DockButton {
+                 else
+                     GlobalStates.openSettingsPage("dock", "");
+                 break;
++            case "look":
++                GlobalStates.openSettingsPage("dock", "widgets/DockPinButtonConfig.qml");
++                break;
+             case "remove":
+                 if (root.actionId === "overview")
+                     Config.options.dock.showOverviewButton = false;
+@@ -225,7 +229,7 @@ DockButton {
+                 shape: root.shapeName.length > 0 && !root.isDragging
+                     ? (plateShape.shapeMap[root.shapeName] ?? root.normalShape)
+                     : (root.toggled || root.isDragging) ? root.activeShape : root.normalShape
+-                rotation: root.dragOver ? 90 : (root.isDragging ? 45 : (root.toggled && root.shapeName.length === 0 ? 90 : 0))
++                rotation: root.dragOver ? 90 : (root.isDragging ? 45 : (root.toggled && (root.shapeName.length === 0 || root.actionId === "pin") ? 90 : 0))
+                 color: root.isDragging ? Appearance.colors.colSecondaryContainer
+                     : root._pressed ? Appearance.colors.colPrimaryActive
+                     : root.hovered ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimary
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index a20c85400b6488c3455b76a34441aae6e0ca5879..c3547188d0e277c67a6c5695560e27ddcbf5f2f2 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -3648,8 +3648,10 @@ Item {
+                 actionId: actionItemRoot._itemData.actionId ?? ""
+                 symbolName: {
+                     switch (actionItemRoot._itemData.actionId) {
+-                    case "pin":
+-                        return "keep";
++                    case "pin": {
++                        const symbol = String(Config.options?.dock?.pinButton?.symbol ?? "").trim();
++                        return symbol.length > 0 ? symbol : "keep";
++                    }
+                     case "trash":
+                         return "delete";
+                     case "overview": {
+@@ -3677,14 +3679,15 @@ Item {
+                         GlobalStates.toggleOverview();
+                 }
+                 customImageSource: actionItemRoot._itemData.actionId === "trash" ? ("file://" + Directories.assetsPath + "/icons/" + (Appearance.m3colors.darkmode ? "macos-trash-dark.png" : "macos-trash.png")) : ""
+-                // The overview button's look (Settings → Dock → Overview button).
+-                readonly property var overviewCfg: Config.options?.dock?.overviewButton ?? null
+-                readonly property bool isOverview: actionItemRoot._itemData.actionId === "overview"
+-                customIconSource: isOverview && String(overviewCfg?.iconFile ?? "").length > 0
+-                    ? ("file://" + Directories.assetsPath + "/icons/" + overviewCfg.iconFile) : ""
+-                tintCustomIcon: overviewCfg?.iconTint ?? true
+-                shapeName: isOverview ? String(overviewCfg?.shape ?? "SoftBurst") : ""
+-                alwaysShowShape: isOverview && (overviewCfg?.alwaysShowShape ?? false)
++                // The overview and pin buttons' looks (Settings → Dock → Buttons).
++                readonly property var lookCfg: actionItemRoot._itemData.actionId === "overview" ? (Config.options?.dock?.overviewButton ?? null)
++                    : actionItemRoot._itemData.actionId === "pin" ? (Config.options?.dock?.pinButton ?? null) : null
++                readonly property bool hasLook: lookCfg !== null
++                customIconSource: hasLook && String(lookCfg?.iconFile ?? "").length > 0
++                    ? ("file://" + Directories.assetsPath + "/icons/" + lookCfg.iconFile) : ""
++                tintCustomIcon: lookCfg?.iconTint ?? true
++                shapeName: hasLook ? String(lookCfg?.shape ?? "") : ""
++                alwaysShowShape: hasLook && (lookCfg?.alwaysShowShape ?? false)
+                 dragActive: false
+                 dragOver: false
+                 dragSymbol: ""
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockEditController.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockEditController.qml
+index b1589d908f6e216cd7766f8727a70a7a361cb15a..4e2afc4368225999107cae4bab4d957f62d8c028 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockEditController.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockEditController.qml
+@@ -36,7 +36,8 @@ QtObject {
+     readonly property var buttons: [
+         { "id": "overview", "key": "showOverviewButton", "symbol": "apps", "title": Translation.tr("Overview"),
+             "options": "widgets/DockOverviewButtonConfig.qml" },
+-        { "id": "pin", "key": "showPinButton", "symbol": "keep", "title": Translation.tr("Pin") },
++        { "id": "pin", "key": "showPinButton", "symbol": "keep", "title": Translation.tr("Pin"),
++            "options": "widgets/DockPinButtonConfig.qml" },
+         { "id": "trash", "key": "showTrashButton", "symbol": "delete", "title": Translation.tr("Trash") }
+     ]
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockOverviewButtonConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockOverviewButtonConfig.qml
+index 40986e825c95827be9912f4c41e409fcd054ab8d..0489f3fd8763886592d1a6b6d71726aaa4c597c3 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockOverviewButtonConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockOverviewButtonConfig.qml
+@@ -22,7 +22,11 @@ UtilityConfigPage {
+     id: page
+     title: Translation.tr("Overview button")
+ 
+-    readonly property var cfg: Config.options.dock.overviewButton
++    // DockPinButtonConfig.qml draws this page for the pin button.
++    property string buttonId: "overview"
++    readonly property bool isPin: page.buttonId === "pin"
++    readonly property var cfg: page.isPin ? Config.options.dock.pinButton : Config.options.dock.overviewButton
++    readonly property string defaultSymbol: page.isPin ? "keep" : "apps"
+     readonly property string iconFolder: FileUtils.trimFileProtocol(Directories.assetsPath) + "/icons"
+ 
+     // An icon from assets/icons. Black-and-white ones (any grey, any file
+@@ -123,12 +127,12 @@ UtilityConfigPage {
+                         color: Appearance.colors.colLayer0
+                         DockActionButton {
+                             anchors.centerIn: parent
+-                            actionId: "overview"
++                            actionId: page.buttonId
+                             toggled: modelData
+                             normalShape: MaterialShape.Shape.SoftBurst
+                             activeShape: MaterialShape.Shape.SoftBurst
+                             symbolSize: Math.round(Appearance.sizes.dockButtonSize * 0.5)
+-                            symbolName: page.cfg.symbol.trim().length > 0 ? page.cfg.symbol.trim() : "apps"
++                            symbolName: page.cfg.symbol.trim().length > 0 ? page.cfg.symbol.trim() : page.defaultSymbol
+                             customIconSource: page.cfg.iconFile.length > 0 ? ("file://" + page.iconFolder + "/" + page.cfg.iconFile) : ""
+                             tintCustomIcon: page.cfg.iconTint
+                             shapeName: page.cfg.shape
+@@ -142,7 +146,7 @@ UtilityConfigPage {
+                     }
+                     StyledText {
+                         Layout.alignment: Qt.AlignHCenter
+-                        text: modelData ? Translation.tr("Overview open") : Translation.tr("At rest")
++                        text: modelData ? (page.isPin ? Translation.tr("Pinned") : Translation.tr("Overview open")) : Translation.tr("At rest")
+                         font.pixelSize: Appearance.font.pixelSize.smaller
+                         color: Appearance.colors.colSubtext
+                     }
+@@ -161,7 +165,8 @@ UtilityConfigPage {
+             checked: page.cfg.alwaysShowShape
+             onCheckedChanged: page.cfg.alwaysShowShape = checked
+             StyledToolTip {
+-                text: Translation.tr("Off: the shape only shows while the overview is open")
++                text: page.isPin ? Translation.tr("Off: the shape only shows while the dock is pinned")
++                    : Translation.tr("Off: the shape only shows while the overview is open")
+             }
+         }
+         ShapePicker {
+@@ -194,7 +199,7 @@ UtilityConfigPage {
+             Layout.fillWidth: true
+             spacing: 6
+ 
+-            // The default: the `apps` symbol.
++            // The default: the `apps` (or `keep`) symbol.
+             RippleButton {
+                 id: defaultIcon
+                 readonly property bool chosen: page.cfg.iconFile.length === 0 && page.cfg.symbol.trim().length === 0
+@@ -211,7 +216,7 @@ UtilityConfigPage {
+                 contentItem: Item {
+                     MaterialSymbol {
+                         anchors.centerIn: parent
+-                        text: "apps"
++                        text: page.defaultSymbol
+                         iconSize: 26
+                         color: defaultIcon.chosen ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+index bb37d24042e66520d5a0a18f7dae2d5373980cc4..4d00835a5e93d01c114cc40dbffea9af4c9774e3 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+@@ -271,6 +271,8 @@ Item {
+                 summary: Translation.tr("Keeps the dock on screen, or lets it hide again")
+                 stateText: Translation.tr("On the dock")
+                 checked: subPageRoot.dock.showPinButton
++                configurable: true
++                onConfigureRequested: subPageRoot.activeSubPage = Qt.resolvedUrl("DockPinButtonConfig.qml")
+                 onToggled: value => Config.options.dock.showPinButton = value
+             }
+             DockWidgetCard {

@@ -82,3 +82,6 @@ features/custom-toggles-and-their-editor-are-legacy-ii-ren-s.patch
 features/the-floating-windows-tile-with-title-bars-and-side-rails-is.patch
 features/the-power-menu-is-legacy-ii-ren-s-with-p3-s-oled-saver-tile.patch
 fixes/lock-from-the-power-menu-no-longer-throws-when-hyprlock-is-o.patch
+design/the-dock-s-dividers-are-legacy-ii-ren-s-whitespace-unless-li.patch
+design/a-dock-icon-without-a-plate-is-legacy-ii-ren-s-size.patch
+features/the-pin-button-s-icon-and-shape-are-yours-to-pick-as-the-ove.patch
