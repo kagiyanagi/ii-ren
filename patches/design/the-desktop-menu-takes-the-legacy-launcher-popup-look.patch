@@ -1,0 +1,434 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 19:41:38 +0530
+Subject: [PATCH] design: the desktop menu takes the legacy launcher-popup look
+
+- comfortable rows are Launcher3 popup items: 52dp, bare 20dp glyph, 16dp insets, 2dp gaps
+- 320px card on the large corner; strip 132 tall, tiles concentric, current one checked in primary
+- pops on ArrowPopupMotion from the corner nearest the click (TASTE 5.2/5.3)
+- EditPanelRow.popup is opt-in; Edit Mode and the other menus keep their rows
+---
+ .../desktopMenu/DesktopMenuCard.qml           | 100 +++++++++++++-----
+ .../desktopMenu/DesktopMenuIconsPage.qml      |   6 +-
+ .../desktopMenu/DesktopMenuNewPage.qml        |   6 +-
+ .../desktopMenu/DesktopMenuWallpaperStrip.qml |  10 +-
+ .../ii/contextMenu/ContextMenuList.qml        |   5 +-
+ .../ii/modules/ii/editMode/EditPanelRow.qml   |  29 +++--
+ 6 files changed, 111 insertions(+), 45 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
+index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f6401dbc3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
+@@ -24,9 +24,9 @@ import qs.modules.ii.background.shortcuts
+  * The entries that apply go through ContextMenus.arrange("desktop"), which
+  * puts them in the user's order, drops the hidden ones, adds their own
+  * command entries and - in the compact style - splits off the icon bar.
+- * Comfortable draws the rows as Edit Mode's widget menu does, one grouped
+- * run of EditPanelRow pills; compact as 34 px rows on a card as narrow as
+- * they allow.
++ * Comfortable is the legacy menu's look: Launcher3 popup rows (EditPanelRow
++ * `popup`) on a 320 px card, popping out of the corner nearest the click;
++ * compact is 34 px rows on a card as narrow as they allow.
+  *
+  * A row with a page opens it inside the card (inline) or on a second card
+  * beside it (cascade, ContextMenus.cascade).
+@@ -54,18 +54,19 @@ Item {
+     readonly property bool dense: ContextMenus.compact
+     readonly property bool cascade: ContextMenus.cascade
+     readonly property real padding: root.dense ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
++    readonly property real cardRadius: root.dense ? Appearance.rounding.windowRounding : Appearance.rounding.large
+ 
+     // ── Width ────────────────────────────────────────────────────────────────
+     // Comfortable keeps its fixed card. Compact fits the rows and the bar,
+     // within ContextMenus' bounds; the wallpaper strip takes the full width.
+     // An inline page with a grid on it widens the card while it shows.
+     readonly property real naturalWidth: Math.max(list.implicitWidth, iconBar.implicitWidth) + root.padding * 2
+-    readonly property real menuWidth: !root.dense ? 268
++    readonly property real menuWidth: !root.dense ? 320
+         : root.showRecents ? ContextMenus.compactMaxWidth
+         : Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth, Math.ceil(root.naturalWidth)))
+     function pageWidthFor(name: string): real {
+         if (!root.dense)
+-            return 268;
++            return root.menuWidth;
+         return name === "colors" || name === "presets"
+             ? Math.max(root.menuWidth, ContextMenus.compactPageWidth) : root.menuWidth;
+     }
+@@ -76,24 +77,65 @@ Item {
+     width: implicitWidth
+     height: implicitHeight
+     Behavior on implicitWidth {
+-        enabled: !Appearance.reducedMotion && motion.reveal >= 1 && !root.closing
++        enabled: !Appearance.reducedMotion && root.landed
+         animation: Appearance.animation.elementMove.numberAnimation.createObject(root)
+     }
+ 
+     // ── Enter and exit ───────────────────────────────────────────────────────
+-    // ContextMenuMotion: the card grows out of the corner under the pointer
+-    // and leaves as one piece; the compact style runs the shorter version.
+-    // No per-row cascade: running the rows out in reverse left the empty
+-    // card standing for most of the exit, which is the frame the compositor
+-    // then faded as a ghost after the unmap.
+-    ContextMenuMotion {
++    // Launcher3's ArrowPopup, as the legacy menu had it: a pop out of the
++    // card corner nearest the click, judged against the card's midpoint so
++    // an edge clamp cannot flip it (TASTE 5.2). The motion drives `pop`, a
++    // proxy, because the card's own scale carries the user's menu size.
++    readonly property bool leftAligned: GlobalStates.desktopMenuX <= root.x + root.visualWidth / 2
++    readonly property bool topAligned: GlobalStates.desktopMenuY <= root.y + root.visualHeight / 2
++    readonly property bool landed: pop.opacity >= 1 && !root.closing
++
++    Item {
++        id: pop
++        visible: false
++        width: 0
++        height: 0
++        opacity: 0
++        scale: Appearance.animationCurves.arrowPopupScale
++    }
++    ArrowPopupMotion {
+         id: motion
+-        closing: root.closing
+-        onExitFinished: root.exitFinished()
++        target: pop
++        onClosed: unmapDelay.restart()
++    }
++    // One more frame before the unmap, so the surface's last buffer is the
++    // transparent one and never a half-faded card.
++    Timer {
++        id: unmapDelay
++        interval: 32
++        onTriggered: { if (root.closing) root.exitFinished(); }
++    }
++    function popOpen(): void {
++        unmapDelay.stop();
++        if (!Appearance.reducedMotion) {
++            motion.open();
++            return;
++        }
++        pop.scale = 1;
++        pop.opacity = 1;
++    }
++    onClosingChanged: {
++        if (!root.closing) {
++            // Asked back mid-exit.
++            if (pop.opacity > 0)
++                root.popOpen();
++            return;
++        }
++        if (!Appearance.reducedMotion) {
++            motion.close();
++            return;
++        }
++        pop.opacity = 0;
++        unmapDelay.restart();
+     }
+ 
+     Component.onCompleted: {
+-        motion.playEnter(true);
++        root.popOpen();
+         probePaste();
+         wallpaperStrip.reset();
+     }
+@@ -106,7 +148,7 @@ Item {
+         root.page = "";
+         root.shownPage = "";
+         root.loadedPages = {};
+-        motion.playEnter(true);
++        root.popOpen();
+         probePaste();
+         wallpaperStrip.reset();
+     }
+@@ -164,9 +206,15 @@ Item {
+     readonly property real zoom: ContextMenus.scale
+     readonly property real visualWidth: root.width * root.zoom
+     readonly property real visualHeight: root.height * root.zoom
+-    opacity: motion.reveal
+-    scale: motion.scale * root.zoom
++    opacity: pop.opacity
++    scale: root.zoom
+     transformOrigin: Item.TopLeft
++    transform: Scale {
++        origin.x: root.leftAligned ? 0 : root.width
++        origin.y: root.topAligned ? 0 : root.height
++        xScale: pop.scale
++        yScale: pop.scale
++    }
+     enabled: !root.closing
+ 
+     // Clicks on the card's own padding must not reach the closer behind it.
+@@ -371,7 +419,7 @@ Item {
+     readonly property real pageSlide: root.dense ? 16 : 36
+     property real pageProgress: root.cascade || root.page === "" ? 0 : 1
+     Behavior on pageProgress {
+-        enabled: !Appearance.reducedMotion && motion.reveal >= 1
++        enabled: !Appearance.reducedMotion && root.landed
+         NumberAnimation {
+             duration: root.dense ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMove.duration
+             easing.type: Easing.BezierSpline
+@@ -381,7 +429,7 @@ Item {
+     // The cascade card's own arrival: 0 hidden, 1 settled beside the menu.
+     property real sideProgress: root.cascade && root.page !== "" ? 1 : 0
+     Behavior on sideProgress {
+-        enabled: !Appearance.reducedMotion && motion.reveal >= 1
++        enabled: !Appearance.reducedMotion && root.landed
+         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(root)
+     }
+     readonly property real pageReveal: root.cascade ? root.sideProgress : root.pageProgress
+@@ -391,12 +439,12 @@ Item {
+         anchors.left: parent.left
+         anchors.right: parent.right
+         implicitHeight: root.currentPage.implicitHeight + root.padding * 2
+-        radius: Appearance.rounding.windowRounding
++        radius: root.cardRadius
+         color: Appearance.m3colors.m3surfaceContainer
+         clip: true
+ 
+         Behavior on implicitHeight {
+-            enabled: !Appearance.reducedMotion && motion.reveal >= 1 && !root.closing
++            enabled: !Appearance.reducedMotion && root.landed
+             animation: Appearance.animation.elementMove.numberAnimation.createObject(card)
+         }
+ 
+@@ -406,7 +454,7 @@ Item {
+             anchors.left: parent.left
+             anchors.right: parent.right
+             anchors.margins: root.padding
+-            spacing: root.dense ? 4 : 3
++            spacing: root.dense ? 4 : 2
+             opacity: Math.max(0, 1 - root.pageProgress * 1.6)
+             visible: opacity > 0
+             enabled: root.cascade || root.page === ""
+@@ -417,7 +465,7 @@ Item {
+             DesktopMenuWallpaperStrip {
+                 id: wallpaperStrip
+                 Layout.fillWidth: true
+-                Layout.bottomMargin: root.dense ? 0 : 3
++                Layout.bottomMargin: root.dense ? 0 : 6
+                 dense: root.dense
+                 visible: root.showRecents
+             }
+@@ -436,6 +484,8 @@ Item {
+                 visible: root.arranged.rows.length > 0
+                 rows: root.arranged.rows
+                 dense: root.dense
++                popup: !root.dense
++                hostRadius: root.cardRadius
+                 // The comfortable menu has always been one run of pills.
+                 separators: root.dense
+                 hostPadding: root.padding
+@@ -497,7 +547,7 @@ Item {
+             anchors.left: parent.left
+             anchors.right: parent.right
+             implicitHeight: (side.content?.implicitHeight ?? 0) + root.padding * 2
+-            radius: Appearance.rounding.windowRounding
++            radius: root.cardRadius
+             color: Appearance.m3colors.m3surfaceContainer
+             clip: true
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
+index 22d398219d9c3157bf3397fd193ba0567f91366f..57c8cbc54f440ea7070255f7f8721f5615a1e6ff 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
+@@ -47,7 +47,9 @@ ColumnLayout {
+     component MenuRow: EditPanelRow {
+         Layout.fillWidth: true
+         dense: ContextMenus.compact
+-        hostRadius: Appearance.rounding.windowRounding
++        popup: true
++        // The card's corner (DesktopMenuCard.cardRadius).
++        hostRadius: ContextMenus.compact ? Appearance.rounding.windowRounding : Appearance.rounding.large
+         hostPadding: ContextMenus.compact ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
+         trailingKind: "none"
+     }
+@@ -102,7 +104,7 @@ ColumnLayout {
+ 
+             ColumnLayout {
+                 Layout.fillWidth: true
+-                spacing: 3
++                spacing: ContextMenus.compact ? 3 : 2
+                 opacity: DesktopShortcuts.hidden ? 0.45 : 1
+                 enabled: !DesktopShortcuts.hidden
+                 Behavior on opacity {
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuNewPage.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuNewPage.qml
+index 5ada6080f1cf26036583f8033cf2760b5a29bf7c..9cebeb7735fd38f465b84234ceda907675f4f559 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuNewPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuNewPage.qml
+@@ -34,7 +34,9 @@ ColumnLayout {
+     component MenuRow: EditPanelRow {
+         Layout.fillWidth: true
+         dense: ContextMenus.compact
+-        hostRadius: Appearance.rounding.windowRounding
++        popup: true
++        // The card's corner (DesktopMenuCard.cardRadius).
++        hostRadius: ContextMenus.compact ? Appearance.rounding.windowRounding : Appearance.rounding.large
+         hostPadding: ContextMenus.compact ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
+         trailingKind: "none"
+     }
+@@ -52,7 +54,7 @@ ColumnLayout {
+     // ── Rows ─────────────────────────────────────────────────────────────────
+     ColumnLayout {
+         Layout.fillWidth: true
+-        spacing: 3
++        spacing: ContextMenus.compact ? 3 : 2
+         opacity: root.slice(1)
+         transform: Translate { x: (1 - root.slice(1)) * 16 }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+index 3dc72155622643be67790651623f67105685b511..61019dd8edefe33a18d10255bcc08253aeaf64fd 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+@@ -81,10 +81,12 @@ Item {
+     // The compact menu's strip: a thumbnail row rather than a gallery.
+     property bool dense: false
+     readonly property real spacing: 4
++    // Comfortable sits 8 in from the card's `large` corner, so concentric
++    // with it.
+     readonly property real tileRadius: root.dense ? Appearance.rounding.windowRounding - 6
+-        : Appearance.rounding.windowRounding - 8
++        : Appearance.rounding.largeIncreased
+     readonly property real peekWidth: root.dense ? 18 : 28
+-    implicitHeight: root.dense ? 48 : 112
++    implicitHeight: root.dense ? 48 : 132
+ 
+     // The window of three: starts at the expanded tile until the end of the
+     // list, where it stops and the expanded tile walks to its far side.
+@@ -207,7 +209,7 @@ Item {
+                 width: root.dense ? 18 : 30
+                 height: width
+                 radius: width / 2
+-                color: Appearance.colors.colSecondaryContainer
++                color: Appearance.colors.colPrimary
+                 opacity: tile.isCurrent && tile.width >= (root.dense ? 40 : 56) ? 0.92 : 0
+                 Behavior on opacity {
+                     enabled: !Appearance.reducedMotion
+@@ -218,7 +220,7 @@ Item {
+                     anchors.centerIn: parent
+                     text: "check"
+                     iconSize: root.dense ? 13 : Appearance.font.pixelSize.large
+-                    color: Appearance.colors.colOnSecondaryContainer
++                    color: Appearance.colors.colOnPrimary
+                 }
+             }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/contextMenu/ContextMenuList.qml b/dots/.config/quickshell/ii/modules/ii/contextMenu/ContextMenuList.qml
+index 84316e3db630427404de022a1f5b5a7b2021bbd3..4c263f1633e60c2a4d0f9551eacc236fa9e64c13 100644
+--- a/dots/.config/quickshell/ii/modules/ii/contextMenu/ContextMenuList.qml
++++ b/dots/.config/quickshell/ii/modules/ii/contextMenu/ContextMenuList.qml
+@@ -24,6 +24,8 @@ ColumnLayout {
+     property bool separators: true
+     readonly property var shownRows: root.separators ? root.rows : root.rows.filter(r => !r.separator)
+     property bool dense: ContextMenus.compact
++    // EditPanelRow.popup on every row: the desktop menu's look.
++    property bool popup: false
+     property real hostRadius: Appearance.rounding.windowRounding
+     property real hostPadding: 8
+     // A row index to give keyboard focus to, -1 for none.
+@@ -40,7 +42,7 @@ ColumnLayout {
+     signal hovered(var entry, Item row)
+ 
+     readonly property real groupGap: root.dense ? 0 : 8
+-    spacing: root.dense ? 1 : 3
++    spacing: root.dense ? 1 : root.popup ? 2 : 3
+ 
+     // first/last within the run each row belongs to.
+     function _isFirst(i: int): bool {
+@@ -100,6 +102,7 @@ ColumnLayout {
+                     readonly property var entry: slot.modelData
+                     readonly property bool done: root.doneId !== "" && entry.id === root.doneId
+                     dense: root.dense
++                    popup: root.popup
+                     hostRadius: root.hostRadius
+                     hostPadding: root.hostPadding
+                     first: root._isFirst(slot.index)
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
+index 3ff8a4c5be9e4fafda32ccd704f191340b086114..50da7be860f31365defca8ffdecfce96c5ff8f92 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPanelRow.qml
+@@ -55,6 +55,11 @@ EditDragArea {
+     // second line unless it has to be read, and a natural width so the card
+     // can fit its content. Edit Mode's panels never set it.
+     property bool dense: false
++    // The desktop menu's comfortable rows: Launcher3's popup item (52 dp,
++    // a bare 20 dp glyph, 16 dp in from the edge and from the label) on the
++    // same filled run. Ignored while `dense`.
++    property bool popup: false
++    readonly property bool _popup: root.popup && !root.dense
+     // Drawn as hovered without the pointer: the row whose submenu is open
+     // beside the menu.
+     property bool highlighted: false
+@@ -70,7 +75,7 @@ EditDragArea {
+     signal stepDown()
+ 
+     implicitHeight: root.dense ? Math.max(34, rowLayout.implicitHeight + 8)
+-        : Math.max(58, rowLayout.implicitHeight + 16)
++        : Math.max(root._popup ? 52 : 58, rowLayout.implicitHeight + 16)
+     implicitWidth: root.dense ? rowLayout.implicitWidth + rowLayout.anchors.leftMargin + rowLayout.anchors.rightMargin : 0
+     enabled: root.rowEnabled
+     opacity: (root.rowEnabled ? 1 : 0.45) * revealProxy.opacity
+@@ -97,7 +102,7 @@ EditDragArea {
+     // A switch that is on fills the row in the primary container family; its
+     // icon leaves the circle for a rounded square on primary.
+     readonly property bool switchOn: root.trailingKind === "switch" && root.switchChecked && !root.selected
+-    readonly property real iconBoxSize: root.dense ? 20 : 38
++    readonly property real iconBoxSize: root.dense || root._popup ? 20 : 38
+     readonly property real iconBoxActiveRadius: Math.round(root.iconBoxSize * 0.3)
+ 
+     readonly property color colOn: root.selected
+@@ -206,9 +211,9 @@ EditDragArea {
+     RowLayout {
+         id: rowLayout
+         anchors.fill: parent
+-        anchors.leftMargin: root.dense ? 10 : root.rowPadding
+-        anchors.rightMargin: root.trailingKind === "stepper" ? (root.dense ? 2 : 6) : root.dense ? 8 : root.rowPadding
+-        spacing: root.dense ? 10 : 12
++        anchors.leftMargin: root.dense ? 10 : root._popup ? 16 : root.rowPadding
++        anchors.rightMargin: root.trailingKind === "stepper" ? (root.dense ? 2 : 6) : root.dense ? 8 : root._popup ? 16 : root.rowPadding
++        spacing: root.dense ? 10 : root._popup ? 16 : 12
+ 
+         // The circle. It is what makes a run of rows read as a list of things
+         // rather than as a stack of labels.
+@@ -218,7 +223,7 @@ EditDragArea {
+             implicitWidth: root.iconBoxSize
+             implicitHeight: root.iconBoxSize
+             radius: root.switchOn ? root.iconBoxActiveRadius : width / 2
+-            color: root.dense ? "transparent"
++            color: root.dense || root._popup ? "transparent"
+                 : root.selected
+                 ? Qt.alpha(Appearance.colors.colOnPrimary, 0.2)
+                 : root.switchOn
+@@ -239,9 +244,10 @@ EditDragArea {
+                 anchors.centerIn: parent
+                 visible: root.iconSource === ""
+                 text: root.symbol
+-                iconSize: root.dense ? 18 : 21
++                iconSize: root.dense ? 18 : root._popup ? 20 : 21
+                 fill: (root.trailingKind === "switch" && root.switchChecked) ? 1 : 0
+-                color: root.switchOn ? (root.dense ? Appearance.colors.colPrimary : Appearance.colors.colOnPrimary)
++                color: root.switchOn ? (root.dense ? Appearance.colors.colPrimary
++                        : root._popup ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnPrimary)
+                     : root.dense && !root.selected && !root.destructive ? Appearance.colors.colOnSurfaceVariant
+                     : root.colOn
+ 
+@@ -268,7 +274,7 @@ EditDragArea {
+             IconImage {
+                 anchors.centerIn: parent
+                 visible: root.iconSource !== ""
+-                implicitSize: root.dense ? 18 : 24
++                implicitSize: root.dense ? 18 : root._popup ? 20 : 24
+                 source: root.iconSource
+             }
+         }
+@@ -280,8 +286,9 @@ EditDragArea {
+             StyledText {
+                 Layout.fillWidth: true
+                 text: root.title
+-                font.pixelSize: root.dense ? Appearance.font.pixelSize.smallie + 1 : Appearance.font.pixelSize.small
+-                font.weight: root.dense ? Font.Normal : Font.Medium
++                font.pixelSize: root.dense ? Appearance.font.pixelSize.smallie + 1
++                    : root._popup ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.small
++                font.weight: root.dense || root._popup ? Font.Normal : Font.Medium
+                 color: root.colOn
+                 elide: Text.ElideRight
+             }
