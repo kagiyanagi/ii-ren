@@ -1,0 +1,913 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:19:42 +0530
+Subject: [PATCH] features: the power menu is legacy ii-ren's, with p3's OLED
+ Saver tile
+
+- One card of round-when-focused tiles, a label under each, popping from the centre
+- Tiles logind says this machine cannot do are disabled; OLED Saver is left out while it is off
+- Sleep, hibernate, logout and the reboots fade to black first; warnings sit in the card
+- Rows: keep your work, close every window; arrows skip disabled tiles
+- The island's own session menu is unchanged
+---
+ .../ii/modules/common/widgets/NoticeBox.qml   |  10 +-
+ .../ii/sessionScreen/SessionScreen.qml        | 716 ++++++++++--------
+ .../ii/services/SessionWarnings.qml           |  27 +
+ 3 files changed, 428 insertions(+), 325 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NoticeBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/NoticeBox.qml
+index 5f08eecd72272ec6731cd37b13c30105c218d4e2..de699af3f5cc5ee3f4825db58c866973423bd9a5 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NoticeBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NoticeBox.qml
+@@ -8,6 +8,8 @@ Rectangle {
+     property alias materialIcon: icon.text
+     property alias text: noticeText.text
+     default property alias boxData: buttonRow.data
++    // A failure, not a notice: colError is the role for it (DESIGN.md 6.1).
++    property bool error: false
+ 
+     readonly property GroupPosition groupPosition: GroupPosition {
+         item: root
+@@ -78,7 +80,7 @@ Rectangle {
+         }
+     }
+ 
+-    color: Appearance.colors.colTertiaryContainer
++    color: root.error ? Appearance.colors.colErrorContainer : Appearance.colors.colTertiaryContainer
+     Layout.fillWidth: true
+     implicitWidth: mainRowLayout.implicitWidth + mainRowLayout.anchors.margins * 2
+     implicitHeight: mainRowLayout.implicitHeight + mainRowLayout.anchors.margins * 2
+@@ -97,8 +99,8 @@ Rectangle {
+             shape: MaterialShape.Shape.Slanted
+             iconSize: 22
+             padding: 8
+-            color: Appearance.colors.colTertiary
+-            colSymbol: Appearance.colors.colOnTertiary
++            color: root.error ? Appearance.colors.colError : Appearance.colors.colTertiary
++            colSymbol: root.error ? Appearance.colors.colOnError : Appearance.colors.colOnTertiary
+         }
+ 
+         RowLayout {
+@@ -109,7 +111,7 @@ Rectangle {
+                 id: noticeText
+                 Layout.fillWidth: true
+                 text: "Notice message"
+-                color: Appearance.colors.colOnTertiaryContainer
++                color: root.error ? Appearance.colors.colOnErrorContainer : Appearance.colors.colOnTertiaryContainer
+                 wrapMode: Text.WordWrap
+             }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/sessionScreen/SessionScreen.qml b/dots/.config/quickshell/ii/modules/ii/sessionScreen/SessionScreen.qml
+index 9d624bb7c3c84ccae99c459b82af67a8fd5e6b90..902cda2b097973cdc55c8f8f97b830b06ec748aa 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sessionScreen/SessionScreen.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sessionScreen/SessionScreen.qml
+@@ -1,10 +1,10 @@
++pragma ComponentBehavior: Bound
+ import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+ import QtQuick
+-import QtQuick.Controls
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Io
+@@ -13,393 +13,467 @@ import Quickshell.Hyprland
+ 
+ Scope {
+     id: root
+-    property var focusedScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+-    property bool activeState: false
+-    property bool sessionShown: false
+-
+-    Timer {
+-        id: closeTimer
+-        interval: 280
+-        repeat: false
+-        onTriggered: {
+-            root.activeState = false;
+-        }
++
++    // Intent is GlobalStates.sessionOpen; `rendered` is whether the surface is
++    // mapped. Set on the open edge and never bound: `active` must not read the
++    // intent, not even as one half of an `||`, or the binding and the handler race
++    // on one change signal (OnScreenKeyboard.qml measured it). The dialog clears it
++    // once its exit has played, which is what gives this surface an exit at all.
++    property bool rendered: false
++
++    // Android's power menu, GlobalActionsDialogLite: circular icon buttons with the
++    // label under each, on one card. The tile is M3E's Large icon button
++    // (LargeIconButtonTokens.kt: 96 container, 32 icon). Gaps are the menu's
++    // global_actions_lite_padding (24), and a label sits 8 under its tile
++    // (global_actions_grid_container_bottom_margin). AOSP caps it at two columns for
++    // a portrait phone; a landscape desktop gets its tiles in two rows.
++    readonly property int columns: Math.max(...root.rows.map(row => row.length))
++    readonly property real tileSize: 96
++    readonly property real tileIconSize: 32
++    readonly property real tileGap: 24
++    readonly property real labelGap: 8
++
++    // The top row keeps your work and the bottom row closes every window. `can` is
++    // the logind method that says whether this machine can do it at all; `fade`
++    // takes the screen to black first, for the ones that switch it off.
++    readonly property var rows: [
++        [
++            { icon: "lock", name: Translation.tr("Lock"), run: () => Session.lock() },
++            { icon: "dark_mode", name: Translation.tr("Sleep"), can: "CanSuspend", fade: true, run: () => Session.suspend() },
++            { icon: "downloading", name: Translation.tr("Hibernate"), can: "CanHibernate", fade: true, run: () => Session.hibernate() },
++            // p3's always-on display draws its own black, so it needs no fade. Left out,
++            // not greyed, while it is switched off in settings.
++            { icon: "tv_off", name: Translation.tr("OLED Saver"), off: !(Config.options?.oledSaver?.enable ?? true), run: () => GlobalStates.toggleOledSaver() },
++            { icon: "browse_activity", name: Translation.tr("Task manager"), run: () => Session.launchTaskManager() },
++        ].filter(action => !action.off),
++        [
++            { icon: "logout", name: Translation.tr("Logout"), fade: true, run: () => Session.logout() },
++            { icon: "power_settings_new", name: Translation.tr("Shutdown"), can: "CanPowerOff", fade: true, run: () => Session.poweroff() },
++            { icon: "restart_alt", name: Translation.tr("Reboot"), can: "CanReboot", fade: true, run: () => Session.reboot() },
++            { icon: "settings_applications", name: Translation.tr("Reboot to firmware settings"), can: "CanRebootToFirmwareSetup", fade: true, run: () => Session.rebootToFirmware() },
++        ],
++    ]
++
++    // Held until the exit has played: lock, suspend and logout take the screen
++    // away at once, so firing on the press cut the close off before its first frame.
++    property var pendingAction: null
++    // The screen is going, or has gone, black for a `fade` action.
++    property bool blackout: false
++
++    function run(action) {
++        // The window keeps the keyboard while it leaves; a second Enter must not
++        // fire a second action.
++        if (!GlobalStates.sessionOpen)
++            return;
++        root.pendingAction = action;
++        root.blackout = action.fade === true;
++        GlobalStates.sessionOpen = false;
+     }
+ 
+     Connections {
+         target: GlobalStates
+         function onSessionOpenChanged() {
+-            if (GlobalStates.sessionOpen) {
+-                closeTimer.stop();
+-                root.activeState = true;
+-                Qt.callLater(() => {
+-                    root.sessionShown = true;
+-                });
+-            } else {
+-                root.sessionShown = false;
+-                closeTimer.restart();
+-            }
++            // The island draws the menu itself when it owns it (IslandPolicy.ownsSession).
++            if (!GlobalStates.sessionOpen || GlobalStates.islandOwnsSession)
++                return;
++            // Reopened mid-exit: the close never finishes, and the choice is dropped.
++            root.pendingAction = null;
++            root.blackout = false;
++            root.rendered = true;
++            SessionWarnings.refresh();
++        }
++        function onScreenLockedChanged() {
++            if (GlobalStates.screenLocked)
++                GlobalStates.sessionOpen = false;
+         }
+     }
+ 
+     Loader {
+-        id: sessionLoader
+-        // The island draws the menu itself when it owns it; two surfaces answering the
+-        // same flag is the duplicate-surface bug. See IslandPolicy.ownsSession.
+-        active: root.activeState && !GlobalStates.islandOwnsSession
+-        onActiveChanged: {
+-            if (sessionLoader.active)
+-                SessionWarnings.refresh();
+-        }
++        active: root.rendered
+ 
+-        Connections {
+-            target: GlobalStates
+-            function onScreenLockedChanged() {
+-                if (GlobalStates.screenLocked) {
+-                    GlobalStates.sessionOpen = false;
+-                }
+-            }
+-        }
+-
+-        sourceComponent: PanelWindow { // Session menu
+-            id: sessionRoot
+-            visible: sessionLoader.active
+-            property string subtitle: sessionLock.buttonText
+-
+-            function hide() {
+-                GlobalStates.sessionOpen = false;
++        sourceComponent: PanelWindow {
++            id: window
++            anchors {
++                top: true
++                bottom: true
++                left: true
++                right: true
+             }
++            exclusionMode: ExclusionMode.Ignore
++            color: "transparent"
++            WlrLayershell.namespace: "quickshell:session"
++            WlrLayershell.layer: WlrLayer.Overlay
++            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+ 
+-            function triggerCascadeIn() {
+-                sessionLock.animateIn();
+-                sessionSleep.animateIn();
+-                sessionLogout.animateIn();
+-                sessionOledSaver.animateIn();
+-                sessionHibernate.animateIn();
+-                sessionShutdown.animateIn();
+-                sessionReboot.animateIn();
+-                sessionFirmwareReboot.animateIn();
+-                sessionLock.forceActiveFocus();
+-            }
++            // Flipped after creation, so the scrim's Behavior is live for the enter.
++            property bool shown: false
+ 
+-            function triggerCascadeOut() {
+-                sessionLock.animateOut();
+-                sessionSleep.animateOut();
+-                sessionLogout.animateOut();
+-                sessionOledSaver.animateOut();
+-                sessionHibernate.animateOut();
+-                sessionShutdown.animateOut();
+-                sessionReboot.animateOut();
+-                sessionFirmwareReboot.animateOut();
++            function sync() {
++                window.shown = GlobalStates.sessionOpen;
++                if (window.shown)
++                    motion.open();
++                else
++                    motion.close();
+             }
+ 
+-            Component.onCompleted: {
+-                if (root.sessionShown) {
+-                    triggerCascadeIn();
+-                }
+-            }
++            Component.onCompleted: window.sync()
+ 
+             Connections {
+-                target: root
+-                function onSessionShownChanged() {
+-                    if (root.sessionShown) {
+-                        sessionRoot.triggerCascadeIn();
+-                    } else {
+-                        sessionRoot.triggerCascadeOut();
+-                    }
++                target: GlobalStates
++                function onSessionOpenChanged() {
++                    window.sync();
+                 }
+             }
+ 
+-            exclusionMode: ExclusionMode.Ignore
+-            WlrLayershell.namespace: "quickshell:session"
+-            WlrLayershell.layer: WlrLayer.Overlay
+-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+-            color: "transparent"
+-
+-            anchors {
+-                top: true
+-                left: true
+-                right: true
+-                bottom: true
+-            }
+-
+-            implicitWidth: root.focusedScreen?.width ?? 0
+-            implicitHeight: root.focusedScreen?.height ?? 0
+-
++            // The scrim (DESIGN.md 6.2), and a press anywhere off the card puts the
++            // menu away. Darker than colScrim's 50%: a power menu takes the whole
++            // screen, so what is behind it should recede further than under a dialog.
+             Rectangle {
+-                id: dimBackground
+                 anchors.fill: parent
+-                color: ColorUtils.transparentize(Appearance.m3colors.m3background, Appearance.m3colors.darkmode ? 0.05 : 0.12)
+-                opacity: root.sessionShown ? 1.0 : 0.0
+-
++                color: ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.35)
++                opacity: window.shown ? 1 : 0
+                 Behavior on opacity {
+-                    NumberAnimation {
+-                        duration: 250
+-                        easing.type: Easing.OutCubic
+-                    }
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                 }
+ 
+                 MouseArea {
+-                    id: sessionMouseArea
+                     anchors.fill: parent
+-                    onClicked: {
+-                        sessionRoot.hide();
+-                    }
++                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
++                    onPressed: GlobalStates.sessionOpen = false
+                 }
+             }
+ 
+-            ColumnLayout { // Content column
+-                id: contentColumn
++            StyledRectangularShadow {
++                target: card
++                scale: card.scale
++                transformOrigin: card.transformOrigin
++                opacity: card.opacity
++            }
++
++            Rectangle {
++                id: card
++                // A dialog pads 12-16 (DESIGN.md 5.2).
++                readonly property real padding: 16
++
+                 anchors.centerIn: parent
+-                spacing: 15
+-                scale: root.sessionShown ? 1.0 : 0.92
+-                opacity: root.sessionShown ? 1.0 : 0.0
+-
+-                Behavior on scale {
+-                    NumberAnimation {
+-                        duration: 250
+-                        easing.type: Easing.OutCubic
+-                    }
++                width: root.columns * (root.tileSize + root.tileGap) + card.padding * 2
++                implicitHeight: content.implicitHeight + card.padding * 2
++                Behavior on implicitHeight {
++                    animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+                 }
+-                Behavior on opacity {
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutCubic
++                radius: Appearance.rounding.verylarge
++                // Layer 2, opaque, as WindowDialog paints its card: the labels are
++                // colOnLayer2, and nothing is beneath the card but the scrim.
++                color: Appearance.colors.colLayer2Base
++
++                // It pops out of the middle of the screen on the shell's popup motion,
++                // not WindowDialog's slide. It is opened from a keybind or from a
++                // button nowhere near where it appears, so the centre is the only
++                // honest origin (DESIGN.md 2.6).
++                transformOrigin: Item.Center
++                scale: Appearance.animationCurves.arrowPopupScale
++                opacity: 0
++
++                ArrowPopupMotion {
++                    id: motion
++                    target: card
++                    // The close is what unmaps the window, not the request.
++                    onClosed: {
++                        // The blackout fires its own action and releases the window.
++                        if (root.blackout)
++                            return;
++                        const action = root.pendingAction;
++                        root.pendingAction = null;
++                        action?.run();
++                        if (!GlobalStates.sessionOpen)
++                            root.rendered = false;
+                     }
+                 }
+ 
+-                Keys.onPressed: event => {
+-                    if (event.key === Qt.Key_Escape) {
+-                        sessionRoot.hide();
+-                    }
++                Keys.onEscapePressed: GlobalStates.sessionOpen = false
++
++                // A press on the card is not a press on the scrim.
++                MouseArea {
++                    anchors.fill: parent
++                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                 }
+ 
+                 ColumnLayout {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    spacing: 0
+-                    StyledText {
+-                        // Title
+-                        Layout.alignment: Qt.AlignHCenter
+-                        horizontalAlignment: Text.AlignHCenter
+-                        font {
+-                            family: Appearance.font.family.title
+-                            pixelSize: Appearance.font.pixelSize.title
+-                            variableAxes: Appearance.font.variableAxes.title
+-                        }
+-                        text: Translation.tr("Session")
++                    id: content
++                    anchors {
++                        fill: parent
++                        margins: card.padding
+                     }
++                    spacing: 16
+ 
+-                    StyledText {
+-                        // Small instruction
++                    ColumnLayout {
++                        id: grid
+                         Layout.alignment: Qt.AlignHCenter
+-                        horizontalAlignment: Text.AlignHCenter
+-                        font.pixelSize: Appearance.font.pixelSize.normal
+-                        text: Translation.tr("Arrow keys to navigate, Enter to select\nEsc or click anywhere to cancel")
+-                    }
+-                }
++                        spacing: root.tileGap
+ 
+-                GridLayout {
+-                    columns: 4
+-                    columnSpacing: 15
+-                    rowSpacing: 15
+-
+-                    SessionActionButton {
+-                        id: sessionLock
+-                        animIndex: 0
+-                        focus: root.sessionShown
+-                        buttonIcon: "lock"
+-                        buttonText: Translation.tr("Lock")
+-                        onClicked: {
+-                            Session.lock();
+-                            sessionRoot.hide();
+-                        }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
+-                        }
+-                        KeyNavigation.right: sessionSleep
+-                        KeyNavigation.down: sessionHibernate
+-                    }
+-                    SessionActionButton {
+-                        id: sessionSleep
+-                        animIndex: 1
+-                        buttonIcon: "dark_mode"
+-                        buttonText: Translation.tr("Sleep")
+-                        onClicked: {
+-                            Session.suspend();
+-                            sessionRoot.hide();
+-                        }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
+-                        }
+-                        KeyNavigation.left: sessionLock
+-                        KeyNavigation.right: sessionLogout
+-                        KeyNavigation.down: sessionShutdown
+-                    }
+-                    SessionActionButton {
+-                        id: sessionLogout
+-                        animIndex: 2
+-                        buttonIcon: "logout"
+-                        buttonText: Translation.tr("Logout")
+-                        onClicked: {
+-                            Session.logout();
+-                            sessionRoot.hide();
+-                        }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
+-                        }
+-                        KeyNavigation.left: sessionSleep
+-                        KeyNavigation.right: sessionOledSaver
+-                        KeyNavigation.down: sessionReboot
+-                    }
+-                    SessionActionButton {
+-                        id: sessionOledSaver
+-                        animIndex: 3
+-                        buttonIcon: "tv_off"
+-                        buttonText: Translation.tr("OLED Saver")
+-                        onClicked: {
+-                            sessionRoot.hide();
+-                            GlobalStates.toggleOledSaver();
++                        function tileAt(row, column) {
++                            return rowsRepeater.itemAt(row)?.tiles.itemAt(column)?.tile ?? null;
+                         }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
++
++                        // Left and right stay in their row, skipping a disabled tile.
++                        function moveAlong(row, column, step) {
++                            for (let to = column + step; to >= 0 && to < root.rows[row].length; to += step) {
++                                const tile = grid.tileAt(row, to);
++                                if (tile.enabled) {
++                                    tile.forceActiveFocus();
++                                    return;
++                                }
++                            }
+                         }
+-                        KeyNavigation.left: sessionLogout
+-                        KeyNavigation.down: sessionFirmwareReboot
+-                    }
+ 
+-                    SessionActionButton {
+-                        id: sessionHibernate
+-                        animIndex: 4
+-                        buttonIcon: "downloading"
+-                        buttonText: Translation.tr("Hibernate")
+-                        onClicked: {
+-                            Session.hibernate();
+-                            sessionRoot.hide();
++                        // The rows are centred and not the same length, so up and down go
++                        // to whichever enabled tile sits nearest underneath.
++                        function moveAcross(row, column, step) {
++                            const from = grid.tileAt(row, column);
++                            const x = from.mapToItem(grid, from.width / 2, 0).x;
++                            for (let to = row + step; to >= 0 && to < root.rows.length; to += step) {
++                                let best = null;
++                                let bestDistance = Infinity;
++                                for (let c = 0; c < root.rows[to].length; c++) {
++                                    const tile = grid.tileAt(to, c);
++                                    const distance = Math.abs(tile.mapToItem(grid, tile.width / 2, 0).x - x);
++                                    if (tile.enabled && distance < bestDistance) {
++                                        best = tile;
++                                        bestDistance = distance;
++                                    }
++                                }
++                                if (best) {
++                                    best.forceActiveFocus();
++                                    return;
++                                }
++                            }
+                         }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
++
++                        Repeater {
++                            id: rowsRepeater
++                            model: root.rows
++
++                            delegate: RowLayout {
++                                id: tileRow
++                                required property var modelData
++                                required property int index
++                                property alias tiles: tiles
++
++                                Layout.alignment: Qt.AlignHCenter
++                                spacing: 0
++
++                                Repeater {
++                                    id: tiles
++                                    model: tileRow.modelData
++
++                                    delegate: ColumnLayout {
++                                        id: action
++                                        required property var modelData
++                                        required property int index
++                                        property alias tile: tile
++
++                                        // A column is a tile plus the gap either side of it, so the
++                                        // label can run as wide as the tiles are far apart.
++                                        Layout.preferredWidth: root.tileSize + root.tileGap
++                                        Layout.fillWidth: false
++                                        Layout.alignment: Qt.AlignTop
++                                        spacing: root.labelGap
++
++                                        RippleButton {
++                                            id: tile
++                                            Layout.alignment: Qt.AlignHCenter
++                                            implicitWidth: root.tileSize
++                                            implicitHeight: root.tileSize
++                                            padding: 0
++                                            focus: tileRow.index === 0 && action.index === 0
++                                            enabled: SessionWarnings.can(action.modelData.can)
++
++                                            // Focus is selection here: the one primary, round tile
++                                            // is the one Enter fires (SelectedContainerShapeSquare is
++                                            // CornerFull). Hover only tints, and never takes focus --
++                                            // the pointer is usually resting where the card opens.
++                                            toggled: tile.activeFocus
++                                            buttonRadius: tile.toggled ? Math.min(tile.height / 2, Appearance.rounding.full) : Appearance.rounding.large
++                                            colBackground: Appearance.colors.colSecondaryContainer
++                                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
++                                            colRipple: Appearance.colors.colSecondaryContainerActive
++                                            colStateLayer: tile.toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                                            // A press selects too, so the tile lit while the dialog
++                                            // leaves is the one that was chosen, and it rests round:
++                                            // squaring a circle on press reads as a glitch (4.3).
++                                            downAction: () => tile.forceActiveFocus()
++                                            onClicked: root.run(action.modelData)
++
++                                            Keys.onPressed: event => {
++                                                switch (event.key) {
++                                                case Qt.Key_Return:
++                                                case Qt.Key_Enter:
++                                                    tile.click();
++                                                    break;
++                                                case Qt.Key_Left:
++                                                    grid.moveAlong(tileRow.index, action.index, -1);
++                                                    break;
++                                                case Qt.Key_Right:
++                                                    grid.moveAlong(tileRow.index, action.index, 1);
++                                                    break;
++                                                case Qt.Key_Up:
++                                                    grid.moveAcross(tileRow.index, action.index, -1);
++                                                    break;
++                                                case Qt.Key_Down:
++                                                    grid.moveAcross(tileRow.index, action.index, 1);
++                                                    break;
++                                                default:
++                                                    return; // Esc goes on to the card
++                                                }
++                                                event.accepted = true;
++                                            }
++
++                                            contentItem: MaterialSymbol {
++                                                horizontalAlignment: Text.AlignHCenter
++                                                iconSize: root.tileIconSize
++                                                text: action.modelData.icon
++                                                color: tile.toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                                                Behavior on color {
++                                                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                                }
++                                            }
++                                        }
++
++                                        StyledText {
++                                            Layout.fillWidth: true
++                                            horizontalAlignment: Text.AlignHCenter
++                                            wrapMode: Text.Wrap
++                                            maximumLineCount: 2
++                                            font.pixelSize: Appearance.font.pixelSize.smallie
++                                            color: Appearance.colors.colOnLayer2
++                                            opacity: tile.enabled ? 1 : 0.4
++                                            Behavior on opacity {
++                                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                                            }
++                                            text: action.modelData.name
++                                        }
++                                    }
++                                }
++                            }
+                         }
+-                        KeyNavigation.up: sessionLock
+-                        KeyNavigation.right: sessionShutdown
+                     }
+-                    SessionActionButton {
+-                        id: sessionShutdown
+-                        animIndex: 5
+-                        buttonIcon: "power_settings_new"
+-                        buttonText: Translation.tr("Shutdown")
+-                        onClicked: {
+-                            Session.poweroff();
+-                            sessionRoot.hide();
++
++                    // Killing every window is what both of these are about, so they sit
++                    // under the row that does it, in the error tone NoticeBox keeps for
++                    // failures -- a "warning" icon alone would make them neutral notices.
++                    // Their own column, at ContentGroup's row gap: NoticeBox joins the
++                    // siblings it finds into one run, and at the dialog's 16 the joined
++                    // seams read as two cards with squared-off corners.
++                    ColumnLayout {
++                        visible: SessionWarnings.packageManagerRunning || SessionWarnings.downloadRunning
++                        Layout.fillWidth: true
++                        spacing: 4
++
++                        NoticeBox {
++                            visible: SessionWarnings.packageManagerRunning
++                            error: true
++                            materialIcon: "warning"
++                            text: Translation.tr("Your package manager is running")
+                         }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
++                        NoticeBox {
++                            visible: SessionWarnings.downloadRunning
++                            error: true
++                            materialIcon: "warning"
++                            text: Translation.tr("There might be a download in progress. Check your Downloads folder.")
+                         }
+-                        KeyNavigation.left: sessionHibernate
+-                        KeyNavigation.right: sessionReboot
+-                        KeyNavigation.up: sessionSleep
+                     }
+-                    SessionActionButton {
+-                        id: sessionReboot
+-                        animIndex: 6
+-                        buttonIcon: "restart_alt"
+-                        buttonText: Translation.tr("Reboot")
+-                        onClicked: {
+-                            Session.reboot();
+-                            sessionRoot.hide();
+-                        }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
++                }
++            }
++
++            // Fade to black, then act. Sleep and hibernate wake up to this black, so
++            // any key or pointer motion afterwards fades it back out and unmaps.
++            Rectangle {
++                id: blackout
++                // Armed once the action has fired; input before that is the dialog's.
++                property bool armed: false
++
++                anchors.fill: parent
++                color: Appearance.m3colors.m3scrim
++                opacity: 0
++                visible: opacity > 0
++
++                Connections {
++                    target: root
++                    function onBlackoutChanged() {
++                        if (root.blackout) {
++                            fadeOut.stop();
++                            fadeIn.restart();
++                            return;
+                         }
+-                        KeyNavigation.left: sessionShutdown
+-                        KeyNavigation.right: sessionFirmwareReboot
+-                        KeyNavigation.up: sessionLogout
++                        blackout.armed = false;
++                        fadeIn.stop();
++                        fadeOut.restart();
+                     }
+-                    SessionActionButton {
+-                        id: sessionFirmwareReboot
+-                        animIndex: 7
+-                        buttonIcon: "settings_applications"
+-                        buttonText: Translation.tr("Reboot to firmware settings")
+-                        onClicked: {
+-                            Session.rebootToFirmware();
+-                            sessionRoot.hide();
+-                        }
+-                        onFocusChanged: {
+-                            if (focus)
+-                                sessionRoot.subtitle = buttonText;
+-                        }
+-                        KeyNavigation.up: sessionOledSaver
+-                        KeyNavigation.left: sessionReboot
++                }
++
++                // Sleep locks on the way down, and the lock surface is see-through
++                // to the wallpaper: left up, this black is the lock screen's wallpaper,
++                // and the input that would clear it goes to the lock instead.
++                Connections {
++                    target: GlobalStates
++                    function onScreenLockedChanged() {
++                        if (GlobalStates.screenLocked && blackout.armed)
++                            root.blackout = false;
+                     }
+                 }
+ 
+-                DescriptionLabel {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: sessionRoot.subtitle
++                NumberAnimation {
++                    id: fadeIn
++                    target: blackout
++                    property: "opacity"
++                    to: 1
++                    duration: Appearance.animationCurves.expressiveSlowEffectsDuration
++                    easing.type: Easing.Bezier
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                    onFinished: {
++                        const action = root.pendingAction;
++                        root.pendingAction = null;
++                        action?.run();
++                        blackout.armed = true;
++                        blackout.forceActiveFocus();
++                    }
+                 }
+-            }
+ 
+-            ColumnLayout {
+-                anchors {
+-                    top: contentColumn.bottom
+-                    topMargin: 10
+-                    horizontalCenter: contentColumn.horizontalCenter
++                NumberAnimation {
++                    id: fadeOut
++                    target: blackout
++                    property: "opacity"
++                    to: 0
++                    duration: Appearance.animationCurves.expressiveFastEffectsDuration
++                    easing.type: Easing.Bezier
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                    // The card closed long ago; this is the exit finishing now.
++                    onFinished: motion.closed()
+                 }
+-                spacing: 10
+-
+-                Loader {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    active: SessionWarnings.downloadRunning
+-                    visible: active
+-                    sourceComponent: DescriptionLabel {
+-                        text: Translation.tr("There might be a download in progress. Check your Downloads folder.")
+-                        textColor: Appearance.m3colors.m3onErrorContainer
+-                        color: Appearance.m3colors.m3errorContainer
+-                    }
++
++                Keys.onPressed: event => {
++                    if (blackout.armed)
++                        root.blackout = false;
++                    event.accepted = true;
+                 }
+ 
+-                Loader {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    active: SessionWarnings.packageManagerRunning
+-                    visible: active
+-                    sourceComponent: DescriptionLabel {
+-                        text: Translation.tr("Your package manager is running")
+-                        textColor: Appearance.m3colors.m3onErrorContainer
+-                        color: Appearance.m3colors.m3errorContainer
++                MouseArea {
++                    anchors.fill: parent
++                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
++                    hoverEnabled: true
++                    onPositionChanged: {
++                        if (blackout.armed)
++                            root.blackout = false;
++                    }
++                    onPressed: {
++                        if (blackout.armed)
++                            root.blackout = false;
+                     }
+                 }
+             }
+         }
+     }
+ 
+-    component DescriptionLabel: Rectangle {
+-        id: descriptionLabel
+-        property string text
+-        property color textColor: Appearance.colors.colOnTooltip
+-        color: Appearance.colors.colTooltip
+-        clip: true
+-        radius: Appearance.rounding.normal
+-        implicitHeight: descriptionLabelText.implicitHeight + 10 * 2
+-        implicitWidth: descriptionLabelText.implicitWidth + 15 * 2
+-
+-        Behavior on implicitWidth {
+-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+-        }
+-
+-        StyledText {
+-            id: descriptionLabelText
+-            anchors.centerIn: parent
+-            color: descriptionLabel.textColor
+-            text: descriptionLabel.text
+-        }
+-    }
+-
+     IpcHandler {
+         target: "session"
+ 
+diff --git a/dots/.config/quickshell/ii/services/SessionWarnings.qml b/dots/.config/quickshell/ii/services/SessionWarnings.qml
+index 5a9e796a3cee6433c8c063ade1247d0d45d3d2f8..467c9dd5e8457359449b971df38639b89a799091 100755
+--- a/dots/.config/quickshell/ii/services/SessionWarnings.qml
++++ b/dots/.config/quickshell/ii/services/SessionWarnings.qml
+@@ -11,6 +11,14 @@ Singleton {
+ 
+     property bool packageManagerRunning: false
+     property bool downloadRunning: false
++    // logind's answer per power action: "yes", "challenge" (polkit will ask),
++    // "no" (not permitted) or "na" (this machine cannot). Kept across opens, so a
++    // tile does not flash enabled while the query reruns; no answer means allowed.
++    property var capabilities: ({})
++
++    function can(method) {
++        return !["no", "na"].includes(root.capabilities[method]);
++    }
+ 
+     function refresh() {
+         packageManagerRunning = false;
+@@ -19,6 +27,8 @@ Singleton {
+         detectPackageManagerProc.running = true;
+         detectDownloadProc.running = false;
+         detectDownloadProc.running = true;
++        detectCapabilitiesProc.running = false;
++        detectCapabilitiesProc.running = true;
+     }
+ 
+     Process {
+@@ -36,4 +46,21 @@ Singleton {
+             root.downloadRunning = (exitCode === 0);
+         }
+     }
++
++    // One line per method, `CanHibernate s "na"`; a failed call prints the name alone.
++    Process {
++        id: detectCapabilitiesProc
++        command: ["bash", "-c", "for m in CanSuspend CanHibernate CanPowerOff CanReboot CanRebootToFirmwareSetup; do echo \"$m $(busctl --system call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager $m 2>/dev/null)\"; done"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const answers = {};
++                for (const line of text.split("\n")) {
++                    const answer = line.match(/^(\w+) s "(\w+)"$/);
++                    if (answer)
++                        answers[answer[1]] = answer[2];
++                }
++                root.capabilities = answers;
++            }
++        }
++    }
+ }
