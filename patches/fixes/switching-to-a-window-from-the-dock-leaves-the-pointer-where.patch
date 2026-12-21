@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 19:14:54 +0530
+Subject: [PATCH] fixes: switching to a window from the dock leaves the pointer
+ where it is
+
+- activate() made Hyprland warp the pointer onto the window
+- App icons, preview cards and group popups focus by address, warps held off
+- A minimized window is restored the way Alt+Tab restores it
+---
+ dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml  | 2 +-
+ .../quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml  | 4 ++--
+ .../ii/modules/ii/dock/widgets/DockPreviewPopup.qml           | 2 +-
+ 3 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+index 1f789c8d8205ac062f5fd16f27d75687447b8711..e509feb3bb6cc0685ccacffae9898a5e31fc0bf0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
+@@ -290,7 +290,7 @@ DockButton {
+                     return;
+                 }
+                 lastFocused = (lastFocused + 1) % appToplevel.toplevels.length;
+-                appToplevel.toplevels[lastFocused].activate();
++                FloatingMode.focusToplevel(appToplevel.toplevels[lastFocused]);
+             }
+             onCanceled: {
+                 root._pressed = false;
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
+index e9d51bf0b69531b620060ac99e1658572f1b3452..9dc972f5fb52632452083ca24a15fc09b4acedb3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
+@@ -53,7 +53,7 @@ DockContextMenuBase {
+         const fallbackToplevel = toplevels.length > 0 ? toplevels[toplevels.length - 1] : null
+         for (const toplevel of toplevels) {
+             if (toplevel?.activated) {
+-                toplevel.activate()
++                FloatingMode.focusToplevel(toplevel)
+                 return
+             }
+         }
+@@ -62,7 +62,7 @@ DockContextMenuBase {
+         // the same application instance. Prefer focusing that toplevel over
+         // executing the desktop entry and spawning a second instance.
+         if (fallbackToplevel) {
+-            fallbackToplevel.activate()
++            FloatingMode.focusToplevel(fallbackToplevel)
+             return
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+index 70d4f705e42c78a9b3c4e19452d93a882722c968..bc7c568f8bf949232449a794d72e354229570b46 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+@@ -643,7 +643,7 @@ PopupWindow {
+                     enabled: page.isFront
+ 
+                     onClicked: {
+-                        modelData?.activate()
++                        FloatingMode.focusToplevel(modelData)
+                         dockRoot.buttonHovered = false
+                         dockRoot.lastHoveredButton = null
+                     }

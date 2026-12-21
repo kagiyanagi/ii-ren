@@ -269,6 +269,16 @@ Singleton {
         Hyprland.dispatch(FM.raiseExpr(address));
     }
 
+    // The dock's way to a window: Wayland's activate() makes Hyprland warp the
+    // pointer onto it, so focus by address with warps held off, as Alt+Tab does.
+    function focusToplevel(toplevel) {
+        const address = HyprlandData.clientForToplevel(toplevel)?.address;
+        if (!address)
+            toplevel?.activate();
+        else if (!root.restoreMinimized(address))
+            root.focus(address);
+    }
+
     function close(address) {
         Hyprland.dispatch(FM.closeExpr(address));
     }
