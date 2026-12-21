@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:00:09 +0530
+Subject: [PATCH] design: the dock's spacing is legacy ii-ren's
+
+- the padding round an icon is height * 0.2, not 2px less
+- a divider's slot is the 3px line itself, not 9px
+- a divider where the pinned apps end and the open ones begin
+- the Settings preview lays out the same
+---
+ .../ii/modules/ii/dock/DockContent.qml        | 25 +++++++++++++------
+ .../configs/dock/DockPreviewContext.qml       |  2 +-
+ .../configs/dock/DockPreviewStage.qml         |  4 +--
+ 3 files changed, 20 insertions(+), 11 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa7ab62714 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -50,9 +50,12 @@ Item {
+ 
+     readonly property real dockPadding: 0
+     readonly property bool isVertical: dock.isVertical
+-    readonly property real dotMargin: ((Config.options && Config.options.dock) ? Config.options.dock.height : 60) * 0.2 - 2
++    // Legacy ii-ren's padding round an icon (height * 0.2) and divider slot
++    // (the line's own width): p3 had 2px less padding and a slot of 9.
++    readonly property real dotMargin: ((Config.options && Config.options.dock) ? Config.options.dock.height : 60) * 0.2
+     readonly property real dotMarginV: dotMargin
+     readonly property real sepThickness: Math.max(3, Math.round(Appearance.sizes.dockButtonSize * 0.06))
++    readonly property real separatorSlot: sepThickness
+     readonly property real buttonSlotSize: Appearance.sizes.dockButtonSize + dotMargin * 2
+     readonly property real buttonSlotHeight: Appearance.sizes.dockButtonSize + dotMarginV * 2
+     readonly property real sportsWidgetSlots: 4
+@@ -932,8 +935,8 @@ Item {
+         const item = root.flattenedItems[index];
+         const previous = root.flattenedItems[index - 1];
+         if (Config.options?.dock?.smartGrouping)
+-            return root.getItemCategory(item) !== root.getItemCategory(previous) ? Math.max(root.dotMargin, root.sepThickness * 2) : 0;
+-        return root.isSpecialItem(item) ? Math.max(root.dotMargin, root.sepThickness * 2) : 0;
++            return root.getItemCategory(item) !== root.getItemCategory(previous) ? root.separatorSlot : 0;
++        return root.isSpecialItem(item) || root.startsRunningApps(item, previous) ? root.separatorSlot : 0;
+     }
+ 
+     function _separatorAfterSpaceFor(index) {
+@@ -944,7 +947,7 @@ Item {
+         const item = root.flattenedItems[index];
+         const next = root.flattenedItems[index + 1];
+         return root.isSpecialItem(item) && !root.isSpecialItem(next)
+-            ? Math.max(root.dotMargin, root.sepThickness * 2)
++            ? root.separatorSlot
+             : 0;
+     }
+ 
+@@ -2787,7 +2790,7 @@ Item {
+         if (count === 0)
+             return 0;
+         const spacing = Config.options?.dock?.iconSpacing ?? 0;
+-        const separator = Math.max(root.dotMargin, root.sepThickness * 2);
++        const separator = root.separatorSlot;
+         const smart = Config.options?.dock?.smartGrouping ?? false;
+         let total = spacing * (count - 1);
+         for (let i = 0; i < count; i++) {
+@@ -2795,7 +2798,7 @@ Item {
+             if (!root.effectiveShowDividers)
+                 continue;
+             if (i > 0 && (smart ? root.getItemCategory(items[i]) !== root.getItemCategory(items[i - 1])
+-                                : root.isSpecialItem(items[i])))
++                                : (root.isSpecialItem(items[i]) || root.startsRunningApps(items[i], items[i - 1]))))
+                 total += separator;
+             if (!smart && i < count - 1 && root.isSpecialItem(items[i]) && !root.isSpecialItem(items[i + 1]))
+                 total += separator;
+@@ -2933,6 +2936,12 @@ Item {
+     }
+ 
+     // ── Separator helpers ──────────────────────────────────────────────────
++    // Legacy ii-ren put a divider where the pinned apps end and the open ones begin.
++    function startsRunningApps(item, previous) {
++        return item?.type === "app" && !(item.appData?.pinned ?? false)
++            && previous?.type === "app" && (previous.appData?.pinned ?? false);
++    }
++
+     function isSpecialItem(item) {
+         if (!item)
+             return false;
+@@ -3463,7 +3472,7 @@ Item {
+                 if (Config.options?.dock?.smartGrouping) {
+                     return root.getItemCategory(root.flattenedItems[delegateIndex]) !== root.getItemCategory(root.flattenedItems[delegateIndex - 1]);
+                 }
+-                return _sepIsSpecial && delegateIndex > 0;
++                return (_sepIsSpecial || root.startsRunningApps(root.flattenedItems[delegateIndex], root.flattenedItems[delegateIndex - 1])) && delegateIndex > 0;
+             }
+             readonly property bool _sepShowAfter: {
+                 if (!_sepDividersOn || delegateIndex >= root.flattenedItems.length - 1)
+@@ -3476,7 +3485,7 @@ Item {
+             // Reserve a real layout slot for each divider. This keeps the line
+             // away from both the current icon and the preceding widget even
+             // when iconSpacing is compact or negative.
+-            readonly property real _separatorSlot: Math.max(root.dotMargin, root.sepThickness * 2)
++            readonly property real _separatorSlot: root.separatorSlot
+             readonly property real _separatorBeforeSpace: _sepShowBefore ? _separatorSlot : 0
+             readonly property real _separatorAfterSpace: _sepShowAfter ? _separatorSlot : 0
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewContext.qml b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewContext.qml
+index e7839237de02c3b11230fe0e1a0dce8b4c192366..5a96594e741b3eb21cfc413d246f2a7ad908bd6c 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewContext.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewContext.qml
+@@ -18,7 +18,7 @@ QtObject {
+     property string dockPos: "bottom"
+     readonly property bool isVertical: root.dockPos === "left" || root.dockPos === "right"
+ 
+-    readonly property real dotMargin: (Config.options?.dock?.height ?? 60) * 0.2 - 2
++    readonly property real dotMargin: (Config.options?.dock?.height ?? 60) * 0.2
+     readonly property real dotMarginV: root.dotMargin
+     readonly property real buttonSlotSize: Appearance.sizes.dockButtonSize + root.dotMargin * 2
+     readonly property real buttonSlotHeight: Appearance.sizes.dockButtonSize + root.dotMarginV * 2
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
+index a13fd8a95601333c0cd936f31f79f9d9fafd36ce..abb5f0dd4bbf36f93568bf4ef395a887ec42af3d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
+@@ -88,7 +88,7 @@ Item {
+     readonly property real shadowPad: Math.round(Appearance.sizes.elevationMargin * 1.2)
+     readonly property real edgeGap: root.isAttached ? 0 : root.shadowPad
+     readonly property real sepThickness: Math.max(3, Math.round(Appearance.sizes.dockButtonSize * 0.06))
+-    readonly property real sepSlot: Math.max(ctx.dotMargin, root.sepThickness * 2)
++    readonly property real sepSlot: root.sepThickness
+     readonly property bool showDividers: (Config.options.dock.showDividers ?? true) && !root.isIslands
+     readonly property real islandExtraGap: root.isIslands
+         ? Math.max(0, (Config.options.dock.islandSpacing ?? 8) - root.spacing) : 0
+@@ -128,7 +128,7 @@ Item {
+         const item = root.items[index];
+         if (Config.options.dock.smartGrouping)
+             return root.live.getItemCategory(item) !== root.live.getItemCategory(root.items[index - 1]) ? root.sepSlot : 0;
+-        return root.live.isSpecialItem(item) ? root.sepSlot : 0;
++        return root.live.isSpecialItem(item) || root.live.startsRunningApps(item, root.items[index - 1]) ? root.sepSlot : 0;
+     }
+     function sepAfter(index) {
+         if (!root.showDividers || index >= root.items.length - 1 || !root.live || Config.options.dock.smartGrouping)

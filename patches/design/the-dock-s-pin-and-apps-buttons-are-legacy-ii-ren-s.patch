@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:00:09 +0530
+Subject: [PATCH] design: the dock's pin and apps buttons are legacy ii-ren's
+
+- the plate fills the button and grows to 1.15 under a drop
+- a plate kept up at rest is primary container, as legacy's accented one
+- glyphs stay outlined; the apps glyph is 0.58 of the button
+- legacy's app_search.svg, Launcher3's all-apps-search glyph
+---
+ .../ii/modules/ii/dock/DockActionButton.qml       | 15 +++++++++++----
+ .../quickshell/ii/modules/ii/dock/DockContent.qml |  3 ++-
+ 2 files changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+index f0cb9dd4587c62c3502f9fbd97d8e93878486c64..9f72955bc927ec2a6bc6692fc739a274bccd34fe 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockActionButton.qml
+@@ -37,9 +37,12 @@ DockButton {
+     property string shapeName: ""
+     property bool alwaysShowShape: false
+     readonly property bool plateShown: root.toggled || root.alwaysShowShape
++    readonly property color glyphColor: root.toggled ? root.activeColor
++        : root.alwaysShowShape ? Appearance.colors.colOnPrimaryContainer : root.inactiveColor
+     // Drawn at the lens's largest scale so magnifying never stretches it.
+     readonly property real renderScale: root.dockContent?.magnificationRenderScale ?? 1
+-    property real symbolFill: root.toggled ? 1.0 : 0.0
++    // Legacy ii-ren's glyphs stay outlined; the plate says it is on.
++    property real symbolFill: 0.0
+     property bool _pressed: false
+     readonly property bool isDragging: dragActive || fileDropActive
+ 
+@@ -215,7 +218,8 @@ DockButton {
+             id: shapeSymbol
+             anchors.centerIn: parent
+             visible: root.customImageSource === ""
+-            implicitWidth: root.dragOver ? root.buttonSize * 1.1 : root.buttonSize * 0.9
++            // Legacy ii-ren's: the plate is the button, and grows under a drop.
++            implicitWidth: root.dragOver ? root.buttonSize * 1.15 : root.buttonSize
+             implicitHeight: implicitWidth
+ 
+             MaterialShape {
+@@ -230,7 +234,10 @@ DockButton {
+                     ? (plateShape.shapeMap[root.shapeName] ?? root.normalShape)
+                     : (root.toggled || root.isDragging) ? root.activeShape : root.normalShape
+                 rotation: root.dragOver ? 90 : (root.isDragging ? 45 : (root.toggled && (root.shapeName.length === 0 || root.actionId === "pin") ? 90 : 0))
++                // A plate kept up at rest is legacy's accented one, in primary container.
+                 color: root.isDragging ? Appearance.colors.colSecondaryContainer
++                    : !root.toggled ? (root._pressed ? Appearance.colors.colPrimaryContainerActive
++                        : root.hovered ? Appearance.colors.colPrimaryContainerHover : Appearance.colors.colPrimaryContainer)
+                     : root._pressed ? Appearance.colors.colPrimaryActive
+                     : root.hovered ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimary
+                 opacity: root.plateShown || root.isDragging ? 1 : 0
+@@ -278,7 +285,7 @@ DockButton {
+                 source: customIcon
+                 brightness: 1.0
+                 colorization: 1.0
+-                colorizationColor: root.plateShown ? root.activeColor : root.inactiveColor
++                colorizationColor: root.glyphColor
+             }
+ 
+             MaterialSymbol {
+@@ -292,7 +299,7 @@ DockButton {
+                 text: root.fileDropActive ? root.fileDropIcon : root.dragActive ? root.dragSymbol : root.symbolName
+                 fill: root.symbolFill
+                 iconSize: root.isDragging ? Math.round(root.buttonSize * 0.4) : root.symbolSize
+-                color: root.isDragging ? Appearance.colors.colOnSecondaryContainer : (root.plateShown ? root.activeColor : root.inactiveColor)
++                color: root.isDragging ? Appearance.colors.colOnSecondaryContainer : (root.glyphColor)
+ 
+                 Behavior on color {
+                     ColorAnimation {
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index a8fb123332a6047808e31c84677e9dfa7ab62714..a9adcacd18e2c5807184a3e2f24c12c8180adbd6 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -3676,7 +3676,8 @@ Item {
+                     : actionItemRoot._itemData.actionId === "overview" && GlobalStates.overviewSurfaceOpen
+                 normalShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Pill
+                 activeShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie9Sided
+-                symbolSize: Math.round(Appearance.sizes.dockButtonSize * 0.5)
++                // Legacy ii-ren's apps glyph was a little larger than the pin's.
++                symbolSize: Math.round(Appearance.sizes.dockButtonSize * (actionItemRoot._itemData.actionId === "overview" ? 0.58 : 0.5))
+                 dockContent: root
+                 delegateIndex: actionItemRoot._index
+                 onClicked: {

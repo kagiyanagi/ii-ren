@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:00:09 +0530
+Subject: [PATCH] design: monochrome dock icons are legacy ii-ren's light tint
+
+- one MultiEffect: saturation -0.8, a 0.1 primary cast
+- replaces p3's Desaturate + 40% ColorOverlay, two passes per icon
+---
+ .../ii/modules/common/dock/DockIcon.qml       | 22 +++++++------------
+ 1 file changed, 8 insertions(+), 14 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
+index fa7b642c8a38030e0598b06dcbc5f42b004ec86b..a8558c72b87987a214c62531a949a73ec25eb441 100644
+--- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
+@@ -122,20 +122,14 @@ Item {
+     Loader {
+         active: Config.options.dock.monochromeIcons
+         anchors.fill: iconContent
+-        sourceComponent: Item {
+-            Desaturate {
+-                id: monochromeSource
+-                anchors.fill: parent
+-                source: baseIcon
+-                desaturation: 0.8
+-                visible: false
+-            }
+-            ColorOverlay {
+-                anchors.fill: parent
+-                source: monochromeSource
+-                color: ColorUtils.transparentize(Appearance.colors.colPrimary,
+-                    Config.options.appearance.iconTintPercentage)
+-            }
++        // Legacy ii-ren's monochrome: one effect, desaturated with a light
++        // primary cast (p3's Desaturate + ColorOverlay was two passes, tinted harder).
++        sourceComponent: MultiEffect {
++            source: baseIcon
++            opacity: baseIcon.opacity
++            saturation: -0.8
++            colorization: 0.1
++            colorizationColor: Appearance.colors.colPrimary
+         }
+     }
+ }
