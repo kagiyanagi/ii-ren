@@ -19,7 +19,10 @@ Singleton {
     property var link: null
     readonly property bool available: link !== null
     readonly property string provider: link ? D.match(link) : "auto"
-    readonly property bool encrypted: link?.tls ?? false
+    // NetworkManager encrypts only through systemd-resolved; elsewhere the setting
+    // is stored and does nothing, so it never reads as encrypted.
+    property bool canEncrypt: false
+    readonly property bool encrypted: canEncrypt && (link?.tls ?? false)
     readonly property string servers: link ? [...link.v4, ...link.v6].map(s => s.split("#")[0]).join(", ") : ""
     readonly property bool busy: applyProc.running
     property bool failed: false
@@ -31,6 +34,7 @@ Singleton {
 
     function refresh(): void {
         readProc.running = true;
+        modeProc.running = true;
     }
 
     // { provider, custom, encrypted }. False when it names no usable server, and
@@ -49,7 +53,7 @@ Singleton {
     function toggle(): void {
         const last = Config.options.networking.dns;
         root.apply(root.provider !== "auto" ? { provider: "auto" }
-            : { provider: last.provider, custom: last.custom, encrypted: last.encrypted });
+            : { provider: last.provider, custom: last.custom, encrypted: root.canEncrypt && last.encrypted });
     }
 
     Connections {
@@ -68,6 +72,16 @@ Singleton {
             nmcli -g ipv4.dns,ipv6.dns,connection.dns-over-tls,ipv4.method,ipv6.method connection show "$(printf '%s' "$line" | cut -d: -f2)"`]
         stdout: StdioCollector {
             onStreamFinished: root.link = D.parseState(text.trim())
+        }
+    }
+
+    Process {
+        id: modeProc
+        running: true
+        command: ["busctl", "get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager/DnsManager",
+            "org.freedesktop.NetworkManager.DnsManager", "Mode"]
+        stdout: StdioCollector {
+            onStreamFinished: root.canEncrypt = text.trim() === 's "systemd-resolved"'
         }
     }
 

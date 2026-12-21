@@ -20,7 +20,7 @@ WindowDialog {
 
     readonly property var last: Config.options.networking.dns
     // A provider picked from Automatic takes the encryption last chosen.
-    readonly property bool wantEncrypted: Dns.provider === "auto" ? last.encrypted : Dns.encrypted
+    readonly property bool wantEncrypted: Dns.canEncrypt && (Dns.provider === "auto" ? last.encrypted : Dns.encrypted)
     property bool customOpen: Dns.provider === "custom"
     property bool customRejected: false
     // As NetworkManager has them, "#hostname" and all.
@@ -46,7 +46,8 @@ WindowDialog {
         if (!Dns.apply(choice)) return false;
         if (choice.provider !== "auto") {
             root.last.provider = choice.provider;
-            root.last.encrypted = choice.encrypted;
+            // Kept for when it can apply, not cleared by a pick made while it can't.
+            if (Dns.canEncrypt) root.last.encrypted = choice.encrypted;
             if (choice.custom !== undefined) root.last.custom = choice.custom;
         }
         return true;
@@ -302,10 +303,11 @@ WindowDialog {
                 Layout.topMargin: 8
                 symbol: "lock"
                 title: Translation.tr("Encrypted DNS")
-                note: Dns.provider === "auto" ? Translation.tr("Pick a provider to encrypt")
+                note: !Dns.canEncrypt ? Translation.tr("Needs systemd-resolved")
+                    : Dns.provider === "auto" ? Translation.tr("Pick a provider to encrypt")
                     : Dns.encrypted ? Translation.tr("Over TLS, never falls back to plain")
                     : Translation.tr("Sent unencrypted")
-                enabled: Dns.provider !== "auto"
+                enabled: Dns.canEncrypt && Dns.provider !== "auto"
                 onClicked: {
                     if (Dns.busy) return;
                     root.commit({ provider: Dns.provider, custom: Dns.provider === "custom" ? root.currentServers : undefined, encrypted: !Dns.encrypted });
