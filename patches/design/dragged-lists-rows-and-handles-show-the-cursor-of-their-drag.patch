@@ -1,0 +1,775 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:54:33 +0530
+Subject: [PATCH] design: dragged lists, rows and handles show the cursor of
+ their drag
+
+- Styled/W flickables and list views, and the horizontal flick rows, grab
+  while their content is dragged, over the delegates' own cursors
+- Reorder lists, notification swipes, the screenshot swipe, Edit Mode's
+  carried entry and the panel dock's carried app grab over what they carry
+- Desktop icons, overview and task view windows, overlay widgets, the polkit
+  dialog, mail swipes and the colour pills grab; video crop resizes diagonally
+---
+ .../common/quickToggles/AndroidQuickPanel.qml   |  5 +++++
+ .../common/widgets/AddressBreadcrumb.qml        |  5 +++++
+ .../ii/modules/common/widgets/DragOrderList.qml |  6 ++++++
+ .../common/widgets/NotificationGroup.qml        |  5 +++++
+ .../modules/common/widgets/NotificationItem.qml |  5 +++++
+ .../common/widgets/RemoteNotificationGroup.qml  |  5 +++++
+ .../common/widgets/RemoteNotificationItem.qml   |  5 +++++
+ .../modules/common/widgets/StyledFlickable.qml  |  7 +++++++
+ .../modules/common/widgets/StyledListView.qml   |  7 +++++++
+ .../shortcuts/DesktopShortcutsLayer.qml         |  2 +-
+ .../modules/ii/bar/shared/cards/AlarmsCard.qml  |  5 +++++
+ .../ii/bar/shared/cards/WorldClocksCard.qml     |  5 +++++
+ .../ii/bar/widgets/dockToPanel/DockToPanel.qml  |  6 ++++++
+ .../ii/cheatsheet/CheatsheetDevTools.qml        | 17 +++++++++++++++++
+ .../ii/cheatsheet/CheatsheetKeyboardPage.qml    |  5 +++++
+ .../cheatsheet/commands/CheatsheetCommands.qml  |  5 +++++
+ .../modules/ii/cheatsheet/email/EmailInbox.qml  |  2 +-
+ .../ii/cheatsheet/workspaces/ProfileCard.qml    |  5 +++++
+ .../ii/clock/tabs/TimetableEventsStrip.qml      |  5 +++++
+ .../ColorPickerPopupContent.qml                 |  4 ++--
+ .../ii/easyEffects/EasyEffectsAppContent.qml    |  5 +++++
+ .../modules/ii/easyEffects/tabs/EffectSheet.qml |  5 +++++
+ .../ii/modules/ii/editMode/EditModeDrawer.qml   |  5 +++++
+ .../modules/ii/editMode/EditPresetCarousel.qml  |  5 +++++
+ .../modules/ii/notes/editor/NoteCodeBlock.qml   |  5 +++++
+ .../modules/ii/overlay/StyledOverlayWidget.qml  |  2 +-
+ .../ii/modules/ii/overview/ClipboardPanel.qml   |  5 +++++
+ .../ii/modules/ii/overview/DictionaryPanel.qml  |  5 +++++
+ .../ii/modules/ii/overview/OverviewWidget.qml   |  1 +
+ .../ii/modules/ii/overview/ToolsPanel.qml       |  5 +++++
+ .../ii/overview/WindowManagementPanel.qml       |  5 +++++
+ .../ScreenshotOverlayContent.qml                |  5 +++++
+ .../ii/modules/ii/sidebarPolicies/AiChat.qml    |  5 +++++
+ .../ii/sidebarPolicies/aiChat/SessionList.qml   | 10 ++++++++++
+ .../ii/sidebarPolicies/phone/PhoneAppsPage.qml  |  5 +++++
+ .../sidebarPolicies/phone/PhoneContactsPage.qml |  5 +++++
+ .../ii/modules/ii/videoEditor/VideoEditor.qml   |  2 ++
+ .../configs/hyprland/HyprOptionBrowserPage.qml  |  6 ++++++
+ .../configs/presets/PresetDetailDialog.qml      |  6 ++++++
+ .../ii/modules/waffle/looks/WListView.qml       |  5 +++++
+ .../ii/modules/waffle/polkit/WPolkitContent.qml |  1 +
+ .../modules/waffle/taskView/TaskViewContent.qml |  1 +
+ .../services/ai/blocks/AiMessageTableBlock.qml  |  5 +++++
+ 43 files changed, 210 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+index fa28ae9273ba615175f160aa32da78f92f8a81b3..5032a02bab43f898f506c88ded97dddf4e2b01dc 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+@@ -627,6 +627,11 @@ AbstractQuickPanel {
+                 boundsBehavior: Flickable.StopAtBounds
+                 interactive: !root.editMode
+ 
++                DragCursorArea {
++                    parent: flickable
++                    active: flickable.dragging
++                }
++
+                 // Snap to page on release
+                 onMovementEnded: {
+                     var targetPage = Math.round(contentX / width);
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml b/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
+index a0e86248982a75d73cfc0c614e1e39b00b91888f..22b32e68e9845b6a5d7ef2b3084a3e30e85316ba 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
+@@ -20,6 +20,11 @@ ListView {
+     clip: true
+     spacing: 2
+ 
++    DragCursorArea {
++        parent: root
++        active: root.dragging
++    }
++
+     model: breadcrumbDirectory.trim() === "/" ? [""] : breadcrumbDirectory.split("/")
+     delegate: SelectionGroupButton {
+         id: folderButton
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/DragOrderList.qml b/dots/.config/quickshell/ii/modules/common/widgets/DragOrderList.qml
+index cda3c576ebf7f63ba673bd8c6290c9ba25139ca7..3bf2be670ef67613b66ccd0f66b327859191797c 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/DragOrderList.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/DragOrderList.qml
+@@ -196,4 +196,10 @@ Item {
+         width: root.width
+         sourceComponent: root.ghostDelegate
+     }
++
++    // Over the ghost too: it is a copy of the row, open-hand handle and all
++    DragCursorArea {
++        z: 11
++        active: root.dragging
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+index 56483c44ce4cf7fdb7e352d2243498c035ad1d0e..5d9acd12999ff46c1b6d01368e6a5dce0f6f2e21 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+@@ -511,4 +511,9 @@ MouseArea { // Notification group area
+             }
+         }
+     }
++
++    // Last, so a swipe shows the grab over the card's own buttons too
++    DragCursorArea {
++        active: dragManager.dragging
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index bc7e80af8510e5a6bdf774648684bf990b8f1341..01c7d233783a66cd58063b932d76f74ce4dd39b2 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -403,4 +403,9 @@ Item { // Notification item area
+             }
+         }
+     }
++
++    // Last, so a swipe shows the grab over the card's own buttons too
++    DragCursorArea {
++        active: dragManager.dragging
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
+index 34602cd671c289f689d1d28b9825cf841ccfa887..d428c30b8efcd411242b2588c4b7f795274d6b1d 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
+@@ -615,4 +615,9 @@ Item {
+             }
+         }
+     }
++
++    // Last, so a swipe shows the grab over the card's own buttons too
++    DragCursorArea {
++        active: dragManager.dragging
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
+index ab760655fd043724838d3715074cecbee56d950b..8c7a1096f961d6da7e0d1ea0ba4b7375d1029bb5 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
+@@ -731,4 +731,9 @@ Item {
+             }
+         }
+     }
++
++    // Last, so a swipe shows the grab over the card's own buttons too
++    DragCursorArea {
++        active: dragManager.dragging
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
+index cf0eccf7ff463cd742ef75012d9c993b65b76558..144fea9a028d9ab1cd841c8218c7e8f5845f687e 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledFlickable.qml
+@@ -149,6 +149,13 @@ Flickable {
+         }
+     }
+ 
++    // A drag of the content itself grabs; on the flickable, not its contentItem,
++    // so it stays over the delegates' own cursors while they move.
++    DragCursorArea {
++        parent: root
++        active: root.dragging
++    }
++
+     // Do not overlay the content with a MouseArea: that would replace every
+     // delegate's pointer cursor with the default arrow while scrolling is on.
+     WheelHandler {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
+index daa8df030d5c174c5ce7e878c3a63f064f4487b1..006ab9997f5320eb96647517d630bb0cca19f834 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
+@@ -138,6 +138,13 @@ ListView {
+     boundsBehavior: bounceEffectsEnabled ? Flickable.DragOverBounds : Flickable.StopAtBounds
+     ScrollBar.vertical: StyledScrollBar {}
+ 
++    // A drag of the content itself grabs; on the flickable, not its contentItem,
++    // so it stays over the delegates' own cursors while they move.
++    DragCursorArea {
++        parent: root
++        active: root.dragging
++    }
++
+     // This must stay a pointer handler rather than an anchored MouseArea.
+     // An item layered over the ListView wins cursor resolution from every
+     // delegate below it, even with NoButton accepted.
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
+index f340defb309caa07f26d3237c7aab6a9191f6728..51eb009a6442faf8aaf31a33d26aeb4cfa889718 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
+@@ -2157,7 +2157,7 @@ Item {
+                 anchors.fill: parent
+                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                 preventStealing: true
+-                cursorShape: Qt.PointingHandCursor
++                cursorShape: tile.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                 enabled: !tile.merging
+                 onPressed: mouse => {
+                     tile.suppressClick = false;
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
+index 19ddec99a0d8c40a4db7b8c8f6192a7b91c7db5a..648086256a352144b836a57f1f7e2ef2bd47d631 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
+@@ -346,6 +346,11 @@ Rectangle {
+                 clip: true
+                 model: AlarmService.alarms
+ 
++                DragCursorArea {
++                    parent: listView
++                    active: listView.dragging
++                }
++
+                 add: Transition {
+                     NumberAnimation { properties: "scale,opacity"; from: 0; to: 1.0; duration: 250; easing.type: Easing.OutQuad }
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
+index b56340366e97334767b36fa286347c2fbd948585..d6e2bd5352dca69f71e6211fc5aaa93a0fc2ee91 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
+@@ -85,6 +85,11 @@ Item {
+         boundsBehavior: Flickable.DragAndOvershootBounds
+         model: Config.options.time.worldClocks
+ 
++        DragCursorArea {
++            parent: listView
++            active: listView.dragging
++        }
++
+         WheelHandler {
+             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+             onWheel: (event) => {
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
+index d15beb067ff0317edc7bcc47c173383dc585dc36..dcdbe41b1636804a6838366266b65492c5b5c168 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
+@@ -532,6 +532,12 @@ Item {
+                         }
+                     }
+ 
++                    // Above the button, which rises to z 100 while it is carried
++                    DragCursorArea {
++                        z: 101
++                        active: slotItem.isDragged
++                    }
++
+                     // ── Main button ──────────────────────────────────────────
+                     RippleButton {
+                         id: mainBtn
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
+index b612b9602b80e5946673d10376170860205460a6..0ae547c37b9b0483b86c35d8b5c16e881109af1e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
+@@ -904,6 +904,12 @@ Item {
+                         spacing: 6
+                         boundsBehavior: Flickable.StopAtBounds
+                         model: root.categories
++
++                        DragCursorArea {
++                            parent: railCatList
++                            active: railCatList.dragging
++                        }
++
+                         delegate: CategoryChip {
+                             required property var modelData
+                             label: modelData.label
+@@ -992,6 +998,12 @@ Item {
+                         spacing: 6
+                         boundsBehavior: Flickable.StopAtBounds
+                         model: root.categories
++
++                        DragCursorArea {
++                            parent: stripCatList
++                            active: stripCatList.dragging
++                        }
++
+                         delegate: CategoryChip {
+                             required property var modelData
+                             label: modelData.label
+@@ -1022,6 +1034,11 @@ Item {
+                         boundsBehavior: Flickable.StopAtBounds
+                         model: root.tools
+ 
++                        DragCursorArea {
++                            parent: stripList
++                            active: stripList.dragging
++                        }
++
+                         delegate: CategoryChip {
+                             required property int index
+                             required property var modelData
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
+index b298f81976f29500d079fcd0a44e8425ee283ac9..0670cb0feed3891a44ac52799dbe70791c29f37e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
+@@ -241,6 +241,11 @@ Item {
+                     flickableDirection: Flickable.HorizontalFlick
+                     boundsBehavior: Flickable.StopAtBounds
+ 
++                    DragCursorArea {
++                        parent: layerFlickable
++                        active: layerFlickable.dragging
++                    }
++
+                     Row {
+                         id: layerButtonsRow
+                         spacing: 6
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
+index d2c1685e3437f36000c452139b1156d392db651b..17e23bfbbd180fc3a7140e50859d863f31dc0515 100755
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
+@@ -551,6 +551,11 @@ Item {
+                             flickableDirection: Flickable.HorizontalFlick
+                             clip: true
+ 
++                            DragCursorArea {
++                                parent: tagFlickable
++                                active: tagFlickable.dragging
++                            }
++
+                             ButtonGroup {
+                                 id: tagButtonGroup
+                                 spacing: 4
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/email/EmailInbox.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/email/EmailInbox.qml
+index 78febc0f96b356b8d0c0dcf5649b3bd76099cea4..c5f0fc5e5cc89419fc97d0affd565298cc85cb73 100755
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/email/EmailInbox.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/email/EmailInbox.qml
+@@ -967,7 +967,7 @@ Item {
+                         id: mouseArea
+                         anchors.fill: parent
+                         hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
++                        cursorShape: cardRoot.swiping ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                         preventStealing: cardRoot.swiping
+ 
+                         property real startX: 0
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
+index 16645835853f07d6af4444be9c3b636ab109ead1..68806ee7f3c4511d530fb94fafa95544e8b6c813 100644
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
+@@ -379,6 +379,11 @@ Item {
+                         flickableDirection: Flickable.HorizontalFlick
+                         clip: true
+ 
++                        DragCursorArea {
++                            parent: chipsFlickable
++                            active: chipsFlickable.dragging
++                        }
++
+                         onMovementStarted: scrollAnim.stop()
+ 
+                         readonly property bool showLeftFade: contentX > 5
+diff --git a/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml b/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
+index da0e269531b97de629e2d90963efdfd8a2bf2ec6..ffbe7adb5c95f65a9ff4974934c70ddd0fb394cf 100644
+--- a/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
++++ b/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
+@@ -80,6 +80,11 @@ ColumnLayout {
+         boundsBehavior: Flickable.StopAtBounds
+         model: root.events.length
+ 
++        DragCursorArea {
++            parent: eventList
++            active: eventList.dragging
++        }
++
+         WheelHandler {
+             acceptedDevices: PointerDevice.Mouse
+             onWheel: event => {
+diff --git a/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml b/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml
+index 8152ffc67e3d73b1ccec323ce244b41404d549bb..9334303934f43110b991d302fceec827f58356eb 100755
+--- a/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml
+@@ -581,8 +581,8 @@ Item {
+                     anchors.fill: parent
+                     z: -1
+                     hoverEnabled: true
+-                    // Default cursor as requested
+-                    cursorShape: Qt.ArrowCursor
++                    // Default cursor as requested; the grab only while the pills are dragged
++                    cursorShape: isDragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
+ 
+                     property real startX: 0
+                     property real dragX: 0
+diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
+index d6978d648cb8330ba704567dd8e90f21101c6458..af27511269c013433d3e6c0b27e8fbe26bc19f8d 100644
+--- a/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
+@@ -223,6 +223,11 @@ FocusScope {
+                     boundsBehavior: Flickable.StopAtBounds
+                     clip: true
+ 
++                    DragCursorArea {
++                        parent: deviceScroll
++                        active: deviceScroll.dragging
++                    }
++
+                     WheelHandler {
+                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                         onWheel: event => deviceScroll.contentX = Math.max(0, Math.min(deviceScroll.contentWidth - deviceScroll.width,
+diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
+index 42124abdd45f61fd147fb67f747de86dd863fbb8..759d24e6f38c22890c419d21c3f20209aa3c1bb0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
+@@ -294,6 +294,11 @@ EasyEffectsSheet {
+                 flickableDirection: Flickable.HorizontalFlick
+                 boundsBehavior: Flickable.StopAtBounds
+ 
++                DragCursorArea {
++                    parent: barsFlick
++                    active: barsFlick.dragging
++                }
++
+                 readonly property real columnWidth: root.bandCount > 0 ? contentWidth / root.bandCount : 0
+ 
+                 Row {
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+index b5b5a817c6dfbb2b1ac7c45d6b86912a80939a0f..a211933b235038a425fe71b2c6642dc996f4a8c7 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+@@ -2049,6 +2049,11 @@ Item {
+         radius: Appearance.rounding.full
+         color: Appearance.m3colors.m3surfaceContainer
+ 
++        // Centred on the pointer, so the grab shows wherever the entry is carried
++        DragCursorArea {
++            active: root.dragMetadata !== null
++        }
++
+         RowLayout {
+             id: ghostRow
+             anchors.centerIn: parent
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
+index 5ba201d0a66aee54ec69d4e9c80f65cdc306c0ac..120127f315c3c001bd4a54d13e821b6d8b408d9f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
+@@ -125,6 +125,11 @@ Item {
+         model: root.presets
+         cacheBuffer: root.columnStep * 2
+ 
++        DragCursorArea {
++            parent: grid
++            active: grid.dragging
++        }
++
+         onMovementStarted: scrollAnimation.stop()
+ 
+         delegate: Item {
+diff --git a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
+index 72d13da5b90f003a6cda4951e103f876cf320990..b381019986259f716f09e15cca33fb2365f76edc 100644
+--- a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
+@@ -117,6 +117,11 @@ Item {
+                 flickableDirection: Flickable.HorizontalFlick
+                 boundsBehavior: Flickable.StopAtBounds
+ 
++                DragCursorArea {
++                    parent: codeScroll
++                    active: codeScroll.dragging
++                }
++
+             TextEdit {
+                 id: codeText
+                 width: Math.max(codeScroll.width, implicitWidth)
+diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml b/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
+index 22b48dad2312229012c7aba3da830a99a93b217b..8895b77e03808716b5c591c1682294cb2378413b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
+@@ -120,7 +120,7 @@ AbstractOverlayWidget {
+     z: dragHandler.active ? 2 : 1
+     cursorShape: {
+         if (root.resizing) return root.resizeCursorShape;
+-        if (dragHandler.active) return Qt.ArrowCursor;
++        if (dragHandler.active) return Qt.ClosedHandCursor;
+         if (!root.resizable) return Qt.ArrowCursor;
+         if (resizeMargin < mouseX && mouseX < width - resizeMargin &&
+             resizeMargin < mouseY && mouseY < height - resizeMargin) {
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+index 193d456fed3e662eb051da12a71ee31377e38b76..07dd29afe4e4b85b63f853a492f6b8ae646b2e28 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+@@ -651,6 +651,11 @@ Item {
+                     flickableDirection: Flickable.HorizontalFlick
+                     boundsBehavior: Flickable.StopAtBounds
+ 
++                    DragCursorArea {
++                        parent: chipFlickable
++                        active: chipFlickable.dragging
++                    }
++
+                     MouseArea {
+                         anchors.fill: parent
+                         acceptedButtons: Qt.NoButton
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
+index f56a94738a65f271f0407505fdd122a02ce30f19..4b7f8cb0e36616591bc8e94d36a71f0416c8b2e0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
+@@ -1006,6 +1006,11 @@ Item {
+                             interactive: contentWidth > width
+                             clip: true
+ 
++                            DragCursorArea {
++                                parent: tabFlick
++                                active: tabFlick.dragging
++                            }
++
+                             Row {
+                                 id: tabRow
+                                 height: parent.height
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
+index cd2c55907469e6a7556db5db1c29f76f0c4bf8bf..5308a8a07020820f524d9cdab02ec6552dae7c91 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
+@@ -771,6 +771,7 @@ Item {
+                         onEntered: hovered = true // For hover color change
+                         onExited: hovered = false // For hover color change
+                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
++                        cursorShape: drag.active ? Qt.ClosedHandCursor : undefined
+                         drag.target: parent
+                         drag.onActiveChanged: root.windowDragging = dragArea.drag.active
+                         onPressed: mouse => {
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
+index 3bdb55c97b6e025370b0636b2e443ab0b69e96af..63d0b35fc6c533c7d96a859d1b59857d2c948e5f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
+@@ -373,6 +373,11 @@ Item {
+                 boundsBehavior: Flickable.StopAtBounds
+                 flickableDirection: Flickable.HorizontalFlick
+ 
++                DragCursorArea {
++                    parent: toolsListView
++                    active: toolsListView.dragging
++                }
++
+                 MouseArea {
+                     anchors.fill: parent
+                     acceptedButtons: Qt.NoButton
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
+index 51bbcae37dc5048fc61916d52ce865452b1551a6..beeb48eb7483535f6825c3c3888e963e1adfdbd6 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
+@@ -346,6 +346,11 @@ Item {
+                 clip: true
+                 model: root.openWindows
+ 
++                DragCursorArea {
++                    parent: targetStrip
++                    active: targetStrip.dragging
++                }
++
+                 delegate: RippleButton {
+                     required property int index
+                     required property var modelData
+diff --git a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
+index 0bfd73c097abdd47a89e6dbbf6cd4e64843c8846..04b0619b7280038d8e0c2eb274ec157c84b4bdc8 100644
+--- a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
+@@ -556,4 +556,9 @@ Item {
+             onTapped: btn.clicked()
+         }
+     }
++
++    // Last, so a swipe shows the grab over the buttons sliding under the pointer
++    DragCursorArea {
++        active: swipe.active
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
+index abbf60cf08a564d296965798bed1dfb6f3019f8d..f474529250cd22cc9af679dc12adad1000b2942c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
+@@ -2699,6 +2699,11 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
+                                         interactive: composerActionsFlick.contentWidth > composerActionsFlick.width
+                                         clip: true
+ 
++                                        DragCursorArea {
++                                            parent: composerActionsFlick
++                                            active: composerActionsFlick.dragging
++                                        }
++
+                                         MouseArea {
+                                             // Most mice only send a vertical
+                                             // wheel, so it is turned sideways
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
+index 3800f2f62d79a3cb483a509af036b04f16776037..c8e947026f50efe51372a3b492be9d8ef11ccbdb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
+@@ -353,6 +353,11 @@ Item {
+             interactive: contentWidth > width
+             clip: true
+ 
++            DragCursorArea {
++                parent: tagStrip
++                active: tagStrip.dragging
++            }
++
+             Behavior on implicitHeight {
+                 animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+             }
+@@ -721,6 +726,11 @@ Item {
+                                     interactive: actionsFlick.contentWidth > actionsFlick.width
+                                     clip: true
+ 
++                                    DragCursorArea {
++                                        parent: actionsFlick
++                                        active: actionsFlick.dragging
++                                    }
++
+                                     MouseArea {
+                                         // Most mice only send a vertical wheel,
+                                         // so it is turned sideways here. Left
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
+index f79df031af4a244a0c29ae0615c2de001c90f858..5cc5961180d75ebb5aeaf26130baa9ae4996e123 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
+@@ -426,6 +426,11 @@ Rectangle {
+                     boundsBehavior: Flickable.DragOverBounds
+                     maximumFlickVelocity: 3500
+ 
++                    DragCursorArea {
++                        parent: favFlickable
++                        active: favFlickable.dragging
++                    }
++
+                     WheelHandler {
+                         enabled: Config?.options.interactions.scrolling.fasterTouchpadScroll ?? false
+                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
+index 12245f643979d4331571b71ba04742cc09237394..1b74a48001fe7ad6a17082ebf942de5149bc2582 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
+@@ -228,6 +228,11 @@ Rectangle {
+                     boundsBehavior: Flickable.DragOverBounds
+                     maximumFlickVelocity: 3500
+ 
++                    DragCursorArea {
++                        parent: favFlickable
++                        active: favFlickable.dragging
++                    }
++
+                     WheelHandler {
+                         enabled: Config?.options.interactions.scrolling.fasterTouchpadScroll ?? false
+                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+diff --git a/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml b/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
+index 5c6b737d552d3602742b3f7c37bcf5e6fd4258f8..dacbc69458c9f912cc480d92e64fabab529e419d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
++++ b/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
+@@ -922,6 +922,7 @@ FloatingWindow {
+ 
+                         MouseArea {
+                             anchors.fill: parent
++                            cursorShape: pressed ? Qt.ClosedHandCursor : undefined
+                             onPositionChanged: (mouse) => {
+                                 if (pressed) {
+                                     let newX = Math.max(videoOutput.contentRect.x, Math.min(videoOutput.contentRect.x + videoOutput.contentRect.width - parent.width, parent.x + mouse.x - width/2))
+@@ -943,6 +944,7 @@ FloatingWindow {
+                             
+                             MouseArea {
+                                 anchors.fill: parent
++                                cursorShape: pressed ? Qt.SizeFDiagCursor : undefined
+                                 onPositionChanged: (mouse) => {
+                                     if (pressed) {
+                                         let newW = Math.max(50, parent.parent.width + mouse.x)
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
+index 94946a7575a524cc57ef94bcdb441a7e396bccd3..6034e88bd30abf9a33b9193642bba067866f3ee0 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
+@@ -189,6 +189,7 @@ Item {
+         // Twenty-two of these do not fit at any window width worth having, so the row scrolls
+         // rather than wrapping into four lines of chips above a short list.
+         Flickable {
++            id: chipFlick
+             Layout.fillWidth: true
+             implicitHeight: 34
+             contentWidth: chipStrip.implicitWidth
+@@ -197,6 +198,11 @@ Item {
+             boundsBehavior: Flickable.StopAtBounds
+             clip: true
+ 
++            DragCursorArea {
++                parent: chipFlick
++                active: chipFlick.dragging
++            }
++
+             Row {
+                 id: chipStrip
+                 spacing: 6
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml b/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
+index 6f85efd60c92a5c76e1b7e59a0d16f5f7621d01d..a4e788ca89fe7748243d6f75efebb3bbc42bd44b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
+@@ -124,6 +124,7 @@ WindowDialog {
+     // Screenshots come from the repository over the network, so the strip is
+     // only there once at least one of them has actually been named.
+     Flickable {
++        id: shotFlick
+         Layout.fillWidth: true
+         Layout.preferredHeight: 170
+         visible: dialog.manifest !== null && (dialog.manifest.screenshotUrls ?? []).length > 0
+@@ -132,6 +133,11 @@ WindowDialog {
+         flickableDirection: Flickable.HorizontalFlick
+         clip: true
+ 
++        DragCursorArea {
++            parent: shotFlick
++            active: shotFlick.dragging
++        }
++
+         Row {
+             id: shotRow
+             height: parent.height
+diff --git a/dots/.config/quickshell/ii/modules/waffle/looks/WListView.qml b/dots/.config/quickshell/ii/modules/waffle/looks/WListView.qml
+index 9d7358856ee79d2b2b60e631c54df35e9dbe174b..e176216503a60c03eddd913c6a22e8b1459eaedd 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/looks/WListView.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/looks/WListView.qml
+@@ -21,5 +21,10 @@ ListView {
+     TouchpadScrollHandler {
+         flickable: root
+     }
++
++    DragCursorArea {
++        parent: root
++        active: root.dragging
++    }
+ }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/waffle/polkit/WPolkitContent.qml b/dots/.config/quickshell/ii/modules/waffle/polkit/WPolkitContent.qml
+index 1fcb2507211ad676fb4026c64fc8119e7d2bec13..3d5e9b9ca7b82caf46cc2bbb3c868417db238141 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/polkit/WPolkitContent.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/polkit/WPolkitContent.qml
+@@ -32,6 +32,7 @@ Rectangle {
+                 id: dialog
+                 DragHandler {
+                     target: null
++                    cursorShape: Qt.ClosedHandCursor // shown only while active
+                     property real startX: dialog.x
+                     property real startY: dialog.y
+                     onActiveChanged: {
+diff --git a/dots/.config/quickshell/ii/modules/waffle/taskView/TaskViewContent.qml b/dots/.config/quickshell/ii/modules/waffle/taskView/TaskViewContent.qml
+index cd8ff9f249fe48690f513e63b33e2a60aa159883..06da94ca406e7c57e8e6cbef314e2ea182c49c11 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/taskView/TaskViewContent.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/taskView/TaskViewContent.qml
+@@ -175,6 +175,7 @@ Rectangle {
+                         DragHandler {
+                             id: dragHandler
+                             target: null
++                            cursorShape: Qt.ClosedHandCursor // shown only while active
+                             xAxis.onActiveValueChanged: {
+                                 windowItem.openedX = dragHandler.xAxis.activeValue;
+                             }
+diff --git a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml b/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
+index 714bfba4a87bc642a8ae491085e591987cbb48d2..68df4c7cf9b95023a86bc0d3b5b5600decf3ec77 100644
+--- a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
++++ b/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
+@@ -77,6 +77,11 @@ Item {
+                 interactive: contentWidth > width
+                 clip: true
+ 
++                DragCursorArea {
++                    parent: tableFlickable
++                    active: tableFlickable.dragging
++                }
++
+                 MouseArea {
+                     // Most mice only have a vertical wheel, and a table that
+                     // scrolls sideways is unusable without one.
