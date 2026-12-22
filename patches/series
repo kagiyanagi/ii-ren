@@ -151,3 +151,4 @@ performance/live-window-previews-rest-while-nothing-moves.patch
 performance/the-clock-popup-s-face-is-one-shader.patch
 performance/the-pointer-moves-on-the-display-s-cursor-plane.patch
 performance/popups-skip-the-blur-pass-while-blur-is-off.patch
+performance/still-windows-sit-out-other-windows-frames.patch
