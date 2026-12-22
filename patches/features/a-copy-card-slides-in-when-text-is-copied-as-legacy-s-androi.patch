@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:43:48 +0530
+Subject: [PATCH] features: a copy card slides in when text is copied, as
+ legacy's Android one
+
+- A preview of the copy, sized to it, opens the clipboard history; open
+  link and send-to-phone sit beside it when they apply
+- It hides on a timeout that pauses under the pointer, or swipe it away
+- search.clipboard.copyToast: on/off, corner and timeout, in Clipboard
+  settings
+---
+ .../quickshell/ii/modules/common/Config.qml   |  8 ++++
+ .../settings/configs/ClipboardConfig.qml      | 43 +++++++++++++++++++
+ .../panelFamilies/IllogicalImpulseFamily.qml  |  6 +++
+ 3 files changed, 57 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 64e9b03fe339b33728daa9b86467c9ceb77e87c4..569cd6f71ceca95447059f5a8766ce0d019c06da 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7930,6 +7930,14 @@ Singleton {
+                     property int imageHeight: 200
+                     property int previewFontSize: 12
+                     property bool enableSloppySearch: false
++                    // Android's copy card (modules/ii/clipboardToast).
++                    property JsonObject copyToast: JsonObject {
++                        property bool enable: true
++                        // top_left, top_right, bottom_left, bottom_right. Android's is bottom left.
++                        property string corner: "bottom_left"
++                        // Seconds; SystemUI's ClipboardOverlayController uses 6. 0 keeps it until clicked.
++                        property int dismissAfter: 6
++                    }
+                     property JsonObject autoDelete: JsonObject {
+                         property bool enable: false
+                         property int retentionDays: 30
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/ClipboardConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/ClipboardConfig.qml
+index fd2c7076f335d6ad5f6aaba4270e5f50ae9ee755..3b5194d8ef09c22424e1968f986d44ba1807fcc7 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/ClipboardConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/ClipboardConfig.qml
+@@ -45,6 +45,49 @@ ContentPage {
+         onTriggered: page.confirmWipe = false
+     }
+ 
++    ContentSection {
++        icon: "content_copy"
++        title: Translation.tr("Copy card")
++
++        ConfigSwitch {
++            buttonIcon: "content_copy"
++            text: Translation.tr("Show a card when text is copied")
++            checked: Config.options.search.clipboard.copyToast.enable
++            onCheckedChanged: Config.options.search.clipboard.copyToast.enable = checked
++
++            StyledToolTip {
++                text: Translation.tr("Android's clipboard overlay: a preview of what was copied slides into a corner, with a link and send-to-phone action when they apply. Click it to open the clipboard history.")
++            }
++        }
++
++        ConfigSelectionArray {
++            visible: Config.options.search.clipboard.copyToast.enable
++            currentValue: Config.options.search.clipboard.copyToast.corner
++            onSelected: newValue => Config.options.search.clipboard.copyToast.corner = newValue
++            options: [
++                { "displayName": Translation.tr("Top left"), "icon": "north_west", "value": "top_left" },
++                { "displayName": Translation.tr("Top right"), "icon": "north_east", "value": "top_right" },
++                { "displayName": Translation.tr("Bottom left"), "icon": "south_west", "value": "bottom_left" },
++                { "displayName": Translation.tr("Bottom right"), "icon": "south_east", "value": "bottom_right" }
++            ]
++        }
++
++        ConfigSpinBox {
++            visible: Config.options.search.clipboard.copyToast.enable
++            icon: "timer"
++            text: Translation.tr("Dismiss after (seconds)")
++            value: Config.options.search.clipboard.copyToast.dismissAfter
++            from: 0
++            to: 60
++            stepSize: 1
++            onValueChanged: Config.options.search.clipboard.copyToast.dismissAfter = value
++
++            StyledToolTip {
++                text: Translation.tr("0 keeps the card up until it is clicked")
++            }
++        }
++    }
++
+     ContentSection {
+         icon: "content_paste"
+         title: Translation.tr("Content detectors")
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index e986cae81a3e4f7dd94e91027de58997515e79f3..b0da969570d146ca7715eb80ec1b7ff7fab5907e 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -37,6 +37,7 @@ import qs.modules.ii.overlay
+ import qs.modules.ii.verticalBar
+ import qs.modules.ii.wallpaperSelector
+ import qs.modules.ii.wrappedFrame
++import qs.modules.ii.clipboardToast
+ import qs.modules.ii.colorPickerPopup
+ import qs.modules.ii.cursorRadar
+ import qs.modules.ii.videoEditor
+@@ -259,6 +260,11 @@ Scope {
+     PanelUrlLoader {
+         panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
+     }
++    PanelUrlLoader {
++        // Android's copy card: what was copied, and what to do with it.
++        extraCondition: Config.options.search.clipboard.copyToast.enable
++        panelUrl: Qt.resolvedUrl("../modules/ii/clipboardToast/ClipboardToast.qml")
++    }
+     PanelUrlLoader {
+         // Shake the mouse and a ring closes in on the pointer.
+         extraCondition: Config.options.interactions.shakeToFind.enable
