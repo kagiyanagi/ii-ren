@@ -1,0 +1,200 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:36:14 +0530
+Subject: [PATCH] design: the desktop menu's wallpaper strip follows the hand
+ when dragged
+
+- A drag blends between the two layouts it lies between instead of
+  jumping a tile per 56px; the release settles on the nearer tile, leaning
+  the way the hand was going.
+---
+ .../desktopMenu/DesktopMenuWallpaperStrip.qml | 107 ++++++++++++------
+ 1 file changed, 75 insertions(+), 32 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+index 61019dd8edefe33a18d10255bcc08253aeaf64fd..c5dcac485e3bab8d0407a728f5c021b8b9067975 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+@@ -90,7 +90,10 @@ Item {
+ 
+     // The window of three: starts at the expanded tile until the end of the
+     // list, where it stops and the expanded tile walks to its far side.
+-    readonly property int windowStart: Math.max(0, Math.min(root.expanded, root.count - 3))
++    function windowStartFor(e: int): int {
++        return Math.max(0, Math.min(e, root.count - 3));
++    }
++    readonly property int windowStart: root.windowStartFor(root.expanded)
+     readonly property int windowSize: Math.min(3, root.count)
+ 
+     // Widths by role. With fewer than three there is nothing to peek at, so
+@@ -106,32 +109,54 @@ Item {
+         ? root.width - root.spacing - Math.round((root.width - root.spacing) * 0.64)
+         : Math.round((root.width - 2 * root.spacing - root.peekWidth) * 0.36)
+ 
+-    function tileWidth(index: int): real {
+-        if (index < root.windowStart || index >= root.windowStart + root.windowSize)
++    function widthFor(index: int, e: int): real {
++        const start = root.windowStartFor(e);
++        if (index < start || index >= start + root.windowSize)
+             return 0;
+-        if (index === root.expanded)
++        if (index === e)
+             return root.largeWidth;
+         if (root.windowSize < 3)
+             return root.mediumWidth;
+         // Of the other two, the one after the expanded tile is the neighbour
+         // and the one before it peeks; at the end both sit before it, and
+         // the nearer one is the neighbour.
+-        if (index > root.expanded)
+-            return index === root.expanded + 1 ? root.mediumWidth : root.peekWidth;
+-        return (root.expanded === root.windowStart + 2 && index === root.expanded - 1)
++        if (index > e)
++            return index === e + 1 ? root.mediumWidth : root.peekWidth;
++        return (e === start + 2 && index === e - 1)
+             ? root.mediumWidth : root.peekWidth;
+     }
+-    function tileX(index: int): real {
+-        if (index < root.windowStart)
++    function xFor(index: int, e: int): real {
++        const start = root.windowStartFor(e);
++        if (index < start)
+             return 0;
+-        if (index >= root.windowStart + root.windowSize)
++        if (index >= start + root.windowSize)
+             return root.width;
+         let x = 0;
+-        for (let i = root.windowStart; i < index; i++)
+-            x += root.tileWidth(i) + root.spacing;
++        for (let i = start; i < index; i++)
++            x += root.widthFor(i, e) + root.spacing;
+         return x;
+     }
+ 
++    // Where the strip is between two expanded tiles: whole at rest, a
++    // fraction under a drag, so the tiles follow the hand between the two
++    // layouts instead of jumping a tile at a time.
++    property real dragPosition: 0
++    property bool followingHand: false
++    readonly property real position: root.followingHand ? root.dragPosition : root.expanded
++    function blend(index: int, ofX: bool): real {
++        const lo = Math.floor(root.position);
++        const hi = Math.min(lo + 1, root.count - 1);
++        const t = root.position - lo;
++        const at = e => ofX ? root.xFor(index, e) : root.widthFor(index, e);
++        return t === 0 ? at(lo) : at(lo) * (1 - t) + at(hi) * t;
++    }
++    function tileWidth(index: int): real {
++        return root.blend(index, false);
++    }
++    function tileX(index: int): real {
++        return root.blend(index, true);
++    }
++
+     function step(direction: int): void {
+         root.expanded = Math.max(0, Math.min(root.count - 1, root.expanded + direction));
+     }
+@@ -159,7 +184,7 @@ Item {
+             id: tile
+             required property string modelData
+             required property int index
+-            readonly property bool isExpanded: tile.index === root.expanded
++            readonly property bool isExpanded: tile.index === Math.round(root.position)
+             readonly property bool isCurrent: tile.modelData === root.currentPath
+ 
+             x: root.tileX(tile.index)
+@@ -169,12 +194,13 @@ Item {
+             radius: Math.min(root.tileRadius, tile.width / 2)
+             color: Appearance.colors.colLayer2
+ 
++            // Off under the hand: a drag is followed, not chased.
+             Behavior on x {
+-                enabled: !Appearance.reducedMotion
++                enabled: !Appearance.reducedMotion && !stripMouse.dragging
+                 animation: Appearance.animation.elementMove.numberAnimation.createObject(tile)
+             }
+             Behavior on width {
+-                enabled: !Appearance.reducedMotion
++                enabled: !Appearance.reducedMotion && !stripMouse.dragging
+                 animation: Appearance.animation.elementMove.numberAnimation.createObject(tile)
+             }
+ 
+@@ -230,8 +256,9 @@ Item {
+     // ── Pointer ──────────────────────────────────────────────────────────────
+     // One area over the whole strip rather than one per tile: a press that
+     // turns into a drag scrolls, and a drag can start on one tile and end on
+-    // another. A release that never became a drag is the click.
+-    readonly property real dragStep: 56
++    // another. A release that never became a drag is the click. One step is
++    // the distance the next tile travels to take the expanded slot.
++    readonly property real dragStep: root.largeWidth + root.spacing
+     readonly property int hoveredIndex: stripMouse.containsMouse && !stripMouse.dragging
+         ? root.indexAt(stripMouse.mouseX) : -1
+ 
+@@ -264,12 +291,23 @@ Item {
+         cursorShape: stripMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+ 
+         property real pressX: 0
+-        property real stepAnchorX: 0
++        property real lastX: 0
++        property real direction: 0
+         property bool dragging: false
+ 
++        // The Behaviors come back on before the layout leaves the hand, so
++        // the settle onto a whole tile animates.
++        function settle(): void {
++            const target = Math.round(root.dragPosition + 0.3 * stripMouse.direction);
++            root.expanded = Math.max(0, Math.min(root.count - 1, target));
++            stripMouse.dragging = false;
++            root.followingHand = false;
++        }
++
+         onPressed: mouse => {
+             stripMouse.pressX = mouse.x;
+-            stripMouse.stepAnchorX = mouse.x;
++            stripMouse.lastX = mouse.x;
++            stripMouse.direction = 0;
+             stripMouse.dragging = false;
+         }
+         onPositionChanged: mouse => {
+@@ -277,23 +315,28 @@ Item {
+                 return;
+             if (!stripMouse.dragging && Math.abs(mouse.x - stripMouse.pressX) < 6)
+                 return;
+-            stripMouse.dragging = true;
+-            // Content follows the hand: dragging left brings the next one in.
+-            while (mouse.x - stripMouse.stepAnchorX <= -root.dragStep) {
+-                root.step(1);
+-                stripMouse.stepAnchorX -= root.dragStep;
+-            }
+-            while (mouse.x - stripMouse.stepAnchorX >= root.dragStep) {
+-                root.step(-1);
+-                stripMouse.stepAnchorX += root.dragStep;
++            if (!stripMouse.dragging) {
++                root.dragPosition = root.expanded;
++                root.followingHand = true;
++                stripMouse.dragging = true;
+             }
++            // Content follows the hand: dragging left brings the next one in.
++            const dx = mouse.x - stripMouse.lastX;
++            if (dx !== 0)
++                stripMouse.direction = dx < 0 ? 1 : -1;
++            stripMouse.lastX = mouse.x;
++            root.dragPosition = Math.max(0, Math.min(root.count - 1,
++                root.expanded - (mouse.x - stripMouse.pressX) / root.dragStep));
+         }
+         onReleased: mouse => {
+-            const wasDrag = stripMouse.dragging;
+-            stripMouse.dragging = false;
+-            if (!wasDrag)
++            if (stripMouse.dragging)
++                stripMouse.settle();
++            else
+                 root.apply(root.indexAt(mouse.x));
+         }
+-        onCanceled: stripMouse.dragging = false
++        onCanceled: {
++            if (stripMouse.dragging)
++                stripMouse.settle();
++        }
+     }
+ }
