@@ -434,7 +434,13 @@ would fight the ripple's.
 - Swipe-to-dismiss on a floating card: `SwipeToDismiss` — AOSP `SwipeHelper`,
   0.6 of the card's width or a 500dp/s fling, leaves at the speed it was thrown.
   The clipboard toast, the Fast Pair card and the screenshot preview are the
-  callers.
+  callers; the other corner popups get it through `CornerPopupFrame`.
+- Corner cards share corners through `services/CornerStack.qml` (owner,
+  2026-12-22): the newest takes the corner and the others glide away from it
+  on `elementMove`, and all follow a sidebar's animated width frame by frame,
+  never closing for it. Each one's corner and timeout is a setting, gathered
+  on Bar > Floating popups. A new corner popup uses `CornerSlot` or
+  `CornerPopupFrame`, never its own edge maths.
 - Scroll overscroll: **none. Do not build one.** A drag past the end is Qt's own
   `DragOverBounds` rubber-band and a wheel turn at a bound does nothing at all.
   The Android stretch was built here — a `Scale` on `contentItem` fed by

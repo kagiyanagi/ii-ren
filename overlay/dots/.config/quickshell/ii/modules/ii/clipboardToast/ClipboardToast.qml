@@ -104,6 +104,9 @@ Scope {
             if (text === "")
                 return;
             root.copiedText = text;
+            // A new copy takes the corner back from anything newer.
+            if (root.shown)
+                slot.bump();
             // A copy landing mid-swipe cancels the swipe. Without this the
             // escape runs to its end and hides the card that just arrived,
             // because `shown` was already true and nothing reopened it.
@@ -131,9 +134,6 @@ Scope {
     PanelWindow {
         id: toastWindow
 
-        // Same outer spacing as the sidebars, notifications and bar popups.
-        readonly property real gutter: Appearance.sizes.hyprlandGapsOut
-
         // Stays mapped until the card has finished fading out. Whatever is on the
         // clipboard when the screen locks is nobody's business.
         visible: (root.shown || card.opacity > 0) && !GlobalStates.screenLocked
@@ -143,30 +143,29 @@ Scope {
         WlrLayershell.namespace: "quickshell:clipboardToast"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        // Reserve nothing, but do respect what the bar and a pinned dock reserve -
-        // that is what keeps the card clear of both without special casing either.
+        // Full output, like NotificationPopup and the pairing card: the card
+        // moves clear of the bar, dock, a sidebar and the other corner cards
+        // (CornerSlot), and changing a committed layer surface's margins does
+        // not reconfigure it - so the window stays put and the card moves
+        // inside it. The mask keeps the slack click-through.
+        exclusionMode: ExclusionMode.Ignore
         exclusiveZone: 0
-
-        // Full height on purpose, like NotificationPopup and the pairing card: the
-        // card has to slide clear of a sidebar and of a notification stack, and
-        // changing a committed layer surface's margins does not reconfigure it - so
-        // the window stays put, is made big enough to cover every position the card
-        // can take, and the card moves inside it. The mask keeps the slack
-        // click-through.
         anchors {
-            left: !root.atRight
-            right: root.atRight
+            left: true
+            right: true
             top: true
             bottom: true
         }
 
-        // Slide inwards so a sidebar on this side can have the corner, and drift
-        // back out once it closes.
-        readonly property real sidebarInset: (root.atRight ? GlobalStates.effectiveRightOpen : GlobalStates.effectiveLeftOpen) ? Appearance.sizes.sidebarWidth : 0
-
-        // Gutter to the screen edge, elevationMargin of slack on the far side for
-        // the shadow, plus the room the card needs to dodge a sidebar.
-        implicitWidth: card.width + toastWindow.gutter + Appearance.sizes.elevationMargin + Appearance.sizes.sidebarWidth
+        CornerSlot {
+            id: slot
+            key: "clipboardToast"
+            corner: root.corner
+            screenName: toastWindow.screen?.name ?? ""
+            active: root.shown
+            cardWidth: card.width
+            cardHeight: card.height
+        }
 
         // The card, not its two surfaces separately. A Region per surface with
         // the pill's nulled out when there is nothing to act on left all but a
@@ -202,20 +201,8 @@ Scope {
             // x/y rather than anchors: an anchor line is not cleared by assigning
             // undefined to it, so switching corners at runtime left the card
             // anchored to both sides at once and stretched it.
-            x: root.atRight ? toastWindow.width - card.width - toastWindow.gutter - toastWindow.sidebarInset : toastWindow.gutter + toastWindow.sidebarInset
-            y: root.atTop ? toastWindow.gutter : toastWindow.height - card.height - toastWindow.gutter
-
-            // Glides out of the way when a sidebar opens or a notification lands,
-            // rather than jumping. Position, so a spatial spec - and elementMove
-            // rather than elementMoveEnter because the trip is driven by a toggle
-            // and has to reverse mid-flight, not queue the whole journey.
-            Behavior on x {
-                animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-            }
-
-            Behavior on y {
-                animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-            }
+            x: slot.cardX
+            y: slot.cardY
             // With nothing to act on, the pill goes and the card stands alone.
             implicitWidth: card.tileLeft + card.tileSize + (card.buttonCount === 0 ? 0 : card.gap + card.rowWidth + card.gap)
             implicitHeight: card.tileSize + card.tileBottomInset
@@ -225,7 +212,7 @@ Scope {
             opacity: 0
             scale: 0.8
             // It lives in this corner, so it grows out of it.
-            transformOrigin: root.atTop ? (root.atRight ? Item.TopRight : Item.TopLeft) : (root.atRight ? Item.BottomRight : Item.BottomLeft)
+            transformOrigin: slot.origin
 
             HoverHandler {
                 id: cardHover

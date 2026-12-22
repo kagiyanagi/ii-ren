@@ -135,3 +135,5 @@ features/evolution-x-and-iconify-battery-styles-as-legacy-s.patch
 features/fast-pair-offers-nearby-earbuds-in-a-corner-card-as-legacy-s.patch
 design/the-connected-card-is-fast-pair-s-sibling.patch
 design/the-screenshot-preview-shows-no-countdown-bar.patch
+features/every-corner-card-picks-its-corner-and-timeout-stacks-and-st.patch
+design/a-flung-notification-is-thrown-and-leaves-at-that-speed.patch

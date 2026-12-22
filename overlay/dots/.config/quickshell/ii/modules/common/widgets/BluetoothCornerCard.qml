@@ -14,8 +14,8 @@ import Quickshell.Wayland
  * The corner card the Fast Pair and connected cards share: a round card
  * with the name and status leading, the X in the corner and the device on a
  * cookie; `statusChip` puts a small chip after the status. Children go
- * underneath, full pills. It grows out of its corner, swipes away and takes
- * no keyboard.
+ * underneath, full pills. It grows out of its corner, swipes away, takes
+ * no keyboard and stacks with the other corner cards (CornerSlot).
  */
 PanelWindow {
     id: root
@@ -35,9 +35,6 @@ PanelWindow {
     readonly property bool hovered: cardHover.hovered
     signal dismissed()
 
-    readonly property bool atTop: root.corner.startsWith("top")
-    readonly property bool atRight: root.corner.endsWith("right")
-    readonly property real gutter: Appearance.sizes.hyprlandGapsOut
     readonly property real padding: 20
     readonly property real contentWidth: root.cardWidth - root.padding * 2
     // A child tile that is not a pill: rounder than the menus', inside the card's 32.
@@ -49,19 +46,26 @@ PanelWindow {
     WlrLayershell.namespace: root.layerNamespace
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    // Reserves nothing but keeps clear of what the bar and dock reserve.
+    // Full output: a committed layer surface does not move with its margins,
+    // so the card moves inside, clear of the bar, dock and sidebars itself.
+    exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
-
-    // Full height and wide enough for both sides of a sidebar: a committed
-    // layer surface does not move with its margins, so the card moves inside.
     anchors {
-        left: !root.atRight
-        right: root.atRight
+        left: true
+        right: true
         top: true
         bottom: true
     }
-    readonly property real sidebarInset: (root.atRight ? GlobalStates.effectiveRightOpen : GlobalStates.effectiveLeftOpen) ? Appearance.sizes.sidebarWidth : 0
-    implicitWidth: card.width + root.gutter + Appearance.sizes.elevationMargin + Appearance.sizes.sidebarWidth
+
+    CornerSlot {
+        id: slot
+        key: root.layerNamespace
+        corner: root.corner
+        screenName: root.screen?.name ?? ""
+        active: root.shown
+        cardWidth: card.width
+        cardHeight: card.height
+    }
 
     mask: Region {
         item: card
@@ -73,16 +77,8 @@ PanelWindow {
         id: card
         width: root.cardWidth
         height: layout.implicitHeight + root.padding * 2
-        x: root.atRight ? root.width - card.width - root.gutter - root.sidebarInset : root.gutter + root.sidebarInset
-        y: root.atTop ? root.gutter : root.height - card.height - root.gutter
-
-        // Toggle-driven, so it reverses mid-flight (TASTE 5.6).
-        Behavior on x {
-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-        }
-        Behavior on y {
-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-        }
+        x: slot.cardX
+        y: slot.cardY
 
         readonly property bool cardShown: root.shown
         onCardShownChanged: {
@@ -105,7 +101,7 @@ PanelWindow {
             anchors.fill: parent
             opacity: 0
             scale: 0.8
-            transformOrigin: root.atTop ? (root.atRight ? Item.TopRight : Item.TopLeft) : (root.atRight ? Item.BottomRight : Item.BottomLeft)
+            transformOrigin: slot.origin
             transform: Translate {
                 x: swipe.offset
             }
