@@ -67,11 +67,12 @@ Item {
             x: swipe.offset
         }
 
-        // Over the content: below the drag threshold its buttons keep the
-        // press, past it the swipe takes it.
+        // Under the content: a DragHandler laid over it takes the press from
+        // every MouseArea beneath, so its buttons never click. Underneath, it
+        // still swipes from anywhere on the card, buttons included.
         SwipeToDismiss {
             id: swipe
-            z: 1
+            z: -1
             enabled: root.swipeEnabled
             onDismissed: root.dismissed()
         }
