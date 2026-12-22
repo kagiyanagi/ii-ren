@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:42:07 +0530
+Subject: [PATCH] design: the cursor theme picker opens from the Input tab's
+ Cursor section
+
+- p3's picker lived only under Environment > Pointer; legacy's sat with
+  the other cursor settings, so the Cursor section links to it too
+---
+ .../ii/modules/settings/configs/hyprland/InputTab.qml     | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
+index 0c4af394940b95de153c0bd4448ab9e60c1b371d..7341525a23dc521595b034927fb24652e74446a3 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
+@@ -228,6 +228,14 @@ ContentPage {
+             decimals: 1
+         }
+ 
++        // The Environment tab's picker, reached from where a cursor is looked for.
++        HyprNavRow {
++            buttonIcon: "arrow_selector_tool"
++            text: Translation.tr("Cursor theme")
++            value: HyprlandEnv.themeEntry(HyprlandEnv.cursorTheme)?.title ?? HyprlandEnv.cursorTheme
++            configPage: Qt.resolvedUrl("HyprCursorThemePage.qml")
++        }
++
+         ConfigSwitch {
+             buttonIcon: "my_location"
+             text: Translation.tr("Shake to find")

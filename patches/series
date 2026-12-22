@@ -116,3 +116,4 @@ design/the-tray-popup-is-a-size-larger.patch
 design/the-desktop-menu-s-wallpaper-strip-follows-the-hand-when-dra.patch
 design/dock-folders-lay-out-and-open-as-legacy-s-launcher-folders.patch
 features/shake-the-mouse-to-find-the-pointer-as-legacy-s-cursor-radar.patch
+design/the-cursor-theme-picker-opens-from-the-input-tab-s-cursor-se.patch
