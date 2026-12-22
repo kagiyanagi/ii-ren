@@ -149,3 +149,4 @@ performance/the-charge-limit-and-keyboard-light-are-watched-not-polled.patch
 performance/the-screen-share-chip-reads-the-privacy-probe.patch
 performance/live-window-previews-rest-while-nothing-moves.patch
 performance/the-clock-popup-s-face-is-one-shader.patch
+performance/the-pointer-moves-on-the-display-s-cursor-plane.patch
