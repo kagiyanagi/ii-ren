@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:38:14 +0530
+Subject: [PATCH] performance: Fast Pair looks for devices in rounds and
+ Bluetooth lists follow signals
+
+- Discovery without a pause drew ~0.45 W, a tenth of an idle laptop: 11 s of scanning, 20 s of rest
+- bluetooth.fastPair.scanRest sets the rest; 0 scans all the time, as before
+- BlueZ is only asked for signal strength while something nearby could be offered
+- Its rounds no longer spin the Bluetooth tile, which kept an open sidebar at 60 fps
+- The device lists are rebuilt when a device changes, not twice a second
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 +-
+ .../settings/configs/network/BluetoothTab.qml |  2 +-
+ .../ii/services/BluetoothStatus.qml           | 64 +++++++++++++------
+ 3 files changed, 49 insertions(+), 20 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index a9f7b49ec803bd049e268cffb39e5d50887c2ff2..211885449949f502ed9330e8bd8dfb4df692f2f7 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -3375,7 +3375,7 @@ Singleton {
+ 
+             property JsonObject bluetooth: JsonObject {
+                 // Android's Fast Pair card for a nearby unpaired device. Off by default:
+-                // it keeps the adapter discovering whenever nothing is connected.
++                // it scans for ~11 s of every (11 + scanRest) while nothing is connected.
+                 property JsonObject fastPair: JsonObject {
+                     property bool enable: false
+                     property string popupCorner: "top_right" // the connected card's corner too
+@@ -3383,6 +3383,7 @@ Singleton {
+                     property bool audioOnly: true
+                     property int popupTimeout: 20 // seconds before the card snoozes itself; 0 never
+                     property int snoozeSeconds: 300
++                    property int scanRest: 20 // seconds between scan rounds; 0 never rests
+                     property real mutedUntil: 0 // epoch ms; nothing is offered before this
+                     property list<string> ignoredDevices: [] // names never offered again
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
+index 30fccdfb29205e7005f00cca070b80dd9e114144..872489b2ae95872f1b73d0ae90d5e2d73709d067 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
+@@ -200,7 +200,7 @@ ContentPage {
+         ConfigSwitch {
+             buttonIcon: "bluetooth_searching"
+             text: Translation.tr("Offer nearby devices for pairing")
+-            description: Translation.tr("A card offers earbuds in pairing mode for one-tap connecting. Keeps Bluetooth searching whenever nothing is connected, which costs battery.")
++            description: Translation.tr("A card offers earbuds in pairing mode for one-tap connecting. While nothing is connected, Bluetooth searches in short rounds, which costs a little battery.")
+             checked: Config.options.bluetooth.fastPair.enable
+             onCheckedChanged: Config.options.bluetooth.fastPair.enable = checked
+         }
+diff --git a/dots/.config/quickshell/ii/services/BluetoothStatus.qml b/dots/.config/quickshell/ii/services/BluetoothStatus.qml
+index b9d689fc4e75b54cbfc02bef1c6bdde71a4677cc..b623f203528e6af6b38538dc8d60bc1a136bf523 100755
+--- a/dots/.config/quickshell/ii/services/BluetoothStatus.qml
++++ b/dots/.config/quickshell/ii/services/BluetoothStatus.qml
+@@ -27,17 +27,25 @@ Singleton {
+     readonly property bool blocked: root.adapter?.state === BluetoothAdapterState.Blocked
+     property bool softBlocked: false
+     property bool hardBlocked: false
+-    readonly property bool discovering: root.adapter?.discovering ?? false
++    /** A scan someone asked for. Fast Pair's background rounds are not one, so nothing on screen follows them. */
++    readonly property bool discovering: (root.adapter?.discovering ?? false) && (root.scanRequested || !root.backgroundScan)
++    /** Between startDiscovery() and stopDiscovery(): a surface is showing the results. */
++    property bool scanRequested: false
++    /** Set by FastPair while the scan running is its own. */
++    property bool backgroundScan: false
+     /** BlueZ publishes the adapter's address, but Quickshell does not expose it. */
+     property string adapterAddress: ""
+ 
+     function startDiscovery(): void {
+-        if (!root.adapter || !root.enabled || root.adapter.discovering)
++        if (!root.adapter || !root.enabled)
+             return;
+-        root.adapter.discovering = true;
++        root.scanRequested = true;
++        if (!root.adapter.discovering)
++            root.adapter.discovering = true;
+     }
+ 
+     function stopDiscovery(): void {
++        root.scanRequested = false;
+         if (!root.adapter?.discovering)
+             return;
+         root.adapter.discovering = false;
+@@ -140,20 +148,30 @@ Singleton {
+     // AVRCP device registers. The count already watches every device's `connected`.
+     onActiveDeviceCountChanged: Qt.callLater(root._checkConnectionChanges)
+ 
+-    // perf: this recompute+connection-check ran at a flat 500 ms (2 Hz) forever
+-    // while the radio was on, even at idle with nothing observing the lists. The
+-    // connect/disconnect *sounds* must keep working with no UI open, so the timer
+-    // stays running — but only ticks fast (500 ms) when someone is actually
+-    // looking (sidebar dashboard / Settings) or a scan is in progress. Otherwise
+-    // it drops to 2 s, which still catches connections promptly enough for the
+-    // sound cue while cutting idle wakeups 4×. The bar's status dot reads plain
+-    // `connected`/`enabled` bindings and needs no fast resort.
++    // The lists follow the devices' own signals, so an idle radio wakes nothing. The timer
++    // only batches: a scan can report several devices a second, and one recompute per 500 ms
++    // (2 s with nobody looking) covers them all.
++    function queueRecompute(): void {
++        if (!recomputeTimer.running)
++            recomputeTimer.start();
++    }
+     Timer {
++        id: recomputeTimer
+         interval: (GlobalStates.dashboardPanelOpen || GlobalStates.settingsOpen || root.discovering) ? 500 : 2000
+-        running: root.enabled
+-        repeat: true
+         onTriggered: root._checkConnectionChanges()
+     }
++    Instantiator {
++        model: Bluetooth.devices
++        delegate: Connections {
++            required property BluetoothDevice modelData
++            target: modelData
++            function onConnectedChanged() { root.queueRecompute(); }
++            function onPairedChanged() { root.queueRecompute(); }
++            function onNameChanged() { root.queueRecompute(); }
++        }
++        onObjectAdded: root.queueRecompute()
++        onObjectRemoved: root.queueRecompute()
++    }
+ 
+     function _checkConnectionChanges() {
+         root.resortDeviceLists();
+@@ -203,8 +221,7 @@ Singleton {
+     // a second, so each one forced three full filter+sort passes and handed
+     // every listener (the Bluetooth tab's three Repeaters, the sidebar dialog,
+     // quick toggles...) a brand-new array — freezing the tab the moment it
+-    // started scanning. Recomputed explicitly instead, on the same 500ms
+-    // cadence as the connection tracking above.
++    // started scanning. Recomputed explicitly instead, batched by the timer above.
+     property list<var> connectedDevices: []
+     property list<var> pairedButNotConnectedDevices: []
+     property list<var> unpairedDevices: []
+@@ -221,9 +238,20 @@ Singleton {
+ 
+     function resortDeviceLists(): void {
+         const values = Bluetooth.devices.values;
+-        root.connectedDevices = values.filter(d => d.connected).sort(root.sortFunction);
+-        root.pairedButNotConnectedDevices = values.filter(d => d.paired && !d.connected).sort(root.sortFunction);
+-        root.unpairedDevices = values.filter(d => !d.paired && !d.connected).sort(root.sortFunction);
++        const connected = values.filter(d => d.connected).sort(root.sortFunction);
++        const paired = values.filter(d => d.paired && !d.connected).sort(root.sortFunction);
++        const unpaired = values.filter(d => !d.paired && !d.connected).sort(root.sortFunction);
++        // A fresh array re-runs every listener, so an unchanged list keeps the one it has.
++        const same = (a, b) => a.length === b.length && b.every((device, i) => a[i] === device);
++        const changed = [!same(root.connectedDevices, connected), !same(root.pairedButNotConnectedDevices, paired), !same(root.unpairedDevices, unpaired)];
++        if (!changed.includes(true))
++            return;
++        if (changed[0])
++            root.connectedDevices = connected;
++        if (changed[1])
++            root.pairedButNotConnectedDevices = paired;
++        if (changed[2])
++            root.unpairedDevices = unpaired;
+         root.friendlyDeviceList = [
+             ...root.connectedDevices,
+             ...root.pairedButNotConnectedDevices,

@@ -2,6 +2,7 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import "fastPairAdverts.js" as Adverts
+import qs
 import qs.modules.common
 import qs.services
 import QtQuick
@@ -13,8 +14,8 @@ import Quickshell.Io
  * Offers a nearby unpaired Bluetooth device for one-tap pairing, as Android's
  * Fast Pair does, and drives modules/ii/fastPair/FastPairPopup.qml. Pairing
  * goes through BluetoothAgent, so a device that asks for a code is answered by
- * the shell's own pairing card. Off by default: it keeps the adapter
- * discovering whenever nothing is connected, which costs radio and battery.
+ * the shell's own pairing card. Off by default: looking for devices costs radio
+ * and battery, even at one scan round per `scanRest` seconds.
  */
 Singleton {
     id: root
@@ -71,11 +72,7 @@ Singleton {
         let best = null;
         let bestRssi = -999;
         for (const device of (Bluetooth.devices?.values ?? [])) {
-            if (!device || device.paired || device.connected || device.pairing)
-                continue;
-            if (root.suppressed(device) || root.ignored(device))
-                continue;
-            if (root.macNameRegex.test(device.name ?? ""))
+            if (!root.worthOffering(device))
                 continue;
             const advert = root.adverts[device.address];
             if (!advert || advert.rssi < root.options.rssiThreshold)
@@ -243,20 +240,55 @@ Singleton {
         onTriggered: root.dismiss(root.options.snoozeSeconds * 1000)
     }
 
-    // A BR/EDR inquiry round takes ~10s, so discovery runs whenever the adapter
-    // is idle; it stops the moment anything connects, as scanning stutters A2DP.
-    readonly property bool shouldScan: Config.ready && root.options.enable && !root.muted && (root.adapter?.enabled ?? false) && !BluetoothStatus.connected && !root.busy
+    // Off the moment anything connects, as scanning stutters A2DP, and while the screen is
+    // locked, where no card shows. A scan a surface asked for is that surface's to end.
+    readonly property bool canScan: Config.ready && root.options.enable && !root.muted && (root.adapter?.enabled ?? false) && !BluetoothStatus.connected && !root.busy && !BluetoothStatus.scanRequested && !GlobalStates.screenLocked
+    // Discovery back to back draws ~0.45 W, a tenth of an idle laptop. One BlueZ round takes
+    // ~10 s and sees whatever is in pairing mode, so a rest between rounds costs only delay.
+    readonly property int roundMs: 11000
+    property bool resting: false
+    readonly property bool shouldScan: root.canScan && !root.resting
+
+    onCanScanChanged: root.resting = false
+
+    // The card on screen keeps the round going: BlueZ forgets an unseen device after 30 s.
+    Timer {
+        running: root.shouldScan && (root.adapter?.discovering ?? false) && !root.popupShown && root.options.scanRest > 0
+        interval: root.roundMs
+        onTriggered: root.resting = true
+    }
+    Timer {
+        running: root.canScan && root.resting
+        interval: 1000 * root.options.scanRest
+        onTriggered: root.resting = false
+    }
+
+    // The two things that end anyone's scan: a pairing attempt and a live link.
+    readonly property bool mustStop: root.options.enable && (root.busy || BluetoothStatus.connected)
 
     function applyScanState() {
-        if (!root.adapter)
+        if (!root.adapter || (BluetoothStatus.scanRequested && !root.mustStop))
             return;
+        if (root.shouldScan)
+            BluetoothStatus.backgroundScan = true;
         if (root.adapter.discovering !== root.shouldScan)
             root.adapter.discovering = root.shouldScan;
+    }
+
+    // Cleared by the adapter, not by the request to stop: until BlueZ answers, the scan
+    // still running is ours.
+    Connections {
+        target: root.adapter
+        function onDiscoveringChanged() {
+            if (!root.adapter.discovering)
+                BluetoothStatus.backgroundScan = false;
+        }
     }
 
     // callLater: all three fire in one tick at startup, and BlueZ refuses a
     // second StartDiscovery before the first lands.
     onShouldScanChanged: Qt.callLater(root.applyScanState)
+    onMustStopChanged: Qt.callLater(root.applyScanState)
     onAdapterChanged: Qt.callLater(root.applyScanState)
     Component.onCompleted: Qt.callLater(root.applyScanState)
 
@@ -269,13 +301,21 @@ Singleton {
         onTriggered: root.applyScanState()
     }
 
-    // Quickshell exposes no RSSI or service data, so read them off BlueZ.
+    function worthOffering(device): bool {
+        return device && !device.paired && !device.connected && !device.pairing && !root.macNameRegex.test(device.name ?? "") && !root.suppressed(device) && !root.ignored(device);
+    }
+
+    // Quickshell exposes no RSSI or service data, so read them off BlueZ - but only while
+    // something nearby could be offered; most rounds find nothing new.
     Timer {
         running: root.options.enable && !root.muted && !root.busy && (root.adapter?.discovering ?? false) && !root.popupShown
         repeat: true
         interval: 2000
         triggeredOnStart: true
-        onTriggered: busctlDump.running = true
+        onTriggered: {
+            if ((Bluetooth.devices?.values ?? []).some(root.worthOffering))
+                busctlDump.running = true;
+        }
     }
 
     Process {
