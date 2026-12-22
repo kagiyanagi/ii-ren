@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:57:49 +0530
+Subject: [PATCH] features: Evolution X and Iconify battery styles, as legacy's
+
+- legacy's batteryMeter set, chosen as battery.style "custom" in Battery settings
+- its own keys under bar.battery.custom, so p3's percentage setting keeps its meaning
+---
+ .../quickshell/ii/modules/common/Config.qml   |  7 ++
+ .../bar/widgets/battery/BatteryIndicator.qml  | 11 ++-
+ .../ii/verticalBar/BatteryIndicator.qml       |  9 +-
+ .../configs/widgets/BatteryConfig.qml         | 82 +++++++++++++++++++
+ 4 files changed, 107 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index c4888bc45cba5069b41bccb30542c44bfdbd6bc6..4e6d72bb7b8ee791f19a0e361cb8be9fd7ff4c9e 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5881,6 +5881,13 @@ Singleton {
+                     property bool showPercentageInsideBattery: false
+                     property string showPercentage: "off"
+                     property bool colorByPowerProfile: true
++                    // battery.style "custom": legacy's Evolution X & Iconify meters.
++                    property JsonObject custom: JsonObject {
++                        property string style: "filled" // filled, portrait, landscape, landscape_left, landscape_ios, landscape_line, landscape_musku, landscape_origami, landscape_signal, circle, dotted, filled_circle, big_circle, big_dotted_circle, text
++                        property int percentage: 1 // 0: hidden, 1: inside, 2: outside
++                        property bool chargingIndicator: true
++                        property bool percentSign: true
++                    }
+                 }
+                 property JsonObject systray: JsonObject {
+                     property string colorMode: "neutral"
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
+index e8f97170bc3c34502f491a8a13109b987a37b1d7..3e8c4aa6ad09033bae262ecbf2f33ebe8f3f2648 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
+@@ -91,9 +91,18 @@ MouseArea {
+                         return android16Battery.width;
+                     if (Config.options.battery.style === "oneui")
+                         return oneuiBattery.implicitWidth;
++                    if (Config.options.battery.style === "custom")
++                        return customBattery.implicitWidth;
+                     return batteryContainerOuter.implicitWidth;
+                 }
+ 
++                // ─── Custom ROM style: legacy's Evolution X & Iconify meters ───
++                CustomBatteryMeter {
++                    id: customBattery
++                    visible: Config.options.battery.style === "custom"
++                    anchors.centerIn: parent
++                }
++
+                 // ─── OneUI style ──────────────────────────────────────────
+                 ClippedProgressBar {
+                     id: oneuiBattery
+@@ -261,7 +270,7 @@ MouseArea {
+                 // ─── Default (legacy) style ─────────────────────────────
+                 Row {
+                     id: batteryContainerOuter
+-                    visible: Config.options.battery.style !== "android16" && Config.options.battery.style !== "oneui"
++                    visible: Config.options.battery.style !== "android16" && Config.options.battery.style !== "oneui" && Config.options.battery.style !== "custom"
+                     anchors.centerIn: parent
+                     spacing: 7
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
+index e1e36740f26e83d8deda5e40e62849fe4448acb7..841b6316e68ccc87a1f6a2a42c72799c1e4c2351 100755
+--- a/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
+@@ -219,10 +219,17 @@ MouseArea {
+                     }
+                 }
+ 
++                // Custom ROM style: legacy's Evolution X & Iconify meters
++                CustomBatteryMeter {
++                    visible: Config.options.battery.style === "custom"
++                    Layout.alignment: Qt.AlignHCenter
++                    vertical: true
++                }
++
+                 // 3. Classic / Default Style
+                 Column {
+                     id: batteryContainerOuter
+-                    visible: Config.options.battery.style !== "android16" && Config.options.battery.style !== "oneui"
++                    visible: Config.options.battery.style !== "android16" && Config.options.battery.style !== "oneui" && Config.options.battery.style !== "custom"
+                     Layout.alignment: Qt.AlignHCenter
+                     spacing: 7
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/BatteryConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/BatteryConfig.qml
+index 85d529c581dc77296b614d8bebec0bf3e880adfc..d9fdd78403254f4b8aa944c09983f0feeae17f65 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/BatteryConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/BatteryConfig.qml
+@@ -98,6 +98,10 @@ ContentPage {
+                     {
+                         displayName: Translation.tr("One UI"),
+                         value: "oneui"
++                    },
++                    {
++                        displayName: Translation.tr("Custom ROM (Evolution X & Iconify)"),
++                        value: "custom"
+                     }
+                 ]
+                 currentIndex: {
+@@ -110,6 +114,84 @@ ContentPage {
+             }
+         }
+ 
++        // Legacy's whole batteryMeter set, behind the "Custom ROM" style.
++        ContentSubsection {
++            title: Translation.tr("Custom ROM style")
++            icon: "battery_android_full"
++            visible: Config.options.battery.style === "custom"
++            enabled: Config.options.bar.styles.battery !== "material"
++            Layout.fillWidth: true
++
++            RowLayout {
++                Layout.fillWidth: true
++                Layout.topMargin: 4
++                Layout.bottomMargin: 4
++                spacing: 12
++
++                CustomBatteryMeter {
++                    Layout.alignment: Qt.AlignVCenter
++                }
++                StyledText {
++                    Layout.alignment: Qt.AlignVCenter
++                    color: Appearance.colors.colSubtext
++                    font.pixelSize: Appearance.font.pixelSize.smaller
++                    text: Translation.tr("Live bar preview")
++                }
++            }
++
++            StyledComboBox {
++                buttonIcon: "battery_full"
++                textRole: "displayName"
++                model: [
++                    { displayName: Translation.tr("Filled (M3 pill)"), value: "filled" },
++                    { displayName: Translation.tr("Portrait"), value: "portrait" },
++                    { displayName: Translation.tr("Landscape (right)"), value: "landscape" },
++                    { displayName: Translation.tr("Landscape (left)"), value: "landscape_left" },
++                    { displayName: Translation.tr("Landscape (iOS)"), value: "landscape_ios" },
++                    { displayName: Translation.tr("Landscape (line)"), value: "landscape_line" },
++                    { displayName: Translation.tr("Landscape (Musku)"), value: "landscape_musku" },
++                    { displayName: Translation.tr("Landscape (Origami)"), value: "landscape_origami" },
++                    { displayName: Translation.tr("Landscape (signal)"), value: "landscape_signal" },
++                    { displayName: Translation.tr("Circle"), value: "circle" },
++                    { displayName: Translation.tr("Dotted circle"), value: "dotted" },
++                    { displayName: Translation.tr("Filled circle"), value: "filled_circle" },
++                    { displayName: Translation.tr("Big circle"), value: "big_circle" },
++                    { displayName: Translation.tr("Big dotted circle"), value: "big_dotted_circle" },
++                    { displayName: Translation.tr("Text only"), value: "text" }
++                ]
++                currentIndex: {
++                    const index = model.findIndex(item => item.value === Config.options.bar.battery.custom.style);
++                    return index !== -1 ? index : 0;
++                }
++                onActivated: index => Config.options.bar.battery.custom.style = model[index].value
++            }
++
++            ConfigSelectionArray {
++                enabled: Config.options.bar.battery.custom.style !== "text"
++                currentValue: Config.options.bar.battery.custom.percentage
++                onSelected: newValue => Config.options.bar.battery.custom.percentage = newValue
++                options: [
++                    { displayName: Translation.tr("Hidden"), icon: "visibility_off", value: 0 },
++                    { displayName: Translation.tr("Inside"), icon: "center_focus_strong", value: 1 },
++                    { displayName: Translation.tr("Outside"), icon: "align_horizontal_right", value: 2 }
++                ]
++            }
++
++            ConfigSwitch {
++                buttonIcon: "bolt"
++                text: Translation.tr("Show charging indicator")
++                checked: Config.options.bar.battery.custom.chargingIndicator
++                onCheckedChanged: Config.options.bar.battery.custom.chargingIndicator = checked
++            }
++
++            ConfigSwitch {
++                buttonIcon: "percent"
++                text: Translation.tr("Show percentage symbol (%)")
++                checked: Config.options.bar.battery.custom.percentSign
++                onCheckedChanged: Config.options.bar.battery.custom.percentSign = checked
++            }
++        }
++
+         ContentSubsection {
+             title: Translation.tr("Show Percentage")
+             enabled: (Config.options.battery.style === "windows11" || Config.options.battery.style === "oneui") && Config.options.bar.styles.battery !== "material"

@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:40:03 +0530
+Subject: [PATCH] design: the region selector frames exactly what it takes, as
+ legacy's
+
+- a solid 2px border hugging the region replaces the dashed line 5px off it
+- the crop grips sit on that line
+- window and layer labels take the tooltip's colours and token corners, as legacy's
+---
+ .../RectCornersSelectionDetails.qml           | 28 +++++++++----------
+ .../ii/regionSelector/RegionSelection.qml     |  8 +++---
+ .../ii/regionSelector/TargetRegion.qml        | 25 +++++++----------
+ 3 files changed, 27 insertions(+), 34 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RectCornersSelectionDetails.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RectCornersSelectionDetails.qml
+index 6b932a0c0c5fe0c696524fe5468c83ae8eee9c1c..6eba90237aeaf3321c4f55b6ccea277fe25745ef 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RectCornersSelectionDetails.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RectCornersSelectionDetails.qml
+@@ -39,26 +39,24 @@ Item {
+ 
+     }
+ 
+-    DashedBorder {
++    // As legacy's: solid, 2px, hugging the region from just outside it, so what it
++    // frames is exactly what is taken and a recording never includes it. The dashed
++    // line sat 5px off the region and read as a gap around the capture. A Rectangle,
++    // not DashedBorder: that is a Canvas, re-uploaded on every pointer move of a drag.
++    Rectangle {
+         id: selectionBorder
+ 
+         z: 9
+-        width: Math.round(root.regionWidth) + (borderWidth + 5) * 2
+-        height: Math.round(root.regionHeight) + (borderWidth + 5) * 2
+-        color: root.color
+-        dashLength: 8
+-        gapLength: 4
+-        borderWidth: 1
+-        // Breathing
++        x: Math.round(root.regionX) - border.width
++        y: Math.round(root.regionY) - border.width
++        width: Math.round(root.regionWidth) + border.width * 2
++        height: Math.round(root.regionHeight) + border.width * 2
++        color: "transparent"
++        border.color: root.color
++        border.width: 2
++        // Breathing while a region records
+         opacity: 0.9
+ 
+-        anchors {
+-            left: parent.left
+-            top: parent.top
+-            leftMargin: Math.round(root.regionX) - borderWidth - 5
+-            topMargin: Math.round(root.regionY) - borderWidth - 5
+-        }
+-
+         SequentialAnimation on opacity {
+             running: root.breathingBorderOnly
+             loops: Animation.Infinite
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+index 7b06bdd8db37e4c895acb6c842423eb018f46e55..4873d64bae277ec5d8ab4763f9ea3430c36c931f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+@@ -2262,10 +2262,10 @@ PanelWindow {
+                 required property var modelData
+ 
+                 readonly property int hitSize: 30
+-                // The dashed selection border is drawn 6px outside the true
+-                // region (borderWidth 1 + 5, see RectCornersSelectionDetails);
+-                // centre the grips on that visible line, not the raw edge.
+-                readonly property real outset: 6
++                // The selection border is drawn 2px outside the true region
++                // (see RectCornersSelectionDetails); centre the grips on that
++                // visible line, not the raw edge.
++                readonly property real outset: 2
+                 z: 9999
+                 visible: !root.exporting && root.editingTextId === null && root.currentTool !== "recrop"
+                 width: hitSize
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/TargetRegion.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/TargetRegion.qml
+index 7fb6d517c11be6267228b28a4a2e01ae4d0984e6..39b000d2b1656d1d02cedf710218e57ce285486f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/TargetRegion.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/TargetRegion.qml
+@@ -10,20 +10,17 @@ Rectangle {
+     id: root
+     required property var clientDimensions
+ 
+-    property color colBackground: Qt.alpha("#88111111", 0.9)
+-    property color colForeground: "#ddffffff"
+     property bool showLabel: Config.options.regionSelector.targetRegions.showLabel
+     property bool showIcon: false
+     property bool targeted: false
+     property color borderColor
+     property color fillColor: "transparent"
+     property string text: ""
+-    property real textPadding: 10
+     z: 2
+     color: fillColor
+     border.color: borderColor
+     border.width: targeted ? 4 : 2
+-    radius: 4
++    radius: Appearance.rounding.unsharpenmore
+ 
+     Behavior on color {
+         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+@@ -42,20 +39,18 @@ Rectangle {
+         anchors {
+             top: parent.top
+             left: parent.left
+-            topMargin: root.textPadding
+-            leftMargin: root.textPadding
++            topMargin: 8
++            leftMargin: 8
+         }
+         
+         active: root.showLabel
+         sourceComponent: Rectangle {
+-            property real verticalPadding: 5
+-            property real horizontalPadding: 10
+-            radius: 10
+-            color: root.colBackground
+-            border.width: 1
+-            border.color: Appearance.m3colors.m3outlineVariant
+-            implicitWidth: regionInfoRow.implicitWidth + horizontalPadding * 2
+-            implicitHeight: regionInfoRow.implicitHeight + verticalPadding * 2
++            // As legacy's: a plain tooltip's colours, a label floating over content
++            // it knows nothing about, opaque so it reads over any of it.
++            radius: Appearance.rounding.verysmall
++            color: Appearance.colors.colTooltip
++            implicitWidth: regionInfoRow.implicitWidth + 8 * 2
++            implicitHeight: regionInfoRow.implicitHeight + 4 * 2
+ 
+             Row {
+                 id: regionInfoRow
+@@ -78,7 +73,7 @@ Rectangle {
+                 StyledText {
+                     id: regionText
+                     text: root.text
+-                    color: root.colForeground
++                    color: Appearance.colors.colOnTooltip
+                 }
+             }
+         }

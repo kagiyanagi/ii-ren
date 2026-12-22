@@ -1,0 +1,283 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:36:38 +0530
+Subject: [PATCH] fixes: Settings search answers each keystroke without the
+ wait
+
+- the index builds as Settings opens, not under the first query (~1.7 s)
+- the landmark crawl is cached on disk until a QML file changes
+- a keystroke scores only the sections and landmarks that hold every query word
+---
+ .../ii/scripts/settings/search_landmarks.py   |  34 ++++-
+ .../quickshell/ii/services/SearchRegistry.qml | 136 +++++++++++++++++-
+ 2 files changed, 167 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py b/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
+index 0fa8e2c736b6e74996bda58d4c59a8f9de6e4c0d..280944dae4c4d24407918dc10658ec1babd50bff 100644
+--- a/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
++++ b/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
+@@ -14,10 +14,13 @@ seconds.
+ 
+ Usage: search_landmarks.py <shell root> '<pages JSON: [{id, component, subPages}]>'
+ Prints {"landmarks": [{pageId, subPage, key, subPageTitle}]}; keys are untranslated.
++The crawl takes ~1.5 s and its files only change on an update, so its output is kept in
++the cache dir, keyed by the pages and every QML file's size and mtime.
+ """
+ 
+ from __future__ import annotations
+ 
++import hashlib
+ import json
+ import os
+ import re
+@@ -528,15 +531,44 @@ def crawl(shell_root: str, pages: list[dict], blocks: dict | None = None,
+     return landmarks
+ 
+ 
++def cache_key(shell_root: str, pages_json: str) -> str:
++    digest = hashlib.sha256(pages_json.encode())
++    digest.update(str(os.stat(__file__).st_mtime_ns).encode())
++    for d, _, files in sorted(os.walk(shell_root)):
++        for f in sorted(files):
++            if f.endswith(".qml"):
++                st = os.stat(os.path.join(d, f))
++                digest.update(f"{d}/{f}:{st.st_size}:{st.st_mtime_ns}\n".encode())
++    return digest.hexdigest()
++
++
+ def main(argv: list[str]) -> int:
+     if len(argv) != 3:
+         print(__doc__, file=sys.stderr)
+         return 2
++    cache_dir = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quickshell"
++    cache = cache_dir / "settings-search-landmarks.json"
++    key = cache_key(argv[1], argv[2])
++    try:
++        stored = json.loads(cache.read_text(encoding="utf-8"))
++        if stored.get("key") == key:
++            json.dump(stored["result"], sys.stdout, ensure_ascii=False)
++            return 0
++    except (OSError, ValueError, KeyError, AttributeError):
++        pass
+     pages = [p for p in json.loads(argv[2]) if p.get("searchable") is not False]
+     blocks: dict = {}
+     discovered: list[dict] = []
+     landmarks = crawl(argv[1], pages, blocks, discovered)
+-    json.dump({"landmarks": landmarks, "blocks": blocks, "subPages": discovered}, sys.stdout, ensure_ascii=False)
++    result = {"landmarks": landmarks, "blocks": blocks, "subPages": discovered}
++    try:
++        cache_dir.mkdir(parents=True, exist_ok=True)
++        tmp = cache.with_suffix(".tmp")
++        tmp.write_text(json.dumps({"key": key, "result": result}, ensure_ascii=False), encoding="utf-8")
++        tmp.replace(cache)
++    except OSError:
++        pass
++    json.dump(result, sys.stdout, ensure_ascii=False)
+     return 0
+ 
+ 
+diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
+index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..d528bc049aedc00e2bba6824823c223d9317447f 100755
+--- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
++++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
+@@ -49,6 +49,20 @@ Item {
+     // Query word -> { indexed word: score }, for the index in hand.
+     property var _wordHits: ({})
+     property var _synonymIndex: null
++    // Indexed word -> the sections (and landmarks) whose scored texts hold it, built in
++    // slices once the index is ready. A keystroke scores only those holding every query
++    // word, not all ~550 sections and ~4500 landmarks (60-130 ms a keystroke before).
++    property var _postings: null
++    property int _postingsStep: 0
++
++    // Built as Settings opens, not on the first keystroke: the index is dropped on
++    // close (RAM), and building it under the first query held that query ~1.7 s.
++    onSettingsActiveChanged: root.settingsActive ? warmIndexTimer.restart() : warmIndexTimer.stop()
++    Timer {
++        id: warmIndexTimer
++        interval: 600 // past the window's own opening work
++        onTriggered: root.ensureIndexing()
++    }
+ 
+     // What the results page shows. Separate from currentSearch, which also
+     // means "flash this heading" and is cleared by whatever it flashed.
+@@ -70,6 +84,7 @@ Item {
+         landmarkBlocks = ({});
+         root._memoResults = null;
+         root._vocabulary = null;
++        root._postings = null;
+         root._wordHits = ({});
+         root.indexed = false;
+         root.indexing = true;
+@@ -133,8 +148,10 @@ Item {
+         root.indexed = true;
+         root._memoResults = null;
+         root._vocabulary = null;
++        root._postings = null;
+         root._wordHits = ({});
+         root.indexReady();
++        postingsTimer.begin();
+     }
+ 
+     /*
+@@ -185,6 +202,7 @@ Item {
+         root._memoQuery = "";
+         root._textCache = ({});
+         root._vocabulary = null;
++        root._postings = null;
+         root._wordHits = ({});
+         root.query = "";
+         root.currentSearch = "";
+@@ -382,6 +400,8 @@ Item {
+             if (section.pageId === "presets") {
+                 if (section.searchStrings.indexOf(name) === -1) {
+                     section.searchStrings.push(name);
++                    if (root._postings !== null)
++                        root.addPostings(root._postings.sections, i, [name]);
+                 }
+             }
+         }
+@@ -899,6 +919,7 @@ Item {
+ 
+         root._memoResults = null;
+         root._vocabulary = null;
++        root._postings = null;
+         root._wordHits = ({});
+         sections.push(data);
+     }
+@@ -1006,6 +1027,111 @@ Item {
+         return out.slice(0, 3);
+     }
+ 
++    // Every text a section's or landmark's score reads, as scoring builds it.
++    function sectionTexts(section) {
++        let texts = [section.title, ...section.searchStrings];
++        const addItem = (item, context) => {
++            texts.push(item.text, context + " " + item.text);
++            if (item.extra)
++                texts.push(item.text + " " + item.extra);
++        };
++        for (const item of section.items)
++            addItem(item, section.title);
++        for (const sub of section.subsections) {
++            texts.push(sub.title);
++            for (const item of sub.items)
++                addItem(item, section.title + " " + sub.title);
++        }
++        return texts;
++    }
++
++    function landmarkTexts(l) {
++        const page = SettingsPageRegistry.pageById(l.pageId);
++        return [l.text, l.key, Translation.tr(page?.name ?? "") + " " + (l.subPageTitle || "") + " " + l.text];
++    }
++
++    function addPostings(map, index, texts) {
++        for (const text of texts) {
++            if (!text)
++                continue;
++            for (const t of root.textRecord(text).tokens) {
++                const list = map[t] ?? (map[t] = []);
++                if (list[list.length - 1] !== index)
++                    list.push(index);
++            }
++        }
++    }
++
++    // In slices, so building them never holds a frame for long.
++    Timer {
++        id: postingsTimer
++        property var building: null
++        function begin() {
++            building = { sections: {}, landmarks: {}, sectionCount: root.sections.length, landmarkCount: root.landmarks.length };
++            root._postingsStep = 0;
++            restart();
++        }
++        interval: 1
++        onTriggered: {
++            if (!root.indexed || building === null)
++                return;
++            const deadline = Date.now() + 8;
++            const total = building.sectionCount + building.landmarkCount;
++            while (root._postingsStep < total && Date.now() < deadline) {
++                const i = root._postingsStep++;
++                if (i < building.sectionCount)
++                    root.addPostings(building.sections, i, root.sectionTexts(root.sections[i]));
++                else
++                    root.addPostings(building.landmarks, i - building.sectionCount, root.landmarkTexts(root.landmarks[i - building.sectionCount]));
++            }
++            if (root._postingsStep < total) {
++                restart();
++                return;
++            }
++            // The index may have changed under the slices (a preset name, a reindex).
++            if (building.sectionCount === root.sections.length && building.landmarkCount === root.landmarks.length) {
++                root._postings = building;
++                root.vocabulary(); // the first keystroke's other cost
++            }
++            building = null;
++        }
++    }
++
++    /*
++     * Indices of the entries that hold every query word (or the pair it joins with a
++     * neighbour, as getMatchScore reads "time zone" in "Timezone"); null before the
++     * postings exist, meaning "score them all".
++     */
++    function candidates(map, count, queryTokens) {
++        if (root._postings === null)
++            return null;
++        let seenFor = new Int32Array(count).fill(-1);
++        let hits = new Int32Array(count);
++        for (let w = 0; w < queryTokens.length; w++) {
++            let tokens = Object.keys(queryTokens[w].hits);
++            if (w > 0)
++                tokens.push(queryTokens[w - 1].word + queryTokens[w].word);
++            if (w + 1 < queryTokens.length)
++                tokens.push(queryTokens[w].word + queryTokens[w + 1].word);
++            for (const t of tokens) {
++                const list = map[t];
++                if (!list)
++                    continue;
++                for (const i of list) {
++                    if (seenFor[i] !== w) {
++                        seenFor[i] = w;
++                        hits[i]++;
++                    }
++                }
++            }
++        }
++        let out = [];
++        for (let i = 0; i < count; i++)
++            if (hits[i] === queryTokens.length)
++                out.push(i);
++        return out;
++    }
++
+     function getDynamicSearchResults(query) {
+         if (!query || query.trim() === "") return [];
+         query = root.normalize(query.trim());
+@@ -1015,7 +1141,10 @@ Item {
+         if (queryTokens.length === 0) return [];
+         let results = [];
+ 
+-        for (let section of sections) {
++        const sectionIds = root.candidates(root._postings?.sections, root.sections.length, queryTokens);
++        const sectionCount = sectionIds === null ? root.sections.length : sectionIds.length;
++        for (let n = 0; n < sectionCount; n++) {
++            const section = root.sections[sectionIds === null ? n : sectionIds[n]];
+             let sectionScore = 0;
+ 
+             let matchedItems = [];
+@@ -1139,7 +1268,10 @@ Item {
+ 
+         let groups = {};
+         let order = [];
+-        for (let l of root.landmarks) {
++        const landmarkIds = root.candidates(root._postings?.landmarks, root.landmarks.length, queryTokens);
++        const landmarkCount = landmarkIds === null ? root.landmarks.length : landmarkIds.length;
++        for (let n = 0; n < landmarkCount; n++) {
++            const l = root.landmarks[landmarkIds === null ? n : landmarkIds[n]];
+             const lower = l.text.toLowerCase();
+             // A component that draws it still shows: it is what is on the page,
+             // the clone may come from a search proxy. As a row it is dropped.

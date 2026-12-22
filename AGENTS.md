@@ -116,3 +116,6 @@ starts, then comes back reading what the patches add.
 10. **Measure motion at 60fps.** Never eyeball a timing change.
 11. **No separator bars or dividers.** Separate sections with whitespace on the 4dp grid
     (12-16dp) and container layer cards (`colLayer1`/`colLayer2`).
+12. **The cursor says what a press will do.** Pointing hand on clickables, open hand on
+    things that only drag, closed hand through the whole of any drag (even off the item),
+    I-beam on text, resize/split shapes on edges. DESIGN §3.9.

@@ -30,20 +30,24 @@ class Levels:
     finds that output's own: switching is not a change, and the first press on it ticks.
     An output's first report, at startup or as it appears, only sets its level. A mute
     leaves the level where it was, so it does not tick.
+    The default output counts as well: EasyEffects moves the tick's stream onto its own
+    sink, whose level the volume keys never touch.
     """
 
     def __init__(self):
         self.levels = {}
         self.followed = None
+        self.default = None  # the default output's name
 
     def follow(self, sink):
         self.followed = sink
 
-    def report(self, sink, level):
-        """Keep an output's level; True when it is the tick's output and the level moved."""
+    def report(self, sink, level, name=None):
+        """Keep an output's level; True when it is the tick's or the default output and the level moved."""
         before = self.levels.get(sink)
         self.levels[sink] = level
-        return sink == self.followed and before is not None and level != before
+        heard = sink == self.followed or (name is not None and name == self.default)
+        return heard and before is not None and level != before
 
     def removed(self, sink):
         self.levels.pop(sink, None)
@@ -80,7 +84,15 @@ class SinkInfo(ctypes.Structure):
                 ("volume", CVolume), ("mute", ctypes.c_int)]
 
 
+class ServerInfo(ctypes.Structure):
+    """pa_server_info as far as the default output's name."""
+    _fields_ = [("user_name", ctypes.c_char_p), ("host_name", ctypes.c_char_p),
+                ("server_version", ctypes.c_char_p), ("server_name", ctypes.c_char_p),
+                ("sample_spec", SampleSpec), ("default_sink_name", ctypes.c_char_p)]
+
+
 SINK_CB = ctypes.CFUNCTYPE(None, P, ctypes.POINTER(SinkInfo), ctypes.c_int, P)
+SERVER_CB = ctypes.CFUNCTYPE(None, P, ctypes.POINTER(ServerInfo), P)
 
 
 def fn(name, restype, *argtypes):
@@ -107,6 +119,7 @@ ctx_state = fn("pa_context_get_state", ctypes.c_int, P)
 ctx_subscribe = fn("pa_context_subscribe", P, P, ctypes.c_uint32, SUCCESS_CB, P)
 ctx_sink = fn("pa_context_get_sink_info_by_index", P, P, ctypes.c_uint32, SINK_CB, P)
 ctx_sinks = fn("pa_context_get_sink_info_list", P, P, SINK_CB, P)
+ctx_server = fn("pa_context_get_server_info", P, P, SERVER_CB, P)
 st_new = fn("pa_stream_new_with_proplist", P, P, ctypes.c_char_p, ctypes.POINTER(SampleSpec), P, P)
 st_on_state = fn("pa_stream_set_state_callback", None, P, STREAM_CB, P)
 st_on_moved = fn("pa_stream_set_moved_callback", None, P, STREAM_CB, P)
@@ -126,6 +139,7 @@ CONTEXT_READY, CONTEXT_FAILED, CONTEXT_TERMINATED = 4, 5, 6
 STREAM_CREATING, STREAM_READY = 1, 2
 S16LE, START_CORKED = 3, 0x0001
 MASK_SINK, FACILITY, FACILITY_SINK, EVENT_KIND, EVENT_REMOVE = 0x0001, 0x000F, 0x0000, 0x0030, 0x0020
+MASK_SERVER, FACILITY_SERVER = 0x0080, 0x0007
 NO_CALLBACK = SUCCESS_CB()
 
 mainloop = context = blip = None
@@ -184,13 +198,23 @@ def on_sink(_ctx, info, eol, _userdata):
     if eol or not info:
         return
     volume = info.contents.volume
-    if levels.report(info.contents.index, max(volume.values[:volume.channels], default=0)) and tick:
+    name = info.contents.name.decode() if info.contents.name else None
+    if levels.report(info.contents.index, max(volume.values[:volume.channels], default=0), name) and tick:
         blip.request(spaced if dragging else tick)
+
+
+@SERVER_CB
+def on_server(_ctx, info, _userdata):
+    if info and info.contents.default_sink_name:
+        levels.default = info.contents.default_sink_name.decode()
 
 
 @EVENT_CB
 def on_event(ctx, kind, index, _userdata):
     # A state, port or latency change reports too; only a level that moved ticks.
+    if kind & FACILITY == FACILITY_SERVER:  # the default output may have changed
+        done(ctx_server(ctx, on_server, None))
+        return
     if kind & FACILITY != FACILITY_SINK:
         return
     if kind & EVENT_KIND == EVENT_REMOVE:
@@ -337,7 +361,8 @@ def main():
     while ctx_state(context) != CONTEXT_READY:  # a failure ends the process (on_context_state)
         ml_wait(mainloop)
     ctx_on_event(context, on_event, None)
-    done(ctx_subscribe(context, MASK_SINK, NO_CALLBACK, None))
+    done(ctx_subscribe(context, MASK_SINK | MASK_SERVER, NO_CALLBACK, None))
+    done(ctx_server(context, on_server, None))
     done(ctx_sinks(context, on_sink, None))  # every output's level, before any change counts
     blip = Voice("tick", follows=True)
     general = [Voice(f"event {i + 1}") for i in range(GENERAL_VOICES)]

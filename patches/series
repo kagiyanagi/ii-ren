@@ -108,7 +108,7 @@ design/the-text-field-menu-takes-the-desktop-menu-s-look.patch
 design/the-overview-window-menu-takes-the-desktop-menu-s-look.patch
 design/the-context-menus-preview-shows-the-desktop-menu-s-look.patch
 design/dock-icons-squish-and-spring-back-on-click-as-legacy-ii-ren.patch
-design/a-dragged-dock-app-shows-the-grabbing-cursor.patch
+design/a-dragged-dock-item-shows-the-grabbing-cursor.patch
 fixes/the-dock-s-media-widget-opens-its-popup-at-the-dock-not-the.patch
 design/a-dragged-slider-shows-the-grabbing-cursor.patch
 design/dragged-lists-rows-and-handles-show-the-cursor-of-their-drag.patch
@@ -125,3 +125,10 @@ design/the-live-preview-picker-takes-the-desktop-menu-s-look.patch
 design/the-lock-screen-s-field-menu-takes-the-desktop-menu-s-look.patch
 design/the-notes-menu-takes-the-desktop-menu-s-look.patch
 design/the-sidebar-image-menus-take-the-desktop-menu-s-look.patch
+features/music-recognition-in-the-search-bar-as-legacy-s.patch
+features/the-media-controls-art-opens-media-mode-as-legacy-s-immersiv.patch
+fixes/settings-search-answers-each-keystroke-without-the-wait.patch
+features/tap-the-about-logo-three-times-for-android-s-easter-egg-as-l.patch
+design/the-region-selector-frames-exactly-what-it-takes-as-legacy-s.patch
+design/every-press-drag-and-edit-shows-the-cursor-of-what-it-does.patch
+features/evolution-x-and-iconify-battery-styles-as-legacy-s.patch

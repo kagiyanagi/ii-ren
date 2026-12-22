@@ -406,9 +406,7 @@ apart. This is a dense pointer-driven desktop shell, so: **32px minimum** hit
 area, 40px where a mis-click is costly. The visual can be smaller than the hit
 area — expand the `MouseArea`, do not inflate the paint.
 
-Cursor: `Qt.PointingHandCursor` on anything clickable (`RippleButton` does this
-via `pointingHandCursor`; `PointingHandInteraction` is the drop-in for
-everything else). Text gets an I-beam. A non-interactive surface gets nothing.
+The cursor for each of these is §3.9.
 
 ### 3.5 Button conventions in this shell
 
@@ -475,6 +473,45 @@ surface cannot take focus. `DockFolderPopup` is the worked example.
 
 Android pairs press feedback with a haptic tick. There is no equivalent here.
 Do not compensate by exaggerating the motion — the visual spec stands as-is.
+
+### 3.9 Cursor
+
+The pointer always says what a press will do, on every surface, unasked.
+
+| Under the pointer, or happening | Cursor |
+|---|---|
+| Something clickable: button, row, chip, tile, link, toggle, menu row | `PointingHandCursor` |
+| The same, disabled | arrow (`ArrowCursor`, or leave it unset) |
+| Something that is dragged, and nothing else, on hover | `OpenHandCursor` |
+| Clickable *and* long-press draggable (a dock app, a desktop icon) | `PointingHandCursor` on hover |
+| Any drag in progress: reorder, move, pan, slider knob, swipe | `ClosedHandCursor`, **for the whole drag** |
+| Text that takes typing or selection | `IBeamCursor` |
+| A resize edge or grip | `SizeHor`/`SizeVer`/`SizeFDiag`/`SizeBDiag` |
+| A split handle between panes | `SplitHCursor`/`SplitVCursor` |
+| Picking a point or region (colour picker, screenshot) | `CrossCursor` |
+| A surface nobody interacts with | arrow, unset |
+
+Busy cursors only while a press is actually being processed, never as decoration.
+
+**The drag cursor must survive the pointer leaving the item.** Qt shows the
+cursor of whatever is under the pointer, not of the grab, so a `ClosedHandCursor`
+set on the dragged item is lost the moment the drag wanders off it. Hold it with
+an overlay over the whole surface, shown only during the drag (the worked
+example is the dock's, `Dock.qml`):
+
+```qml
+MouseArea {
+    anchors.fill: parent
+    visible: content.dragging
+    acceptedButtons: Qt.NoButton
+    cursorShape: content.dragging ? Qt.ClosedHandCursor : undefined // unset re-reads on drop
+}
+```
+
+Shared widgets set the cursor so callers inherit it: `RippleButton`
+(`pointingHandCursor`), `PointingHandInteraction` as the drop-in for any other
+clickable, the text fields' I-beam. A new widget that draws, moves or takes
+input sets its cursor for hover, press and drag, or it is not done.
 
 ---
 
@@ -934,7 +971,8 @@ Each of these has actually shipped and had to be reverted.
 - [ ] Hover fills its card edge to edge and matches its corners — checked on a
       lone row, on the first and last of a run, and inside a `ConfigRow`.
 - [ ] Every label that can outgrow its cell elides.
-- [ ] Hit area ≥ 32px; pointing-hand cursor on clickables.
+- [ ] Hit area ≥ 32px; the cursor follows §3.9 on hover, press, drag and text,
+      and a drag keeps the grabbing hand off the item.
 - [ ] Radii from `Appearance.rounding`, nested smaller than the parent, sharp
       mode still correct.
 - [ ] Spacing on the 4dp ladder.

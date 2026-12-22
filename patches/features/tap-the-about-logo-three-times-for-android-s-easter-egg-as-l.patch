@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:38:39 +0530
+Subject: [PATCH] features: tap the About logo three times for Android's easter
+ egg, as legacy's
+
+---
+ .../modules/settings/configs/AboutConfig.qml  | 26 +++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
+index 50b1ef51d417ba95efee1678e2ed497ffa0ecc5e..9246c9e9f560e4e62783a1620ead0a922b67e1fd 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
+@@ -9,6 +9,7 @@ import qs.services
+ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.widgets
++import qs.modules.settings.configs.about
+ 
+ /**
+  * About & Updates.
+@@ -325,6 +326,10 @@ Item {
+         }
+     }
+ 
++    EasterEggWindow {
++        id: easterEggWindow
++    }
++
+     ContentPage {
+         id: page
+         anchors.fill: parent
+@@ -363,6 +368,27 @@ Item {
+                     Layout.preferredHeight: hero.logoSize
+                     Layout.alignment: Qt.AlignVCenter
+ 
++                    // Android's version easter egg, as legacy's: tap the logo three times.
++                    MouseArea {
++                        id: egg
++                        property int clickCount: 0
++                        anchors.fill: parent
++                        z: 1
++                        onClicked: {
++                            egg.clickCount++;
++                            eggClickTimer.restart();
++                            if (egg.clickCount < 3)
++                                return;
++                            egg.clickCount = 0;
++                            easterEggWindow.show();
++                        }
++                        Timer {
++                            id: eggClickTimer
++                            interval: 500
++                            onTriggered: egg.clickCount = 0
++                        }
++                    }
++
+                     Image {
+                         anchors.fill: parent
+                         visible: root.onP3drovfx

@@ -91,6 +91,14 @@ Item {
         }
     }
 
+    // The handler's own grab cursor holds only over the card; this keeps it for
+    // the whole swipe. No hover hand here: the caller picks the card's cursor.
+    DragCursorArea {
+        parent: root.Window.contentItem
+        z: 9999
+        active: dragHandler.active
+    }
+
     // A swiped card leaves the way it was pushed. It does not shrink the way a
     // timeout exit does - that one is the card giving up, this is the user
     // throwing it away.
