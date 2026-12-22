@@ -140,3 +140,4 @@ design/a-flung-notification-is-thrown-and-leaves-at-that-speed.patch
 design/the-video-editor-and-its-saved-card-are-redrawn-and-fit-any.patch
 design/the-polkit-prompt-is-one-header-row-and-a-field-that-submits.patch
 features/the-recording-pill-has-an-android-style-the-fixed-red-status.patch
+features/the-privacy-pill-is-legacy-s-android-chips-on-p3-s-probe-mad.patch

@@ -1,0 +1,875 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:09:02 +0530
+Subject: [PATCH] features: the privacy pill is legacy's Android chips, on p3's
+ probe made sharper
+
+- Pill: green/blue fixed chips per sensor on colLayer2, a chevron; folds to a same-colour dot
+- Popup: one SectionCard per sensor, each app with its PID; no divider
+- Probe: sink-monitor captures aren't the mic; video is camera or screen by its source
+- Probe: GeoClue is asked only while running; clients named; the shell alone doesn't count
+---
+ .../ii/modules/common/Appearance.qml          |   8 +
+ .../ii/bar/popups/privacy/PrivacyPopup.qml    | 267 +++++-------------
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    | 212 +++++++++-----
+ .../quickshell/ii/scripts/privacy_probe.py    |  89 ++++--
+ .../ii/scripts/tests/test_privacy_probe.py    |  59 +++-
+ 5 files changed, 333 insertions(+), 302 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 8a8e2d4113b5f1e941dd4bb077801ad43573ddb8..5a9095b8c83ce3259dd65e3a9bd2e9122af7a65f 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -224,6 +224,14 @@ Singleton {
+         property color colRecordChipHover: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.92)
+         property color colRecordChipActive: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.90)
+         property color colOnRecordChip: "#FFFFFF"
++        // Android's privacy chips, fixed like the record chip: green for what records you,
++        // blue for location (legacy ii-ren's values).
++        property color colPrivacyChip: "#10DB5C"
++        property color colPrivacyChipHover: ColorUtils.mix(colPrivacyChip, colOnPrivacyChip, 0.92)
++        property color colOnPrivacyChip: "#00450E"
++        property color colPrivacyLocationChip: "#1589FA"
++        property color colPrivacyLocationChipHover: ColorUtils.mix(colPrivacyLocationChip, colOnPrivacyLocationChip, 0.92)
++        property color colOnPrivacyLocationChip: "#00136E"
+     }
+ 
+     rounding: QtObject {
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+index 85522993b43defd64a5fba5d4bc8dd5f84802120..ea5c8a84aaaa8851d0dd5065f801bf9f5c28a309 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+@@ -6,12 +6,13 @@ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.ii.bar.shared
+ import qs.services
++import "../../shared/cards"
+ 
+ /**
+- * What is using your sensors, and who is using it.
++ * What is using your sensors, and who: one card per sensor, in the chip's own colour,
++ * listing each app with its PID.
+  *
+- * Reporting only — the Android sheet this follows offers no controls either,
+- * because nothing here can be revoked from a status bar without lying about
++ * Reporting only. Nothing here can be revoked from a status bar without lying about
+  * what the revoke did.
+  */
+ StyledPopup {
+@@ -21,18 +22,18 @@ StyledPopup {
+     stickyHover: true
+     popupRadius: Appearance.rounding.large
+ 
+-    readonly property int cardWidth: 324
++    readonly property bool showAppNames: Config.options.bar.privacyPill.showAppNames ?? true
+ 
+-    // One row per sensor, carrying every app that reached for it.
++    // One card per sensor, carrying every app that reached for it, once.
+     readonly property var groups: {
+         const byKind = {};
+         for (const item of Privacy.activeItems) {
+             const kind = String(item.kind);
+             if (byKind[kind] === undefined)
+                 byKind[kind] = [];
+-            const app = String(item.app ?? "").trim();
+-            if (app.length > 0 && byKind[kind].indexOf(app) < 0)
+-                byKind[kind].push(app);
++            const name = String(item.app ?? "").trim();
++            if (name.length > 0 && !byKind[kind].some(app => app.name === name))
++                byKind[kind].push({ name: name, pid: item.pid ?? 0 });
+         }
+         return Privacy.activeKinds.map(kind => ({
+             kind: kind,
+@@ -40,218 +41,84 @@ StyledPopup {
+         }));
+     }
+ 
+-    contentItem: ColumnLayout {
+-        id: contentLayout
+-
+-        spacing: 10
+-        readonly property bool startAnim: root.opened && root.popupOpenProgress > 0.6
+-
+-        onStartAnimChanged: {
+-            if (!contentLayout.startAnim)
+-                return;
+-            card.opacity = 0.0;
+-            card.scale = 0.94;
+-            cardTranslate.y = 20;
+-            Qt.callLater(() => cardAnim.start());
+-        }
+-
+-        Connections {
+-            target: root
+-            function onPopupOpenProgressChanged() {
+-                if (root.popupOpenProgress !== 0.0)
+-                    return;
+-                cardAnim.stop();
+-                card.opacity = 0.0;
+-                card.scale = 0.94;
+-                cardTranslate.y = 20;
+-            }
+-        }
+-
+-        Rectangle {
+-            id: card
+-
+-            Layout.fillWidth: true
+-            Layout.minimumWidth: root.cardWidth
+-            implicitWidth: root.cardWidth
+-            implicitHeight: cardColumn.implicitHeight + 32
+-            radius: Appearance.rounding.normal
+-            color: Appearance.colors.colSurfaceContainerHigh
+-
+-            Behavior on implicitHeight {
+-                NumberAnimation {
+-                    duration: 280
+-                    easing.type: Easing.OutQuint
+-                }
+-            }
++    function labelFor(kind) {
++        if (kind === "screen")
++            return Translation.tr("Screen sharing");
++        return Privacy.labelFor(kind);
++    }
+ 
+-            opacity: 0.0
+-            scale: 0.94
+-            transform: Translate {
+-                id: cardTranslate
+-                y: 20
+-            }
++    function usageFor(kind) {
++        if (kind === "microphone")
++            return Translation.tr("is using your microphone");
++        if (kind === "camera")
++            return Translation.tr("is using your camera");
++        if (kind === "screen")
++            return Translation.tr("is sharing your screen");
++        return Translation.tr("is using your location");
++    }
+ 
+-            SequentialAnimation {
+-                id: cardAnim
+-                PauseAnimation {
+-                    duration: 40
+-                }
+-                ParallelAnimation {
+-                    NumberAnimation {
+-                        target: card
+-                        property: "opacity"
+-                        to: 1.0
+-                        duration: 280
+-                    }
+-                    NumberAnimation {
+-                        target: card
+-                        property: "scale"
+-                        to: 1.0
+-                        duration: 380
+-                        easing.type: Easing.OutBack
+-                    }
+-                    NumberAnimation {
+-                        target: cardTranslate
+-                        property: "y"
+-                        to: 0
+-                        duration: 380
+-                        easing.type: Easing.OutCubic
+-                    }
+-                }
+-            }
++    contentItem: ColumnLayout {
++        spacing: 8
+ 
+-            ColumnLayout {
+-                id: cardColumn
++        Repeater {
++            model: root.groups
+ 
+-                anchors.left: parent.left
+-                anchors.right: parent.right
+-                anchors.top: parent.top
+-                anchors.margins: 16
+-                spacing: 12
++            delegate: SectionCard {
++                id: kindCard
+ 
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: Privacy.summaryTitle()
+-                    font.pixelSize: Appearance.font.pixelSize.large
+-                    font.family: Appearance.font.family.title
+-                    font.weight: Font.Bold
+-                    color: Appearance.colors.colOnSurface
+-                    elide: Text.ElideRight
+-                }
++                required property var modelData
++                readonly property bool isLocation: kindCard.modelData.kind === "location"
+ 
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    Layout.topMargin: -8
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: Privacy.active
+-                        ? Translation.tr("In use now")
+-                        : Translation.tr("Nothing is being accessed")
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colOnSurfaceVariant
+-                }
++                showDivider: false
++                icon: Privacy.iconFor(String(kindCard.modelData.kind))
++                title: root.labelFor(String(kindCard.modelData.kind))
++                shapeColor: kindCard.isLocation ? Appearance.colors.colPrivacyLocationChip : Appearance.colors.colPrivacyChip
++                symbolColor: kindCard.isLocation ? Appearance.colors.colOnPrivacyLocationChip : Appearance.colors.colOnPrivacyChip
++                headerExtraText: kindCard.modelData.kind === "screen" ? Translation.tr("Sharing") : Translation.tr("In use")
++                // An app that reaches GeoClue over raw D-Bus never names itself.
++                subtitle: kindCard.modelData.apps.length > 0 || !root.showAppNames
++                    ? ""
++                    : Translation.tr("An unidentified app %1").arg(root.usageFor(String(kindCard.modelData.kind)))
++                spacing: 6
+ 
+                 Repeater {
+-                    model: root.groups
++                    model: root.showAppNames ? kindCard.modelData.apps : []
+ 
+-                    delegate: Rectangle {
+-                        id: sensorRow
++                    delegate: RowLayout {
++                        id: appRow
+ 
+                         required property var modelData
+ 
+                         Layout.fillWidth: true
+-                        implicitHeight: 60
+-                        radius: Appearance.rounding.normal
+-                        color: Appearance.colors.colSurfaceContainerHighest
+-
+-                        RowLayout {
+-                            anchors.fill: parent
+-                            anchors.leftMargin: 12
+-                            anchors.rightMargin: 16
+-                            spacing: 12
++                        spacing: 8
+ 
+-                            Rectangle {
+-                                Layout.preferredWidth: 38
+-                                Layout.preferredHeight: 38
+-                                radius: Appearance.rounding.full
+-                                color: Appearance.colors.colTertiaryContainer
+-
+-                                MaterialSymbol {
+-                                    anchors.centerIn: parent
+-                                    text: Privacy.iconFor(String(sensorRow.modelData.kind))
+-                                    iconSize: 20
+-                                    fill: 1
+-                                    color: Appearance.colors.colOnTertiaryContainer
+-                                }
+-                            }
+-
+-                            ColumnLayout {
+-                                Layout.fillWidth: true
+-                                spacing: 0
+-
+-                                StyledText {
+-                                    Layout.fillWidth: true
+-                                    text: Privacy.labelFor(String(sensorRow.modelData.kind))
+-                                    font.pixelSize: Appearance.font.pixelSize.small
+-                                    font.bold: true
+-                                    color: Appearance.colors.colOnSurface
+-                                    elide: Text.ElideRight
+-                                }
+-
+-                                StyledText {
+-                                    Layout.fillWidth: true
+-                                    text: {
+-                                        const apps = sensorRow.modelData.apps ?? [];
+-                                        if (apps.length === 0
+-                                                || !(Config.options.bar.privacyPill.showAppNames ?? true))
+-                                            return Translation.tr("In use");
+-                                        return Translation.tr("In use by %1").arg(apps.join(", "));
+-                                    }
+-                                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                                    color: Appearance.colors.colOnSurfaceVariant
+-                                    elide: Text.ElideRight
+-                                }
+-                            }
++                        StyledText {
++                            Layout.fillWidth: true
++                            elide: Text.ElideRight
++                            text: `${appRow.modelData.name} ${root.usageFor(String(kindCard.modelData.kind))}`
++                            color: Appearance.colors.colOnSurface
+                         }
+-                    }
+-                }
+-
+-                // Empty state
+-                ColumnLayout {
+-                    Layout.fillWidth: true
+-                    Layout.topMargin: 4
+-                    Layout.bottomMargin: 6
+-                    visible: root.groups.length === 0
+-                    spacing: 10
+-
+-                    MaterialShape {
+-                        Layout.alignment: Qt.AlignHCenter
+-                        shapeString: "Cookie6Sided"
+-                        implicitSize: 52
+-                        color: Appearance.colors.colSurfaceContainerHighest
+-
+-                        MaterialSymbol {
+-                            anchors.centerIn: parent
+-                            text: Privacy.available ? "shield_lock" : "error"
+-                            iconSize: Appearance.font.pixelSize.huge
++                        StyledText {
++                            // The name already says which process it is; only the pid adds anything.
++                            visible: appRow.modelData.pid > 0
++                            text: `PID ${appRow.modelData.pid}`
++                            font.pixelSize: Appearance.font.pixelSize.smaller
+                             color: Appearance.colors.colOnSurfaceVariant
+                         }
+                     }
+-
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        horizontalAlignment: Text.AlignHCenter
+-                        wrapMode: Text.Wrap
+-                        text: Privacy.available
+-                            ? Translation.tr("No app is using your camera, microphone or screen")
+-                            : (Privacy.errorMessage.length > 0
+-                                ? Privacy.errorMessage
+-                                : Translation.tr("The privacy probe is not running"))
+-                        font.pixelSize: Appearance.font.pixelSize.smaller
+-                        color: Appearance.colors.colOutline
+-                    }
+                 }
+             }
+         }
++
++        // The popup can outlive the access by its close animation, or the probe can fail.
++        PagePlaceholder {
++            Layout.fillWidth: true
++            fillParent: false
++            shown: root.groups.length === 0
++            icon: Privacy.available ? "shield_lock" : "error"
++            title: Privacy.available
++                ? Translation.tr("No app is using your camera, microphone or screen")
++                : (Privacy.errorMessage.length > 0 ? Privacy.errorMessage : Translation.tr("The privacy probe is not running"))
++        }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+index 75ae21ed37c546901f0d3e1761837eed565aeebc..345dffa9b0ae1bc1de7dde1ed92c243757333717 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+@@ -8,12 +8,12 @@ import qs.modules.ii.bar.popups.privacy
+ import qs.services
+ 
+ /**
+- * Privacy indicator, built like the one in Android 16.
++ * Privacy indicator, Android's: one fixed-colour chip per sensor in use on a neutral pill,
++ * green for what records you and blue for location, and a chevron towards the details.
+  *
+- * When an access starts the pill grows out of nothing, shows what is being
+- * used, then shrinks back to a small static dot that stays for as long as the
+- * access lasts. There is deliberately no hover state: this thing reports on
+- * the system, and a shape that reacts to the pointer reads as a control.
++ * A change in what is in use is announced at full size; then, if set, the pill folds to a
++ * dot of the same colour for as long as the access lasts, as Android 16 does. Hover takes
++ * the layer's hover film, because hovering opens the details.
+  */
+ MouseArea {
+     id: root
+@@ -22,129 +22,195 @@ MouseArea {
+     hoverEnabled: !BarInteraction.clickToShow
+     cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
+ 
+-    readonly property var kinds: Privacy.activeKinds
+-    readonly property string kindSignature: root.kinds.join(",")
+     readonly property bool shown: Privacy.enabled && Privacy.active
++    readonly property string kindSignature: Privacy.activeKinds.join(",")
++
++    // Held one step behind the service: the chips stay on while the pill closes over them.
++    property var kinds: []
+ 
+     readonly property bool collapseToDot: Config.options.bar.privacyPill.collapseToDot ?? true
+     readonly property int expandDuration: Math.max(800, Config.options.bar.privacyPill.expandDuration ?? 4000)
++    property bool announcing: false
++    readonly property bool expanded: root.announcing || !root.collapseToDot
+ 
+-    // Expanded, the pill is a bar widget like any other and matches their short
+-    // axis. Collapsed it is a status light, and stays small on purpose.
+-    readonly property real thickness: root.vertical
+-        ? Math.max(18, Appearance.sizes.verticalBarWidth - 8)
+-        : Math.max(18, Appearance.sizes.baseBarHeight - 8)
++    readonly property int chipSize: 24
++    readonly property int chipPadding: 4
+     readonly property real dotSize: 10
++    readonly property bool onlyLocation: root.kinds.length > 0 && root.kinds.every(kind => kind === "location")
+ 
+-    // Enough long axis to read as a capsule even with a single icon in it.
+-    readonly property real expandedLength: root.vertical
+-        ? Math.max(root.thickness * 1.25, iconGrid.implicitHeight + 20)
+-        : Math.max(root.thickness * 1.25, iconGrid.implicitWidth + 20)
+-
+-    property bool expanded: false
++    function chipColor(kind) {
++        return kind === "location" ? Appearance.colors.colPrivacyLocationChip : Appearance.colors.colPrivacyChip;
++    }
++    function onChipColor(kind) {
++        return kind === "location" ? Appearance.colors.colOnPrivacyLocationChip : Appearance.colors.colOnPrivacyChip;
++    }
+ 
+-    // One number drives every dimension, and it is the only thing animated.
+-    //
+-    // Size used to come from two Behaviors — one on the pill, one on the bar
+-    // slot — running different durations and curves, and the expressive curve
+-    // overshoots by design. The pill therefore shot past its final size while
+-    // the slot was still catching up, which is the jump-then-settle: two moves
+-    // where there should be one. Interpolating a single 0→1 progress keeps the
+-    // slot and the shape on the same frame, always.
+-    property real progress: root.expanded ? 1.0 : 0.0
++    // Enter on the spatial enter spec, exit accelerating at the effects duration (DESIGN
++    // 2.5); each spec is assigned inside the binding it drives (DESIGN 2.9).
++    property real openDuration: Appearance.animation.elementMoveEnter.duration
++    property var openCurve: Appearance.animation.elementMoveEnter.bezierCurve
++    property real openness: {
++        root.openDuration = root.shown ? Appearance.animation.elementMoveEnter.duration : Appearance.animation.elementMoveFast.duration;
++        root.openCurve = root.shown ? Appearance.animation.elementMoveEnter.bezierCurve : Appearance.animationCurves.emphasizedAccel;
++        return root.shown ? 1 : 0;
++    }
++    Behavior on openness {
++        NumberAnimation {
++            duration: root.openDuration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: root.openCurve
++        }
++    }
+ 
++    // Full pill (1) to dot (0): one driver for both axes, so the slot and the shape
++    // never part company mid-move.
++    property real progressDuration: Appearance.animation.elementMoveEnter.duration
++    property var progressCurve: Appearance.animation.elementMoveEnter.bezierCurve
++    property real progress: {
++        root.progressDuration = root.expanded ? Appearance.animation.elementMoveEnter.duration : Appearance.animation.elementMoveFast.duration;
++        root.progressCurve = root.expanded ? Appearance.animation.elementMoveEnter.bezierCurve : Appearance.animationCurves.emphasizedAccel;
++        return root.expanded ? 1 : 0;
++    }
+     Behavior on progress {
+         NumberAnimation {
+-            duration: Math.round(420 * Appearance.animMultiplier)
+-            easing.type: Easing.OutQuint
++            duration: root.progressDuration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: root.progressCurve
+         }
+     }
+ 
+-    readonly property real pillLength: root.dotSize + (root.expandedLength - root.dotSize) * root.progress
+-    readonly property real pillThickness: root.dotSize + (root.thickness - root.dotSize) * root.progress
++    // A sensor joining an open pill widens it rather than jumping.
++    property real fullLength: (root.vertical ? contentLayout.implicitHeight : contentLayout.implicitWidth) + root.chipPadding * 2
++    Behavior on fullLength {
++        animation: Appearance.animation.elementResize.numberAnimation.createObject(root)
++    }
++    readonly property real fullThickness: root.chipSize + root.chipPadding * 2
++
++    readonly property real pillLength: root.dotSize + (root.fullLength - root.dotSize) * root.progress
++    readonly property real pillThickness: root.dotSize + (root.fullThickness - root.dotSize) * root.progress
++
++    function announce() {
++        root.announcing = true;
++        collapseTimer.restart();
++    }
+ 
+     onKindSignatureChanged: {
+-        if (root.kindSignature.length === 0) {
++        if (Privacy.activeKinds.length === 0) {
+             collapseTimer.stop();
+-            root.expanded = false;
+             return;
+         }
+         // Any change in *what* is being accessed re-announces itself.
+-        root.expanded = true;
+-        collapseTimer.restart();
++        root.kinds = Privacy.activeKinds;
++        root.announce();
++    }
++    onOpennessChanged: if (root.openness === 0 && !root.shown) {
++        root.kinds = [];
++        root.announcing = false;
++    }
++    Component.onCompleted: if (Privacy.activeKinds.length > 0) {
++        root.kinds = Privacy.activeKinds;
++        root.announce();
+     }
+ 
+     Timer {
+         id: collapseTimer
+         interval: root.expandDuration
+-        repeat: false
+-        onTriggered: {
+-            if (root.collapseToDot)
+-                root.expanded = false;
+-        }
++        onTriggered: root.announcing = false
+     }
+ 
+-    visible: root.shown
+-    // Derived from the same interpolation the pill uses, with no Behavior of
+-    // their own: the bar slot is exactly the pill plus its margin, on every
+-    // frame of the animation.
+-    implicitWidth: !root.shown ? 0 : (root.vertical ? Appearance.sizes.verticalBarWidth : root.pillLength + 8)
+-    implicitHeight: !root.shown ? 0 : (root.vertical ? root.pillLength + 8 : Appearance.sizes.baseBarHeight)
++    visible: root.shown || root.openness > 0
++    implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : (root.pillLength + 8) * root.openness
++    implicitHeight: root.vertical ? (root.pillLength + 8) * root.openness : Appearance.sizes.baseBarHeight
+ 
+     Rectangle {
+         id: pill
+ 
+         anchors.centerIn: parent
++        // Both axes close, so the dot shrinks to nothing rather than to a sliver.
++        width: (root.vertical ? root.pillThickness : root.pillLength) * root.openness
++        height: (root.vertical ? root.pillLength : root.pillThickness) * root.openness
+         radius: Appearance.rounding.full
+-        color: Appearance.colors.colTertiary
+         clip: true
+-
+-        width: root.vertical ? root.pillThickness : root.pillLength
+-        height: root.vertical ? root.pillLength : root.pillThickness
++        // One layer above the bar while it shows chips; the chips' own colour as a dot.
++        color: {
++            if (root.expanded)
++                return root.containsMouse ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2;
++            if (root.onlyLocation)
++                return root.containsMouse ? Appearance.colors.colPrivacyLocationChipHover : Appearance.colors.colPrivacyLocationChip;
++            return root.containsMouse ? Appearance.colors.colPrivacyChipHover : Appearance.colors.colPrivacyChip;
++        }
++        Behavior on color {
++            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++        }
+ 
+         GridLayout {
+-            id: iconGrid
++            id: contentLayout
+ 
+             anchors.centerIn: parent
+-            columns: root.vertical ? 1 : 99
+-            rowSpacing: 3
+-            columnSpacing: 4
++            flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
++            rows: root.vertical ? root.kinds.length + 1 : 1
++            columns: root.vertical ? 1 : root.kinds.length + 1
++            rowSpacing: 2
++            columnSpacing: 2
++
++            property real fadeDuration: Appearance.animation.elementMoveFast.duration
++            opacity: {
++                contentLayout.fadeDuration = root.expanded ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMoveExit.duration;
++                return root.expanded ? 1 : 0;
++            }
++            Behavior on opacity {
++                NumberAnimation {
++                    duration: contentLayout.fadeDuration
++                    easing.type: Easing.BezierSpline
++                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                }
++            }
+ 
+             Repeater {
+                 model: root.kinds
+ 
+-                delegate: MaterialSymbol {
+-                    id: kindIcon
++                delegate: Rectangle {
++                    id: chip
+ 
+                     required property var modelData
+ 
+-                    text: Privacy.iconFor(String(kindIcon.modelData))
+-                    iconSize: 18
+-                    fill: 1
+-                    color: Appearance.colors.colOnTertiary
+-
+-                    opacity: root.expanded ? 1.0 : 0.0
+-                    scale: root.expanded ? 1.0 : 0.4
++                    implicitWidth: root.chipSize
++                    implicitHeight: root.chipSize
++                    radius: Appearance.rounding.full
++                    color: root.chipColor(String(chip.modelData))
+ 
+-                    Behavior on opacity {
+-                        NumberAnimation {
+-                            duration: root.expanded ? 200 : 110
+-                            easing.type: Easing.OutCubic
+-                        }
+-                    }
++                    // Each sensor pops in on its own, so one joining an open pill still
++                    // reads as an event.
++                    property bool grown: false
++                    Component.onCompleted: chip.grown = true
++                    scale: chip.grown ? 1 : 0
+                     Behavior on scale {
+-                        NumberAnimation {
+-                            duration: root.expanded ? 380 : 140
+-                            easing.type: root.expanded ? Easing.OutBack : Easing.InCubic
+-                        }
++                        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(chip)
++                    }
++
++                    MaterialSymbol {
++                        anchors.centerIn: parent
++                        text: Privacy.iconFor(String(chip.modelData))
++                        fill: 1
++                        iconSize: root.chipSize - 8
++                        color: root.onChipColor(String(chip.modelData))
+                     }
+                 }
+             }
++
++            MaterialSymbol {
++                text: "chevron_right"
++                iconSize: Appearance.font.pixelSize.large
++                color: Appearance.colors.colOnSurfaceVariant
++                // Points along the bar, then turns towards the details as they open.
++                rotation: (root.vertical ? 90 : 0) + 90 * (popupLoader.item?.popupOpenProgress ?? 0)
++            }
+         }
+     }
+ 
+     // Lazy: popup controller is only built on approach (same as ExpressiveSports).
+     PopupLoader {
++        id: popupLoader
+         active: BarInteraction.enablePopups
+             && (BarInteraction.clickToShow || root.containsMouse || held)
+         sourceComponent: PrivacyPopup {
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index 3ac2b172bc1f0d35af347a9c45f6cad49ca7e32a..b4e4f02de70f79097c698436ec928bcaa5a8c34b 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -16,11 +16,12 @@ Sources, per kind:
+   camera      /proc/<pid>/fd symlinks pointing at a V4L2 capture node. Apps
+               reach the webcam through V4L2 directly far more often than
+               through PipeWire, and this also names the process holding it.
+-  microphone  PipeWire nodes with media.class Stream/Input/Audio, running.
+-  screen      PipeWire nodes with media.class Stream/Input/Video carrying the
+-              Screen media.role, which is what the desktop portal sets.
+-  location    GeoClue2's Manager.InUse property. GeoClue exposes no readable
+-              client list, so this one is a yes/no with no app name.
++  microphone  PipeWire nodes with media.class Stream/Input/Audio, running,
++              that are not capturing a sink's monitor (desktop audio).
++  screen      PipeWire Stream/Input/Video nodes whose driving source is not a
++              camera; when the source is unknown, the portal's role and names.
++  location    GeoClue2's Manager.InUse property, asked only while GeoClue is
++              already running. Clients are named by who maps a geoclue library.
+ """
+ 
+ from __future__ import annotations
+@@ -258,6 +259,16 @@ def streams_from_objects(
+             if isinstance(obj, dict) and obj.get("type") == "PipeWire:Interface:Client" and "id" in obj
+         }
+ 
++    # A video consumer says nothing of what it consumes: its driving source
++    # does. A v4l2/libcamera or Camera-role source is the webcam; any other
++    # source (the portal's) is a screen cast.
++    sources: dict[int, dict[str, Any]] = {}
++    for obj in objects:
++        if isinstance(obj, dict) and isinstance(obj.get("id"), int):
++            src_props = (obj.get("info") or {}).get("props") or {}
++            if src_props.get("media.class") == "Video/Source":
++                sources[obj["id"]] = src_props
++
+     for obj in objects:
+         if not isinstance(obj, dict):
+             continue
+@@ -281,7 +292,15 @@ def streams_from_objects(
+             continue
+ 
+         if media_class == "Stream/Input/Audio":
++            # Recording a sink's monitor (desktop audio, a visualiser) is not the mic.
++            if props.get("stream.capture.sink") in (True, "true"):
++                continue
+             kind = "microphone"
++        elif media_class == "Stream/Input/Video" and (
++            source := sources.get(props.get("node.driver-id")) or sources.get(props.get("node.target"))
++        ):
++            is_camera = source.get("media.role") == "Camera" or source.get("device.api") in ("v4l2", "libcamera")
++            kind = "camera" if is_camera else "screen"
+         elif media_class == "Stream/Input/Video":
+             role = str(props.get("media.role") or "").lower()
+             desc = str(props.get("node.description") or "").lower()
+@@ -343,28 +362,64 @@ def streams_from_objects(
+     return streams
+ 
+ 
+-def location_in_use() -> list[dict[str, Any]]:
++def busctl_system(args: list[str]) -> str:
+     try:
+         completed = subprocess.run(
+-            [
+-                "busctl",
+-                "--system",
+-                "get-property",
+-                "org.freedesktop.GeoClue2",
+-                "/org/freedesktop/GeoClue2/Manager",
+-                "org.freedesktop.GeoClue2.Manager",
+-                "InUse",
+-            ],
++            ["busctl", "--system", *args],
+             check=False,
+             capture_output=True,
+             text=True,
+             timeout=4,
+         )
+     except (OSError, subprocess.TimeoutExpired):
++        return ""
++    return completed.stdout.strip() if completed.returncode == 0 else ""
++
++
++def geoclue_clients() -> tuple[list[dict[str, Any]], bool]:
++    """(named clients, whether an ignored process holds GeoClue too).
++
++    GeoClue lets a client read only its own DesktopId, so clients are named by
++    who has a geoclue library mapped. Raw D-Bus clients stay anonymous."""
++    apps: list[dict[str, Any]] = []
++    ignored_holder = False
++    for entry in PROC.iterdir():
++        if not entry.name.isdigit():
++            continue
++        try:
++            if "geoclue" not in (entry / "maps").read_text(errors="replace"):
++                continue
++            # GeoClue's own agent is the permission prompt, not a consumer.
++            if "geoclue" in os.readlink(entry / "exe"):
++                continue
++        except OSError:
++            continue
++        name = process_name(entry.name)
++        if not name:
++            continue
++        if name in IGNORED_PROCESSES:
++            ignored_holder = True
++            continue
++        apps.append({"kind": "location", "app": name, "pid": int(entry.name), "detail": ""})
++    return apps, ignored_holder
++
++
++def location_in_use() -> list[dict[str, Any]]:
++    # Reading a GeoClue property D-Bus-activates it, so ask only while it runs.
++    owner = busctl_system(["call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
++                           "org.freedesktop.DBus", "NameHasOwner", "s", "org.freedesktop.GeoClue2"])
++    if owner != "b true":
++        return []
++    in_use = busctl_system(["get-property", "org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Manager",
++                            "org.freedesktop.GeoClue2.Manager", "InUse"])
++    if in_use != "b true":
+         return []
+-    if completed.returncode != 0 or completed.stdout.strip() != "b true":
++    apps, ignored_holder = geoclue_clients()
++    if apps:
++        return apps
++    # The shell's own weather fix alone is what used to pin the pill on.
++    if ignored_holder:
+         return []
+-    # GeoClue keeps no publicly readable client list, so the app stays unnamed.
+     return [{"kind": "location", "app": "", "pid": 0, "detail": ""}]
+ 
+ 
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+index 9424bae5867e175be92f615af249cca6fd7c8cda..08b8ae0b244ce77c305c9f61316705c7b37eaba8 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+@@ -53,6 +53,27 @@ class PipewireClassificationTests(unittest.TestCase):
+         ])
+         self.assertEqual(streams[0]["kind"], "camera")
+ 
++    def test_a_sink_monitor_capture_is_not_the_microphone(self):
++        self.assertEqual(
++            self.streams_for([
++                pw_node("Stream/Input/Audio", **{"application.name": "wf-recorder", "stream.capture.sink": True}),
++            ]),
++            [],
++        )
++
++    def test_a_video_stream_is_classified_by_its_driving_source(self):
++        camera = {"id": 10, "type": "PipeWire:Interface:Node",
++                  "info": {"props": {"media.class": "Video/Source", "device.api": "v4l2", "media.role": "Camera"}}}
++        portal = {"id": 11, "type": "PipeWire:Interface:Node",
++                  "info": {"props": {"media.class": "Video/Source", "node.name": "xdph-streaming-0"}}}
++        streams = privacy_probe.streams_from_objects([
++            camera, portal,
++            pw_node("Stream/Input/Video", **{"application.name": "Chromium", "node.driver-id": 10}),
++            pw_node("Stream/Input/Video", **{"application.name": "Firefox", "node.driver-id": 11}),
++        ])
++        kinds = {s["app"]: s["kind"] for s in streams}
++        self.assertEqual(kinds, {"Chromium": "camera", "Firefox": "screen"})
++
+     def test_idle_streams_are_not_reported(self):
+         self.assertEqual(
+             self.streams_for([
+@@ -167,13 +188,30 @@ class LocationTests(unittest.TestCase):
+     def busctl(self, stdout, returncode=0):
+         return SimpleNamespace(returncode=returncode, stdout=stdout, stderr="")
+ 
+-    def test_in_use_reports_location_without_an_app(self):
++    def in_use_with(self, clients):
+         with mock.patch.object(privacy_probe.subprocess, "run", return_value=self.busctl("b true\n")):
+-            items = privacy_probe.location_in_use()
++            with mock.patch.object(privacy_probe, "geoclue_clients", return_value=clients):
++                return privacy_probe.location_in_use()
++
++    def test_in_use_reports_location_without_an_app(self):
++        items = self.in_use_with(([], False))
+         self.assertEqual(len(items), 1)
+         self.assertEqual(items[0]["kind"], "location")
+         self.assertEqual(items[0]["app"], "")
+ 
++    def test_in_use_names_the_clients_that_map_geoclue(self):
++        app = {"kind": "location", "app": "gnome-maps", "pid": 42, "detail": ""}
++        self.assertEqual(self.in_use_with(([app], True)), [app])
++
++    def test_the_shell_alone_holding_geoclue_is_not_reported(self):
++        self.assertEqual(self.in_use_with(([], True)), [])
++
++    def test_a_stopped_geoclue_is_never_activated(self):
++        with mock.patch.object(privacy_probe.subprocess, "run", return_value=self.busctl("b false\n")) as run:
++            self.assertEqual(privacy_probe.location_in_use(), [])
++        self.assertEqual(run.call_count, 1)
++        self.assertIn("NameHasOwner", run.call_args.args[0])
++
+     def test_not_in_use_reports_nothing(self):
+         with mock.patch.object(privacy_probe.subprocess, "run", return_value=self.busctl("b false\n")):
+             self.assertEqual(privacy_probe.location_in_use(), [])
+@@ -342,14 +380,12 @@ class QmlIntegrationContractTests(unittest.TestCase):
+         end = registry.index("}", registry.index("configPage", start))
+         self.assertNotIn("styleConfigKey", registry[start:end])
+ 
+-    def test_pill_uses_the_tertiary_family_and_no_hover_state(self):
++    def test_pill_uses_androids_fixed_chip_colours(self):
+         widget = (REPO_ROOT / "modules/ii/bar/widgets/privacy/PrivacyPill.qml").read_text()
+-        self.assertIn("Appearance.colors.colTertiary", widget)
+-        self.assertIn("Appearance.colors.colOnTertiary", widget)
+-        # A privacy indicator must not react to the pointer (only lazy popup uses containsMouse).
+-        cleaned = widget.replace("root.containsMouse", "").replace("hoverEnabled", "").replace("hoverTarget", "")
+-        self.assertNotIn("containsMouse", cleaned)
+-        self.assertNotIn("hovered", cleaned)
++        for token in ("colPrivacyChip", "colOnPrivacyChip", "colPrivacyLocationChip", "colOnPrivacyLocationChip"):
++            self.assertIn(f"Appearance.colors.{token}", widget)
++        # Hovering opens the details, so the pill takes its layer's hover film.
++        self.assertIn("Appearance.colors.colLayer2Hover", widget)
+ 
+     def test_pill_animates_size_from_a_single_driver(self):
+         """Two Behaviors on the same geometry is what made it jump then settle."""
+@@ -364,10 +400,9 @@ class QmlIntegrationContractTests(unittest.TestCase):
+         self.assertIn("Behavior on scale", widget)
+         self.assertIn("Behavior on opacity", widget)
+ 
+-    def test_expanded_pill_matches_the_other_bar_widgets(self):
++    def test_expanded_pill_is_its_chips_plus_padding(self):
+         widget = (REPO_ROOT / "modules/ii/bar/widgets/privacy/PrivacyPill.qml").read_text()
+-        self.assertIn("Appearance.sizes.verticalBarWidth - 8", widget)
+-        self.assertIn("Appearance.sizes.baseBarHeight - 8", widget)
++        self.assertIn("root.chipSize + root.chipPadding * 2", widget)
+ 
+     def test_pill_supports_the_vertical_bar(self):
+         widget = (REPO_ROOT / "modules/ii/bar/widgets/privacy/PrivacyPill.qml").read_text()
