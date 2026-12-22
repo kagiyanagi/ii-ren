@@ -3,15 +3,15 @@ From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Tue, 22 Dec 2026 01:42:49 +0530
 Subject: [PATCH] design: the tray popup is a size larger
 
-- Overflow icons 20 -> 28, hover backdrop 6 -> 8 around them, spacing and
-  padding 10 -> 14, corner largeIncreased -> large: all 1.4x.
+- Overflow icons 20 -> 24, hover backdrop 6 -> 7 around them, spacing and
+  padding 10 -> 12, corner 20 -> 24 (half an icon plus padding): all 1.2x.
 - One row still rounds to a pill; the bar's inline icons and "^" are unchanged.
 - StyledPopup and SysTrayItem gain default-preserving size knobs for this.
 ---
  .../ii/modules/ii/bar/shared/StyledPopup.qml      | 12 +++++++-----
- .../ii/modules/ii/bar/widgets/tray/SysTray.qml    | 14 +++++++++-----
+ .../ii/modules/ii/bar/widgets/tray/SysTray.qml    | 15 ++++++++++-----
  .../modules/ii/bar/widgets/tray/SysTrayItem.qml   | 15 +++++++++------
- 3 files changed, 25 insertions(+), 16 deletions(-)
+ 3 files changed, 26 insertions(+), 16 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
 index 4fcb8b8d10dd15e94195e7e1a26f08a16e0d4f2b..ad8c349c75943fcc8b55bfb5eb270101f91781b5 100755
@@ -52,21 +52,22 @@ index 4fcb8b8d10dd15e94195e7e1a26f08a16e0d4f2b..ad8c349c75943fcc8b55bfb5eb270101
                  readonly property real targetWidth: ((root.contentItem?.implicitWidth ?? 0) + margin * 2) * root.layoutScale
                  readonly property real targetHeight: ((root.contentItem?.implicitHeight ?? 0) + margin * 2) * root.layoutScale
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-index bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912..4c5eb40fa5a00872623f1e0b264648341ed8964b 100755
+index bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912..c23533139411b00a47c1bc7b449a82f2706da3b2 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-@@ -179,16 +179,18 @@ Item {
+@@ -179,16 +179,19 @@ Item {
                  selfDismiss: false
                  _clickActive: sysTrayRoot.trayOverflowOpen || _ipcActive
                  active: sysTrayRoot.unpinnedItems.length > 0 && (_computedActive || _isClosing)
 -                // An icon's half-size plus the popup's padding, scaled as the content is: one
 -                // row still rounds to a pill, and a grid's corners follow its corner icons.
 -                popupRadius: Math.round(Appearance.rounding.largeIncreased * overflowPopup.layoutScale)
-+                // A size above the bar's icons, kept at 1.4x throughout. The corner is an
-+                // icon's half-size plus the padding, scaled as the content is: one row still
++                // A step above the bar's icons, 1.2x throughout. The corner is an icon's
++                // half-size plus the padding, scaled as the content is: one row still
 +                // rounds to a pill, and a grid's corners follow its corner icons.
-+                contentPadding: 14
-+                popupRadius: Math.round(Appearance.rounding.large * overflowPopup.layoutScale)
++                readonly property real cellSize: 24
++                contentPadding: 12
++                popupRadius: Math.round((cellSize / 2 + contentPadding) * Appearance.rounding.scale * overflowPopup.layoutScale)
  
                  GridLayout {
                      id: trayOverflowLayout
@@ -74,17 +75,17 @@ index bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912..4c5eb40fa5a00872623f1e0b26464834
                      columns: Math.ceil(Math.sqrt(sysTrayRoot.unpinnedItems.length))
 -                    columnSpacing: 10
 -                    rowSpacing: 10
-+                    columnSpacing: 14
-+                    rowSpacing: 14
++                    columnSpacing: 12
++                    rowSpacing: 12
  
                      Repeater {
                          model: ScriptModel {
-@@ -198,6 +200,8 @@ Item {
+@@ -198,6 +201,8 @@ Item {
                          delegate: SysTrayItem {
                              required property SystemTrayItem modelData
                              item: modelData
-+                            iconSize: 28
-+                            hoverPadding: 8
++                            iconSize: overflowPopup.cellSize
++                            hoverPadding: 7
                              Layout.fillHeight: !sysTrayRoot.vertical
                              Layout.fillWidth: sysTrayRoot.vertical
                              onMenuClosed: sysTrayRoot.releaseFocus()
