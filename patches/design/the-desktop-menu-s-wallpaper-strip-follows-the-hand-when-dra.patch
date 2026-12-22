@@ -8,11 +8,11 @@ Subject: [PATCH] design: the desktop menu's wallpaper strip follows the hand
   jumping a tile per 56px; the release settles on the nearer tile, leaning
   the way the hand was going.
 ---
- .../desktopMenu/DesktopMenuWallpaperStrip.qml | 107 ++++++++++++------
- 1 file changed, 75 insertions(+), 32 deletions(-)
+ .../desktopMenu/DesktopMenuWallpaperStrip.qml | 121 +++++++++++++-----
+ 1 file changed, 89 insertions(+), 32 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
-index 61019dd8edefe33a18d10255bcc08253aeaf64fd..c5dcac485e3bab8d0407a728f5c021b8b9067975 100644
+index 61019dd8edefe33a18d10255bcc08253aeaf64fd..45fc1104dc46d50aa0fbd0d85f83a92606cd1baa 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
 @@ -90,7 +90,10 @@ Item {
@@ -156,7 +156,7 @@ index 61019dd8edefe33a18d10255bcc08253aeaf64fd..c5dcac485e3bab8d0407a728f5c021b8
              stripMouse.dragging = false;
          }
          onPositionChanged: mouse => {
-@@ -277,23 +315,28 @@ Item {
+@@ -277,23 +315,42 @@ Item {
                  return;
              if (!stripMouse.dragging && Math.abs(mouse.x - stripMouse.pressX) < 6)
                  return;
@@ -195,6 +195,20 @@ index 61019dd8edefe33a18d10255bcc08253aeaf64fd..c5dcac485e3bab8d0407a728f5c021b8
 +        onCanceled: {
 +            if (stripMouse.dragging)
 +                stripMouse.settle();
++        }
++    }
++
++    // The hand runs off the strip mid-drag, and Qt picks the cursor by what
++    // is under it: so the grab cursor covers the whole window while dragging.
++    DragCursorArea {
++        id: dragCursor
++        active: stripMouse.dragging
++        z: 1000
++        onActiveChanged: {
++            let top = root;
++            while (top.parent)
++                top = top.parent;
++            dragCursor.parent = top;
 +        }
      }
  }
