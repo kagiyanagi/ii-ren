@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:38:14 +0530
+Subject: [PATCH] performance: the charge limit and keyboard light are watched,
+ not polled
+
+- Each read asks the firmware: 8 ms of kernel time, once a second for the keyboard light
+- sysfs raises inotify on both, for writes and for the key (brightness_hw_changed)
+- Drivers without that file are still polled; the charge limit is re-read every 5 min
+---
+ dots/.config/quickshell/ii/services/Battery.qml   | 15 +++++++++++----
+ .../quickshell/ii/services/KeyboardBacklight.qml  | 14 +++++++++++---
+ 2 files changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/Battery.qml b/dots/.config/quickshell/ii/services/Battery.qml
+index 95aae5c03b5ca09cb57fe9ab0bfffc8e33725220..7d23830a207781a266a7e5c95b0c79fe44ffaafa 100755
+--- a/dots/.config/quickshell/ii/services/Battery.qml
++++ b/dots/.config/quickshell/ii/services/Battery.qml
+@@ -214,6 +214,8 @@ Singleton {
+         id: chargeLimitFile
+         path: root.chargeLimitCandidates[root.chargeLimitCandidateIndex]?.path ?? ""
+         printErrors: false // walking the candidate list: a missing node is the expected answer
++        watchChanges: true
++        onFileChanged: root.reloadChargeLimit()
+         onLoaded: {
+             const candidate = root.chargeLimitCandidates[root.chargeLimitCandidateIndex];
+             if (!candidate) return;
+@@ -243,6 +245,8 @@ Singleton {
+         path: root.chargeLimitStartMissing ? ""
+             : (root.chargeLimitCandidates[root.chargeLimitCandidateIndex]?.start ?? "")
+         printErrors: false // most firmware exposes no start threshold; onLoadFailed records it
++        watchChanges: true
++        onFileChanged: root.reloadChargeLimit()
+         onLoaded: {
+             root.chargeLimitStartMissing = false;
+             root.chargeLimitStart = root.parseChargeStart(text());
+@@ -500,15 +504,18 @@ Singleton {
+         root.evaluateBatteryState();
+     }
+ 
+-    // Sysfs has no usable change notification and UPower stops emitting when nothing moves, so the
+-    // limit (which tlp, vendor tools and firmware menus rewrite behind our back) is re-read on a
+-    // heartbeat, which also picks up threshold edits made in settings.
++    // UPower stops emitting when nothing moves, hence the heartbeat. tlp, vendor tools and our
++    // own settings write the limit through sysfs, which the watches above see; only a driver
++    // changing it alone goes unseen, so every tenth beat re-reads it (8 ms of firmware on Dell).
++    property int limitBeats: 0
+     Timer {
+         interval: 30000
+         running: root.available
+         repeat: true
+         onTriggered: {
+-            root.reloadChargeLimit();
++            root.limitBeats = (root.limitBeats + 1) % 10;
++            if (root.limitBeats === 0)
++                root.reloadChargeLimit();
+             root.refreshChargeLimitHold();
+             root.evaluateBatteryState();
+         }
+diff --git a/dots/.config/quickshell/ii/services/KeyboardBacklight.qml b/dots/.config/quickshell/ii/services/KeyboardBacklight.qml
+index 02bd6057b8da2393b78ed94341f243ee8c32b236..889e6895a556bab471c321be7b72ea31babe37e0 100644
+--- a/dots/.config/quickshell/ii/services/KeyboardBacklight.qml
++++ b/dots/.config/quickshell/ii/services/KeyboardBacklight.qml
+@@ -195,11 +195,12 @@ Singleton {
+ 
+     Process {
+         id: detectProc
+-        command: ["sh", "-c", "ls /sys/class/leds/ 2>/dev/null | grep -E 'kbd_backlight|chromeos::kbd_backlight|cros_ec::kbd_backlight' | head -1"]
++        command: ["sh", "-c", "d=$(ls /sys/class/leds/ 2>/dev/null | grep -E 'kbd_backlight|chromeos::kbd_backlight|cros_ec::kbd_backlight' | head -1); [ -n \"$d\" ] && echo \"$d $([ -e /sys/class/leds/\"$d\"/brightness_hw_changed ] && echo 1)\""]
+         stdout: SplitParser {
+             onRead: data => {
+-                const device = data.trim()
++                const [device, reports] = data.trim().split(" ")
+                 if (device.length > 0) {
++                    root.reportsKey = reports === "1"
+                     root.deviceName = device
+                     root.available = true
+                     root.refresh()
+@@ -236,6 +237,8 @@ Singleton {
+     FileView {
+         id: brightnessFileView
+         path: root.deviceName ? `/sys/class/leds/${root.deviceName}/brightness` : ""
++        watchChanges: root.reportsKey
++        onFileChanged: brightnessFileView.reload()
+ 
+         // reload() completes asynchronously, so the value has to be picked up here.
+         // Reading straight after the call returns the *previous* poll's content, which
+@@ -283,10 +286,15 @@ Singleton {
+         }
+     }
+ 
++    // Every write to `brightness` raises inotify, and with brightness_hw_changed so does the
++    // key, so there is nothing left to poll for. It matters: on such drivers each read asks
++    // the firmware (8 ms of kernel time on dell-laptop).
++    property bool reportsKey: false
++
+     Timer {
+         id: pollTimer
+         interval: 1000
+-        running: root.available && root.deviceName !== ""
++        running: root.available && root.deviceName !== "" && !root.reportsKey
+         repeat: true
+         onTriggered: brightnessFileView.reload()
+     }
