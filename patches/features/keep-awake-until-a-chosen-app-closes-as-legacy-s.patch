@@ -1,0 +1,332 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 10:38:09 +0530
+Subject: [PATCH] features: keep awake until a chosen app closes, as legacy's
+
+- The keep awake dialog lists open apps as pills; picking any keeps it on
+- Their PIDs are polled, and the last one quitting ends it with the usual notice
+- A duration or the switch replaces the picked apps; the tile names them
+---
+ .../ii/modules/common/Persistent.qml          |   1 +
+ .../quickToggles/IdleInhibitorToggle.qml      |   5 +-
+ .../idleInhibitor/IdleInhibitorDialog.qml     | 133 +++++++++++++++++-
+ dots/.config/quickshell/ii/services/Idle.qml  |  61 ++++++++
+ 4 files changed, 198 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 7eec9422ced971347e59546e316153551bf49cc0..e37a331e3b3572bbab50e3f1ff79a8e63ce522d7 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -581,6 +581,7 @@ Singleton {
+                 property real expiresAt: 0 // Epoch ms; 0 means indefinite. Must be real, not int
+                 property real durationMinutes: 0 // Preset the timed session started from, 0 if none
+                 property real startedAt: 0 // Epoch ms the timed session began, for the share left
++                property list<var> anchors: [] // Processes it stays awake for, as Idle.anchors has them
+                 property string sessionId: ""
+             }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/models/quickToggles/IdleInhibitorToggle.qml b/dots/.config/quickshell/ii/modules/common/models/quickToggles/IdleInhibitorToggle.qml
+index b33d27a7e04aab2a5c99471d4ef18e5849b326e5..3474e8b9fe9bc079d1bc2312fedfc1200bc68145 100755
+--- a/dots/.config/quickshell/ii/modules/common/models/quickToggles/IdleInhibitorToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/models/quickToggles/IdleInhibitorToggle.qml
+@@ -8,7 +8,10 @@ import qs.modules.common.widgets
+ 
+ QuickToggleModel {
+     name: Translation.tr("Keep awake")
+-    statusText: Idle.timed ? Translation.tr("%1 left").arg(Idle.remainingText) : toggled ? Translation.tr("On") : Translation.tr("Off")
++    statusText: Idle.timed ? Translation.tr("%1 left").arg(Idle.remainingText)
++        : Idle.anchored ? (Idle.anchors.length === 1 ? Translation.tr("Until %1 closes").arg(Idle.anchors[0].name)
++            : Translation.tr("Until %1 apps close").arg(Idle.anchors.length))
++        : toggled ? Translation.tr("On") : Translation.tr("Off")
+ 
+     toggled: Idle.inhibit
+     icon: toggled ? "kettle" : "coffee"
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
+index 06931ee93d3b184a13d36a70556500d2cf049093..2f4f86e6a481114540ee37a92502674e93384c7c 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml
+@@ -18,6 +18,26 @@ WindowDialog {
+     // so a duration only has to be dialled once.
+     property int customMinutes: 45
+ 
++    // One row per process, its windows folded in, most recently focused first.
++    // Then any picked one whose windows are gone but whose process is not.
++    readonly property var apps: {
++        const byPid = new Map();
++        for (const w of [...HyprlandData.windowList].sort((a, b) => a.focusHistoryID - b.focusHistoryID)) {
++            if (!(w.pid > 0))
++                continue;
++            const app = byPid.get(w.pid);
++            if (app)
++                app.windows++;
++            else
++                byPid.set(w.pid, { pid: w.pid, cls: w.class, title: w.title, windows: 1 });
++        }
++        for (const a of Idle.anchors) {
++            if (!byPid.has(a.pid))
++                byPid.set(a.pid, { pid: a.pid, cls: a.cls, title: "", windows: 0 });
++        }
++        return [...byPid.values()];
++    }
++
+     component StepButton: RippleButton {
+         id: stepButton
+         property string buttonIcon
+@@ -61,6 +81,8 @@ WindowDialog {
+             StyledText {
+                 Layout.fillWidth: true
+                 text: Idle.timed ? Translation.tr("%1 left").arg(Idle.remainingText)
++                    : Idle.anchored ? (Idle.anchors.length === 1 ? Translation.tr("On until %1 closes").arg(Idle.anchors[0].name)
++                        : Translation.tr("On until %1 apps close").arg(Idle.anchors.length))
+                     : Idle.inhibit ? Translation.tr("On until you turn it off")
+                     : Translation.tr("Screen sleeps as usual")
+                 font.pixelSize: Appearance.font.pixelSize.large
+@@ -228,7 +250,7 @@ WindowDialog {
+                 Layout.preferredHeight: 40
+                 rightmost: true
+                 buttonIcon: "all_inclusive"
+-                toggled: Idle.inhibit && !Idle.timed
++                toggled: Idle.inhibit && !Idle.timed && !Idle.anchored
+                 onClicked: Idle.toggleInhibit(true)
+ 
+                 StyledToolTip {
+@@ -294,6 +316,115 @@ WindowDialog {
+         }
+     }
+ 
++    // Or no time at all: on until the apps picked here quit. By PID, so it is
++    // the process that counts, not its windows. Pills, as the Wi-Fi rows are.
++    ColumnLayout {
++        Layout.fillWidth: true
++        spacing: 8
++
++        StyledText {
++            Layout.fillWidth: true
++            text: Translation.tr("Until an app closes")
++            font.pixelSize: Appearance.font.pixelSize.normal
++            font.bold: true
++            color: Appearance.colors.colSubtext
++        }
++
++        StyledText {
++            Layout.fillWidth: true
++            visible: root.apps.length === 0
++            text: Translation.tr("No apps are open")
++            font.pixelSize: Appearance.font.pixelSize.small
++            color: Appearance.colors.colSubtext
++        }
++
++        StyledListView {
++            id: appList
++            readonly property real rowHeight: 56
++            Layout.fillWidth: true
++            // Four rows, then it scrolls
++            implicitHeight: Math.min(contentHeight, rowHeight * 4 + spacing * 3)
++            visible: root.apps.length > 0
++            interactive: contentHeight > height
++            clip: true
++            spacing: 4
++            animateAppearance: false
++
++            model: ScriptModel {
++                values: root.apps
++                objectProp: "pid"
++            }
++            delegate: RippleButton {
++                id: appRow
++                required property var modelData
++                readonly property bool picked: Idle.anchors.some(a => a.pid === modelData.pid)
++                // Looked up again when the database reloads: a launch rescans it.
++                readonly property var entry: {
++                    DesktopEntries.applications.values;
++                    return DesktopEntries.heuristicLookup(modelData.cls);
++                }
++                readonly property string name: entry?.name || modelData.cls
++                width: ListView.view.width
++                implicitHeight: appList.rowHeight
++                buttonRadius: Math.min(Appearance.rounding.full, height / 2)
++                colBackground: picked ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer2
++                colBackgroundHover: picked ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
++                colRipple: picked ? Appearance.colors.colSecondaryContainerActive : Appearance.colors.colLayer2Active
++                onClicked: Idle.toggleAnchor(modelData.pid, name, modelData.cls)
++
++                contentItem: RowLayout {
++                    anchors.fill: parent
++                    // The icon sits concentric with the pill's end
++                    anchors.leftMargin: (appList.rowHeight - 40) / 2
++                    anchors.rightMargin: 16
++                    spacing: 12
++
++                    StyledImage {
++                        Layout.preferredWidth: 40
++                        Layout.preferredHeight: 40
++                        source: Quickshell.iconPath(appRow.entry?.icon || AppSearch.guessIcon(appRow.modelData.cls), "image-missing")
++                    }
++
++                    ColumnLayout {
++                        Layout.fillWidth: true
++                        spacing: 0
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            elide: Text.ElideRight
++                            textFormat: Text.PlainText
++                            text: appRow.name
++                            color: appRow.picked ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
++                        }
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            elide: Text.ElideRight
++                            textFormat: Text.PlainText
++                            font.pixelSize: Appearance.font.pixelSize.smaller
++                            color: Appearance.colors.colSubtext
++                            text: {
++                                const w = appRow.modelData.windows;
++                                return w === 0 ? Translation.tr("No window")
++                                    : w > 1 ? Translation.tr("%1 windows").arg(w) : appRow.modelData.title;
++                            }
++                        }
++                    }
++
++                    MaterialSymbol {
++                        text: appRow.picked ? "check_circle" : "radio_button_unchecked"
++                        fill: appRow.picked ? 1 : 0
++                        iconSize: Appearance.font.pixelSize.larger
++                        color: appRow.picked ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colSubtext
++                        Behavior on color {
++                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                        }
++                    }
++                }
++            }
++        }
++    }
++
+     RowLayout {
+         Layout.fillWidth: true
+         Layout.topMargin: 4
+diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
+index cba33ae75d7ff49d581c976737ff18dd35e6523f..b76c0f1365c5e6cc0f401951bb6727ba022d592d 100755
+--- a/dots/.config/quickshell/ii/services/Idle.qml
++++ b/dots/.config/quickshell/ii/services/Idle.qml
+@@ -2,6 +2,7 @@ pragma Singleton
+ import qs.modules.common
+ import QtQuick
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Wayland
+ 
+ Singleton {
+@@ -42,6 +43,11 @@ Singleton {
+     // extended, since the remaining time no longer matches the preset it came from.
+     property real sessionMinutes: 0
+ 
++    // Awake until these processes quit, [{ pid, name, cls }]; empty is by time or
++    // indefinite. PIDs, not windows: an app closed to the tray still counts.
++    property list<var> anchors: []
++    readonly property bool anchored: root.inhibit && root.anchors.length > 0
++
+     // When the timed session began, so the dialog can show the share of it left; extending
+     // keeps it, so the share grows back. 0 (indefinite, or an older saved state) reads as full.
+     property real startedAt: 0
+@@ -103,6 +109,7 @@ Singleton {
+             root.expiresAt = storedExpiry;
+             root.sessionMinutes = Persistent.states.idle.durationMinutes ?? 0;
+             root.startedAt = storedExpiry > 0 ? (Persistent.states.idle.startedAt ?? 0) : 0;
++            root.anchors = [...(Persistent.states.idle.anchors ?? [])];
+             root._warned = false;
+             root.inhibit = Persistent.states.idle.inhibit ?? false;
+             root._tick();
+@@ -137,6 +144,7 @@ Singleton {
+         root.remainingMs = 0
+         root.sessionMinutes = 0
+         root.startedAt = 0
++        root.anchors = []
+         root._warned = false
+         root.inhibit = next
+         root._persist()
+@@ -151,6 +159,7 @@ Singleton {
+         root.expiresAt = Date.now() + minutes * 60000
+         root.startedAt = Date.now()
+         root.sessionMinutes = minutes
++        root.anchors = []
+         root._warned = false
+         root.inhibit = true
+         root._recordDuration(minutes)
+@@ -158,6 +167,22 @@ Singleton {
+         root._tick()
+     }
+ 
++    // Adds the process to the ones keeping it awake, or a second tap drops it.
++    // Picking one is a mode, as a duration is: it replaces a timed session.
++    function toggleAnchor(pid, name, cls) {
++        const kept = root.anchors.filter(a => a.pid !== pid)
++        if (kept.length === root.anchors.length)
++            kept.push({ pid, name, cls })
++        root.expiresAt = 0
++        root.remainingMs = 0
++        root.sessionMinutes = 0
++        root.startedAt = 0
++        root._warned = false
++        root.anchors = kept
++        root.inhibit = kept.length > 0
++        root._persist()
++    }
++
+     // Coarser the longer the duration, so the stepper stays quick to drive at either end
+     function _stepSizeFor(minutes) {
+         if (minutes < 60) return 5;
+@@ -240,6 +265,7 @@ Singleton {
+         root.remainingMs = 0
+         root.sessionMinutes = 0
+         root.startedAt = 0
++        root.anchors = []
+         root._warned = false
+         root.inhibit = false
+     }
+@@ -250,9 +276,44 @@ Singleton {
+         Persistent.states.idle.expiresAt = root.expiresAt
+         Persistent.states.idle.durationMinutes = root.sessionMinutes
+         Persistent.states.idle.startedAt = root.startedAt
++        Persistent.states.idle.anchors = root.anchors
+         Persistent.states.idle.sessionId = root._sessionId
+     }
+ 
++    // A process exiting sends the shell nothing, and a closed window is not an
++    // exited process, so the anchors are polled. The last one gone ends it.
++    Timer {
++        interval: 2000
++        repeat: true
++        triggeredOnStart: true
++        running: root.anchored
++        onTriggered: {
++            alive.pids = root.anchors.map(a => a.pid)
++            alive.running = true
++        }
++    }
++
++    Process {
++        id: alive
++        property list<int> pids: []
++        command: ["ps", "-o", "pid=", "-p", pids.join(",")]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const live = text.split(/\s+/).filter(Boolean).map(Number)
++                // One picked while ps ran was not asked about, so it stays.
++                const kept = root.anchors.filter(a => !alive.pids.includes(a.pid) || live.includes(a.pid))
++                if (kept.length === root.anchors.length || !root.anchored)
++                    return;
++                if (kept.length === 0) {
++                    root._expire()
++                    return;
++                }
++                root.anchors = kept
++                root._persist()
++            }
++        }
++    }
++
+     // Hyprland settles an idle inhibitor's fate when it is created: an inhibitor whose surface
+     // hasn't committed a buffer yet fails its aliveAndVisible() check and is dropped, and it is
+     // only ever reconsidered on window map/unmap, fullscreen or focus changes — a layer surface
