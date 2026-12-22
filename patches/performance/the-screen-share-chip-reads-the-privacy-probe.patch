@@ -1,0 +1,608 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:38:14 +0530
+Subject: [PATCH] performance: the screen-share chip reads the privacy probe
+
+- screensharestate.sh ran pw-dump, jq and awk every 1.6 s for good, two thirds of the idle CPU
+- privacy_probe.py already mirrors PipeWire's nodes and wakes only when one changes
+- Same rules, 3 s hold and start time kept across a shell restart, now unit tested
+---
+ .../ii/modules/common/Directories.qml         |   3 +-
+ .../indicators/ScreenShareIndicator.qml       |  76 ++--------
+ .../quickshell/ii/scripts/privacy_probe.py    | 136 +++++++++++++++++-
+ .../scripts/screenShare/screensharestate.sh   | 119 ---------------
+ .../ii/scripts/tests/test_privacy_probe.py    |  56 ++++++++
+ .../quickshell/ii/services/Privacy.qml        |  28 ++--
+ 6 files changed, 216 insertions(+), 202 deletions(-)
+ delete mode 100755 dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Directories.qml b/dots/.config/quickshell/ii/modules/common/Directories.qml
+index 06ffe157ac2f10bf51abf6eb5e0ec64ea8971e9d..e02a3a4426cf833cb8f0677f35ecb8981bc548e9 100755
+--- a/dots/.config/quickshell/ii/modules/common/Directories.qml
++++ b/dots/.config/quickshell/ii/modules/common/Directories.qml
+@@ -194,8 +194,7 @@ Singleton {
+     property string userAvatarPathAccountsService: FileUtils.trimFileProtocol(`/var/lib/AccountsService/icons/${SystemInfo.username}`)
+     property string userAvatarPathRicersAndWeirdSystems: FileUtils.trimFileProtocol(`${Directories.home}.face`)
+     property string userAvatarPathRicersAndWeirdSystems2: FileUtils.trimFileProtocol(`${Directories.home}.face.icon`)
+-    property string screenshareStateScript: FileUtils.trimFileProtocol(`${Directories.scriptPath}/screenShare/screensharestate.sh`)
+-    property string screenshareStatePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/screenshare/apps.txt`)
++    property string screenshareStatePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/screenshare/share.json`)
+     property string geniusLyricsScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/lyrics/genius-lyrics.js`)
+     property string ytmusicLyricsScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/lyrics/ytmusic-lyrics-wrapper.sh`)
+     property string localSendDownloadPath: FileUtils.trimFileProtocol(`${Directories.home}/Downloads/localsend`)
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+index 4156486cca0dc4584bf012bc50c75c99c5182b22..88bcbefd2ea7d1518aab26935d7807d56696b845 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+@@ -6,20 +6,19 @@ import qs.services
+ import QtQuick
+ import QtQuick.Shapes
+ import QtQuick.Layouts
+-import Quickshell.Io
+ import "../../shared/cards"
+ 
+ MouseArea {
+     id: indicator
+ 
+     property bool vertical: false
+-    // Producer/observer pattern fixed 2026-09-10: the pw-dump loop still runs
+-    // per widget instance, but `screensharestate.sh` now holds a non-blocking
+-    // flock with a pid heartbeat and exits when reparented, so the instances
+-    // the bar spawns (per section, per monitor, survivors of every hot-reload
+-    // or kill -9 — the 2026-09-08 audit measured eight coexisting) collapse
+-    // to exactly one live producer per machine. See the script header.
+-    property bool activelyScreenSharing: false
++    readonly property bool activelyScreenSharing: indicator.apps.length > 0
++    onActivelyScreenSharingChanged: rootItem.toggleVisible(indicator.activelyScreenSharing)
++    Component.onCompleted: {
++        Privacy.shareWatchers += 1;
++        rootItem.toggleVisible(indicator.activelyScreenSharing);
++    }
++    Component.onDestruction: Privacy.shareWatchers -= 1
+ 
+     // Edit Mode has to be able to reach a widget that is currently showing
+     // nothing: with nothing to show this takes no room at all, so there would
+@@ -28,9 +27,9 @@ MouseArea {
+     // on the real condition, and the bar ORs the mode in on its side.
+     readonly property bool shown: indicator.activelyScreenSharing || GlobalStates.editMode
+ 
+-    // Who is sharing and since when, written beside apps.txt by the watcher.
+-    property var apps: []
+-    property real since: 0
++    // Who is sharing and since when, from the privacy probe.
++    readonly property var apps: Privacy.share.apps ?? []
++    readonly property real since: Privacy.share.since ?? 0
+     property real now: Date.now() / 1000
+     readonly property int elapsedSeconds: indicator.since > 0 ? Math.max(0, Math.floor(indicator.now - indicator.since)) : 0
+     readonly property string timeText: {
+@@ -63,61 +62,6 @@ MouseArea {
+     hoverEnabled: true
+     cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
+ 
+-    // The producer loop lives here, but the script holds a non-blocking flock
+-    // with a heartbeat, so the several instances this widget spawns (per bar
+-    // section, per monitor, per reload) collapse into ONE live pw-dump loop —
+-    // the 2026-09-08 audit measured eight coexisting, unkillable producers.
+-    //
+-    // Restart backoff: `running: true` alone re-spawned a loser the instant it
+-    // exited — a continuous bash spawn loop per hidden instance, since a loser
+-    // only ever exits when a live holder is beating. Retrying every 15 s keeps
+-    // takeover of a dead holder bounded while idle instances spawn nothing.
+-    property bool producerWanted: true
+-    Process {
+-        id: screenShareProc
+-        running: producerWanted
+-        command: ["bash", Directories.screenshareStateScript]
+-        onExited: {
+-            if (producerWanted) {
+-                producerWanted = false;
+-                producerBackoff.restart();
+-            }
+-        }
+-    }
+-    Timer {
+-        id: producerBackoff
+-        interval: 15000
+-        onTriggered: indicator.producerWanted = true
+-    }
+-
+-    FileView {
+-        id: stateFile
+-        path: Directories.screenshareStatePath
+-        watchChanges: true
+-        onFileChanged: this.reload()
+-        onLoaded: {
+-            let txt = stateFile.text().trim()
+-            indicator.activelyScreenSharing = txt.length > 0 && txt.toLowerCase() !== "none" && !txt.toLowerCase().includes("none")
+-            rootItem.toggleVisible(indicator.activelyScreenSharing)
+-            detailsFile.reload()
+-        }
+-    }
+-
+-    FileView {
+-        id: detailsFile
+-        path: Directories.screenshareStatePath.replace(/\.txt$/, ".json")
+-        onLoaded: {
+-            try {
+-                const details = JSON.parse(detailsFile.text());
+-                indicator.apps = details.apps ?? [];
+-                indicator.since = details.since ?? 0;
+-            } catch (e) {
+-                indicator.apps = [];
+-                indicator.since = 0;
+-            }
+-        }
+-    }
+-
+     // Android 17's share-to-app chip: the record chip's red, `present_to_all`, a timer.
+     AndroidRecordIndicator {
+         id: chip
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index b4e4f02de70f79097c698436ec928bcaa5a8c34b..4e37922527b6b13989699f4beda9bdff6bfaa0d7 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -20,6 +20,8 @@ Sources, per kind:
+               that are not capturing a sink's monitor (desktop audio).
+   screen      PipeWire Stream/Input/Video nodes whose driving source is not a
+               camera; when the source is unknown, the portal's role and names.
++  share       the same nodes as the bar's screen-share chip counts them, sent
++              beside `items` with the time the share began (ShareClock).
+   location    GeoClue2's Manager.InUse property, asked only while GeoClue is
+               already running. Clients are named by who maps a geoclue library.
+ """
+@@ -362,6 +364,116 @@ def streams_from_objects(
+     return streams
+ 
+ 
++def shares_from_objects(objects: Any) -> list[dict[str, Any]]:
++    """Apps receiving the screen: every running video consumer no camera feeds.
++
++    Unlike `screen` above, a stream that says nothing about itself counts. The chip
++    warns that the screen is being seen, so a doubtful stream is better shown."""
++    cam_ids: set[Any] = set()
++    cam_names: set[Any] = set()
++    consumers: list[tuple[dict[str, Any], dict[str, Any]]] = []
++    for obj in objects:
++        if not isinstance(obj, dict):
++            continue
++        info = obj.get("info") or {}
++        props = info.get("props") or {}
++        media_class = props.get("media.class")
++        if media_class == "Video/Source":
++            if props.get("device.api") in ("v4l2", "libcamera") or props.get("media.role") == "Camera":
++                cam_ids.add(obj.get("id"))
++                cam_names.add(props.get("node.name"))
++        elif info.get("state") == "running" and (
++            media_class == "Stream/Input/Video" or props.get("media.role") == "Screen"
++        ):
++            consumers.append((obj, props))
++
++    shares: dict[str, dict[str, Any]] = {}
++    for obj, props in consumers:
++        names = (props.get("application.process.binary"), props.get("application.name"))
++        if props.get("media.role") == "Camera" or any(str(n).lower() in ("qs", "quickshell") for n in names):
++            continue
++        if props.get("node.driver-id") in cam_ids:
++            continue
++        target = props.get("node.target") or props.get("target.object")
++        if target and target in cam_names:
++            continue
++        name = props.get("application.name") or props.get("node.description") or props.get("node.name")
++        if not name:
++            continue
++        try:
++            pid = int(props.get("application.process.id") or 0)
++        except (TypeError, ValueError):
++            pid = 0
++        shares.setdefault(str(name), {"name": str(name), "pid": pid, "serial": props.get("object.serial")})
++    return [shares[name] for name in sorted(shares)]
++
++
++class ShareClock:
++    """When the running screen share began, for the chip's timer.
++
++    The start is kept on disk with the streams' PipeWire serials. PipeWire never
++    reuses a serial while it runs, so a restarted shell recognises its share and
++    keeps the timer, and a share from before a reboot is never mistaken for it.
++    """
++
++    # A stream that drops out this briefly (its window resized, say) is one share.
++    HOLD = 3.0
++    NONE: dict[str, Any] = {"since": 0, "apps": []}
++
++    def __init__(self, path: str | None) -> None:
++        self.path = path
++        self.since = 0
++        self.shares: list[dict[str, Any]] = []
++        self.gone_at: float | None = None
++        try:
++            self._saved = json.loads(Path(path).read_text()) if path else {}
++        except (OSError, ValueError):
++            self._saved = {}
++
++    @staticmethod
++    def _keys(shares: Any) -> set[tuple[Any, ...]]:
++        return {(s.get("serial"), s.get("name"), s.get("pid")) for s in shares or [] if s.get("serial")}
++
++    def update(self, shares: list[dict[str, Any]], now: float) -> dict[str, Any]:
++        """Take the streams running now; returns what the chip should show."""
++        if not shares and self.shares:
++            self.gone_at = now if self.gone_at is None else self.gone_at
++            if now - self.gone_at < self.HOLD:
++                shares = self.shares
++        else:
++            self.gone_at = None
++        if shares != self.shares:
++            if not shares:
++                self.since = 0
++                self.gone_at = None
++            elif not self.shares:
++                known = self._keys(self._saved.get("apps")) & self._keys(shares)
++                self.since = int(self._saved.get("since") or 0) if known else 0
++                self.since = self.since or int(time.time())
++            self.shares = shares
++            self._saved = {}
++            self._save()
++        if not shares:
++            return self.NONE
++        return {"since": self.since, "apps": [{"name": s["name"], "pid": s["pid"]} for s in shares]}
++
++    def due(self) -> float | None:
++        """When a share that has gone quiet stops counting."""
++        return None if self.gone_at is None else self.gone_at + self.HOLD
++
++    def _save(self) -> None:
++        if not self.path:
++            return
++        try:
++            path = Path(self.path)
++            path.parent.mkdir(parents=True, exist_ok=True)
++            partial = path.with_suffix(".tmp")
++            partial.write_text(json.dumps({"since": self.since, "apps": self.shares}))
++            partial.replace(path)
++        except OSError:
++            pass
++
++
+ def busctl_system(args: list[str]) -> str:
+     try:
+         completed = subprocess.run(
+@@ -669,8 +781,9 @@ def build_parser() -> argparse.ArgumentParser:
+     parser.add_argument(
+         "--kinds",
+         default="camera,microphone,screen",
+-        help="Comma separated: camera, microphone, screen, location",
++        help="Comma separated: camera, microphone, screen, location, share (not with --once)",
+     )
++    parser.add_argument("--share-state", help="Where the running share's start is kept")
+     parser.add_argument("--once", action="store_true")
+     return parser
+ 
+@@ -684,11 +797,13 @@ def main(argv: list[str] | None = None) -> int:
+     if args.once:
+         emit(collect(kinds, nodes), None)
+         return 0
+-    return run(kinds, nodes, interval)
++    return run(kinds, nodes, interval, args.share_state)
+ 
+ 
+-def emit(items: list[dict[str, Any]], last: str | None) -> str:
+-    payload = {"ok": True, "items": items}
++def emit(items: list[dict[str, Any]], last: str | None, share: dict[str, Any] | None = None) -> str:
++    payload: dict[str, Any] = {"ok": True, "items": items}
++    if share is not None:
++        payload["share"] = share
+     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+     if serialized != last:
+         print(serialized, flush=True)
+@@ -706,12 +821,13 @@ CAMERA_SETTLE = 0.4
+ RESCAN_EVERY = 30.0
+ 
+ 
+-def run(kinds: set[str], nodes: dict[str, str], interval: float) -> int:
+-    watch_pw = bool({"camera", "microphone", "screen"} & kinds)
++def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: str | None = None) -> int:
++    watch_pw = bool({"camera", "microphone", "screen", "share"} & kinds)
+     watch_camera = "camera" in kinds
+     poll_location = "location" in kinds
+ 
+     monitor = PipewireMonitor() if watch_pw else None
++    share_clock = ShareClock(share_state) if "share" in kinds else None
+     node_watch = NodeWatch() if watch_camera else None
+     if node_watch:
+         node_watch.watch(nodes)
+@@ -746,6 +862,8 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float) -> int:
+             deadlines.append(emit_at)
+         if camera_due is not None:
+             deadlines.append(camera_due)
++        if share_clock and (share_due := share_clock.due()) is not None:
++            deadlines.append(share_due)
+         if monitor and (respawn := monitor.respawn_due(now)) is not None:
+             deadlines.append(respawn)
+ 
+@@ -805,6 +923,9 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float) -> int:
+                 if cameras and poll_at < now:
+                     poll_at = now + interval
+ 
++        if share_clock and emit_at is None and (share_due := share_clock.due()) is not None and now >= share_due:
++            emit_at = now
++
+         if emit_at is not None and now >= emit_at:
+             emit_at = None
+             if monitor and not monitor.ready and monitor.proc is not None:
+@@ -812,7 +933,8 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float) -> int:
+                 emit_at = now + SETTLE
+                 continue
+             streams = monitor.streams() if monitor else []
+-            last = emit(collect(kinds, nodes, streams, cameras), last)
++            share = share_clock.update(shares_from_objects(monitor.nodes.values()), now) if share_clock else None
++            last = emit(collect(kinds, nodes, streams, cameras), last, share)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh b/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+deleted file mode 100755
+index 2fde220aec14de0a4786fe9aeff43b7155135db8..0000000000000000000000000000000000000000
+--- a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
++++ /dev/null
+@@ -1,119 +0,0 @@
+-#!/bin/bash
+-
+-STATE_FILE="$HOME/.local/state/quickshell/user/generated/screenshare/apps.txt"
+-LOCK_FILE="${STATE_FILE}.lock"
+-BEAT_FILE="${STATE_FILE}.beat"
+-mkdir -p "$(dirname "$STATE_FILE")"
+-
+-# Single producer per machine, since 2026-09-10 (RAM audit follow-up).
+-#
+-# ScreenShareIndicator ran one copy of this loop per widget instance — per bar
+-# section, per monitor, and surviving every hot-reload or kill -9: the
+-# 2026-09-08 audit measured eight coexisting producers, each running
+-# `pw-dump | jq` every 1.5 s, plus unkillable orphans reparented to init.
+-#
+-# Rules, enforced here rather than trusted to any launcher:
+-#   1. flock on LOCK_FILE, held for the loop's whole life. LOCK_FILE is never
+-#      written: contenders used to truncate a shared beat/lock file with their
+-#      own `exec 9>` before reading it, erasing the holder's heartbeat and
+-#      turning every would-be fast exit into a full lock wait.
+-#   2. The holder beats `pid + unix-time` into BEAT_FILE (atomic tmp+rename,
+-#      so readers only ever see a complete line). A contender whose flock is
+-#      blocked reads the beat: alive holder -> exit quietly; dead holder ->
+-#      bounded `flock -w 5` takeover.
+-#   3. Orphan guard: if this shell's parent pid changes, the owning Quickshell
+-#      died (we were reparented to init). Exit instead of polluting forever.
+-
+-exec 9>"$LOCK_FILE"
+-
+-beat() {
+-    printf '%s %s\n' "$$" "$(date +%s)" > "${BEAT_FILE}.tmp" 2>/dev/null
+-    mv -f "${BEAT_FILE}.tmp" "$BEAT_FILE" 2>/dev/null
+-}
+-
+-if ! flock -n 9; then
+-    read -r holder_pid holder_beat < "$BEAT_FILE" 2>/dev/null
+-    now=$(date +%s)
+-    if [ -n "$holder_pid" ] && kill -0 "$holder_pid" 2>/dev/null \
+-        && [ $(( now - ${holder_beat:-0} )) -lt 6 ]; then
+-        exit 0    # a live producer is already beating
+-    fi
+-    flock -w 5 9 || exit 0    # holder died; take over (bounded, never hang)
+-fi
+-
+-ORIG_PPID=$(awk '{print $4}' /proc/self/stat)
+-# Read before our first beat overwrites it: was a watcher alive a moment ago?
+-read -r _ PREV_BEAT 2>/dev/null < "$BEAT_FILE"
+-beat
+-
+-LAST_STATE=""
+-# Beside apps.txt: {"since": unix time the share began, "apps": [{name, pid}]},
+-# for the chip's timer and the details card.
+-DETAILS_FILE="${STATE_FILE%.txt}.json"
+-# A share already running when the watcher (re)starts keeps its start time, but only
+-# if the previous watcher was alive (same 6 s rule as the takeover above): after a
+-# crash or a reboot the file may describe some earlier share.
+-SINCE=0
+-if [ $(( $(date +%s) - ${PREV_BEAT:-0} )) -lt 6 ]; then
+-    SINCE=$(jq -r 'if (.apps | length) > 0 then .since else 0 end' "$DETAILS_FILE" 2>/dev/null)
+-    SINCE=${SINCE:-0}
+-fi
+-# One poll that misses the stream must not end the share and zero its timer.
+-EMPTY_POLLS=0
+-
+-while true; do
+-
+-    # A video input fed by a camera source is the webcam, not a screen share:
+-    # follow each stream to its driver (or named target) and drop those.
+-    sharing=$(pw-dump 2>/dev/null | jq -c '
+-        [.[] | select(.info.props."media.class" == "Video/Source"
+-            and (.info.props."device.api" == "v4l2" or .info.props."device.api" == "libcamera"
+-                 or .info.props."media.role" == "Camera"))] as $cams
+-        | ($cams | map(.id)) as $camIds
+-        | ($cams | map(.info.props."node.name")) as $camNames
+-        | [.[] | select((.info.props."media.class" == "Stream/Input/Video" or .info.props."media.role" == "Screen") and .info.state == "running")
+-            | .info.props as $p
+-            | select($p."media.role" != "Camera")
+-            # Consumers owned by this shell are not an app sharing your screen.
+-            | select([$p["application.process.binary"], $p["application.name"]] | map(ascii_downcase? // "") | any(. == "qs" or . == "quickshell") | not)
+-            | select(($camIds | index($p."node.driver-id")) == null)
+-            | select(($camNames | index($p."node.target" // $p."target.object")) == null)
+-            | {name: ($p["application.name"] // $p["node.description"] // $p["node.name"]),
+-               pid: ($p["application.process.id"] // 0 | tonumber? // 0)}
+-            | select(.name != null and .name != "")]
+-        | unique_by(.name)')
+-    sharing=${sharing:-[]}
+-    apps=$(jq -r 'map(.name) | join(", ")' <<<"$sharing")
+-
+-    CURRENT_STATE="${apps:-NONE}"
+-    if [ -z "$CURRENT_STATE" ]; then
+-        CURRENT_STATE="NONE"
+-    fi
+-    if [ "$CURRENT_STATE" = "NONE" ] && [ -n "$LAST_STATE" ] && [ "$LAST_STATE" != "NONE" ]; then
+-        EMPTY_POLLS=$(( EMPTY_POLLS + 1 ))
+-        [ "$EMPTY_POLLS" -lt 2 ] && CURRENT_STATE="$LAST_STATE" && sharing="$LAST_SHARING"
+-    else
+-        EMPTY_POLLS=0
+-    fi
+-
+-    if [ "$CURRENT_STATE" != "$LAST_STATE" ]; then
+-        if [ "$CURRENT_STATE" = "NONE" ]; then
+-            SINCE=0
+-        elif [ "$SINCE" = "0" ]; then
+-            SINCE=$(date +%s)
+-        fi
+-        # Details first: the indicator reloads both when apps.txt changes.
+-        jq -nc --argjson since "$SINCE" --argjson apps "$sharing" '{since: $since, apps: $apps}' > "${DETAILS_FILE}.tmp"
+-        mv "${DETAILS_FILE}.tmp" "$DETAILS_FILE"
+-        echo "$CURRENT_STATE" > "${STATE_FILE}.tmp"
+-        mv "${STATE_FILE}.tmp" "$STATE_FILE"
+-
+-        LAST_STATE="$CURRENT_STATE"
+-    fi
+-    LAST_SHARING="$sharing"
+-
+-    # Orphan guard: parent changed means the shell that owned us died.
+-    [ "$(awk '{print $4}' /proc/self/stat)" != "$ORIG_PPID" ] && exit 0
+-    beat
+-    sleep 1.5
+-done
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+index 08b8ae0b244ce77c305c9f61316705c7b37eaba8..b87de85fd6a350d61c4da324f93f08278acd91bb 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+@@ -437,6 +437,62 @@ class QmlIntegrationContractTests(unittest.TestCase):
+         self.assertIn('item.id === "privacy_pill"', service)
+         self.assertIn('IslandPolicy.widgetEnabled("privacy")', service)
+ 
++    def test_the_share_chip_runs_the_probe_without_the_pill(self):
++        service = (REPO_ROOT / "services/Privacy.qml").read_text()
++        chip = (REPO_ROOT / "modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml").read_text()
++        self.assertIn("shareWatchers", service)
++        self.assertIn("Privacy.shareWatchers += 1", chip)
++        self.assertIn("Privacy.shareWatchers -= 1", chip)
++
++
++class ScreenShareTests(unittest.TestCase):
++    CAMERA = {"id": 10, "info": {"props": {"media.class": "Video/Source", "device.api": "v4l2", "node.name": "cam"}}}
++
++    def names(self, *nodes):
++        return [s["name"] for s in privacy_probe.shares_from_objects([self.CAMERA, *nodes])]
++
++    def test_only_running_consumers_no_camera_feeds_count(self):
++        video = "Stream/Input/Video"
++        self.assertEqual(self.names(
++            pw_node(video, **{"application.name": "Firefox"}),
++            pw_node(video, **{"application.name": "Firefox"}),
++            pw_node("Other", **{"media.role": "Screen", "node.name": "bare"}),
++            pw_node(video, state="suspended", **{"application.name": "idle"}),
++            pw_node(video, **{"application.name": "by driver", "node.driver-id": 10}),
++            pw_node(video, **{"application.name": "by target", "target.object": "cam"}),
++            pw_node(video, **{"application.name": "by role", "media.role": "Camera"}),
++            pw_node(video, **{"application.name": "Quickshell"}),
++            pw_node(video, **{"application.name": "x", "application.process.binary": "qs"}),
++            pw_node(video),
++        ), ["Firefox", "bare"])
++
++    def share(self, serial=7, name="Firefox"):
++        return [{"name": name, "pid": 42, "serial": serial}]
++
++    def test_a_blink_is_the_same_share_and_a_real_end_is_an_end(self):
++        clock = privacy_probe.ShareClock(None)
++        with mock.patch.object(privacy_probe.time, "time", return_value=1000):
++            self.assertEqual(clock.update(self.share(), 0)["since"], 1000)
++        self.assertIsNone(clock.due())
++        self.assertEqual(clock.update([], 1)["since"], 1000)
++        self.assertEqual(clock.due(), 1 + clock.HOLD)
++        with mock.patch.object(privacy_probe.time, "time", return_value=2000):
++            self.assertEqual(clock.update(self.share(serial=8), 2)["since"], 1000)
++            self.assertIsNone(clock.due())
++            clock.update([], 3)
++            self.assertEqual(clock.update([], 3 + clock.HOLD), clock.NONE)
++            self.assertIsNone(clock.due())
++            self.assertEqual(clock.update(self.share(serial=9), 10)["since"], 2000)
++
++    def test_a_restart_keeps_the_timer_of_its_own_share_only(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = os.path.join(tmp, "new", "share.json")
++            with mock.patch.object(privacy_probe.time, "time", return_value=1000):
++                privacy_probe.ShareClock(path).update(self.share(), 0)
++            with mock.patch.object(privacy_probe.time, "time", return_value=5000):
++                self.assertEqual(privacy_probe.ShareClock(path).update(self.share(), 0)["since"], 1000)
++                self.assertEqual(privacy_probe.ShareClock(path).update(self.share(serial=8), 0)["since"], 5000)
++
+ 
+ class FalseDetectionPreventionTests(unittest.TestCase):
+     def test_metadata_capture_nodes_are_excluded(self):
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce860eece3 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -49,7 +49,17 @@ Singleton {
+ 
+     readonly property bool islandWidgetPresent: IslandPolicy.enabled && IslandPolicy.widgetEnabled("privacy")
+ 
+-    readonly property bool needed: root.enabled && root.watchedKinds.length > 0 && (root.barWidgetPresent || root.islandWidgetPresent)
++    readonly property bool pillNeeded: root.enabled && root.watchedKinds.length > 0 && (root.barWidgetPresent || root.islandWidgetPresent)
++
++    // The bar's screen-share chip reads the same PipeWire graph, so one probe answers both.
++    // Every chip counts itself in: the layout's `visible` is the chip's own output.
++    property int shareWatchers: 0
++    /** The screen share running now: `since` (unix time) and `apps` ([{name, pid}], empty when none). */
++    property var share: ({ since: 0, apps: [] })
++
++    // A string, so that it only signals when the job really changes.
++    readonly property string probeKinds: [...(root.pillNeeded ? root.watchedKinds : []), ...(root.shareWatchers > 0 ? ["share"] : [])].join(",")
++    readonly property bool needed: root.probeKinds.length > 0
+ 
+     readonly property var watchedKinds: {
+         const cfg = root._cfg;
+@@ -188,6 +198,8 @@ Singleton {
+         try {
+             const payload = JSON.parse(text);
+             root.available = payload.ok ?? false;
++            if (payload.share && JSON.stringify(payload.share) !== JSON.stringify(root.share))
++                root.share = payload.share;
+             root.errorMessage = String(payload.error ?? "");
+             const next = payload.items ?? [];
+             const serialized = JSON.stringify(next);
+@@ -205,8 +217,7 @@ Singleton {
+         root.items = [];
+     }
+ 
+-    onNeededChanged: root._restart()
+-    onWatchedKindsChanged: root._restart()
++    onProbeKindsChanged: root._restart()
+     onPollIntervalChanged: root._restart()
+ 
+     function _restart(): void {
+@@ -219,10 +230,8 @@ Singleton {
+             restartTimer.restart();
+     }
+ 
+-    Component.onCompleted: {
+-        if (root.needed)
+-            probe.running = true;
+-    }
++    // Through the timer: the share chip counts itself in a moment later, and would restart it.
++    Component.onCompleted: root._restart()
+ 
+     Timer {
+         id: restartTimer
+@@ -247,7 +256,9 @@ Singleton {
+             "--interval",
+             String(root.pollInterval),
+             "--kinds",
+-            root.watchedKinds.join(",")
++            root.probeKinds,
++            "--share-state",
++            Directories.screenshareStatePath
+         ])
+ 
+         // process-lifecycle: restart-safe -- capped backoff; no running binding,
+@@ -265,6 +276,7 @@ Singleton {
+                 return;
+             if (root._restartAttempts >= root._maxRestartAttempts) {
+                 root.available = false;
++                root.share = { since: 0, apps: [] };
+                 root.errorMessage = Translation.tr("The privacy probe stopped responding.");
+                 return;
+             }
