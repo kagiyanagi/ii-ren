@@ -1,24 +1,24 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
-Date: Tue, 22 Dec 2026 14:56:37 +0530
+Date: Tue, 22 Dec 2026 15:19:57 +0530
 Subject: [PATCH] design: the connected card is Fast Pair's sibling
 
-- Same corner card: title, Connected and the X over the device picture
-- Battery is the Bluetooth dialog's level pill; noise mode a quiet chip
-- Disconnect and Bluetooth settings, neither filled; settings opens the shell's
-  page, not blueman-manager (not installed)
+- The same round card: name, Connected with a noise-mode chip, the device
+- Battery is a pill filled to the level, one per earbud and the case
+- Disconnect and Settings as equal pills; Settings opens the shell's page
+  (blueman isn't installed)
 - Leaves visibly, swipes away, waits under the pointer; Fast Pair hands over
 ---
- .../BluetoothConnectionPopup.qml              | 174 ++----
- .../BluetoothConnectionPopupContent.qml       | 576 +++++-------------
+ .../BluetoothConnectionPopup.qml              | 181 ++----
+ .../BluetoothConnectionPopupContent.qml       | 575 +++++-------------
  .../panelFamilies/IllogicalImpulseFamily.qml  |   3 +-
- 3 files changed, 198 insertions(+), 555 deletions(-)
+ 3 files changed, 210 insertions(+), 549 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
-index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..00d433c938c98aa1732ce8b81189e5f504335ef0 100755
+index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0e668875e 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
-@@ -5,146 +5,80 @@ import qs.modules.common.widgets
+@@ -5,146 +5,87 @@ import qs.modules.common.widgets
  import QtQuick
  import QtQuick.Layouts
  import Quickshell
@@ -208,7 +208,14 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..00d433c938c98aa1732ce8b81189e5f5
 +        // Latched, so the card keeps its device while it leaves.
 +        device: GlobalStates.bluetoothConnectionPopupDevice
 +        title: GlobalStates.bluetoothConnectionPopupDevice?.name ?? Translation.tr("Unknown device")
-+        status: Translation.tr("Connected")
++        // The buds' modes, read-only: their controls live in the dialog.
++        readonly property bool showModes: Config.options.bluetooth.budsLink.showControlsInConnectionPopup
++        readonly property var noise: EarbudsControlService.noiseControl(GlobalStates.bluetoothConnectionPopupDevice)
++        readonly property var conversation: EarbudsControlService.conversationAwareness(GlobalStates.bluetoothConnectionPopupDevice)
++        status: card.showModes && card.conversation?.available && card.conversation.enabled
++            ? Translation.tr("Connected · Speak-to-Chat") : Translation.tr("Connected")
++        statusChip: card.showModes && card.noise?.available ? Translation.tr("Noise %1").arg(card.noise.currentModeLabel.toLowerCase()) : ""
++        statusChipIcon: card.noise?.currentModeIcon ?? ""
 +        onHoveredChanged: dismissTimer.reset()
 +        onDismissed: GlobalStates.bluetoothConnectionPopupOpen = false
 +
@@ -220,17 +227,17 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..00d433c938c98aa1732ce8b81189e5f5
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopupContent.qml b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopupContent.qml
-index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468fd140368 100755
+index 9f66b30a226e286848205eac3100a33a7534db5f..ec84f9f866cc3f614c8ff7cb4cce2277eb87b0e1 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopupContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopupContent.qml
-@@ -1,475 +1,185 @@
+@@ -1,475 +1,196 @@
  pragma ComponentBehavior: Bound
  
 +import qs
  import qs.modules.common
 -import qs.modules.common.functions
  import qs.modules.common.widgets
- import qs.modules.common.widgets.bluetooth
+-import qs.modules.common.widgets.bluetooth
  import qs.services
  import QtQuick
  import QtQuick.Layouts
@@ -238,10 +245,10 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
  
 -Item {
 +/**
-+ * What the connected card shows under the device: its battery as a level
-+ * (one per earbud when they report it), the noise mode, and a quiet foot -
-+ * disconnect and the shell's Bluetooth settings, neither of them filled,
-+ * since a status card has no primary action (TASTE 2.2).
++ * The connected card under the device: its battery as a pill filled to the
++ * level (one per earbud and the case when they report it), then Disconnect
++ * and Settings as two equal pills, neither primary, since a status card has
++ * no primary action (TASTE 2.2).
 + */
 +ColumnLayout {
      id: root
@@ -251,22 +258,33 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -    signal disconnectRequested()
  
 -    readonly property bool isHovered: backgroundMa.containsMouse
--
++    spacing: 8
+ 
 -    onDeviceChanged: {
 -        dismissTimer.restart();
 -    }
--
++    readonly property var battery: EarbudsControlService.batteryInfo(root.device)
++    readonly property var parts: (root.battery?.components ?? []).filter(c => c && c.available && c.level !== null)
+ 
 -    onIsHoveredChanged: {
 -        if (isHovered) {
 -            dismissTimer.stop();
 -        } else {
 -            dismissTimer.restart();
 -        }
--    }
++    function partIcon(part): string {
++        if (part.charging)
++            return "bolt";
++        if (part.id === "left" || part.id === "right")
++            return "earbuds";
++        return part.level <= 15 ? "battery_alert" : "battery_full";
+     }
 -
 -    Component.onCompleted: {
 -        if (!isHovered) dismissTimer.start();
--    }
++    function partLetter(part): string {
++        return part.id === "left" ? "L" : part.id === "right" ? "R" : part.id === "case" ? "C" : "";
+     }
 -
 -    // Auto-dismiss timer — stays open while hovered, or it should be
 -    Timer {
@@ -274,8 +292,11 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -        interval: 5000
 -        repeat: false
 -        onTriggered: root.dismissed()
--    }
--
++    function partLabel(part): string {
++        return part.id === "left" ? "L" : part.id === "right" ? "R"
++            : part.id === "case" ? Translation.tr("Case") : Translation.tr("Battery");
+     }
+ 
 -    // Expose contentBackground for mask in parent PanelWindow
 -    property alias contentBackground: contentBackground
 -
@@ -291,7 +312,13 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -        const mac = (device.address || "").replace(/:/g, "_").toUpperCase();
 -        const name = (device.name || device.alias || "").toLowerCase();
 -        const basePath = Directories.assetsPath ? ("file://" + Directories.assetsPath + "/images/devices/") : "";
--
++    // A full pill filled from its icon to the level: the Bluetooth dialog's
++    // battery, rounder. Several sit side by side for earbuds and their case.
++    RowLayout {
++        Layout.fillWidth: true
++        visible: root.parts.length > 0
++        spacing: 8
+ 
 -        if (mac === "E8_EE_CC_96_31_3A" || name.includes("q30") || name.includes("soundcore life q30") || name.includes("soundcore")) {
 -            return basePath + "anker_q30_.png";
 -        }
@@ -313,10 +340,18 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -        if (name.includes("xbox") || name.includes("elite")) {
 -            return basePath + "xbox_elite_series_2.png";
 -        }
--
++        Repeater {
++            model: root.parts
+ 
 -        return "";
 -    }
--
++            Rectangle {
++                id: levelPill
++                required property var modelData
++                readonly property real level: levelPill.modelData.level / 100
++                readonly property bool low: levelPill.modelData.level <= 15
++                readonly property bool wide: root.parts.length === 1
+ 
 -    readonly property string deviceName: device?.name ?? Translation.tr("Unknown Device")
 -    readonly property string deviceIcon: device ? Icons.getBluetoothDeviceMaterialSymbol(device.icon || "") : "headphones"
 -    readonly property string deviceImageSource: getDeviceImageSource(device)
@@ -349,28 +384,9 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -            fill: parent
 -            margins: root.surfaceMargin
 -        }
-+    spacing: 12
-+
-+    readonly property var battery: EarbudsControlService.batteryInfo(root.device)
-+    readonly property var noise: EarbudsControlService.noiseControl(root.device)
-+    readonly property var conversation: EarbudsControlService.conversationAwareness(root.device)
-+    readonly property bool showBreakdown: (root.battery?.available ?? false) && root.battery.components.length > 1
-+    readonly property bool showControls: Config.options.bluetooth.budsLink.showControlsInConnectionPopup
-+    readonly property real level: root.device?.battery ?? 0
-+    readonly property bool low: root.level <= 0.15
-+
-+    BluetoothBatteryBreakdown {
-+        Layout.fillWidth: true
-+        visible: root.showBreakdown
-+        batteryInfo: root.battery
-+        compact: false
-+        showLabels: true
-+        showCase: true
-+        horizontal: true
-     }
- 
-+    // The Bluetooth dialog's battery: a tonal pill filled from its icon.
-     Rectangle {
+-    }
+-
+-    Rectangle {
 -        id: contentBackground
 -        anchors {
 -            fill: parent
@@ -409,24 +425,7 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                duration: 400
 -                easing.type: Easing.BezierSpline
 -                easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
-+        id: batteryPill
-+        Layout.fillWidth: true
-+        visible: !root.showBreakdown && (root.device?.batteryAvailable ?? false)
-+        implicitHeight: 40
-+        radius: Math.min(Appearance.rounding.full, height / 2)
-+        color: Appearance.colors.colSecondaryContainer
-+
-+        component BatteryContent: RowLayout {
-+            id: batteryContent
-+            property color contentColor
-+            spacing: 8
-+
-+            MaterialSymbol {
-+                Layout.leftMargin: 12
-+                text: root.low ? "battery_alert" : "battery_full"
-+                iconSize: Appearance.font.pixelSize.larger
-+                color: batteryContent.contentColor
-             }
+-            }
 -        }
 -
 -        // Prevent click-throughs to backgroundMa and dismissals when clicking inside the card
@@ -451,7 +450,7 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -            spacing: 12
 -
 -            // === DEVICE NAME ===
-             StyledText {
+-            StyledText {
                  Layout.fillWidth: true
 -                Layout.topMargin: 4
 -                horizontalAlignment: Text.AlignLeft
@@ -461,24 +460,25 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                font.weight: Font.Bold
 -                color: Appearance.colors.colOnSurface
 -                elide: Text.ElideRight
-+                text: Translation.tr("Battery")
-+                color: batteryContent.contentColor
-             }
--
+-            }
++                implicitHeight: 44
++                radius: Math.min(Appearance.rounding.full, height / 2)
++                color: Appearance.colors.colSecondaryContainer
+ 
 -            // === STATUS TEXT ===
-             StyledText {
+-            StyledText {
 -                Layout.topMargin: -8
 -                horizontalAlignment: Text.AlignLeft
 -                text: Translation.tr("Connected")
 -                font.pixelSize: Appearance.font.pixelSize.normal
 -                font.family: Appearance.font.family.main
 -                color: Appearance.colors.colOnSurfaceVariant
-+                Layout.rightMargin: 16
-+                text: Math.round(root.level * 100) + "%"
-+                font.family: Appearance.font.family.numbers
-+                color: batteryContent.contentColor
-             }
-+        }
+-            }
++                // Wide: glyph, label and level. Side by side there is room for
++                // a letter and the level only, with a bolt while charging.
++                component LevelContent: Item {
++                    id: levelContent
++                    property color contentColor
  
 -            // === DEVICE IMAGE / ICON AREA ===
 -            Item {
@@ -508,7 +508,11 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        easing.overshoot: 2.5
 -                    }
 -                }
--
++                    RowLayout {
++                        anchors.fill: parent
++                        visible: levelPill.wide
++                        spacing: 12
+ 
 -                // Device image or icon on top of the cookie shape
 -                Loader {
 -                    anchors.centerIn: parent
@@ -526,7 +530,12 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                            duration: 750
 -                            easing.type: Easing.OutBack
 -                            easing.overshoot: 1.5
--                        }
++                        MaterialSymbol {
++                            Layout.leftMargin: 14
++                            text: root.partIcon(levelPill.modelData)
++                            iconSize: Appearance.font.pixelSize.larger
++                            color: levelContent.contentColor
+                         }
 -                    }
 -                }
 -
@@ -538,39 +547,29 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        text: root.deviceIcon
 -                        iconSize: 64
 -                        color: Appearance.colors.colOnPrimaryContainer
-+        BatteryContent {
-+            anchors.fill: parent
-+            contentColor: Appearance.colors.colOnSecondaryContainer
-+        }
- 
+-
 -                        NumberAnimation on scale {
 -                            from: 0; to: 1
 -                            duration: 750
 -                            easing.type: Easing.OutBack
 -                            easing.overshoot: 1.5
--                        }
++                        StyledText {
++                            Layout.fillWidth: true
++                            text: root.partLabel(levelPill.modelData)
++                            font.pixelSize: Appearance.font.pixelSize.normal
++                            color: levelContent.contentColor
++                        }
++                        StyledText {
++                            Layout.rightMargin: 16
++                            text: levelPill.modelData.level + "%"
++                            font.pixelSize: Appearance.font.pixelSize.normal
++                            font.family: Appearance.font.family.numbers
++                            color: levelContent.contentColor
+                         }
 -                    }
 -                }
-+        LevelFill {
-+            rowWidth: batteryPill.width
-+            zone: batteryPill.height
-+            rowTopRight: batteryPill.radius
-+            rowBottomRight: batteryPill.radius
-+            topLeftRadius: batteryPill.radius
-+            bottomLeftRadius: batteryPill.radius
-+            clip: true
-+            level: root.level
-+            color: root.low ? Appearance.colors.colError : Appearance.colors.colPrimary
-+
-+            // The same content again, so what the fill covers reads on it.
-+            BatteryContent {
-+                width: batteryPill.width
-+                height: batteryPill.height
-+                contentColor: root.low ? Appearance.colors.colOnError : Appearance.colors.colOnPrimary
-             }
-+        }
-+    }
- 
+-            }
+-
 -            // === BATTERY INDICATOR (Multi-component breakdown or single progress bar) ===
 -            BluetoothBatteryBreakdown {
 -                visible: root.devBattery && root.devBattery.available && root.devBattery.components.length > 1
@@ -581,22 +580,8 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                horizontal: true
 -                Layout.fillWidth: true
 -            }
-+    // What the buds are doing, read-only: their controls live in the dialog.
-+    Flow {
-+        Layout.fillWidth: true
-+        visible: root.showControls && ((root.noise?.available ?? false) || ((root.conversation?.available ?? false) && root.conversation.enabled))
-+        spacing: 8
-+
-+        component StatusChip: Rectangle {
-+            id: chip
-+            property string icon
-+            property string label
-+            implicitWidth: chipRow.implicitWidth + 24
-+            implicitHeight: 32
-+            radius: Math.min(Appearance.rounding.full, height / 2)
-+            color: Appearance.colors.colSurfaceContainerHighest
- 
-             RowLayout {
+-
+-            RowLayout {
 -                visible: (!root.devBattery || !root.devBattery.available || root.devBattery.components.length <= 1) && (root.device?.batteryAvailable ?? false)
 -                Layout.fillWidth: true
 -                spacing: 12
@@ -614,16 +599,9 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        return Appearance.colors.colPrimary;
 -                    }
 -                    trackColor: Appearance.colors.colSurfaceContainerHighest
-+                id: chipRow
-+                anchors.centerIn: parent
-+                spacing: 6
-+                MaterialSymbol {
-+                    text: chip.icon
-+                    iconSize: Appearance.font.pixelSize.large
-+                    color: Appearance.colors.colPrimary
-                 }
+-                }
 -
-                 StyledText {
+-                StyledText {
 -                    text: Math.round((root.device?.battery ?? 0) * 100) + "%"
 -                    font.pixelSize: Appearance.font.pixelSize.normal
 -                    font.weight: Font.Bold
@@ -632,13 +610,9 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        if (battery <= 0.15) return Appearance.m3colors.m3error;
 -                        return Appearance.colors.colOnSurface;
 -                    }
-+                    text: chip.label
-+                    font.pixelSize: Appearance.font.pixelSize.smaller
-+                    color: Appearance.colors.colOnSurface
-                 }
-             }
-+        }
- 
+-                }
+-            }
+-
 -            // === HEADPHONE ANC & CONVERSATION AWARENESS STATUS ===
 -            RowLayout {
 -                visible: (root.devNoise && root.devNoise.available) || (root.devCa && root.devCa.available && root.devCa.enabled)
@@ -675,18 +649,7 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        iconSize: 16
 -                        color: Appearance.colors.colPrimary
 -                    }
-+        StatusChip {
-+            visible: root.noise?.available ?? false
-+            icon: root.noise?.currentModeIcon ?? "tune"
-+            label: root.noise?.currentModeLabel ?? ""
-+        }
-+        StatusChip {
-+            visible: (root.conversation?.available ?? false) && root.conversation.enabled
-+            icon: "record_voice_over"
-+            label: Translation.tr("Speak-to-Chat")
-+        }
-+    }
- 
+-
 -                    StyledText {
 -                        text: Translation.tr("Speak-to-Chat")
 -                        font.pixelSize: Appearance.font.pixelSize.smaller
@@ -694,25 +657,8 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                        color: Appearance.colors.colSubtext
 -                    }
 -                }
-+    RowLayout {
-+        Layout.fillWidth: true
-+        spacing: 8
-+
-+        IconToolbarButton {
-+            Layout.fillHeight: false
-+            implicitHeight: 40
-+            text: "bluetooth_disabled"
-+            colBackground: Appearance.colors.colSurfaceContainerHighest
-+            colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
-+            colBackgroundActive: Appearance.colors.colSurfaceContainerHighestActive
-+            colRipple: Appearance.colors.colSurfaceContainerHighestActive
-+            colText: Appearance.colors.colError
-+            onClicked: {
-+                if (root.device)
-+                    root.device.connected = false;
-+                root.dismissed();
-             }
- 
+-            }
+-
 -            // === ACTION BUTTONS ===
 -            RowLayout {
 -                Layout.fillWidth: true
@@ -776,26 +722,36 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -
 -                    Behavior on scale {
 -                        NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
--                    }
--
--                    RowLayout {
--                        anchors.centerIn: parent
+                     }
+ 
+                     RowLayout {
+                         anchors.centerIn: parent
 -                        spacing: 6
--
--                        MaterialSymbol {
++                        visible: !levelPill.wide
++                        spacing: 4
+ 
+                         MaterialSymbol {
 -                            text: "settings"
 -                            iconSize: Appearance.font.pixelSize.large
 -                            color: Appearance.colors.colOnSurface
--                        }
++                            visible: Boolean(levelPill.modelData.charging)
++                            text: "bolt"
++                            iconSize: Appearance.font.pixelSize.normal
++                            color: levelContent.contentColor
+                         }
 -
--                        StyledText {
+                         StyledText {
 -                            text: Translation.tr("Settings")
--                            font.pixelSize: Appearance.font.pixelSize.small
++                            text: root.partLetter(levelPill.modelData) + " " + levelPill.modelData.level + "%"
+                             font.pixelSize: Appearance.font.pixelSize.small
 -                            font.weight: Font.Medium
 -                            color: Appearance.colors.colOnSurface
--                        }
--                    }
--
++                            font.family: Appearance.font.family.numbers
++                            color: levelContent.contentColor
+                         }
+                     }
++                }
+ 
 -                    MouseArea {
 -                        id: settingsMa
 -                        anchors.fill: parent
@@ -805,16 +761,35 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -                            root.dismissed();
 -                            Quickshell.execDetached(["blueman-manager"]);
 -                        }
--                    }
--                }
-+            StyledToolTip {
-+                text: Translation.tr("Disconnect")
++                LevelContent {
++                    anchors.fill: parent
++                    contentColor: Appearance.colors.colOnSecondaryContainer
++                }
++
++                LevelFill {
++                    rowWidth: levelPill.width
++                    zone: levelPill.height
++                    rowTopRight: levelPill.radius
++                    rowBottomRight: levelPill.radius
++                    topLeftRadius: levelPill.radius
++                    bottomLeftRadius: levelPill.radius
++                    clip: true
++                    level: levelPill.level
++                    color: levelPill.low ? Appearance.colors.colError : Appearance.colors.colPrimary
++
++                    // The same content again, so what the fill covers reads on it.
++                    LevelContent {
++                        width: levelPill.width
++                        height: levelPill.height
++                        contentColor: levelPill.low ? Appearance.colors.colOnError : Appearance.colors.colOnPrimary
+                     }
+                 }
              }
          }
- 
--        // backgroundMa moved to root for better detection
--    }
 -
+-        // backgroundMa moved to root for better detection
+     }
+ 
 -    // Click anywhere on the card/margins to dismiss
 -    MouseArea {
 -        id: backgroundMa
@@ -825,19 +800,56 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..faeb8bc7cd2297cf966d72f4d103f468
 -        onClicked: root.dismissed()
 -        onPressed: mouse => mouse.accepted = true
 -        onReleased: mouse => mouse.accepted = true
-+        DialogButton {
++    RowLayout {
++        Layout.fillWidth: true
++        spacing: 8
++
++        RippleButtonWithIcon {
 +            Layout.fillWidth: true
-+            implicitHeight: 40
++            Layout.preferredWidth: 1
++            implicitHeight: 44
++            buttonRadius: Appearance.rounding.full
++            centerContent: true
++            materialIcon: "bluetooth_disabled"
++            materialIconFill: false
++            mainText: Translation.tr("Disconnect")
++            textPixelSize: Appearance.font.pixelSize.normal
++            mainTextWeight: Font.Medium
 +            colBackground: Appearance.colors.colSecondaryContainer
 +            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-+            colBackgroundActive: Appearance.colors.colSecondaryContainerActive
 +            colRipple: Appearance.colors.colSecondaryContainerActive
 +            colStateLayer: Appearance.colors.colOnSecondaryContainer
-+            colEnabled: Appearance.colors.colOnSecondaryContainer
-+            buttonText: Translation.tr("Bluetooth settings")
++            colText: Appearance.colors.colOnSecondaryContainer
++            onClicked: {
++                if (root.device)
++                    root.device.connected = false;
++                root.dismissed();
++            }
++        }
++
++        RippleButtonWithIcon {
++            Layout.fillWidth: true
++            Layout.preferredWidth: 1
++            implicitHeight: 44
++            buttonRadius: Appearance.rounding.full
++            centerContent: true
++            materialIcon: "settings"
++            materialIconFill: false
++            mainText: Translation.tr("Settings")
++            textPixelSize: Appearance.font.pixelSize.normal
++            mainTextWeight: Font.Medium
++            colBackground: Appearance.colors.colSurfaceContainerHighest
++            colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
++            colRipple: Appearance.colors.colSurfaceContainerHighestActive
++            colStateLayer: Appearance.colors.colOnSurface
++            colText: Appearance.colors.colOnSurface
 +            onClicked: {
 +                root.dismissed();
 +                GlobalStates.openSettingsPage("network", "", "Bluetooth");
++            }
++
++            StyledToolTip {
++                text: Translation.tr("Bluetooth settings")
 +            }
 +        }
      }

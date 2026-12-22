@@ -7,8 +7,8 @@ Subject: [PATCH] features: Fast Pair offers nearby earbuds in a corner card,
 - Legacy's service: discovery while nothing is connected, adverts from BlueZ,
   snooze, ignore and a mute that outlives the shell
 - Pairs through p3's own BluetoothAgent instead of borrowing bluetoothctl's
-- The card is legacy's layout on the desktop menu's surface, with p3's device
-  picture on a cookie; settings sit in Network > Bluetooth
+- A round card: name, device on a cookie that morphs while pairing, a chevron
+  and a filled Connect pill; settings in Network > Bluetooth
 ---
  .../quickshell/ii/modules/common/Config.qml   | 12 +++
  .../settings/configs/network/BluetoothTab.qml | 81 +++++++++++++++++++

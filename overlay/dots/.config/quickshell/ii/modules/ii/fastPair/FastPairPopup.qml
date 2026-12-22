@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.services
 import QtQuick
@@ -10,8 +11,9 @@ import Quickshell.Io
 
 /**
  * Android's Fast Pair card, as legacy ii-ren's: a nearby device in pairing
- * mode is offered in a corner with one filled Connect, and the chevron opens
- * snooze, ignore and mute. Once the link holds, the connected card takes over.
+ * mode, Connect as the one filled pill and the chevron unfolding snooze,
+ * mute and ignore. While pairing the cookie morphs; once the link holds,
+ * the connected card takes over.
  */
 Scope {
     id: root
@@ -25,28 +27,99 @@ Scope {
         }
     }
 
-    readonly property var snoozePresets: [
+    readonly property var presets: [
         { label: Translation.tr("10m"), ms: 600000 },
         { label: Translation.tr("30m"), ms: 1800000 },
         { label: Translation.tr("1h"), ms: 3600000 },
         { label: Translation.tr("6h"), ms: 21600000 }
     ]
 
-    component Chip: DialogButton {
-        padding: 8
-        implicitHeight: 32
-        colBackground: Appearance.colors.colSurfaceContainerHighest
-        colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
-        colBackgroundActive: Appearance.colors.colSurfaceContainerHighestActive
-        colRipple: Appearance.colors.colSurfaceContainerHighestActive
-        colEnabled: Appearance.colors.colOnSurface
-        colStateLayer: Appearance.colors.colOnSurface
+    // A full-round row: a glyph and a label from the left.
+    component PillRow: RippleButton {
+        id: pill
+        property string symbol
+        property string label
+        property color colContent: Appearance.colors.colOnSurface
+
+        Layout.fillWidth: true
+        implicitHeight: 44
+        buttonRadius: Appearance.rounding.full
+        // High has no hover token: the 0.08 film mixed in, as Highest's are.
+        colBackground: Appearance.colors.colSurfaceContainerHigh
+        colBackgroundHover: ColorUtils.mix(Appearance.colors.colSurfaceContainerHigh, Appearance.colors.colOnSurface, 0.92)
+        colRipple: ColorUtils.mix(Appearance.colors.colSurfaceContainerHigh, Appearance.colors.colOnSurface, 0.85)
+        colStateLayer: pill.colContent
+
+        contentItem: RowLayout {
+            spacing: 12
+
+            MaterialSymbol {
+                Layout.leftMargin: 16
+                text: pill.symbol
+                iconSize: Appearance.font.pixelSize.larger
+                color: pill.colContent
+            }
+            StyledText {
+                Layout.fillWidth: true
+                text: pill.label
+                font.pixelSize: Appearance.font.pixelSize.normal
+                color: pill.colContent
+            }
+        }
     }
 
-    component SectionLabel: StyledText {
-        Layout.topMargin: 4
-        font.pixelSize: Appearance.font.pixelSize.smaller
-        color: Appearance.colors.colOnSurfaceVariant
+    // A label over four duration chips, on a round tile.
+    component DurationTile: Rectangle {
+        id: tile
+        property string label
+        signal picked(real ms)
+
+        Layout.fillWidth: true
+        implicitHeight: tileColumn.implicitHeight + 28
+        radius: card.tileRadius
+        color: Appearance.colors.colSurfaceContainerHigh
+
+        ColumnLayout {
+            id: tileColumn
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: 16
+                rightMargin: 12
+            }
+            spacing: 8
+
+            StyledText {
+                text: tile.label
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnSurfaceVariant
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Repeater {
+                    model: root.presets
+
+                    DialogButton {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        padding: 8
+                        colBackground: Appearance.colors.colSurfaceContainerHighest
+                        colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
+                        colBackgroundActive: Appearance.colors.colSurfaceContainerHighestActive
+                        colRipple: Appearance.colors.colSurfaceContainerHighestActive
+                        colStateLayer: Appearance.colors.colOnSurface
+                        colEnabled: Appearance.colors.colOnSurface
+                        buttonText: modelData.label
+                        onClicked: tile.picked(modelData.ms)
+                    }
+                }
+            }
+        }
     }
 
     BluetoothCornerCard {
@@ -58,11 +131,12 @@ Scope {
         shown: FastPair.popupShown
         corner: Config.options.bluetooth.fastPair.popupCorner
         device: FastPair.candidate
+        busy: FastPair.busy
         title: FastPair.candidate?.name || Translation.tr("Bluetooth device")
         statusIsError: FastPair.failed || (FastPair.agentUnavailable && !FastPair.busy)
         status: {
             if (FastPair.agentUnavailable && !FastPair.busy)
-                return Translation.tr("Can't pair: the pairing helper isn't running");
+                return Translation.tr("The pairing helper isn't running");
             if (FastPair.failed)
                 return Translation.tr("Couldn't connect, try again");
             if (!FastPair.busy)
@@ -86,26 +160,11 @@ Scope {
             value: card.hovered || card.optionsOpen
         }
 
-        // Reserved, so the card does not jump when a connect starts (TASTE 4.1).
-        Item {
-            Layout.alignment: Qt.AlignHCenter
-            implicitWidth: progress.implicitWidth
-            implicitHeight: progress.implicitHeight
-
-            StyledIndeterminateProgressBar {
-                id: progress
-                anchors.fill: parent
-                opacity: FastPair.busy ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                }
-            }
-        }
-
-        // Held visible at zero height so the column's spacing does not pop.
+        // Legacy's place for the options: above the row, which stays put. The
+        // column's 8px gap moves inside so a closed Revealer adds nothing.
         Revealer {
             Layout.fillWidth: true
+            Layout.bottomMargin: -8
             vertical: true
             reveal: card.optionsOpen
             visible: true
@@ -115,52 +174,24 @@ Scope {
                 width: card.contentWidth
                 spacing: 8
 
-                SectionLabel {
-                    text: Translation.tr("Snooze this device")
+                DurationTile {
+                    label: Translation.tr("Snooze this device")
+                    onPicked: ms => FastPair.dismiss(ms)
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-
-                    Repeater {
-                        model: root.snoozePresets
-
-                        Chip {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            buttonText: modelData.label
-                            onClicked: FastPair.dismiss(modelData.ms)
-                        }
-                    }
+                DurationTile {
+                    label: Translation.tr("Mute all pairing cards")
+                    onPicked: ms => FastPair.muteAll(ms)
                 }
 
-                Chip {
-                    Layout.fillWidth: true
-                    colEnabled: Appearance.colors.colError
-                    buttonText: Translation.tr("Never show this device")
+                PillRow {
+                    symbol: "block"
+                    label: Translation.tr("Never show this device")
+                    colContent: Appearance.colors.colError
                     onClicked: FastPair.ignoreCandidate()
                 }
 
-                SectionLabel {
-                    text: Translation.tr("Mute all pairing cards")
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-
-                    Repeater {
-                        model: root.snoozePresets
-
-                        Chip {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            buttonText: modelData.label
-                            onClicked: FastPair.muteAll(modelData.ms)
-                        }
-                    }
-                }
+                Item {}
             }
         }
 
@@ -168,15 +199,27 @@ Scope {
             Layout.fillWidth: true
             spacing: 8
 
-            IconToolbarButton {
-                Layout.fillHeight: false
-                implicitHeight: 40
-                text: "expand_more"
-                rotation: card.optionsOpen ? 180 : 0
+            RippleButton {
+                implicitWidth: 44
+                implicitHeight: 44
+                buttonRadius: Appearance.rounding.full
+                colBackground: Appearance.colors.colSurfaceContainerHighest
+                colBackgroundHover: Appearance.colors.colSurfaceContainerHighestHover
+                colRipple: Appearance.colors.colSurfaceContainerHighestActive
+                colStateLayer: Appearance.colors.colOnSurface
                 onClicked: card.optionsOpen = !card.optionsOpen
 
-                Behavior on rotation {
-                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                contentItem: MaterialSymbol {
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: "expand_more"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Appearance.colors.colOnSurface
+                    rotation: card.optionsOpen ? 180 : 0
+
+                    Behavior on rotation {
+                        animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                    }
                 }
 
                 StyledToolTip {
@@ -184,26 +227,24 @@ Scope {
                 }
             }
 
-            // The one filled control (TASTE 2.1). Disabled is the whole
-            // control at 0.4.
-            DialogButton {
+            // The one filled control (TASTE 2.1).
+            RippleButtonWithIcon {
                 Layout.fillWidth: true
-                implicitHeight: 40
+                implicitHeight: 44
+                buttonRadius: Appearance.rounding.full
+                centerContent: true
+                materialIcon: "bluetooth"
+                materialIconFill: false
+                mainText: FastPair.busy ? Translation.tr("Connecting") : Translation.tr("Connect")
+                textPixelSize: Appearance.font.pixelSize.normal
+                mainTextWeight: Font.Medium
                 enabled: !FastPair.busy && !FastPair.agentUnavailable
-                opacity: enabled ? 1 : 0.4
                 colBackground: Appearance.colors.colPrimary
                 colBackgroundHover: Appearance.colors.colPrimaryHover
-                colBackgroundActive: Appearance.colors.colPrimaryActive
                 colRipple: Appearance.colors.colPrimaryActive
                 colStateLayer: Appearance.colors.colOnPrimary
-                colEnabled: Appearance.colors.colOnPrimary
-                colDisabled: Appearance.colors.colOnPrimary
-                buttonText: Translation.tr("Connect")
+                colText: Appearance.colors.colOnPrimary
                 onClicked: FastPair.connectCandidate()
-
-                Behavior on opacity {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                }
             }
         }
     }

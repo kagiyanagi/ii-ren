@@ -7,13 +7,14 @@ import QtQuick
  * A Bluetooth device's picture on a primary-container cookie: the heading of
  * the Fast Pair and connected cards. Uses the image set for the device in
  * bluetoothDeviceImages or a bundled one matched by name, else its symbol.
- * The slot keeps its size while an image loads (TASTE 4.1).
+ * While `busy` the cookie becomes M3's morphing loading shape behind it.
  */
 Item {
     id: root
 
     property var device: null
-    property int size: 128
+    property int size: 112
+    property bool busy: false
 
     implicitWidth: root.size
     implicitHeight: root.size
@@ -51,6 +52,25 @@ Item {
         anchors.fill: parent
         implicitSize: root.size
         color: Appearance.colors.colPrimaryContainer
+        opacity: root.busy ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity {
+            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+        }
+    }
+
+    // Sized so its resting shape (0.7) matches the cookie and its leap stays near it.
+    MaterialLoadingIndicator {
+        anchors.centerIn: parent
+        implicitSize: root.size / 0.8
+        color: "transparent"
+        shapeColor: Appearance.colors.colPrimaryContainer
+        loading: root.busy
+        opacity: root.busy ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity {
+            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+        }
     }
 
     Image {
@@ -72,7 +92,7 @@ Item {
         anchors.centerIn: parent
         visible: root.source === "" || image.status === Image.Error
         text: Icons.getBluetoothDeviceMaterialSymbol(root.device?.icon ?? "")
-        iconSize: root.size * 0.4375
+        iconSize: Math.round(root.size * 0.43)
         color: Appearance.colors.colOnPrimaryContainer
     }
 }

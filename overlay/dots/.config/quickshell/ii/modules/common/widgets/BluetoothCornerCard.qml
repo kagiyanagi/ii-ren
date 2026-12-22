@@ -11,23 +11,26 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 
 /**
- * The corner card the Fast Pair and connected cards share: legacy's layout
- * (title, status and the corner X over a device picture, one filled control
- * at the foot) on the desktop menu's surface. It grows out of its corner,
- * shrinks back faster, swipes away, dodges a sidebar on its side and takes no
- * keyboard. Children go under the picture; the X and a swipe emit dismissed().
+ * The corner card the Fast Pair and connected cards share: a round card
+ * with the name and status leading, the X in the corner and the device on a
+ * cookie; `statusChip` puts a small chip after the status. Children go
+ * underneath, full pills. It grows out of its corner, swipes away and takes
+ * no keyboard.
  */
 PanelWindow {
     id: root
 
     property bool shown: false
     property string layerNamespace: "quickshell:bluetoothCard"
-    property real cardWidth: 344
+    property real cardWidth: 320
     property string corner: "top_right"
     property string title: ""
     property string status: ""
     property bool statusIsError: false
     property var device: null
+    property bool busy: false
+    property string statusChip: ""
+    property string statusChipIcon: ""
     default property alias content: extra.data
     readonly property bool hovered: cardHover.hovered
     signal dismissed()
@@ -37,6 +40,8 @@ PanelWindow {
     readonly property real gutter: Appearance.sizes.hyprlandGapsOut
     readonly property real padding: 20
     readonly property real contentWidth: root.cardWidth - root.padding * 2
+    // A child tile that is not a pill: rounder than the menus', inside the card's 32.
+    readonly property real tileRadius: Appearance.rounding.largeIncreased
 
     visible: (root.shown || body.opacity > 0) && !GlobalStates.screenLocked
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
@@ -123,7 +128,7 @@ PanelWindow {
             Rectangle {
                 id: background
                 anchors.fill: parent
-                radius: Appearance.rounding.large
+                radius: Appearance.rounding.verylarge
                 color: Appearance.m3colors.m3surfaceContainer
             }
 
@@ -137,69 +142,98 @@ PanelWindow {
                 }
                 spacing: 0
 
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.rightMargin: 36 // clear of the X
+                    text: root.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Appearance.colors.colOnSurface
+                    font {
+                        family: Appearance.font.family.title
+                        pixelSize: Appearance.font.pixelSize.title
+                        variableAxes: Appearance.font.variableAxes.title
+                    }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.rightMargin: 36
+                    Layout.topMargin: 2
                     spacing: 8
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 0
+                    StyledText {
+                        Layout.fillWidth: !statusChip.visible
+                        text: root.status
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        color: root.statusIsError ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
 
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: root.title
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: Appearance.colors.colOnSurface
-                            font {
-                                family: Appearance.font.family.title
-                                pixelSize: Appearance.font.pixelSize.title
-                                variableAxes: Appearance.font.variableAxes.title
-                            }
+                        Behavior on color {
+                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
                         }
+                    }
 
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: root.status
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            font.pixelSize: Appearance.font.pixelSize.small
-                            color: root.statusIsError ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+                    Rectangle {
+                        id: statusChip
+                        visible: root.statusChip !== ""
+                        implicitWidth: chipRow.implicitWidth + 20
+                        implicitHeight: 24
+                        radius: Math.min(Appearance.rounding.full, height / 2)
+                        color: Appearance.colors.colSurfaceContainerHighest
 
-                            Behavior on color {
-                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                        RowLayout {
+                            id: chipRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            MaterialSymbol {
+                                visible: root.statusChipIcon !== ""
+                                text: root.statusChipIcon
+                                iconSize: Appearance.font.pixelSize.normal
+                                color: Appearance.colors.colOnSurfaceVariant
+                            }
+                            StyledText {
+                                text: root.statusChip
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                color: Appearance.colors.colOnSurfaceVariant
                             }
                         }
                     }
 
-                    IconToolbarButton {
-                        Layout.alignment: Qt.AlignTop
-                        Layout.fillHeight: false
-                        // Into the padding, so the glyph, not the button, lines up with the title.
-                        Layout.topMargin: -8
-                        Layout.rightMargin: -8
-                        implicitHeight: 40
-                        text: "close"
-                        onClicked: root.dismissed()
-
-                        StyledToolTip {
-                            text: Translation.tr("Close")
-                        }
+                    Item {
+                        Layout.fillWidth: statusChip.visible
                     }
                 }
 
                 BluetoothDeviceHero {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 16
+                    size: 128
                     device: root.device
+                    busy: root.busy
                 }
 
                 ColumnLayout {
                     id: extra
                     Layout.fillWidth: true
                     Layout.topMargin: 16
-                    spacing: 12
+                    spacing: 8
+                }
+            }
+
+            IconToolbarButton {
+                anchors {
+                    top: parent.top
+                    right: parent.right
+                    margins: 14
+                }
+                height: 40
+                text: "close"
+                onClicked: root.dismissed()
+
+                StyledToolTip {
+                    text: Translation.tr("Close")
                 }
             }
         }
