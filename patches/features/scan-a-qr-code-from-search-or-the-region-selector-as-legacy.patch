@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:45:38 +0530
+Subject: [PATCH] features: scan a QR code from search or the region selector,
+ as legacy's
+
+- Typing "qr" or "barcode" in search offers Scan QR code, which opens the
+  region selector once the launcher has closed
+- The crop goes through zbarimg; the text lands on the clipboard with a
+  notification, or one says no code was found or zbar is missing
+- Both families answer quickshell:regionQrScan and the IPC qrScan
+---
+ .../modules/common/utils/ScreenshotAction.qml | 20 +++++++++++++++++-
+ .../modules/ii/regionSelector/CursorGuide.qml |  4 ++++
+ .../ii/regionSelector/RegionSelection.qml     | 12 +++++++----
+ .../ii/regionSelector/RegionSelector.qml      | 14 +++++++++++++
+ .../screenSnip/WRegionSelectionPanel.qml      |  5 ++++-
+ .../modules/waffle/screenSnip/WScreenSnip.qml | 14 +++++++++++++
+ .../quickshell/ii/services/LauncherSearch.qml | 21 +++++++++++++++++++
+ 7 files changed, 84 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
+index c2d4f24469ce9b92b2dfab940b8719588f08e695..2f1fbdaba266868bbe6ba2a19927904fef999bbf 100755
+--- a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
++++ b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
+@@ -21,7 +21,8 @@ Singleton {
+         CharRecognition,
+         Record,
+         RecordWithSound,
+-        AskAI
++        AskAI,
++        QrScan
+     }
+ 
+     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
+@@ -107,6 +108,23 @@ Singleton {
+         case ScreenshotAction.Action.RecordWithSound:
+             return ["bash", "-c", `${Directories.recordScriptPath} --force-record --region '${slurpRegion}' --sound`];
+             break;
++        case ScreenshotAction.Action.QrScan: {
++            // zbarimg prints nothing both when the crop holds no code and when it is
++            // missing, so check for it first and say which one happened.
++            const copiedTitle = StringUtils.shellSingleQuoteEscape(Translation.tr("QR code copied"));
++            const emptyTitle = StringUtils.shellSingleQuoteEscape(Translation.tr("No QR code found"));
++            const emptyBody = StringUtils.shellSingleQuoteEscape(Translation.tr("Nothing in that region decoded"));
++            const missingTitle = StringUtils.shellSingleQuoteEscape(Translation.tr("QR scanning needs zbar"));
++            const missingBody = StringUtils.shellSingleQuoteEscape(Translation.tr("Install zbar, then try again"));
++            // Notification bodies are markup: a URL's bare `&` would drop the body.
++            const escapeMarkup = `sed 's/&/\\&amp;/g; s/</\\&lt;/g; s/>/\\&gt;/g'`;
++            return ["bash", "-c",
++                `command -v zbarimg > /dev/null 2>&1 || { ${cleanup}; notify-send -a Shell '${missingTitle}' '${missingBody}'; exit 0; }; `
++                + `text=$(${cropToStdout} | zbarimg -q --raw -1 -); ${cleanup}; `
++                // `--`: decoded text starting with a dash is not an option.
++                + `if [ -n "$text" ]; then printf '%s' "$text" | wl-copy && notify-send -a Shell '${copiedTitle}' -- "$(printf '%s' "$text" | ${escapeMarkup})"; `
++                + `else notify-send -a Shell '${emptyTitle}' '${emptyBody}'; fi`];
++        }
+         default:
+             console.warn("[Region Selector] Unknown snip action, skipping snip.");
+             return;
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
+index a31e771122b428f6b9b050cdec5ed90003be1238..e04913863f68d33f719909bbd0acb87e8070b321 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
+@@ -19,6 +19,8 @@ Item {
+         return Translation.tr("Use Google Lens (LMB) or ask AI (RMB)");
+     case RegionSelection.SnipAction.CharRecognition:
+         return Translation.tr("Recognize text");
++    case RegionSelection.SnipAction.QrScan:
++        return Translation.tr("Scan QR code");
+     case RegionSelection.SnipAction.Record:
+     case RegionSelection.SnipAction.RecordWithSound:
+         return Translation.tr("Record region");
+@@ -31,6 +33,8 @@ Item {
+         return "image_search";
+     case RegionSelection.SnipAction.CharRecognition:
+         return "document_scanner";
++    case RegionSelection.SnipAction.QrScan:
++        return "qr_code_scanner";
+     case RegionSelection.SnipAction.Record:
+     case RegionSelection.SnipAction.RecordWithSound:
+         return "videocam";
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+index b9370d031472ea75cb501d0a4ed39660d830c5bc..7b06bdd8db37e4c895acb6c842423eb018f46e55 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+@@ -40,7 +40,8 @@ PanelWindow {
+         CharRecognition,
+         Record,
+         RecordWithSound,
+-        AskAI
++        AskAI,
++        QrScan
+     }
+     enum SelectionMode {
+         RectCorners,
+@@ -898,6 +899,8 @@ PanelWindow {
+             return ScreenshotAction.Action.RecordWithSound;
+         case RegionSelection.SnipAction.AskAI:
+             return ScreenshotAction.Action.AskAI;
++        case RegionSelection.SnipAction.QrScan:
++            return ScreenshotAction.Action.QrScan;
+         default:
+             console.warn("[Region Selector] Unknown snip action, skipping snip.");
+             root.dismiss();
+@@ -975,9 +978,10 @@ PanelWindow {
+             });
+         }
+         // Trigger screenshot overlay
+-        // Lens and text recognition hand the shot off to another tool; a
+-        // screenshot preview on top of that is noise.
+-        const isHandoff = snipAction === RegionSelection.SnipAction.Search || snipAction === RegionSelection.SnipAction.CharRecognition;
++        // Lens, text recognition and QR scanning hand the shot off to another
++        // tool; a screenshot preview on top of that is noise.
++        const isHandoff = snipAction === RegionSelection.SnipAction.Search || snipAction === RegionSelection.SnipAction.CharRecognition
++            || snipAction === RegionSelection.SnipAction.QrScan;
+         if (!isRecording && !isHandoff && (Config.options.regionSelector.enableOverlay ?? true)) {
+             GlobalStates.screenshotOverlayMonitor = root.screen?.name ?? ""
+             GlobalStates.screenshotOverlayImagePath = root.screenshotPath;
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
+index aca0e15428d16efa5eda72222da3668aeaab8ad6..a9b91bec4af486e9e594ddb3e5e594373a1a5eb9 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
+@@ -106,6 +106,12 @@ Scope {
+         root.openSelector()
+     }
+ 
++    function qrScan() {
++        root.action = RegionSelection.SnipAction.QrScan
++        root.selectionMode = RegionSelection.SelectionMode.RectCorners
++        root.openSelector()
++    }
++
+     function record() {
+         if (Config.options.screenRecord.useToolbar ?? false) {
+             GlobalStates.openRecordingToolbar();
+@@ -176,6 +182,9 @@ Scope {
+         function ocr() {
+             root.ocr()
+         }
++        function qrScan() {
++            root.qrScan()
++        }
+         function askAi() {
+             root.askAi()
+         }
+@@ -208,6 +217,11 @@ Scope {
+         description: "Recognizes text in the selected region"
+         onPressed: root.ocr()
+     }
++    GlobalShortcut {
++        name: "regionQrScan"
++        description: "Scans a QR code in the selected region"
++        onPressed: root.qrScan()
++    }
+     GlobalShortcut {
+         name: "regionRecord"
+         description: "Records the selected region"
+diff --git a/dots/.config/quickshell/ii/modules/waffle/screenSnip/WRegionSelectionPanel.qml b/dots/.config/quickshell/ii/modules/waffle/screenSnip/WRegionSelectionPanel.qml
+index 28adf647f1284e2be00a1a5b582c9ec9f9e2ee53..70f3607eb52a4fa916b08a701afec76578c1d9db 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/screenSnip/WRegionSelectionPanel.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/screenSnip/WRegionSelectionPanel.qml
+@@ -25,7 +25,8 @@ PanelWindow {
+         Copy,
+         Menu,
+         CharRecognition,
+-        Search
++        Search,
++        QrScan
+     }
+     enum VideoAction {
+         Record,
+@@ -100,6 +101,8 @@ PanelWindow {
+                 return ScreenshotAction.Action.CharRecognition;
+             case WRegionSelectionPanel.ImageAction.Search:
+                 return ScreenshotAction.Action.Search;
++            case WRegionSelectionPanel.ImageAction.QrScan:
++                return ScreenshotAction.Action.QrScan;
+             default:
+                 return ScreenshotAction.Action.Copy;
+             }
+diff --git a/dots/.config/quickshell/ii/modules/waffle/screenSnip/WScreenSnip.qml b/dots/.config/quickshell/ii/modules/waffle/screenSnip/WScreenSnip.qml
+index c462f9e7b16a8e2038e2ef3a41aeb1128415761e..a9f1527d62b705d6f799086c77d5525fdb1b689d 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/screenSnip/WScreenSnip.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/screenSnip/WScreenSnip.qml
+@@ -40,6 +40,12 @@ Scope {
+         regionSelectorLoader.item.imageAction = WRegionSelectionPanel.ImageAction.CharRecognition;
+     }
+ 
++    function qrScan() {
++        GlobalStates.regionSelectorOpen = true;
++        regionSelectorLoader.item.mediaType = WRegionSelectionPanel.MediaType.Image;
++        regionSelectorLoader.item.imageAction = WRegionSelectionPanel.ImageAction.QrScan;
++    }
++
+     function record() {
+         GlobalStates.regionSelectorOpen = true;
+         regionSelectorLoader.item.mediaType = WRegionSelectionPanel.MediaType.Video;
+@@ -67,6 +73,9 @@ Scope {
+         function ocr() {
+             root.ocr();
+         }
++        function qrScan() {
++            root.qrScan();
++        }
+         function record() {
+             root.record();
+         }
+@@ -93,6 +102,11 @@ Scope {
+         description: "Recognizes text in the selected region"
+         onPressed: root.ocr()
+     }
++    GlobalShortcut {
++        name: "regionQrScan"
++        description: "Scans a QR code in the selected region"
++        onPressed: root.qrScan()
++    }
+     GlobalShortcut {
+         name: "regionRecord"
+         description: "Records the selected region"
+diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+index 5097eee0e8c1a3de99a68430e37973812c10dd45..f3c5ae06ee2f9df812ec3f7fe6dd5f83154596df 100755
+--- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
++++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+@@ -3614,6 +3614,19 @@ Singleton {
+             result = result.concat(systemControlResults);
+         }
+ 
++        //////////////// Tools /////////////////
++        // "qr scan" is what someone types to scan, not a /action to remember.
++        if (queryTrimmedLower.length >= 2 && ["qr", "qr scan", "qr code", "scan qr", "scan qr code", "qrcode", "barcode"].some(keyword => keyword.startsWith(queryTrimmedLower)))
++            result.push(root.createResult({
++                key: "tool:qrScan",
++                name: Translation.tr("Scan QR code"),
++                verb: Translation.tr("Select region"),
++                type: Translation.tr("Tool"),
++                iconName: "qr_code_scanner",
++                iconType: LauncherSearchResult.IconType.Material,
++                execute: () => qrScanTimer.restart()
++            }));
++
+         if (isMath && mathResultObject) {
+             result.push(mathResultObject);
+         } else if (startsWithShellCommandPrefix) {
+@@ -3911,6 +3924,14 @@ Singleton {
+         }
+     }
+ 
++    // The launcher is still closing and the selector freezes the screen as it
++    // opens: fire once the launcher is gone, or the snip is of the launcher.
++    Timer {
++        id: qrScanTimer
++        interval: Appearance.animation.elementMove.duration
++        onTriggered: Hyprland.dispatch(`hl.dsp.global("quickshell:regionQrScan")`)
++    }
++
+     function createResult(properties) {
+         return {
+             key: properties.key || "",
