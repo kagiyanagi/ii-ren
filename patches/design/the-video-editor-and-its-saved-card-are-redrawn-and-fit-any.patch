@@ -10,14 +10,22 @@ Subject: [PATCH] design: the video editor and its saved card are redrawn and
 - Crop in fractions of the frame, with ratios that hold through a turn
 - Saving runs in a dialog over the edit; p3's compress_video.py, unchanged
 ---
- .../quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml    | 4 ++--
- 1 file changed, 2 insertions(+), 2 deletions(-)
+ .../quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml   | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index 8fa848ccdfe91a6133aabf81d6a2f0194384c5d2..65217b931f5780d78f495e10019f1f6860f2e1e3 100755
+index 8fa848ccdfe91a6133aabf81d6a2f0194384c5d2..42acdc3dd6d7f870814fa8aa2e0e1fa25091ebc6 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-@@ -318,11 +318,11 @@ Scope {
+@@ -41,6 +41,7 @@ import qs.modules.ii.clipboardToast
+ import qs.modules.ii.colorPickerPopup
+ import qs.modules.ii.cursorRadar
+ import qs.modules.ii.videoEditor
++import qs.modules.ii.recordingEditor
+ import qs.modules.ii.localSendPopup
+ import qs.modules.ii.scratchpadOverlay
+ import qs.modules.ii.keyboardLayoutTransitionPopup
+@@ -318,11 +319,11 @@ Scope {
      }
      PanelUrlLoader {
          extraCondition: GlobalStates.videoEditorPopupOpen
