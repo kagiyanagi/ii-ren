@@ -1,0 +1,385 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:16:55 +0530
+Subject: [PATCH] design: the lock screen's field menu takes the desktop menu's
+ look
+
+- ContextMenuCard: the popup look for a menu drawn inside its surface, ArrowPopupMotion included
+- popup rows in runs on a 320px large-cornered card; shortcuts on the right; disabled rows dimmed
+- it grows out of the edge facing the click
+---
+ .../ii/modules/ii/contextMenu/qmldir          |   1 +
+ .../ii/modules/ii/lock/LockContextMenu.qml    | 310 ++++--------------
+ 2 files changed, 65 insertions(+), 246 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/contextMenu/qmldir b/dots/.config/quickshell/ii/modules/ii/contextMenu/qmldir
+index de90cb74f7467beda5178cc06d34f6f745268585..f392db39e68153c4fbb15c0773c1bc5495a7f29f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/contextMenu/qmldir
++++ b/dots/.config/quickshell/ii/modules/ii/contextMenu/qmldir
+@@ -1,5 +1,6 @@
+ module qs.modules.ii.contextMenu
+ 
++ContextMenuCard 1.0 ContextMenuCard.qml
+ ContextMenuIconBar 1.0 ContextMenuIconBar.qml
+ ContextMenuList 1.0 ContextMenuList.qml
+ ContextMenuMotion 1.0 ContextMenuMotion.qml
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockContextMenu.qml
+index 923839f90dd132c413d140fd3dc20be1f5c18510..7ad7e20fdb69a27e0534e5ba2aa05ff9b1ca0d35 100644
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockContextMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockContextMenu.qml
+@@ -1,58 +1,34 @@
+ import QtQuick
+-import QtQuick.Layouts
+ import qs.modules.common
+-import qs.modules.common.widgets
+ import qs.modules.common.functions
++import qs.modules.ii.contextMenu
+ import qs.services
+ import Quickshell
+ 
+-Item {
++/**
++ * The password field's menu, in the desktop menu's look (ContextMenuCard).
++ * It lives in the lock surface itself: a locked session has no popup windows.
++ */
++ContextMenuCard {
+     id: root
+ 
+     property var targetField: null
+     property var lockContext: null
+     property bool active: false
+ 
+-    signal closed()
+     signal opened()
+ 
+-    implicitWidth: menuBackground.implicitWidth
+-    implicitHeight: menuBackground.implicitHeight
+-    width: implicitWidth
+-    height: implicitHeight
+-
+-    visible: opacity > 0.001
+-    opacity: active ? 1.0 : 0.0
+-    scale: active ? 1.0 : 0.88
++    open: root.active
+     transformOrigin: Item.Bottom
+-
+-    Behavior on opacity {
+-        NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-        }
+-    }
+-
+-    Behavior on scale {
+-        NumberAnimation {
+-            duration: Appearance.animation.elementMoveFast.duration
+-            easing.type: Appearance.animation.elementMoveFast.type
+-            easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-        }
+-    }
+-
+     onActiveChanged: {
+-        if (active) {
++        if (root.active)
+             root.opened();
+-        } else {
+-            root.closed();
+-        }
+     }
++    onActivated: entry => root.trigger(String(entry.id ?? ""))
+ 
+     function openAt(targetX, targetY) {
+-        const menuW = menuBackground.implicitWidth;
+-        const menuH = menuBackground.implicitHeight;
++        const menuW = root.implicitWidth;
++        const menuH = root.implicitHeight;
+         const parentW = parent ? parent.width : 1920;
+         const parentH = parent ? parent.height : 1080;
+ 
+@@ -60,16 +36,14 @@ Item {
+         posX = Math.max(12, Math.min(parentW - menuW - 12, posX));
+ 
+         let posY = targetY - menuH - 12;
+-        if (posY < 12) {
++        const below = posY < 12;
++        if (below)
+             posY = Math.min(parentH - menuH - 12, targetY + 12);
+-        }
+ 
+         root.x = Math.round(posX);
+         root.y = Math.round(posY);
+-        root.active = true;
+-    }
+-
+-    function open() {
++        // Grows out of the edge that faces the click.
++        root.transformOrigin = below ? Item.Top : Item.Bottom;
+         root.active = true;
+     }
+ 
+@@ -101,215 +75,59 @@ Item {
+         }
+     }
+ 
+-    property int menuMargins: 6
+-    readonly property int outerRadius: Appearance.rounding.windowRounding
+-    readonly property int innerRadius: Math.max(0, outerRadius - menuMargins)
+-
+-    // Shadow
+-    Loader {
+-        active: root.visible
+-        anchors.fill: menuBackground
+-        sourceComponent: StyledRectangularShadow {
+-            target: menuBackground
+-            anchors.fill: undefined
+-        }
+-    }
+-
+-    Rectangle {
+-        id: menuBackground
+-        anchors.fill: parent
+-        radius: root.outerRadius
+-        color: Appearance.m3colors.m3surfaceContainer
+-        border.width: 1
+-        border.color: Appearance.colors.colLayer0Border
+-
+-        implicitWidth: 200
+-        implicitHeight: menuLayout.implicitHeight + (root.menuMargins * 2)
+-
+-        // Block click-through to lock surface
+-        MouseArea {
+-            anchors.fill: parent
+-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+-            preventStealing: true
+-            onClicked: mouse => mouse.accepted = true
+-        }
+-
+-        ColumnLayout {
+-            id: menuLayout
+-            anchors {
+-                fill: parent
+-                margins: root.menuMargins
++    function trigger(id: string): void {
++        const field = root.targetField;
++        switch (id) {
++        case "undo":
++            if (field) {
++                field.undo();
++                if (root.lockContext) root.lockContext.currentText = field.text;
+             }
+-            spacing: 2
+-
+-            // Undo
+-            MenuItem {
+-                symbolName: "undo"
+-                labelText: Translation.tr("Undo")
+-                shortcutHint: "Ctrl+Z"
+-                enabled: root.targetField ? root.targetField.canUndo : false
+-                onTriggered: {
+-                    if (root.targetField) {
+-                        root.targetField.undo();
+-                        if (root.lockContext) root.lockContext.currentText = root.targetField.text;
+-                        root.targetField.forceActiveFocus();
+-                    }
+-                }
+-            }
+-
+-            // Redo
+-            MenuItem {
+-                symbolName: "redo"
+-                labelText: Translation.tr("Redo")
+-                shortcutHint: "Ctrl+Y"
+-                enabled: root.targetField ? root.targetField.canRedo : false
+-                onTriggered: {
+-                    if (root.targetField) {
+-                        root.targetField.redo();
+-                        if (root.lockContext) root.lockContext.currentText = root.targetField.text;
+-                        root.targetField.forceActiveFocus();
+-                    }
+-                }
++            break;
++        case "redo":
++            if (field) {
++                field.redo();
++                if (root.lockContext) root.lockContext.currentText = field.text;
+             }
+-
+-            MenuSeparator {}
+-
+-            // Cut
+-            MenuItem {
+-                symbolName: "content_cut"
+-                labelText: Translation.tr("Cut")
+-                shortcutHint: "Ctrl+X"
+-                enabled: root.targetField ? (root.targetField.selectionEnd > root.targetField.selectionStart) : false
+-                onTriggered: {
+-                    root.doCut();
+-                    if (root.targetField) root.targetField.forceActiveFocus();
+-                }
+-            }
+-
+-            // Copy
+-            MenuItem {
+-                symbolName: "content_copy"
+-                labelText: Translation.tr("Copy")
+-                shortcutHint: "Ctrl+C"
+-                enabled: root.targetField ? (root.targetField.selectionEnd > root.targetField.selectionStart) : false
+-                onTriggered: {
+-                    root.doCopy();
+-                    if (root.targetField) root.targetField.forceActiveFocus();
+-                }
+-            }
+-
+-            // Paste
+-            MenuItem {
+-                symbolName: "content_paste"
+-                labelText: Translation.tr("Paste")
+-                shortcutHint: "Ctrl+V"
+-                enabled: root.targetField ? root.targetField.canPaste : true
+-                onTriggered: {
+-                    if (root.targetField) {
+-                        root.targetField.paste();
+-                        if (root.lockContext) root.lockContext.currentText = root.targetField.text;
+-                        root.targetField.forceActiveFocus();
+-                    }
+-                }
+-            }
+-
+-            MenuSeparator {}
+-
+-            // Select all
+-            MenuItem {
+-                symbolName: "select_all"
+-                labelText: Translation.tr("Select all")
+-                shortcutHint: "Ctrl+A"
+-                enabled: root.targetField ? (root.targetField.length > 0) : false
+-                onTriggered: {
+-                    if (root.targetField) {
+-                        root.targetField.selectAll();
+-                        root.targetField.forceActiveFocus();
+-                    }
+-                }
+-            }
+-
+-            // Clear
+-            MenuItem {
+-                symbolName: "backspace"
+-                labelText: Translation.tr("Clear")
+-                shortcutHint: "Esc"
+-                enabled: root.targetField ? (root.targetField.length > 0) : false
+-                onTriggered: {
+-                    if (root.targetField) root.targetField.text = "";
+-                    if (root.lockContext) root.lockContext.currentText = "";
+-                    if (root.targetField) root.targetField.forceActiveFocus();
+-                }
+-            }
+-        }
+-    }
+-
+-    component MenuItem: RippleButton {
+-        id: itemRoot
+-        property string symbolName: ""
+-        property string labelText: ""
+-        property string shortcutHint: ""
+-        property bool isDestructive: false
+-        signal triggered()
+-
+-        Layout.fillWidth: true
+-        implicitHeight: 34
+-        buttonRadius: root.innerRadius
+-
+-        colBackground: "transparent"
+-        colBackgroundHover: Appearance.colors.colLayer1Hover
+-        colRipple: Appearance.colors.colLayer1Active
+-
+-        opacity: enabled ? 1.0 : 0.38
+-        releaseAction: () => {
+-            if (itemRoot.enabled) {
+-                itemRoot.triggered();
+-                root.close();
+-            }
+-        }
+-
+-        readonly property color itemContentColor: isDestructive ? Appearance.colors.colError : Appearance.m3colors.m3onSurface
+-
+-        contentItem: RowLayout {
+-            anchors {
+-                fill: parent
+-                leftMargin: 10
+-                rightMargin: 10
+-            }
+-            spacing: 10
+-
+-            MaterialSymbol {
+-                text: itemRoot.symbolName
+-                iconSize: 18
+-                color: itemRoot.itemContentColor
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                text: itemRoot.labelText
+-                font.pixelSize: Appearance.font.pixelSize.small
+-                font.weight: Font.Medium
+-                color: itemRoot.itemContentColor
+-                elide: Text.ElideRight
+-            }
+-
+-            StyledText {
+-                visible: itemRoot.shortcutHint !== ""
+-                text: itemRoot.shortcutHint
+-                font.pixelSize: (Appearance.font && Appearance.font.pixelSize && Appearance.font.pixelSize.verySmall) ? Appearance.font.pixelSize.verySmall : 11
+-                font.weight: Font.DemiBold
+-                color: Appearance.colors.colSubtext
++            break;
++        case "cut":
++            root.doCut();
++            break;
++        case "copy":
++            root.doCopy();
++            break;
++        case "paste":
++            if (field) {
++                field.paste();
++                if (root.lockContext) root.lockContext.currentText = field.text;
+             }
++            break;
++        case "selectAll":
++            if (field) field.selectAll();
++            break;
++        case "clear":
++            if (field) field.text = "";
++            if (root.lockContext) root.lockContext.currentText = "";
++            break;
+         }
++        if (field) field.forceActiveFocus();
++        root.close();
+     }
+ 
+-    component MenuSeparator: Rectangle {
+-        Layout.fillWidth: true
+-        Layout.topMargin: 2
+-        Layout.bottomMargin: 2
+-        Layout.leftMargin: 6
+-        Layout.rightMargin: 6
+-        implicitHeight: 1
+-        color: Appearance.colors.colLayer0Border
+-    }
++    readonly property bool hasSelection: root.targetField ? root.targetField.selectionEnd > root.targetField.selectionStart : false
++    readonly property bool hasText: root.targetField ? root.targetField.length > 0 : false
++    rows: [
++        { id: "undo", symbol: "undo", title: Translation.tr("Undo"), valueText: "Ctrl+Z",
++            enabled: root.targetField ? root.targetField.canUndo : false },
++        { id: "redo", symbol: "redo", title: Translation.tr("Redo"), valueText: "Ctrl+Y",
++            enabled: root.targetField ? root.targetField.canRedo : false },
++        { separator: true },
++        { id: "cut", symbol: "content_cut", title: Translation.tr("Cut"), valueText: "Ctrl+X", enabled: root.hasSelection },
++        { id: "copy", symbol: "content_copy", title: Translation.tr("Copy"), valueText: "Ctrl+C", enabled: root.hasSelection },
++        { id: "paste", symbol: "content_paste", title: Translation.tr("Paste"), valueText: "Ctrl+V",
++            enabled: root.targetField ? root.targetField.canPaste : true },
++        { separator: true },
++        { id: "selectAll", symbol: "select_all", title: Translation.tr("Select all"), valueText: "Ctrl+A", enabled: root.hasText },
++        { id: "clear", symbol: "backspace", title: Translation.tr("Clear"), valueText: "Esc", enabled: root.hasText }
++    ]
+ }

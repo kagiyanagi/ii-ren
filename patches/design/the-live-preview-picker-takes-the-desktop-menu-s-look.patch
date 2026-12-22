@@ -1,0 +1,392 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:11:06 +0530
+Subject: [PATCH] design: the Live Preview picker takes the desktop menu's look
+
+- DockContextMenuBase with popupLook: the plate, a follow/clear run, then the app and window rows
+- the window run scrolls past 7.5 rows; outside click and Escape close it, so no close button
+- it holds the dock open while it shows, as the other dock menus do
+---
+ .../modules/ii/dock/DockLivePreviewWidget.qml |  24 +-
+ .../ii/dock/widgets/DockLivePreviewPicker.qml | 295 ++++--------------
+ 2 files changed, 83 insertions(+), 236 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
+index 17a8ad2ba1b7124ca97a9317d64868cd0ddce839..87aa298bc252ee3c13e10fbb2e8ff12cf059ceb0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
+@@ -117,6 +117,8 @@ Item {
+         // lease owned by a component that no longer exists.
+         if (root.captureLease)
+             DockLivePreviewService.releaseCapture(root.screenName);
++        if (picker.active)
++            root.dockContent?.registerContextMenuClose();
+     }
+ 
+     function updateCaptureLease() {
+@@ -184,7 +186,7 @@ Item {
+     }
+ 
+     function openPicker() {
+-        root.pickerOpen = true;
++        picker.open();
+         root.pickerRequested();
+     }
+ 
+@@ -258,14 +260,18 @@ Item {
+         }
+     }
+ 
+-    Loader {
+-        id: pickerLoader
+-        active: root.pickerOpen
+-        sourceComponent: Component {
+-            DockLivePreviewPicker {
+-                anchorItem: root
+-                onDismissed: root.pickerOpen = false
+-            }
++    DockLivePreviewPicker {
++        id: picker
++        anchorItem: root
++        onActiveChanged: {
++            root.pickerOpen = picker.active;
++            if (!root.dockContent)
++                return;
++            // Held open while it shows, as the other dock menus are.
++            if (picker.active)
++                root.dockContent.registerContextMenuOpen();
++            else
++                root.dockContent.registerContextMenuClose();
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockLivePreviewPicker.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockLivePreviewPicker.qml
+index 933d5b3e774d700a40055caaae699a2febee938f..b40d17db211d72c916a5e4875d59ebb43b12cf33 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockLivePreviewPicker.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockLivePreviewPicker.qml
+@@ -1,26 +1,26 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import QtQuick.Layouts
+ import Quickshell
+ import qs.modules.common
+ import qs.modules.common.widgets
+-import qs.modules.common.dock
+ import qs.services
+ 
+-PopupWindow {
++// The Live Preview picker in the desktop menu's look: the plate, then the
++// follow and clear rows, then one row per dock app or window. The window run
++// scrolls past seven and a half rows, the half row saying there is more.
++DockContextMenuBase {
+     id: root
+ 
+-    property Item anchorItem: null
+-    property bool opened: true
+-    signal dismissed()
++    headerText: Translation.tr("Live Preview")
++    headerSubtitle: DockLivePreviewService.preferredAppId !== "" ? DockLivePreviewService.appName : ""
++    headerSymbol: "live_tv"
++    popupLook: true
++    menuWidth: 320
+ 
+-    readonly property string dockPosition: root.anchorItem?.dockContent?.dockPos
+-        ?? dock.dockEffectivePosition
+-    readonly property real popupGap: Appearance.sizes.elevationMargin
+-    readonly property real popupWidth: Appearance.sizes.dockButtonSize * 5.8
+-    readonly property real rowHeight: Math.max(Appearance.sizes.dockButtonSize * 0.72, 42)
+     readonly property var rows: {
++        if (!root.menuOpen)
++            return [];
+         const result = [];
+         for (const app of (TaskbarApps.apps ?? [])) {
+             const windows = app?.toplevels ?? [];
+@@ -51,230 +51,71 @@ PopupWindow {
+         return result;
+     }
+ 
+-    function chooseRow(row) {
+-        if (row.toplevel)
+-            DockLivePreviewService.selectWindow(row.toplevel);
+-        else
+-            DockLivePreviewService.selectApp(row.appId);
+-        root.close();
+-    }
+-
+-    function requestAnchorUpdate() {
+-        if (root.opened && root.anchor.window)
+-            anchorUpdateTimer.restart();
+-    }
+-
+-    function close() {
+-        if (!root.opened)
+-            return;
+-        root.opened = false;
+-        root.dismissed();
+-    }
+-
+-    implicitWidth: root.popupWidth
+-    implicitHeight: pickerSurface.implicitHeight
+-    visible: root.opened
+-    color: "transparent"
+-
+-    Timer {
+-        id: anchorUpdateTimer
+-        interval: 0
+-        repeat: false
+-        onTriggered: {
+-            if (root.opened && root.anchor.window)
+-                root.anchor.updateAnchor();
+-        }
+-    }
+-
+-    anchor {
+-        window: root.anchorItem?.QsWindow?.window ?? null
+-        adjustment: PopupAdjustment.None
+-        edges: Edges.Top | Edges.Left
+-
+-        rect.x: {
+-            if (!root.anchorItem)
+-                return 0;
+-            const mapped = root.anchorItem.mapToItem(null, root.anchorItem.width / 2, 0);
+-            if (root.dockPosition === "left")
+-                return mapped.x + root.anchorItem.width + root.popupGap;
+-            if (root.dockPosition === "right")
+-                return mapped.x - root.popupWidth - root.popupGap;
+-            return mapped.x - root.popupWidth / 2;
++    readonly property var actionGroups: [[
++        {
++            id: "follow",
++            icon: "center_focus_strong",
++            text: Translation.tr("Follow active window"),
++            selected: Config.options?.dock?.livePreviewFollowActiveWindow ?? true
++        },
++        { id: "clear", icon: "clear", text: Translation.tr("Clear") }
++    ]]
++    readonly property var rowGroups: [root.rows.length === 0
++        ? [{ id: "none", icon: "apps", text: Translation.tr("No running applications"), enabled: false }]
++        : root.rows.map((row, index) => ({
++            id: "row:" + index,
++            iconSource: Quickshell.iconPath(TaskbarApps.getCachedIcon(row.appId), "image-missing"),
++            text: row.appName,
++            subtitle: row.title,
++            selected: row.toplevel?.activated ?? false
++        }))]
++
++    function choose(actionId: string): void {
++        if (actionId === "follow") {
++            DockLivePreviewService.followActive();
++        } else if (actionId === "clear") {
++            DockLivePreviewService.clearSelection();
++        } else if (actionId.startsWith("row:")) {
++            const row = root.rows[Number(actionId.slice(4))];
++            if (row?.toplevel)
++                DockLivePreviewService.selectWindow(row.toplevel);
++            else if (row)
++                DockLivePreviewService.selectApp(row.appId);
+         }
+-
+-        rect.y: {
+-            if (!root.anchorItem)
+-                return 0;
+-            const mappedTop = root.anchorItem.mapToItem(null, 0, 0);
+-            const mappedBottom = root.anchorItem.mapToItem(null, 0, root.anchorItem.height);
+-            if (root.dockPosition === "top")
+-                return mappedBottom.y + root.popupGap;
+-            if (root.dockPosition === "bottom")
+-                return mappedTop.y - root.implicitHeight - root.popupGap;
+-            return (mappedTop.y + mappedBottom.y) / 2 - root.implicitHeight / 2;
+-        }
+-    }
+-
+-    Connections {
+-        target: root.anchorItem
+-        function onXChanged() { root.requestAnchorUpdate(); }
+-        function onYChanged() { root.requestAnchorUpdate(); }
+-        function onWidthChanged() { root.requestAnchorUpdate(); }
+-        function onHeightChanged() { root.requestAnchorUpdate(); }
+-        function onScaleChanged() { root.requestAnchorUpdate(); }
++        root.close();
+     }
+ 
+-    Rectangle {
+-        id: pickerSurface
+-        implicitWidth: root.popupWidth
+-        readonly property real popupPadding: Appearance.sizes.elevationMargin
+-        implicitHeight: pickerColumn.implicitHeight + pickerSurface.popupPadding * 2
+-        radius: Appearance.rounding.normal
+-        color: Appearance.colors.colLayer1
+-
+-        ColumnLayout {
+-            id: pickerColumn
+-            anchors.fill: parent
+-            anchors.margins: pickerSurface.popupPadding
+-            spacing: Appearance.sizes.elevationMargin / 2
+-
+-            RowLayout {
+-                Layout.fillWidth: true
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: Translation.tr("Live Preview")
+-                    color: Appearance.colors.colOnLayer1
+-                    font.pixelSize: Appearance.font.pixelSize.large
+-                    font.weight: Font.DemiBold
+-                }
+-
+-                RippleButton {
+-                    width: root.rowHeight * 0.72
+-                    height: width
+-                    buttonRadius: Appearance.rounding.full
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Appearance.colors.colLayer1Hover
+-                    colRipple: Appearance.colors.colLayer1Active
+-                    contentItem: MaterialSymbol {
+-                        anchors.centerIn: parent
+-                        text: "close"
+-                        iconSize: Appearance.font.pixelSize.small
+-                        color: Appearance.colors.colOnLayer1
+-                    }
+-                    onClicked: root.close()
+-                }
+-            }
+-
+-            RowLayout {
+-                Layout.fillWidth: true
+-                spacing: Appearance.sizes.elevationMargin / 2
+-
+-                RippleButton {
+-                    Layout.fillWidth: true
+-                    implicitHeight: root.rowHeight * 0.78
+-                    buttonRadius: Appearance.rounding.small
+-                    toggled: Config.options?.dock?.livePreviewFollowActiveWindow ?? true
+-                    buttonText: Translation.tr("Follow active window")
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Appearance.colors.colLayer1Hover
+-                    colRipple: Appearance.colors.colLayer1Active
+-                    onClicked: {
+-                        DockLivePreviewService.followActive();
+-                        root.close();
+-                    }
+-                }
+-
+-                RippleButton {
+-                    Layout.fillWidth: true
+-                    implicitHeight: root.rowHeight * 0.78
+-                    buttonRadius: Appearance.rounding.small
+-                    buttonText: Translation.tr("Clear")
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Appearance.colors.colLayer1Hover
+-                    colRipple: Appearance.colors.colLayer1Active
+-                    onClicked: {
+-                        DockLivePreviewService.clearSelection();
+-                        root.close();
+-                    }
+-                }
++    contentComponent: Component {
++        Item {
++            implicitHeight: actions.implicitHeight + actions.groupSpacing + windowList.height
++
++            DockMenuGroups {
++                id: actions
++                width: parent.width
++                groups: root.actionGroups
++                popup: true
++                hostRadius: root.cardRadius
++                hostPadding: root.cardPadding
++                onTriggered: actionId => root.choose(actionId)
+             }
+ 
+-            ListView {
+-                id: rowList
+-                Layout.fillWidth: true
+-                Layout.preferredHeight: Math.min(root.rowHeight * 5, contentHeight)
+-                implicitHeight: Math.min(root.rowHeight * 5, contentHeight)
++            StyledFlickable {
++                id: windowList
++                y: actions.implicitHeight + actions.groupSpacing
++                width: parent.width
++                height: Math.min(windowRows.implicitHeight, windowRows.rowHeight * 7.5 + windowRows.rowSpacing * 7)
++                contentHeight: windowRows.implicitHeight
+                 clip: true
+-                model: root.rows
+-                spacing: Appearance.sizes.elevationMargin / 4
+-
+-                delegate: RippleButton {
+-                    required property var modelData
+-                    width: rowList.width
+-                    height: root.rowHeight
+-                    buttonRadius: Appearance.rounding.small
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Appearance.colors.colLayer1Hover
+-                    colRipple: Appearance.colors.colLayer1Active
+-                    onClicked: root.chooseRow(modelData)
+ 
+-                    contentItem: RowLayout {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Appearance.sizes.elevationMargin / 2
+-                        anchors.rightMargin: Appearance.sizes.elevationMargin / 2
+-                        spacing: Appearance.sizes.elevationMargin / 2
+-
+-                        DockIcon {
+-                            Layout.preferredWidth: root.rowHeight * 0.56
+-                            Layout.preferredHeight: Layout.preferredWidth
+-                            appId: modelData.appId
+-                            desktopEntry: TaskbarApps.getCachedDesktopEntry(modelData.appId)
+-                            isRunning: modelData.toplevel !== null
+-                        }
+-
+-                        ColumnLayout {
+-                            Layout.fillWidth: true
+-                            spacing: 0
+-
+-                            StyledText {
+-                                Layout.fillWidth: true
+-                                text: modelData.appName
+-                                color: Appearance.colors.colOnLayer1
+-                                font.pixelSize: Appearance.font.pixelSize.small
+-                                elide: Text.ElideRight
+-                            }
+-
+-                            StyledText {
+-                                Layout.fillWidth: true
+-                                text: modelData.title
+-                                color: Appearance.colors.colOnLayer2
+-                                font.pixelSize: Appearance.font.pixelSize.smaller
+-                                elide: Text.ElideRight
+-                            }
+-                        }
+-
+-                        MaterialSymbol {
+-                            visible: modelData.toplevel?.activated ?? false
+-                            text: "check"
+-                            iconSize: Appearance.font.pixelSize.small
+-                            color: Appearance.colors.colPrimary
+-                        }
+-                    }
++                DockMenuGroups {
++                    id: windowRows
++                    width: windowList.width
++                    groups: root.rowGroups
++                    popup: true
++                    hostRadius: root.cardRadius
++                    hostPadding: root.cardPadding
++                    onTriggered: actionId => root.choose(actionId)
+                 }
+-
+-                TouchpadScrollHandler {
+-                    flickable: rowList
+-                }
+-            }
+-
+-            StyledText {
+-                visible: rowList.count === 0
+-                Layout.fillWidth: true
+-                text: Translation.tr("No running applications")
+-                color: Appearance.colors.colOnLayer2
+-                font.pixelSize: Appearance.font.pixelSize.small
+-                horizontalAlignment: Text.AlignHCenter
+             }
+         }
+     }

@@ -1,0 +1,344 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:16:55 +0530
+Subject: [PATCH] design: the sidebar image menus take the desktop menu's look
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- wallpaper and booru ⋮ menus are ContextMenuCards with icons, kept in the tile and scrolling past it
+- loaded only while shown or leaving, so no tile carries a closed card's shadow
+- the download command passes its values as arguments, not spliced into the shell text
+---
+ .../ii/sidebarPolicies/anime/BooruImage.qml   | 105 +++++------
+ .../wallpaperBrowser/WallpaperImage.qml       | 164 +++++++-----------
+ 2 files changed, 99 insertions(+), 170 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
+index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd00e1121d1 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
+@@ -3,6 +3,7 @@ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.utils
+ import qs.modules.common.widgets
++import qs.modules.ii.contextMenu
+ import QtQml
+ import QtQuick
+ import QtQuick.Controls
+@@ -26,6 +27,9 @@ Button {
+     property real imageRadius: Appearance.rounding.small
+ 
+     property bool showActions: false
++    // True until the card has played its exit.
++    property bool menuShown: false
++    onShowActionsChanged: { if (showActions) menuShown = true; }
+     ImageDownloaderProcess {
+         id: imageDownloader
+         running: root.manualDownload
+@@ -104,79 +108,48 @@ Button {
+             }
+         }
+ 
++        // The desktop menu's look; kept in the tile, so past its height the rows scroll.
+         Loader {
+             id: contextMenuLoader
+-            active: root.showActions
++            active: root.showActions || root.menuShown
+             anchors.top: menuButton.bottom
+             anchors.right: parent.right
+             anchors.margins: 8
+ 
+-            sourceComponent: Item {
+-                width: contextMenu.width
+-                height: contextMenu.height
+-
+-                StyledRectangularShadow {
+-                    target: contextMenu
+-                }
+-                Rectangle {
+-                    id: contextMenu
+-                    anchors.centerIn: parent
+-                    opacity: root.showActions ? 1 : 0
+-                    visible: opacity > 0
+-                    radius: Appearance.rounding.small
+-                    color: Appearance.m3colors.m3surfaceContainer
+-                    implicitHeight: contextMenuColumnLayout.implicitHeight + radius * 2
+-                    implicitWidth: contextMenuColumnLayout.implicitWidth
+-
+-                    Behavior on opacity {
+-                        NumberAnimation {
+-                            duration: Appearance.animation.elementMoveFast.duration
+-                            easing.type: Appearance.animation.elementMoveFast.type
+-                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                        }
++            sourceComponent: ContextMenuCard {
++                open: root.showActions
++                transformOrigin: Item.TopRight
++                menuWidth: Math.min(320, Math.max(200, root.width - 16))
++                maxHeight: root.height - (menuButton.y + menuButton.height) - 16
++                rows: [
++                    { id: "file", symbol: "open_in_new", title: Translation.tr("Open file link") },
++                    { id: "source", symbol: "link", title: Translation.tr("Go to source (%1)").arg(StringUtils.getDomain(root.imageData.source)),
++                        visible: !!(root.imageData.source && root.imageData.source.length > 0) },
++                    { separator: true },
++                    { id: "download", symbol: "download", title: Translation.tr("Download") }
++                ]
++                onClosed: root.menuShown = false
++                onActivated: entry => {
++                    root.showActions = false;
++                    switch (entry.id) {
++                    case "file":
++                        Hyprland.dispatch("hl.config({cursor = {no_warps = true}})")
++                        Qt.openUrlExternally(root.imageData.file_url)
++                        Hyprland.dispatch("hl.config({cursor = {no_warps = false}})")
++                        break;
++                    case "source":
++                        Hyprland.dispatch("hl.config({cursor = {no_warps = true}})")
++                        Qt.openUrlExternally(root.imageData.source)
++                        Hyprland.dispatch("hl.config({cursor = {no_warps = false}})")
++                        break;
++                    case "download": {
++                        const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;
++                        Quickshell.execDetached(["bash", "-c",
++                            'mkdir -p "$1" && curl "$2" -o "$1/$3" && notify-send "$4" "$5/$3" -a Shell',
++                            "bash", targetPath, root.imageData.file_url, root.fileName,
++                            Translation.tr("Download complete"), root.downloadPath])
++                        break;
+                     }
+-
+-                    ColumnLayout {
+-                        id: contextMenuColumnLayout
+-                        anchors.centerIn: parent
+-                        spacing: 0
+-
+-                        MenuButton {
+-                            id: openFileLinkButton
+-                            Layout.fillWidth: true
+-                            buttonText: Translation.tr("Open file link")
+-                            onClicked: {
+-                                root.showActions = false
+-                                Hyprland.dispatch("hl.config({cursor = {no_warps = true}})")
+-                                Qt.openUrlExternally(root.imageData.file_url)
+-                                Hyprland.dispatch("hl.config({cursor = {no_warps = false}})")
+-                            }
+-                        }
+-                        MenuButton {
+-                            id: sourceButton
+-                            visible: root.imageData.source && root.imageData.source.length > 0
+-                            Layout.fillWidth: true
+-                            buttonText: Translation.tr("Go to source (%1)").arg(StringUtils.getDomain(root.imageData.source))
+-                            enabled: root.imageData.source && root.imageData.source.length > 0
+-                            onClicked: {
+-                                root.showActions = false
+-                                Hyprland.dispatch("hl.config({cursor = {no_warps = true}})")
+-                                Qt.openUrlExternally(root.imageData.source)
+-                                Hyprland.dispatch("hl.config({cursor = {no_warps = false}})")
+-                            }
+-                        }
+-                        MenuButton {
+-                            id: downloadButton
+-                            Layout.fillWidth: true
+-                            buttonText: Translation.tr("Download")
+-                            onClicked: {
+-                                root.showActions = false;
+-                                const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;
+-                                Quickshell.execDetached(["bash", "-c", 
+-                                    `mkdir -p '${targetPath}' && curl '${root.imageData.file_url}' -o '${targetPath}/${root.fileName}' && notify-send '${Translation.tr("Download complete")}' '${root.downloadPath}/${root.fileName}' -a 'Shell'`
+-                                ])
+-                            }
+-                        }
+                     }
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
+index 7e146cf048b5cabb8583703ae536edaa5fe72c2b..6960f1a9aa136e887f728a9ccdf37940b3aedad9 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
+@@ -2,7 +2,8 @@ import qs.services
+ import qs.modules.common  
+ import qs.modules.common.functions  
+ import qs.modules.common.utils  
+-import qs.modules.common.widgets  
++import qs.modules.common.widgets
++import qs.modules.ii.contextMenu  
+ import QtQml  
+ import QtQuick  
+ import QtQuick.Controls  
+@@ -23,6 +24,9 @@ Button {
+     property real imageRadius: Appearance.rounding.small  
+   
+     property bool showActions: false  
++    // True until the card has played its exit.
++    property bool menuShown: false
++    onShowActionsChanged: { if (showActions) menuShown = true; }
+       
+     padding: 0  
+     implicitWidth: root.rowHeight * modelData.aspect_ratio  
+@@ -83,110 +87,62 @@ Button {
+             }  
+         }  
+   
+-        Loader {  
+-            id: contextMenuLoader  
+-            active: root.showActions  
+-            anchors.top: menuButton.bottom  
+-            anchors.right: parent.right  
+-            anchors.margins: 8  
+-  
+-            sourceComponent: Item {  
+-                width: contextMenu.width  
+-                height: contextMenu.height  
+-  
+-                StyledRectangularShadow {  
+-                    target: contextMenu  
+-                }  
+-                Rectangle {  
+-                    id: contextMenu  
+-                    anchors.centerIn: parent  
+-                    opacity: root.showActions ? 1 : 0  
+-                    visible: opacity > 0  
+-                    radius: Appearance.rounding.small  
+-                    color: Appearance.m3colors.m3surfaceContainer  
+-                    implicitWidth: 200 
+-                    implicitHeight: 125
+-                    clip: true
+-  
+-                    Behavior on opacity {  
+-                        NumberAnimation {  
+-                            duration: Appearance.animation.elementMoveFast.duration  
+-                            easing.type: Appearance.animation.elementMoveFast.type  
+-                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve  
+-                        }  
+-                    }  
++        // The desktop menu's look; kept in the tile, so past its height the rows scroll.
++        Loader {
++            id: contextMenuLoader
++            active: root.showActions || root.menuShown
++            anchors.top: menuButton.bottom
++            anchors.right: parent.right
++            anchors.margins: 8
+ 
+-                    StyledFlickable {
+-                        anchors.fill: parent
+-                        contentWidth: width
+-                        contentHeight: contextMenuColumnLayout.implicitHeight
+-
+-                        ColumnLayout {  
+-                            id: contextMenuColumnLayout  
+-                            anchors.fill: parent  
+-                            spacing: 0  
+-    
+-                            MenuButton {  
+-                                id: moreImageButton  
+-                                Layout.fillWidth: true  
+-                                buttonText: Translation.tr("More like this picture")  
+-                                onClicked: {  
+-                                    root.showActions = false  
+-                                    WallpaperBrowser.moreLikeThisPicture(root.imageData.id) 
+-                                }  
+-                            }
+-                            MenuButton {  
+-                                id: openFileLinkButton  
+-                                Layout.fillWidth: true  
+-                                buttonText: Translation.tr("Open file link")  
+-                                onClicked: {  
+-                                    root.showActions = false  
+-                                    Hyprland.dispatch("keyword cursor:no_warps true")  
+-                                    Qt.openUrlExternally(root.imageData.file_url)  
+-                                    Hyprland.dispatch("keyword cursor:no_warps false")  
+-                                }  
+-                            }
+-                            MenuButton {  
+-                                id: sourceButton  
+-                                visible: root.imageData.source && root.imageData.source.length > 0  
+-                                Layout.fillWidth: true  
+-                                buttonText: Translation.tr("Go to source (%1)").arg(StringUtils.getDomain(root.imageData.source))  
+-                                enabled: root.imageData.source && root.imageData.source.length > 0  
+-                                onClicked: {  
+-                                    root.showActions = false  
+-                                    Hyprland.dispatch("keyword cursor:no_warps true")  
+-                                    Qt.openUrlExternally(root.imageData.source)  
+-                                    Hyprland.dispatch("keyword cursor:no_warps false")  
+-                                }  
+-                            }  
+-                            MenuButton {  
+-                                id: downloadButton  
+-                                Layout.fillWidth: true  
+-                                buttonText: Translation.tr("Download")  
+-                                onClicked: {  
+-                                    root.showActions = false;  
+-                                    const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;  
+-                                    Quickshell.execDetached(["bash", "-c",   
+-                                        `mkdir -p '${targetPath}' && curl '${root.imageData.file_url}' -o '${targetPath}/${root.fileName}' && notify-send '${Translation.tr("Download complete")}' '${root.downloadPath}/${root.fileName}' -a 'Shell'`  
+-                                    ])  
+-                                }  
+-                            }  
+-                            MenuButton {  
+-                                id: setWallpaperButton  
+-                                Layout.fillWidth: true  
+-                                buttonText: Translation.tr("Set as wallpaper")  
+-                                onClicked: {  
+-                                    root.showActions = false;  
+-                                    Wallpapers.select(root.imageData.file_url);
+-                                    if (root.imageData.color != "") {
+-                                        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch", "--color", root.imageData.color]);  
+-                                    }
+-                                }  
+-                            }  
+-                        }  
++            sourceComponent: ContextMenuCard {
++                open: root.showActions
++                transformOrigin: Item.TopRight
++                menuWidth: Math.min(320, Math.max(200, root.width - 16))
++                maxHeight: root.height - (menuButton.y + menuButton.height) - 16
++                rows: [
++                    { id: "more", symbol: "image_search", title: Translation.tr("More like this picture") },
++                    { id: "file", symbol: "open_in_new", title: Translation.tr("Open file link") },
++                    { id: "source", symbol: "link", title: Translation.tr("Go to source (%1)").arg(StringUtils.getDomain(root.imageData.source)),
++                        visible: !!(root.imageData.source && root.imageData.source.length > 0) },
++                    { separator: true },
++                    { id: "download", symbol: "download", title: Translation.tr("Download") },
++                    { id: "wallpaper", symbol: "wallpaper", title: Translation.tr("Set as wallpaper") }
++                ]
++                onClosed: root.menuShown = false
++                onActivated: entry => {
++                    root.showActions = false;
++                    switch (entry.id) {
++                    case "more":
++                        WallpaperBrowser.moreLikeThisPicture(root.imageData.id)
++                        break;
++                    case "file":
++                        Hyprland.dispatch("keyword cursor:no_warps true")
++                        Qt.openUrlExternally(root.imageData.file_url)
++                        Hyprland.dispatch("keyword cursor:no_warps false")
++                        break;
++                    case "source":
++                        Hyprland.dispatch("keyword cursor:no_warps true")
++                        Qt.openUrlExternally(root.imageData.source)
++                        Hyprland.dispatch("keyword cursor:no_warps false")
++                        break;
++                    case "download": {
++                        const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;
++                        Quickshell.execDetached(["bash", "-c",
++                            'mkdir -p "$1" && curl "$2" -o "$1/$3" && notify-send "$4" "$5/$3" -a Shell',
++                            "bash", targetPath, root.imageData.file_url, root.fileName,
++                            Translation.tr("Download complete"), root.downloadPath])
++                        break;
+                     }
+-                }  
+-            }  
+-        }  
++                    case "wallpaper":
++                        Wallpapers.select(root.imageData.file_url);
++                        if (root.imageData.color != "") {
++                            Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch", "--color", root.imageData.color]);
++                        }
++                        break;
++                    }
++                }
++            }
++        }
+     }  
+ }
+\ No newline at end of file

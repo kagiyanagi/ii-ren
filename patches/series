@@ -121,3 +121,7 @@ features/a-copy-card-slides-in-when-text-is-copied-as-legacy-s-androi.patch
 features/scan-a-qr-code-from-search-or-the-region-selector-as-legacy.patch
 features/a-power-saving-switch-in-the-wi-fi-dialog-as-legacy-s.patch
 features/keep-awake-until-a-chosen-app-closes-as-legacy-s.patch
+design/the-live-preview-picker-takes-the-desktop-menu-s-look.patch
+design/the-lock-screen-s-field-menu-takes-the-desktop-menu-s-look.patch
+design/the-notes-menu-takes-the-desktop-menu-s-look.patch
+design/the-sidebar-image-menus-take-the-desktop-menu-s-look.patch

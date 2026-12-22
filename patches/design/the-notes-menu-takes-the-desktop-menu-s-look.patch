@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:16:55 +0530
+Subject: [PATCH] design: the notes menu takes the desktop menu's look
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- the ⋮ menu and Remind me are ContextMenuCards popping out of the corner under the button
+- the menus open on `open`, not `visible`, so their exit plays
+---
+ .../ii/modules/ii/notes/NotesDetail.qml       |  36 +++--
+ .../ii/modules/ii/notes/NotesNoteMenu.qml     | 130 +++---------------
+ 2 files changed, 34 insertions(+), 132 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
+index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c586bd42fc 100644
+--- a/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
++++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
+@@ -86,8 +86,8 @@ Item {
+         root.aiRequestNoteId = root.noteId;
+         editor.clearTextFocus();
+         paperPicker.visible = false;
+-        noteMenu.visible = false;
+-        reminderMenu.visible = false;
++        noteMenu.open = false;
++        reminderMenu.open = false;
+         lockSheet.visible = false;
+         aiPromptBar.text = "";
+         Qt.callLater(() => {
+@@ -225,10 +225,10 @@ Item {
+             exportSheet.visible = false;
+             return true;
+         }
+-        if (paperPicker.visible || noteMenu.visible || reminderMenu.visible || lockSheet.visible) {
++        if (paperPicker.visible || noteMenu.open || reminderMenu.open || lockSheet.visible) {
+             paperPicker.visible = false;
+-            noteMenu.visible = false;
+-            reminderMenu.visible = false;
++            noteMenu.open = false;
++            reminderMenu.open = false;
+             lockSheet.visible = false;
+             return true;
+         }
+@@ -500,11 +500,11 @@ Item {
+         // same inset the popups themselves hang from.
+         anchors.topMargin: 68
+         z: 9
+-        visible: paperPicker.visible || noteMenu.visible || reminderMenu.visible || lockSheet.visible
++        visible: paperPicker.visible || noteMenu.open || reminderMenu.open || lockSheet.visible
+         onClicked: {
+             paperPicker.visible = false;
+-            noteMenu.visible = false;
+-            reminderMenu.visible = false;
++            noteMenu.open = false;
++            reminderMenu.open = false;
+             lockSheet.visible = false;
+         }
+     }
+@@ -516,7 +516,6 @@ Item {
+         anchors.rightMargin: NotesMetrics.panePadding
+         anchors.topMargin: 68
+         z: 14
+-        visible: false
+ 
+         items: [
+             { id: "outline", symbol: "format_list_bulleted", label: Translation.tr("Table of contents") },
+@@ -540,7 +539,7 @@ Item {
+         ]
+ 
+         onPicked: id => {
+-            noteMenu.visible = false;
++            noteMenu.open = false;
+             if (id === "outline")
+                 root.outlineRequested();
+             else if (id === "history")
+@@ -548,7 +547,7 @@ Item {
+             else if (id === "focus")
+                 root.focusModeToggled();
+             else if (id === "reminder")
+-                reminderMenu.visible = true;
++                reminderMenu.open = true;
+             else if (id === "lock")
+                 lockSheet.visible = true;
+             else if (id === "export")
+@@ -565,7 +564,6 @@ Item {
+         anchors.rightMargin: NotesMetrics.panePadding
+         anchors.topMargin: 68
+         z: 15
+-        visible: false
+         title: Translation.tr("Remind me")
+ 
+         readonly property var evening: {
+@@ -596,7 +594,7 @@ Item {
+         }
+ 
+         onPicked: id => {
+-            reminderMenu.visible = false;
++            reminderMenu.open = false;
+             if (id === "hour") {
+                 root.setReminder(Date.now() + 3600000);
+             } else if (id === "evening") {
+@@ -752,7 +750,7 @@ Item {
+                 toggled: paperPicker.visible
+                 colBackgroundToggled: Appearance.colors.colSecondaryContainer
+                 onTriggered: {
+-                    noteMenu.visible = false;
++                    noteMenu.open = false;
+                     paperPicker.visible = !paperPicker.visible;
+                 }
+             }
+@@ -772,13 +770,13 @@ Item {
+                 tooltipText: Translation.tr("Everything else")
+                 colIcon: Appearance.colors.colOnLayer1
+                 visible: !root.trash && !root.aiPromptOpen
+-                toggled: noteMenu.visible
++                toggled: noteMenu.open
+                 colBackgroundToggled: Appearance.colors.colSecondaryContainer
+                 onTriggered: {
+                     paperPicker.visible = false;
+-                    reminderMenu.visible = false;
++                    reminderMenu.open = false;
+                     lockSheet.visible = false;
+-                    noteMenu.visible = !noteMenu.visible;
++                    noteMenu.open = !noteMenu.open;
+                 }
+             }
+ 
+@@ -856,8 +854,8 @@ Item {
+                 opacity: root.reminderDone ? 0.6 : 1
+ 
+                 onClicked: {
+-                    noteMenu.visible = false;
+-                    reminderMenu.visible = !reminderMenu.visible;
++                    noteMenu.open = false;
++                    reminderMenu.open = !reminderMenu.open;
+                 }
+ 
+                 StyledToolTip {
+diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
+index 512d0cc8e701f43697786275cd0bad174883e844..08b9fe59619fc6533a13e739372650cad68d8326 100644
+--- a/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
+@@ -1,25 +1,18 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import QtQuick.Layouts
+ 
+-import qs.modules.common
+-import qs.modules.common.widgets
++import qs.modules.ii.contextMenu
+ 
+ /**
+  * Everything the note can do that does not deserve a permanent button.
+  *
+- * The header had eleven icon buttons in a row: outline, history, reminder, lock, focus,
+- * page, pin, star, export, delete, and restore. Eleven of anything is not a toolbar, it is
+- * a wall — 484 pixels of identical grey circles, in front of which nobody finds the third
+- * one, and on a narrow pane they left the title with no room to be a title.
+- *
+- * So four stay outside, chosen by how often a hand reaches for them, and the rest live
+- * here behind one. Written as rows rather than a `Menu`, like the page picker beside it:
+- * an item inside the pane cannot be clipped by a window that does not know about it, and
+- * it keeps the app's own surface and shape.
++ * Four stay in the header, chosen by how often a hand reaches for them, and the rest
++ * live here behind one. An item inside the pane, not a window, so it cannot be clipped
++ * by one that does not know about it; in the desktop menu's look (ContextMenuCard),
++ * popping out of the corner under the ⋮ button. The host sets `open`.
+  */
+-Rectangle {
++ContextMenuCard {
+     id: root
+ 
+     /**
+@@ -28,106 +21,17 @@ Rectangle {
+      */
+     property var items: []
+ 
+-    /// Names the set when it is not obvious from the items — "Remind me", say. Takes no
+-    /// room while empty.
+-    property string title: ""
+-
+     signal picked(string id)
+ 
+-    implicitWidth: 260
+-    implicitHeight: layout.implicitHeight + 12
+-    radius: Appearance.rounding.large
+-    color: Appearance.m3colors.m3surfaceContainerHighest
+-
+-    StyledRectangularShadow {
+-        target: root
+-    }
+-
+-    ColumnLayout {
+-        id: layout
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.top: parent.top
+-        anchors.margins: 6
+-        spacing: 2
+-
+-        StyledText {
+-            Layout.fillWidth: true
+-            Layout.leftMargin: 14
+-            Layout.topMargin: 6
+-            Layout.bottomMargin: 2
+-            text: root.title
+-            visible: root.title.length > 0
+-            font.pixelSize: Appearance.font.pixelSize.smaller
+-            font.weight: Font.DemiBold
+-            color: Appearance.colors.colSubtext
+-        }
+-
+-        Repeater {
+-            model: root.items
+-
+-            delegate: Item {
+-                id: entry
+-                required property var modelData
+-
+-                readonly property bool isSeparator: String(entry.modelData.id ?? "").length === 0
+-
+-                Layout.fillWidth: true
+-                implicitHeight: entry.isSeparator ? 8 : 44
+-
+-                RippleButton {
+-                    id: button
+-                    anchors.fill: parent
+-                    visible: !entry.isSeparator
+-                    buttonRadius: NotesMetrics.pillRadius(entry.implicitHeight)
+-                    colBackground: "transparent"
+-                    colBackgroundHover: entry.modelData.tone === "error"
+-                        ? Appearance.colors.colErrorContainer
+-                        : Appearance.colors.colLayer2Hover
+-                    colBackgroundActive: entry.modelData.tone === "error"
+-                        ? Appearance.colors.colErrorContainer
+-                        : Appearance.colors.colLayer2Active
+-
+-                    onClicked: root.picked(String(entry.modelData.id))
+-
+-                    contentItem: RowLayout {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: 14
+-                        anchors.rightMargin: 14
+-                        spacing: 12
+-
+-                        MaterialSymbol {
+-                            Layout.alignment: Qt.AlignVCenter
+-                            text: entry.modelData.symbol ?? ""
+-                            iconSize: 20
+-                            color: entry.modelData.tone === "error"
+-                                ? Appearance.m3colors.m3error
+-                                : Appearance.colors.colOnLayer1
+-                        }
+-
+-                        StyledText {
+-                            Layout.fillWidth: true
+-                            Layout.alignment: Qt.AlignVCenter
+-                            text: entry.modelData.label ?? ""
+-                            font.pixelSize: Appearance.font.pixelSize.small
+-                            color: entry.modelData.tone === "error"
+-                                ? Appearance.m3colors.m3error
+-                                : Appearance.colors.colOnLayer1
+-                            elide: Text.ElideRight
+-                        }
+-
+-                        /// A word about the state, where a checkmark would be too coy: the
+-                        /// date a reminder is set for, or that a note is locked.
+-                        StyledText {
+-                            Layout.alignment: Qt.AlignVCenter
+-                            text: entry.modelData.hint ?? ""
+-                            visible: String(entry.modelData.hint ?? "").length > 0
+-                            font.pixelSize: Appearance.font.pixelSize.smaller
+-                            color: Appearance.colors.colPrimary
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-    }
++    transformOrigin: Item.TopRight
++    rows: root.items.map(item => String(item.id ?? "").length === 0
++        ? { separator: true }
++        : {
++            id: String(item.id),
++            symbol: item.symbol ?? "",
++            title: item.label ?? "",
++            valueText: item.hint ?? "",
++            destructive: item.tone === "error"
++        })
++    onActivated: entry => root.picked(String(entry.id ?? ""))
+ }
