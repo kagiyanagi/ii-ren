@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 16:50:02 +0530
+Subject: [PATCH] design: the video editor and its saved card are redrawn and
+ fit any window
+
+- Card: a screenshot-preview sibling, thumbnail and length, a toolbar pill
+- Editor: video, transport and filmstrip, with one Trim/Crop/Export pane
+  beside them from 1000px and under them below, icon tabs under 600px
+- Crop in fractions of the frame, with ratios that hold through a turn
+- Saving runs in a dialog over the edit; p3's compress_video.py, unchanged
+---
+ .../quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml    | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index 8fa848ccdfe91a6133aabf81d6a2f0194384c5d2..65217b931f5780d78f495e10019f1f6860f2e1e3 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -318,11 +318,11 @@ Scope {
+     }
+     PanelUrlLoader {
+         extraCondition: GlobalStates.videoEditorPopupOpen
+-        panelUrl: Qt.resolvedUrl("../modules/ii/videoEditor/VideoEditorPopup.qml")
++        panelUrl: Qt.resolvedUrl("../modules/ii/recordingEditor/RecordingSavedPopup.qml")
+     }
+     PanelUrlLoader {
+         extraCondition: GlobalStates.videoEditorOpen
+-        panelUrl: Qt.resolvedUrl("../modules/ii/videoEditor/VideoEditor.qml")
++        panelUrl: Qt.resolvedUrl("../modules/ii/recordingEditor/RecordingEditor.qml")
+     }
+     PanelUrlLoader {
+         panelUrl: Qt.resolvedUrl("../modules/ii/scratchpadOverlay/ScratchpadOverlay.qml")
