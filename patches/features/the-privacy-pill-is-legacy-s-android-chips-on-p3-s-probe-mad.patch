@@ -8,13 +8,15 @@ Subject: [PATCH] features: the privacy pill is legacy's Android chips, on p3's
 - Popup: one SectionCard per sensor, each app with its PID; no divider
 - Probe: sink-monitor captures aren't the mic; video is camera or screen by its source
 - Probe: GeoClue is asked only while running; clients named; the shell alone doesn't count
+- Privacy finds the pill in the bar: a list<var> layout is not an Array, so it never ran
 ---
  .../ii/modules/common/Appearance.qml          |   8 +
  .../ii/bar/popups/privacy/PrivacyPopup.qml    | 267 +++++-------------
  .../ii/bar/widgets/privacy/PrivacyPill.qml    | 212 +++++++++-----
  .../quickshell/ii/scripts/privacy_probe.py    |  89 ++++--
  .../ii/scripts/tests/test_privacy_probe.py    |  59 +++-
- 5 files changed, 333 insertions(+), 302 deletions(-)
+ .../quickshell/ii/services/Privacy.qml        |   4 +-
+ 6 files changed, 336 insertions(+), 303 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
 index 8a8e2d4113b5f1e941dd4bb077801ad43573ddb8..5a9095b8c83ce3259dd65e3a9bd2e9122af7a65f 100755
@@ -873,3 +875,18 @@ index 9424bae5867e175be92f615af249cca6fd7c8cda..08b8ae0b244ce77c305c9f61316705c7
  
      def test_pill_supports_the_vertical_bar(self):
          widget = (REPO_ROOT / "modules/ii/bar/widgets/privacy/PrivacyPill.qml").read_text()
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 3e009efd00a54fbeb39148a220bc7c6297792352..6c756d87c503479ca1753320f9f6f6f438fda615 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -41,7 +41,9 @@ Singleton {
+         const layouts = Config.options?.bar?.layouts;
+         if (!layouts)
+             return false;
+-        const inBucket = list => Array.isArray(list) && list.some(item => item && item.id === "privacy_pill" && item.visible !== false);
++        // The layouts are QML `list<var>`s, which Array.isArray calls false: that kept
++        // the probe off whenever the island's privacy widget was.
++        const inBucket = list => Array.from(list ?? []).some(item => item && item.id === "privacy_pill" && item.visible !== false);
+         return inBucket(layouts.left) || inBucket(layouts.center) || inBucket(layouts.right);
+     }
+ 
