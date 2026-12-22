@@ -16,7 +16,8 @@ Subject: [PATCH] features: the pin button's icon and shape are yours to pick,
  .../ii/modules/ii/dock/DockEditController.qml |  3 ++-
  .../widgets/DockOverviewButtonConfig.qml      | 19 +++++++++------
  .../configs/widgets/DockUtilitiesConfig.qml   |  2 ++
- 7 files changed, 44 insertions(+), 20 deletions(-)
+ .../modules/settings/configs/widgets/qmldir   |  1 +
+ 8 files changed, 45 insertions(+), 20 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
 index a20941b0377e9f0679e52e170456d6f2a8c70e47..428cd8baccdbf6b47d21b145ca3774d379bce487 100644
@@ -219,3 +220,15 @@ index 2621a15b0397fa581a6ba3adc3b1305db6cf8a91..837fafdc0c7cec28dc7173ee5e33a157
                  onToggled: value => Config.options.dock.showPinButton = value
              }
              DockWidgetCard {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
+index 4110d113b0551e0f582a24c44fe8ded3dfb772aa..39288d5a7cb47080995455e0456fe90c486d72a9 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
+@@ -6,6 +6,7 @@ CoreGoogleTasksConfig 1.0 CoreGoogleTasksConfig.qml
+ CoreTickTickConfig 1.0 CoreTickTickConfig.qml
+ DesktopPhotoWidgetConfig 1.0 DesktopPhotoWidgetConfig.qml
+ DesktopWidgetVisualOptions 1.0 DesktopWidgetVisualOptions.qml
++DockOverviewButtonConfig 1.0 DockOverviewButtonConfig.qml
+ ExpressiveColorModeSubsection 1.0 ExpressiveColorModeSubsection.qml
+ FingerprintEnrollOverlay 1.0 FingerprintEnrollOverlay.qml
+ FingerprintHandPicker 1.0 FingerprintHandPicker.qml

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 15:29:05 +0530
+Subject: [PATCH] design: the screenshot preview shows no countdown bar
+
+---
+ .../ScreenshotOverlayContent.qml              | 32 +------------------
+ 1 file changed, 1 insertion(+), 31 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
+index 04b0619b7280038d8e0c2eb274ec157c84b4bdc8..5101bc5c8935f55ecac07921b89747f437b5efaf 100644
+--- a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
+@@ -28,7 +28,7 @@ Item {
+     property real toolbarOffset: hiddenOffset
+     // Live finger/pointer drag of a swipe-to-dismiss, added on top.
+     property real swipeOffset: 0
+-    // Auto-dismiss clock, 1 → 0. Drawn as the bar along the preview's foot.
++    // Auto-dismiss clock, 1 → 0; freezes while hovered.
+     property real remaining: 1
+ 
+     // Outer layout dimensions
+@@ -342,36 +342,6 @@ Item {
+                 color: "white"
+                 opacity: 0
+             }
+-
+-            // Time left before the preview goes away; freezes while hovered.
+-            Rectangle {
+-                id: countdownTrack
+-                anchors {
+-                    left: parent.left
+-                    right: parent.right
+-                    bottom: parent.bottom
+-                    margins: 14
+-                }
+-                height: 4
+-                radius: height / 2
+-                color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.35)
+-                opacity: root.isHovered || root._closing ? 0 : 1
+-
+-                Behavior on opacity {
+-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-                }
+-
+-                Rectangle {
+-                    anchors {
+-                        left: parent.left
+-                        top: parent.top
+-                        bottom: parent.bottom
+-                    }
+-                    width: parent.width * root.remaining
+-                    radius: parent.radius
+-                    color: Appearance.colors.colPrimary
+-                }
+-            }
+         }
+ 
+         // Border frame overlay
