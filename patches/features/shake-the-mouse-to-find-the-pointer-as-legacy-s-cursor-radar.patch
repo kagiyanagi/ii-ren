@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:42:07 +0530
+Subject: [PATCH] features: shake the mouse to find the pointer, as legacy's
+ cursor radar
+
+- A Lua sampler inside Hyprland spots the shake (KWin's numbers) and a
+  ring closes in on the pointer while it lasts
+- interactions.shakeToFind.enable turns it off, from a switch in the
+  Hyprland Input tab's Cursor section
+---
+ dots/.config/quickshell/ii/modules/common/Config.qml  |  4 ++++
+ .../ii/modules/settings/configs/hyprland/InputTab.qml | 11 +++++++++++
+ .../ii/panelFamilies/IllogicalImpulseFamily.qml       |  6 ++++++
+ 3 files changed, 21 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 7e21c1123f5702bf81034e768406a7a6ac4513e5..64e9b03fe339b33728daa9b86467c9ceb77e87c4 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6338,6 +6338,10 @@ Singleton {
+                 property JsonObject deadPixelWorkaround: JsonObject { // Hyprland leaves out 1 pixel on the right for interactions
+                     property bool enable: false
+                 }
++                // Shake the mouse and a ring closes in on the pointer (modules/ii/cursorRadar).
++                property JsonObject shakeToFind: JsonObject {
++                    property bool enable: true
++                }
+                 property JsonObject touchGestures: JsonObject {
+                     property bool enable: true
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
+index 939dd2a518ec91db35f04e0047b6839510198a7a..0c4af394940b95de153c0bd4448ab9e60c1b371d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
+@@ -228,6 +228,17 @@ ContentPage {
+             decimals: 1
+         }
+ 
++        ConfigSwitch {
++            buttonIcon: "my_location"
++            text: Translation.tr("Shake to find")
++            checked: Config.options.interactions.shakeToFind.enable
++            onCheckedChanged: Config.options.interactions.shakeToFind.enable = checked
++
++            StyledToolTip {
++                text: Translation.tr("Shake the mouse and a ring closes in on the pointer")
++            }
++        }
++
+         HyprSwitch {
+             visible: tab.advanced
+             optionKey: "cursor:enable_hyprcursor"
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index d2f75970e8e28c4209e01fc3dbcf566a976dbc9d..e986cae81a3e4f7dd94e91027de58997515e79f3 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -38,6 +38,7 @@ import qs.modules.ii.verticalBar
+ import qs.modules.ii.wallpaperSelector
+ import qs.modules.ii.wrappedFrame
+ import qs.modules.ii.colorPickerPopup
++import qs.modules.ii.cursorRadar
+ import qs.modules.ii.videoEditor
+ import qs.modules.ii.localSendPopup
+ import qs.modules.ii.scratchpadOverlay
+@@ -258,6 +259,11 @@ Scope {
+     PanelUrlLoader {
+         panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
+     }
++    PanelUrlLoader {
++        // Shake the mouse and a ring closes in on the pointer.
++        extraCondition: Config.options.interactions.shakeToFind.enable
++        panelUrl: Qt.resolvedUrl("../modules/ii/cursorRadar/CursorRadar.qml")
++    }
+     PanelUrlLoader {
+         panelUrl: Qt.resolvedUrl("../modules/ii/colorPickerPopup/ColorPickerPopup.qml")
+     }
