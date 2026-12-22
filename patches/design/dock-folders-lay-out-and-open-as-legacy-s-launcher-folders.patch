@@ -1,0 +1,636 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:40:19 +0530
+Subject: [PATCH] design: dock folders lay out and open as legacy's launcher
+ folders
+
+- The folder icon is a circle with half-button icons in centred rows of
+  two: 2 apps sit level, the third of 3 centres under the pair
+- The open folder labels its apps in a square-ish grid and puts its name
+  underneath, typed into to rename it; p3's unfold and drag-out stay
+- Groups keep an optional name through every regroup
+---
+ .../quickshell/ii/modules/common/Config.qml   |   2 +-
+ .../ii/modules/ii/dock/DockAppGroupButton.qml |  30 +-
+ .../ii/modules/ii/dock/DockContent.qml        |  20 +-
+ .../ii/dock/widgets/DockGroupPopup.qml        | 428 +++++++++++-------
+ 4 files changed, 295 insertions(+), 185 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 66e0406273f494a59aac7f6aaa273977176905c0..7e21c1123f5702bf81034e768406a7a6ac4513e5 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6274,7 +6274,7 @@ Singleton {
+                 property list<string> pinnedApps: ["org.kde.dolphin", "kitty"]
+                 property list<string> ignoredAppRegexes: []
+                 property list<string> pinnedFiles: []
+-                // Each entry is { id: string, apps: list<string> } and is
++                // Each entry is { id: string, name: string, apps: list<string> } and is
+                 // rendered as one dock item while app groups are enabled.
+                 property list<var> appGroups: []
+                 // Order keys the user has dragged into place by hand. Smart
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppGroupButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppGroupButton.qml
+index cc05c943c184cc8113b25488f5fc83d347ddc121..b3a621d6a0dd57e7b4909146ef65ee167c3262f9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppGroupButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppGroupButton.qml
+@@ -32,8 +32,22 @@ DockButton {
+         : (root.buttonSize + root.dotMarginV * 2)
+     readonly property real magScale: root.dockMagnificationScale
+     readonly property string dockPos: root.dockContent?.dockPos ?? "bottom"
+-    readonly property real cellSize: root.buttonSize * 0.36
++    // Legacy's launcher folder: icons a half-button big, spilling past the circle.
++    readonly property real cellSize: Math.round(root.buttonSize * 0.52)
+     readonly property real gridGap: Math.max(2, Math.round(root.buttonSize * 0.04))
++    readonly property int shownCount: Math.min(4, (root.displayedApps ?? []).length)
++
++    // Rows of two, each centred, so 2 apps sit level and the third of 3
++    // centres under the pair instead of hanging off to the left.
++    function cellPos(index, count) {
++        const step = root.cellSize + root.gridGap;
++        const block = root.cellSize * 2 + root.gridGap;
++        const rows = Math.ceil(count / 2);
++        const row = Math.floor(index / 2);
++        const inRow = row === rows - 1 && count % 2 === 1 ? 1 : 2;
++        return Qt.point((block - (inRow * step - root.gridGap)) / 2 + (index % 2) * step,
++                        (block - (rows * step - root.gridGap)) / 2 + row * step);
++    }
+     readonly property bool groupExitRequested: root.dockContent?.isGroupExiting(root.groupId) ?? false
+     readonly property bool groupEntryRequested: root.dockContent?.isGroupEntryTransition(root.groupId) ?? false
+     readonly property int groupAnimationDuration: root.dockContent?.groupAnimationDuration ?? Appearance.animation.elementMoveFast.duration
+@@ -146,13 +160,13 @@ DockButton {
+ 
+     Rectangle {
+         id: groupSurface
+-        width: root.buttonSize * 0.92
+-        height: root.buttonSize * 0.92
++        width: Math.round(root.buttonSize * 0.88)
++        height: width
+         anchors.centerIn: parent
+-        radius: Appearance.rounding.small
++        radius: Appearance.rounding.full
+         color: root.groupHovered
+-            ? Appearance.colors.colLayer2Base
+-            : Appearance.colors.colLayer1Base
++            ? Appearance.colors.colSurfaceContainerHighestHover
++            : Appearance.colors.colSurfaceContainerHighest
+ 
+         Behavior on color {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+@@ -180,8 +194,8 @@ DockButton {
+                     readonly property bool leaving: entry?.leaving ?? false
+                     width: root.cellSize
+                     height: root.cellSize
+-                    x: (index % 2) * (root.cellSize + root.gridGap)
+-                    y: Math.floor(index / 2) * (root.cellSize + root.gridGap)
++                    x: root.cellPos(index, root.shownCount).x
++                    y: root.cellPos(index, root.shownCount).y
+                     opacity: memberMotion.progress
+                     scale: 0.72 + memberMotion.progress * 0.28
+                     transform: Translate { y: (1 - memberMotion.progress) * root.cellSize * 0.25 }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c2731557095b474 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -1747,6 +1747,7 @@ Item {
+         let anchorAppId = "";
+         const nextGroups = root.appGroups.map(group => ({
+             id: group.id,
++            name: group.name,
+             apps: Array.from(group.apps)
+         }));
+ 
+@@ -1807,7 +1808,7 @@ Item {
+             const currentId = String(rawGroup.id ?? "").trim();
+             const apps = Array.from(rawGroup.apps ?? []).map(value => String(value ?? "").trim()).filter(value => value !== "");
+             if (currentId !== targetId) {
+-                nextGroups.push({ id: currentId, apps: apps });
++                nextGroups.push({ id: currentId, name: String(rawGroup.name ?? ""), apps: apps });
+                 continue;
+             }
+ 
+@@ -1819,7 +1820,7 @@ Item {
+             // removed explicitly by its own right-click or when its last
+             // member is detached.
+             if (nextApps.length >= 1)
+-                nextGroups.push({ id: currentId, apps: nextApps });
++                nextGroups.push({ id: currentId, name: String(rawGroup.name ?? ""), apps: nextApps });
+         }
+ 
+         if (!removed)
+@@ -1849,6 +1850,7 @@ Item {
+             .filter(group => group && String(group.id ?? "").trim() !== targetId)
+             .map(group => ({
+                 id: String(group.id ?? "").trim(),
++                name: String(group.name ?? ""),
+                 apps: Array.from(group.apps ?? []).map(value => String(value ?? "").trim()).filter(value => value !== "")
+             }));
+ 
+@@ -1861,6 +1863,18 @@ Item {
+         );
+     }
+ 
++    // A folder's name, typed into its open card. Empty falls back to "Folder".
++    function renameAppGroup(groupId, name) {
++        const targetId = String(groupId ?? "").trim();
++        const nextName = String(name ?? "").trim();
++        const groups = Array.from(Config.options?.dock?.appGroups ?? []);
++        const index = groups.findIndex(group => group && String(group.id ?? "").trim() === targetId);
++        if (index < 0 || String(groups[index].name ?? "") === nextName)
++            return;
++        groups[index] = Object.assign({}, groups[index], { name: nextName });
++        Config.options.dock.appGroups = groups;
++    }
++
+     // The app menu's way into a group (the legacy dock's folders): the drop
+     // without the drag. An unknown or empty groupId starts a new group.
+     function joinAppGroup(appId, groupId) {
+@@ -1869,6 +1883,7 @@ Item {
+             return false;
+         const nextGroups = root.appGroups.map(group => ({
+             id: group.id,
++            name: group.name,
+             apps: Array.from(group.apps)
+         }));
+         let group = nextGroups.find(g => g.id === String(groupId ?? ""));
+@@ -2300,6 +2315,7 @@ Item {
+             if (apps.length >= 1)
+                 groups.push({
+                     id: groupId,
++                    name: String(rawGroup.name ?? ""),
+                     apps: apps
+                 });
+         }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
+index 9dc972f5fb52632452083ca24a15fc09b4acedb3..317b4bfc2aebe4395e9a61069b266b2c7179d9d1 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
+@@ -39,6 +39,12 @@ DockContextMenuBase {
+         return item.mapToItem(null, item.width / 2, item.height / 2)
+     }
+     readonly property real appButtonSize: Appearance.sizes.dockButtonSize
++    // Legacy's folder card, a launcher folder's: labelled apps in a square-ish
++    // grid, the name underneath to type into.
++    readonly property real tileWidth: 84
++    readonly property real tileHeight: 92
++    readonly property int columns: Math.min(4, Math.max(1, Math.ceil(Math.sqrt(appModel.count))))
++    readonly property string groupName: root.dockContent?.appGroupById?.[root.groupId]?.name ?? ""
+ 
+     motionMargin: root.appButtonSize
+     useDockSlideAnimation: true
+@@ -106,208 +112,282 @@ DockContextMenuBase {
+     }
+ 
+     contentComponent: Item {
+-        id: appGrid
+-        readonly property real gap: Appearance.sizes.elevationMargin * 0.5
+-        implicitWidth: root.appButtonSize * 3 + gap * 2
+-        implicitHeight: Math.max(0, Math.ceil(appModel.count / 3) * (root.appButtonSize + gap) - gap)
+-
+-        Repeater {
+-            model: appModel
+-            delegate: RippleButton {
+-                id: appButton
+-                required property string entryKey
+-                required property int index
+-                readonly property var appData: appModel.itemsByKey[entryKey] ?? null
+-                readonly property real popupReveal: root.contentProgress(index)
+-                readonly property real reveal: popupReveal * memberMotion.progress
+-                property real removalX: 0
+-                property real removalY: 0
+-                property real dragX: 0
+-                property real dragY: 0
+-                property bool removing: false
+-                property real dragStartX: 0
+-                property real dragStartY: 0
+-                property bool dragActive: false
+-                property bool suppressClick: false
+-                readonly property bool appHovered: root.hoveredAppButton === appButton
+-
+-                x: (index % 3) * (root.appButtonSize + appGrid.gap)
+-                y: Math.floor(index / 3) * (root.appButtonSize + appGrid.gap)
+-                width: root.appButtonSize
+-                height: root.appButtonSize
+-                z: dragActive || removing ? 2 : 0
+-                enabled: !removing && !root.isClosing
+-                opacity: reveal
+-                Behavior on x {
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Appearance.animation.elementMoveFast.type
+-                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++        id: folderCard
++        readonly property real gap: 4
++        implicitWidth: Math.max(appGrid.width, nameBox.visible ? nameBox.implicitWidth : 0)
++        implicitHeight: appGrid.height + (nameBox.visible ? gap * 2 + nameBox.height : 0)
++
++        Item {
++            id: appGrid
++            readonly property real gap: folderCard.gap
++            anchors.horizontalCenter: parent.horizontalCenter
++            width: Math.min(appModel.count, root.columns) * (root.tileWidth + gap) - gap
++            height: Math.max(0, Math.ceil(appModel.count / root.columns) * (root.tileHeight + gap) - gap)
++
++            Repeater {
++                model: appModel
++                delegate: RippleButton {
++                    id: appButton
++                    required property string entryKey
++                    required property int index
++                    readonly property var appData: appModel.itemsByKey[entryKey] ?? null
++                    readonly property real popupReveal: root.contentProgress(index)
++                    readonly property real reveal: popupReveal * memberMotion.progress
++                    property real removalX: 0
++                    property real removalY: 0
++                    property real dragX: 0
++                    property real dragY: 0
++                    property bool removing: false
++                    property real dragStartX: 0
++                    property real dragStartY: 0
++                    property bool dragActive: false
++                    property bool suppressClick: false
++                    readonly property bool appHovered: root.hoveredAppButton === appButton
++
++                    x: (index % root.columns) * (root.tileWidth + appGrid.gap)
++                    y: Math.floor(index / root.columns) * (root.tileHeight + appGrid.gap)
++                    width: root.tileWidth
++                    height: root.tileHeight
++                    z: dragActive || removing ? 2 : 0
++                    enabled: !removing && !root.isClosing
++                    opacity: reveal
++                    Behavior on x {
++                        NumberAnimation {
++                            duration: Appearance.animation.elementMoveFast.duration
++                            easing.type: Appearance.animation.elementMoveFast.type
++                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                        }
+                     }
+-                }
+-                Behavior on y {
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Appearance.animation.elementMoveFast.type
+-                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    Behavior on y {
++                        NumberAnimation {
++                            duration: Appearance.animation.elementMoveFast.duration
++                            easing.type: Appearance.animation.elementMoveFast.type
++                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                        }
+                     }
+-                }
+-                padding: 0
+-                buttonRadius: Appearance.rounding.normal
+-                colBackground: "transparent"
+-                colBackgroundHover: Appearance.colors.colLayer1Hover
+-                colRipple: Appearance.colors.colLayer1Active
+-                DockMotion {
+-                    id: memberMotion
+-                    progress: 1
+-                    onSettled: value => {
+-                        if (value === 0 && appButton.removing) {
+-                            if (!root.commitRemoval(appButton.appData)) {
+-                                appButton.removing = false;
+-                                appButton.resetDrag();
+-                                memberMotion.animateTo(1);
++                    padding: 8
++                    buttonRadius: Appearance.rounding.normal
++                    colBackground: "transparent"
++                    colBackgroundHover: Appearance.colors.colLayer1Hover
++                    colRipple: Appearance.colors.colLayer1Active
++                    DockMotion {
++                        id: memberMotion
++                        progress: 1
++                        onSettled: value => {
++                            if (value === 0 && appButton.removing) {
++                                if (!root.commitRemoval(appButton.appData)) {
++                                    appButton.removing = false;
++                                    appButton.resetDrag();
++                                    memberMotion.animateTo(1);
++                                }
+                             }
+                         }
+                     }
+-                }
+ 
+-                function removeMember() {
+-                    if (appButton.removing)
+-                        return;
+-                    if (root.autoGroup) {
+-                        appButton.resetDrag();
+-                        return;
++                    function removeMember() {
++                        if (appButton.removing)
++                            return;
++                        if (root.autoGroup) {
++                            appButton.resetDrag();
++                            return;
++                        }
++                        const length = Math.hypot(appButton.dragX, appButton.dragY);
++                        appButton.removalX = length > 0 ? appButton.dragX / length : root.motionX;
++                        appButton.removalY = length > 0 ? appButton.dragY / length : root.motionY;
++                        root.pendingRemovals = root.pendingRemovals.concat([appButton.appData]);
++                        appButton.removing = true;
++                        root.hoveredAppButton = null;
++                        root.lastHoveredButton = null;
++                        root.draggingAppId = "";
++                        memberMotion.animateTo(0);
+                     }
+-                    const length = Math.hypot(appButton.dragX, appButton.dragY);
+-                    appButton.removalX = length > 0 ? appButton.dragX / length : root.motionX;
+-                    appButton.removalY = length > 0 ? appButton.dragY / length : root.motionY;
+-                    root.pendingRemovals = root.pendingRemovals.concat([appButton.appData]);
+-                    appButton.removing = true;
+-                    root.hoveredAppButton = null;
+-                    root.lastHoveredButton = null;
+-                    root.draggingAppId = "";
+-                    memberMotion.animateTo(0);
+-                }
+ 
+-                function resetDrag() {
+-                    appButton.dragActive = false;
+-                    appButton.dragX = 0;
+-                    appButton.dragY = 0;
+-                    root.draggingAppId = "";
+-                }
++                    function resetDrag() {
++                        appButton.dragActive = false;
++                        appButton.dragX = 0;
++                        appButton.dragY = 0;
++                        root.draggingAppId = "";
++                    }
+ 
+-                contentItem: DockIcon {
+-                    anchors.fill: parent
+-                    appId: appButton.appData?.appId ?? ""
+-                    desktopEntry: TaskbarApps.getCachedDesktopEntry(appButton.appData?.appId ?? "")
+-                    isRunning: (appButton.appData?.toplevels?.length ?? 0) > 0
+-                    // Unfold from the compact grid. Shared icons retain identity
+-                    // while spreading into their individual popup slots.
+-                    scale: 0.36 + 0.64 * appButton.reveal
+-                    transform: Translate {
+-                        x: appButton.dragX + (1 - appButton.popupReveal) * (appGrid.width / 2 - appButton.x - appButton.width / 2) + (1 - memberMotion.progress) * appButton.removalX * root.appButtonSize * 0.35
+-                        y: appButton.dragY + (1 - appButton.popupReveal) * (root.motionY * root.appButtonSize + appGrid.height / 2 - appButton.y - appButton.height / 2) + (1 - memberMotion.progress) * appButton.removalY * root.appButtonSize * 0.35
++                    contentItem: ColumnLayout {
++                        spacing: 4
++                        // Unfold from the compact grid. Shared icons retain identity
++                        // while spreading into their individual popup slots.
++                        scale: 0.36 + 0.64 * appButton.reveal
++                        transform: Translate {
++                            x: appButton.dragX + (1 - appButton.popupReveal) * (appGrid.width / 2 - appButton.x - appButton.width / 2) + (1 - memberMotion.progress) * appButton.removalX * root.appButtonSize * 0.35
++                            y: appButton.dragY + (1 - appButton.popupReveal) * (root.motionY * root.appButtonSize + appGrid.height / 2 - appButton.y - appButton.height / 2) + (1 - memberMotion.progress) * appButton.removalY * root.appButtonSize * 0.35
++                        }
++                        layer.enabled: appButton.reveal > 0 && appButton.reveal < 1
++                        layer.effect: MultiEffect {
++                            blurEnabled: true
++                            blurMax: 8
++                            blur: 1 - appButton.reveal
++                        }
++
++                        DockIcon {
++                            Layout.alignment: Qt.AlignHCenter
++                            implicitWidth: 48
++                            implicitHeight: 48
++                            appId: appButton.appData?.appId ?? ""
++                            desktopEntry: TaskbarApps.getCachedDesktopEntry(appButton.appData?.appId ?? "")
++                            isRunning: (appButton.appData?.toplevels?.length ?? 0) > 0
++                        }
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            text: TaskbarApps.getCachedDesktopEntry(appButton.appData?.appId ?? "")?.name ?? (appButton.appData?.appId ?? "")
++                            horizontalAlignment: Text.AlignHCenter
++                            elide: Text.ElideRight
++                            font.pixelSize: Appearance.font.pixelSize.smaller
++                            color: Appearance.colors.colOnSurfaceVariant
++                        }
+                     }
+-                    layer.enabled: appButton.reveal > 0 && appButton.reveal < 1
+-                    layer.effect: MultiEffect {
+-                        blurEnabled: true
+-                        blurMax: 8
+-                        blur: 1 - appButton.reveal
++
++                    Behavior on dragX {
++                        enabled: !appButton.dragActive && !appButton.removing
++                        NumberAnimation {
++                            duration: Appearance.animation.elementMoveFast.duration
++                            easing.type: Appearance.animation.elementMoveFast.type
++                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                        }
++                    }
++                    Behavior on dragY {
++                        enabled: !appButton.dragActive && !appButton.removing
++                        NumberAnimation {
++                            duration: Appearance.animation.elementMoveFast.duration
++                            easing.type: Appearance.animation.elementMoveFast.type
++                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                        }
+                     }
+-                }
+ 
+-                Behavior on dragX {
+-                    enabled: !appButton.dragActive && !appButton.removing
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Appearance.animation.elementMoveFast.type
+-                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    pressedAction: event => {
++                        dragStartX = event.x
++                        dragStartY = event.y
++                        suppressClick = false
++                        resetDrag()
+                     }
+-                }
+-                Behavior on dragY {
+-                    enabled: !appButton.dragActive && !appButton.removing
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMoveFast.duration
+-                        easing.type: Appearance.animation.elementMoveFast.type
+-                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++
++                    enteredAction: () => {
++                        if (root.dragging)
++                            return
++                        root.hoveredAppButton = appButton
++                        root.lastHoveredButton = appButton
+                     }
+-                }
+ 
+-                pressedAction: event => {
+-                    dragStartX = event.x
+-                    dragStartY = event.y
+-                    suppressClick = false
+-                    resetDrag()
+-                }
++                    exitedAction: () => {
++                        if (root.hoveredAppButton === appButton)
++                            root.hoveredAppButton = null
++                    }
+ 
+-                enteredAction: () => {
+-                    if (root.dragging)
+-                        return
+-                    root.hoveredAppButton = appButton
+-                    root.lastHoveredButton = appButton
+-                }
++                    altAction: event => {
++                        if (event)
++                            event.accepted = true;
++                        appButton.removeMember();
++                    }
+ 
+-                exitedAction: () => {
+-                    if (root.hoveredAppButton === appButton)
+-                        root.hoveredAppButton = null
+-                }
++                    positionChangedAction: event => {
++                        if (!appButton.down)
++                            return
++
++                        const dx = event.x - appButton.dragStartX
++                        const dy = event.y - appButton.dragStartY
++                        const distance = Math.sqrt(dx * dx + dy * dy)
++                        const dragThreshold = Math.max(5, root.appButtonSize * 0.12)
++                        if (!appButton.dragActive && distance > dragThreshold) {
++                            appButton.dragActive = true
++                            root.draggingAppId = appButton.appData?.appId ?? ""
++                            root.hoveredAppButton = null
++                        }
++                        if (appButton.dragActive) {
++                            appButton.dragX = dx;
++                            appButton.dragY = dy;
++                        }
++                    }
+ 
+-                altAction: event => {
+-                    if (event)
+-                        event.accepted = true;
+-                    appButton.removeMember();
+-                }
++                    releaseAction: () => {
++                        if (!appButton.dragActive)
++                            return
+ 
+-                positionChangedAction: event => {
+-                    if (!appButton.down)
+-                        return
+-
+-                    const dx = event.x - appButton.dragStartX
+-                    const dy = event.y - appButton.dragStartY
+-                    const distance = Math.sqrt(dx * dx + dy * dy)
+-                    const dragThreshold = Math.max(5, root.appButtonSize * 0.12)
+-                    if (!appButton.dragActive && distance > dragThreshold) {
+-                        appButton.dragActive = true
+-                        root.draggingAppId = appButton.appData?.appId ?? ""
+-                        root.hoveredAppButton = null
++                        const shouldRemove = !root.pointerInsidePopup;
++                        appButton.suppressClick = true;
++                        if (shouldRemove)
++                            appButton.removeMember();
++                        else
++                            appButton.resetDrag();
+                     }
+-                    if (appButton.dragActive) {
+-                        appButton.dragX = dx;
+-                        appButton.dragY = dy;
++
++                    canceledAction: () => {
++                        if (appButton.removing)
++                            return;
++                        appButton.suppressClick = true;
++                        appButton.resetDrag();
++                        if (root.hoveredAppButton === appButton)
++                            root.hoveredAppButton = null;
+                     }
+-                }
+ 
+-                releaseAction: () => {
+-                    if (!appButton.dragActive)
+-                        return
++                    onClicked: {
++                        if (appButton.suppressClick) {
++                            appButton.suppressClick = false
++                            return
++                        }
++                        root.launchApp(appButton.appData)
++                        root.close()
++                    }
+ 
+-                    const shouldRemove = !root.pointerInsidePopup;
+-                    appButton.suppressClick = true;
+-                    if (shouldRemove)
+-                        appButton.removeMember();
+-                    else
+-                        appButton.resetDrag();
+-                }
+ 
+-                canceledAction: () => {
+-                    if (appButton.removing)
+-                        return;
+-                    appButton.suppressClick = true;
+-                    appButton.resetDrag();
+-                    if (root.hoveredAppButton === appButton)
+-                        root.hoveredAppButton = null;
+                 }
++            }
++        }
+ 
+-                onClicked: {
+-                    if (appButton.suppressClick) {
+-                        appButton.suppressClick = false
+-                        return
+-                    }
+-                    root.launchApp(appButton.appData)
+-                    root.close()
+-                }
++        // The name is the field itself: click it and type, as a launcher
++        // folder renames. The overflow group has no saved name to change.
++        Rectangle {
++            id: nameBox
++            visible: !root.autoGroup
++            anchors.top: appGrid.bottom
++            anchors.topMargin: folderCard.gap * 2
++            anchors.left: parent.left
++            anchors.right: parent.right
++            height: 36
++            // A one-app folder's grid is narrower than its name, so the name
++            // sets the card's width too.
++            implicitWidth: nameField.contentWidth + 20
++            radius: Appearance.rounding.full
++            // Hover is the 0.08 state layer, focus the 0.10 one.
++            color: nameField.activeFocus ? Appearance.colors.colLayer1Active
++                : nameHover.hovered ? Appearance.colors.colLayer1Hover
++                : "transparent"
++            opacity: root.contentProgress(appModel.count)
++
++            Behavior on color {
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++            }
+ 
++            StyledTextInput {
++                id: nameField
++                anchors.fill: parent
++                anchors.leftMargin: 10
++                anchors.rightMargin: 10
++                text: root.groupName || Translation.tr("Folder")
++                horizontalAlignment: Text.AlignHCenter
++                verticalAlignment: Text.AlignVCenter
++                font.pixelSize: Appearance.font.pixelSize.normal
++                font.weight: Font.DemiBold
++                color: Appearance.colors.colOnSurface
++                selectByMouse: true
++                maximumLength: 40
++
++                onActiveFocusChanged: if (activeFocus)
++                    selectAll()
++                onAccepted: focus = false
++                onEditingFinished: root.dockContent?.renameAppGroup(root.groupId, text)
++            }
+ 
++            // A HoverHandler takes no clicks, so the field still gets them.
++            HoverHandler {
++                id: nameHover
++                cursorShape: Qt.IBeamCursor
+             }
+         }
+ 
