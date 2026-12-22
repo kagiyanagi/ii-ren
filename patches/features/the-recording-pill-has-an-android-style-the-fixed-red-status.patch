@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 18:57:10 +0530
+Subject: [PATCH] features: the recording pill has an Android style, the
+ fixed-red status chip
+
+- A fourth record-indicator style, AndroidRecordIndicator: red pill, filled glyph, plain clock
+- colRecordChip tokens in Appearance; hover/pressed are 0.08/0.10 white films
+- The settings page previews it and hides the digit-roll switch for it
+---
+ .../ii/modules/common/Appearance.qml          |  6 ++++
+ .../modules/common/BarComponentRegistry.qml   |  5 ++++
+ .../widgets/indicators/RecordIndicator.qml    | 17 +++++++++++
+ .../configs/widgets/RecordIndicatorConfig.qml | 30 ++++++++++++++++++-
+ 4 files changed, 57 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+index 91c51127579cf0305a16a1f984f3c6f5ca5c06b0..8a8e2d4113b5f1e941dd4bb077801ad43573ddb8 100755
+--- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
+@@ -218,6 +218,12 @@ Singleton {
+         property color colErrorContainerHover: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.90)
+         property color colErrorContainerActive: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.70)
+         property color colOnErrorContainer: m3colors.m3onErrorContainer
++        // The Android record chip's red: Google red 700 under white, the pair legacy ii-ren
++        // used. Fixed on purpose, so it reads as "recording" whatever the wallpaper.
++        property color colRecordChip: "#C5221F"
++        property color colRecordChipHover: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.92)
++        property color colRecordChipActive: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.90)
++        property color colOnRecordChip: "#FFFFFF"
+     }
+ 
+     rounding: QtObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+index c4d9c6717a7953c36160723bb8b1bffe146e75c1..8501e66a3b59d654ed1f62fa13ff780d09c84954 100755
+--- a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+@@ -307,6 +307,11 @@ Singleton {
+                     displayName: qsTr("Neural"),
+                     icon: "neurology",
+                     value: "neural"
++                },
++                {
++                    displayName: qsTr("Android"),
++                    icon: "android",
++                    value: "android"
+                 }
+             ],
+             configPage: "RecordIndicatorConfig.qml"
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
+index 0e416abe49f56468505fe1eddbcdd21face75070..d910fa8d3af331419e94f28b565fd508d5f01d0b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
+@@ -176,6 +176,8 @@ Item {
+                 return neuralDesign;
+             if (root.style === "default")
+                 return defaultDesign;
++            if (root.style === "android")
++                return androidDesign;
+             return expressiveDesign;
+         }
+     }
+@@ -197,6 +199,21 @@ Item {
+         }
+     }
+ 
++    Component {
++        id: androidDesign
++
++        AndroidRecordIndicator {
++            vertical: root.vertical
++            thickness: root.thickness
++            minimal: root.minimal
++            loading: root.isLoading
++            hovering: root.showHoverState
++            pressed: mouseArea.pressed
++            timeText: root.timeText
++            stateIcon: root.stateIcon
++        }
++    }
++
+     Component {
+         id: expressiveDesign
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/RecordIndicatorConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/RecordIndicatorConfig.qml
+index 0f0b0e852ca69331b8a8a744015c7d93a479d392..a96cfcf854d37ab061868eab2b7dd8acace5aaf4 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/RecordIndicatorConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/RecordIndicatorConfig.qml
+@@ -95,6 +95,8 @@ ContentPage {
+                             return neuralHorizontalPreview;
+                         if (root.style === "expressive")
+                             return expressiveHorizontalPreview;
++                        if (root.style === "android")
++                            return androidHorizontalPreview;
+                         return defaultHorizontalPreview;
+                     }
+                 }
+@@ -124,6 +126,8 @@ ContentPage {
+                             return neuralVerticalPreview;
+                         if (root.style === "expressive")
+                             return expressiveVerticalPreview;
++                        if (root.style === "android")
++                            return androidVerticalPreview;
+                         return defaultVerticalPreview;
+                     }
+                 }
+@@ -150,7 +154,8 @@ ContentPage {
+                 options: [
+                     { displayName: Translation.tr("Default"), icon: "style", value: "default" },
+                     { displayName: Translation.tr("Expressive"), icon: "fluid_med", value: "expressive" },
+-                    { displayName: Translation.tr("Neural"), icon: "neurology", value: "neural" }
++                    { displayName: Translation.tr("Neural"), icon: "neurology", value: "neural" },
++                    { displayName: Translation.tr("Android"), icon: "android", value: "android" }
+                 ]
+             }
+         }
+@@ -248,7 +253,9 @@ ContentPage {
+             onCheckedChanged: Config.options.bar.indicators.record.showLabel = checked
+         }
+ 
++        // Android's chip ticks its clock plainly, so there is nothing to roll.
+         ConfigSwitch {
++            visible: root.style !== "android"
+             buttonIcon: "animation"
+             text: Translation.tr("Roll each digit as it changes")
+             checked: Config.options.bar.indicators.record.animateDigits
+@@ -257,6 +264,7 @@ ContentPage {
+ 
+         StyledText {
+             Layout.fillWidth: true
++            visible: root.style !== "android"
+             text: Translation.tr("The clock is the only thing that moves: the digit that just changed slides in, and everything else stands still. A paused recording is therefore completely motionless.")
+             color: Appearance.colors.colOnLayer1
+             opacity: 0.75
+@@ -360,6 +368,26 @@ ContentPage {
+         }
+     }
+ 
++    Component {
++        id: androidHorizontalPreview
++        AndroidRecordIndicator {
++            vertical: false
++            thickness: Appearance.sizes.baseBarHeight - 8
++            minimal: Config.options.bar.indicators.record.minimal
++            timeText: root.previewTime
++        }
++    }
++
++    Component {
++        id: androidVerticalPreview
++        AndroidRecordIndicator {
++            vertical: true
++            thickness: Appearance.sizes.verticalBarWidth - 8
++            minimal: Config.options.bar.indicators.record.minimal
++            timeText: root.previewTime
++        }
++    }
++
+     Component {
+         id: neuralHorizontalPreview
+         NeuralRecordIndicator {
