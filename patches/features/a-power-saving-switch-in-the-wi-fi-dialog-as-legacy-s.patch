@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 10:35:07 +0530
+Subject: [PATCH] features: a power saving switch in the Wi-Fi dialog, as
+ legacy's
+
+- Kept in NetworkManager's config and set live with iw, through a pkexec helper
+- The switch sits under the network list; settings can hide it
+---
+ .../quickshell/ii/modules/common/Config.qml   |  5 ++++
+ .../wifiNetworks/WifiDialog.qml               | 24 +++++++++++++++
+ .../settings/configs/network/WifiTab.qml      |  8 +++++
+ .../quickshell/ii/services/Network.qml        | 30 +++++++++++++++++++
+ 4 files changed, 67 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 569cd6f71ceca95447059f5a8766ce0d019c06da..c4888bc45cba5069b41bccb30542c44bfdbd6bc6 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6638,6 +6638,11 @@ Singleton {
+ 
+             property JsonObject networking: JsonObject {
+                 property string userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
++                // The switch in the Wi-Fi dialog. Off only hides it: the last
++                // choice stays in NetworkManager's config.
++                property JsonObject wifiPowerSave: JsonObject {
++                    property bool enable: true
++                }
+                 // The DNS tile's last choice, which switching it back on restores
+                 property JsonObject dns: JsonObject {
+                     property string provider: "cloudflare" // A services/dns.js provider id, or "custom"
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+index 1a1af29d84bd2a76c93d5742192d0e31e7d734e3..8b4a2df26bb011fd665a86eb14dbbb1586753ba6 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+@@ -24,6 +24,8 @@ WindowDialog {
+         Network.enableWifi();
+         Network.rescanWifi();
+         NetworkSpeed.start();
++        if (Config.options.networking.wifiPowerSave.enable)
++            Network.fetchWifiPowerSave();
+     }
+ 
+     onShowChanged: {
+@@ -69,6 +71,28 @@ WindowDialog {
+         Layout.topMargin: -4
+     }
+ 
++    // The radio's setting rather than a network's, so under the list, not in it.
++    // The service owns the state: a click hands the binding back after breaking it.
++    ConfigSwitch {
++        visible: Config.options.networking.wifiPowerSave.enable
++        Layout.fillWidth: true
++        iconSize: Appearance.font.pixelSize.larger
++        buttonIcon: "energy_savings_leaf"
++        text: Translation.tr("Power saving")
++        // "" is no station to set it on: no adapter, or the hotspot has it.
++        description: !enabled ? Translation.tr("Unavailable")
++            : checked ? Translation.tr("Lets Wi-Fi sleep when idle")
++            : Translation.tr("Keeps Wi-Fi awake when idle")
++        enabled: Network.wifiPowerSave !== ""
++        checked: Network.wifiPowerSave === "on"
++        onCheckedChanged: {
++            if (checked === (Network.wifiPowerSave === "on"))
++                return;
++            Network.setWifiPowerSave(checked);
++            checked = Qt.binding(() => Network.wifiPowerSave === "on");
++        }
++    }
++
+     // ── Bottom buttons ────────────────────────────────────
+     WindowDialogButtonRow {
+         Layout.leftMargin: 0
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
+index bad9fc08cdb6892716c24f36f8495e254784a37b..3e911f01034e2c6b15a80d0104d0f139ab67ebb1 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
+@@ -110,6 +110,14 @@ ContentPage {
+             }
+         }
+ 
++        ConfigSwitch {
++            buttonIcon: "energy_savings_leaf"
++            text: Translation.tr("Power saving switch in the Wi-Fi dialog")
++            description: Translation.tr("Turning this off only hides it: the last choice stays applied")
++            checked: Config.options.networking.wifiPowerSave.enable
++            onCheckedChanged: Config.options.networking.wifiPowerSave.enable = checked
++        }
++
+         InfoRow {
+             label: Translation.tr("Adapter")
+             value: NetworkState.wifiInterface
+diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
+index 29dfc9e8a0549d42c8c9b7dae6632c6bdbf2f64d..1bf4e9ba0d774197207cfa70207a10dc33353538 100755
+--- a/dots/.config/quickshell/ii/services/Network.qml
++++ b/dots/.config/quickshell/ii/services/Network.qml
+@@ -111,6 +111,11 @@ Singleton {
+     property string subnetMask: ""
+     readonly property string macAddress: NetworkState.wifiMac
+ 
++    // "on"/"off" as the kernel reports it, "" with no station to set it on. Not a
++    // Config option: the choice is kept in NetworkManager's config (see the script).
++    property string wifiPowerSave: ""
++    readonly property string wifiPowerSaveScript: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/network/wifi-powersave.sh"))
++
+     // Control
+     function enableWifi(enabled = true): void {
+         NetworkCommands.setWifiRadio(enabled);
+@@ -120,6 +125,18 @@ Singleton {
+         root.enableWifi(!root.wifiEnabled);
+     }
+ 
++    function fetchWifiPowerSave(): void {
++        wifiPowerSaveGetProc.running = true;
++    }
++
++    function setWifiPowerSave(enabled: bool): void {
++        // Shown at once; the re-read on exit takes it back if the prompt was cancelled.
++        root.wifiPowerSave = enabled ? "on" : "off";
++        // Only the root-owned copy runs without a password, so a changed script
++        // asks once to reinstall itself.
++        wifiPowerSaveSetProc.exec(["sh", "-c", 'cmp -s "$0" /usr/local/bin/ii-wifi-powersave || pkexec "$0" install; exec pkexec /usr/local/bin/ii-wifi-powersave "$1"', root.wifiPowerSaveScript, root.wifiPowerSave]);
++    }
++
+     function rescanWifi(): void {
+         if (root.wifiScanning)
+             return;
+@@ -591,6 +608,19 @@ Singleton {
+         }
+     }
+ 
++    Process {
++        id: wifiPowerSaveGetProc
++        command: [root.wifiPowerSaveScript, "get"]
++        stdout: StdioCollector {
++            onStreamFinished: root.wifiPowerSave = text.trim()
++        }
++    }
++
++    Process {
++        id: wifiPowerSaveSetProc
++        onExited: wifiPowerSaveGetProc.running = true
++    }
++
+     Component {
+         id: apComponent
+ 

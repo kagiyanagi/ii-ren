@@ -119,3 +119,4 @@ features/shake-the-mouse-to-find-the-pointer-as-legacy-s-cursor-radar.patch
 design/the-cursor-theme-picker-opens-from-the-input-tab-s-cursor-se.patch
 features/a-copy-card-slides-in-when-text-is-copied-as-legacy-s-androi.patch
 features/scan-a-qr-code-from-search-or-the-region-selector-as-legacy.patch
+features/a-power-saving-switch-in-the-wi-fi-dialog-as-legacy-s.patch
