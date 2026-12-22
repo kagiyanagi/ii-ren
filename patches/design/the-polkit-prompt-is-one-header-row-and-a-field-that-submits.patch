@@ -1,0 +1,795 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 17:19:50 +0530
+Subject: [PATCH] design: the polkit prompt is one header row and a field that
+ submits itself
+
+- WindowDialog at 400: shield, title and a close button share the header
+- filled pill field with shape characters, reveal toggle and a round submit
+- PAM, then the failure, then Caps Lock under the field; the field shakes on a miss
+- the window outlives the request by surfaceExit, so the dialog plays its exit
+---
+ .../common/widgets/FullscreenPolkitWindow.qml |  23 +-
+ .../ii/modules/ii/polkit/Polkit.qml           |   1 +
+ .../ii/modules/ii/polkit/PolkitContent.qml    | 646 +++++++++---------
+ 3 files changed, 347 insertions(+), 323 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/FullscreenPolkitWindow.qml b/dots/.config/quickshell/ii/modules/common/widgets/FullscreenPolkitWindow.qml
+index b641b88ee3ff8f932d8d1d5df1bbcdec0e060745..e8349e7a58f65759289a8458291903a024e8db21 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/FullscreenPolkitWindow.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/FullscreenPolkitWindow.qml
+@@ -11,10 +11,27 @@ import Quickshell.Wayland
+ Scope {
+     id: root
+     required property Component contentComponent
+-    
++    // How long the window outlives the request, for content that plays an exit.
++    property int exitDuration: 0
++    property bool lingering: false
++
++    Connections {
++        target: PolkitService
++        function onActiveChanged() {
++            root.lingering = !PolkitService.active && root.exitDuration > 0;
++            if (root.lingering)
++                lingerTimer.restart();
++        }
++    }
++    Timer {
++        id: lingerTimer
++        interval: root.exitDuration
++        onTriggered: root.lingering = false
++    }
++
+     Loader {
+         // The Dynamic Island draws the prompt instead when the user opted into it.
+-        active: PolkitService.active && !AskpassService.polkitOnIsland
++        active: (PolkitService.active || root.lingering) && !AskpassService.polkitOnIsland
+         sourceComponent: Variants {
+             model: Quickshell.screens
+             delegate: PanelWindow {
+@@ -31,7 +48,7 @@ Scope {
+ 
+                 color: "transparent"
+                 WlrLayershell.namespace: "quickshell:polkit"
+-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
++                WlrLayershell.keyboardFocus: PolkitService.active ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+                 WlrLayershell.layer: WlrLayer.Overlay
+                 exclusionMode: ExclusionMode.Ignore
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/polkit/Polkit.qml b/dots/.config/quickshell/ii/modules/ii/polkit/Polkit.qml
+index 50f04f675c76a2aab040dd94fa3888ec44065420..aa8ee45e0579618704fb343c80eef670c9404827 100755
+--- a/dots/.config/quickshell/ii/modules/ii/polkit/Polkit.qml
++++ b/dots/.config/quickshell/ii/modules/ii/polkit/Polkit.qml
+@@ -9,6 +9,7 @@ import Quickshell.Wayland
+ 
+ FullscreenPolkitWindow {
+     id: root
++    exitDuration: Appearance.animation.surfaceExit.duration
+     contentComponent: Component {
+         PolkitContent {}
+     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/polkit/PolkitContent.qml b/dots/.config/quickshell/ii/modules/ii/polkit/PolkitContent.qml
+index e417102a4d51a864d591d25d2e6a33267e079caf..40182c9d09cdeffb307bdcb6f85431ee7884062f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/polkit/PolkitContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/polkit/PolkitContent.qml
+@@ -2,393 +2,399 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+-import Quickshell.Widgets
++import Quickshell.Io
++import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+-
++import qs.modules.ii.lock
++
++/**
++ * The polkit password prompt: a header with the way out, and a field that submits itself,
++ * drawn with the lock screen's shape characters.
++ *
++ * The secret sits in an off-screen TextInput and is drawn as PasswordChars, so it never
++ * reaches a visible Text unless the user reveals it. The window is held for the exit
++ * (FullscreenPolkitWindow.exitDuration), so the flow's text is copied, not bound.
++ */
+ Item {
+     id: root
+-    readonly property bool usePasswordChars: !PolkitService.flow?.responseVisible ?? true
+ 
+-    property bool animateIn: false
+-    Component.onCompleted: animateIn = true
++    readonly property bool echo: PolkitService.flow?.responseVisible ?? false
++    readonly property bool checking: PolkitService.active && !PolkitService.interactionAvailable
++    property bool revealed: false
++    property bool capsLock: false
++
++    property string message
++    property string prompt
++    property string pamMessage
++    property bool pamMessageIsError
++    property bool failed
++
++    function capture() {
++        const flow = PolkitService.flow;
++        if (!flow)
++            return;
++        root.message = PolkitService.cleanMessage;
++        root.prompt = PolkitService.cleanPrompt;
++        root.pamMessage = flow.supplementaryMessage;
++        root.pamMessageIsError = flow.supplementaryIsError;
++    }
+ 
+-    Keys.onPressed: event => {
+-        if (event.key === Qt.Key_Escape) {
+-            root.closeGracefully()
+-        }
++    // The lock screen's order (TASTE §4): PAM first, since pam_faillock refuses a locked
++    // account before the password is checked; then the failure; then Caps Lock.
++    readonly property string status: {
++        if (root.pamMessage.length > 0)
++            return root.pamMessage;
++        if (root.failed)
++            return Translation.tr("Incorrect password");
++        if (root.capsLock && !root.echo)
++            return Translation.tr("Caps Lock is on");
++        return "";
+     }
++    readonly property bool statusIsError: root.pamMessage.length > 0 ? root.pamMessageIsError : root.failed
+ 
+     function submit() {
+-        if (PolkitService.interactionAvailable) {
+-            PolkitService.submit(inputField.text);
+-        }
++        // An empty answer is a wasted attempt, and faillock counts it.
++        if (!PolkitService.interactionAvailable || input.text.length === 0)
++            return;
++        root.failed = false;
++        PolkitService.submit(input.text);
++        input.text = "";
++    }
++
++    // The window outlives the flow for the exit; a click then has nothing to cancel.
++    function cancel() {
++        if (PolkitService.flow)
++            PolkitService.cancel();
+     }
+ 
+-    function closeGracefully() {
+-        root.animateIn = false
+-        exitDelay.start()
++    function takeFocus() {
++        // A disabled field drops focus; Esc must keep working while PAM checks.
++        if (PolkitService.interactionAvailable)
++            input.forceActiveFocus();
++        else
++            dialog.forceActiveFocus();
+     }
+ 
+-    Timer {
+-        id: exitDelay
+-        interval: 220
+-        onTriggered: PolkitService.cancel()
++    Component.onCompleted: {
++        root.capture();
++        capsProbe.running = true;
++        root.takeFocus();
++        dialog.show = true;
+     }
+ 
+     Connections {
+         target: PolkitService
++        function onFlowChanged() {
++            // A queued request follows straight on in the same dialog.
++            if (!PolkitService.flow)
++                return;
++            root.failed = false;
++            root.revealed = false;
++            root.capture();
++        }
++        function onActiveChanged() {
++            dialog.show = PolkitService.active;
++        }
+         function onInteractionAvailableChanged() {
+-            if (!PolkitService.interactionAvailable) return;
+-            inputField.text = "";
+-            inputField.forceActiveFocus();
++            root.takeFocus();
+         }
+     }
+ 
+-    Rectangle {
+-        id: bg
+-        anchors.fill: parent
+-        color: Appearance.colors.colScrim
+-        opacity: root.animateIn ? 1 : 0
+-        Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
++    Connections {
++        target: PolkitService.flow
++        function onSupplementaryMessageChanged() {
++            root.capture();
++        }
++        function onSupplementaryIsErrorChanged() {
++            root.capture();
++        }
++        function onAuthenticationFailed() {
++            root.failed = true;
++            shake.restart();
++        }
+     }
+ 
+-    Rectangle {
+-        id: dialogCard
+-        anchors.centerIn: parent
+-        width: Appearance.sizes.mediaControlsWidth
+-        height: contentColumn.implicitHeight + Appearance.font.pixelSize.normal * 3
+-        radius: Appearance.rounding.verylarge
+-        color: Appearance.m3colors.m3surfaceContainerLow
+-        border.color: Appearance.colors.colLayer0Border
+-        border.width: 1
+-
+-        opacity: root.animateIn ? 1 : 0
+-        scale: root.animateIn ? 1 : 0.82
+-        transform: Translate { y: root.animateIn ? 0 : 35 }
+-
+-        Behavior on opacity { NumberAnimation { duration: root.animateIn ? 280 : 180; easing.type: Easing.OutCubic } }
+-        Behavior on scale {
+-            NumberAnimation {
+-                duration: root.animateIn ? 450 : 200
+-                easing {
+-                    type: Easing.OutBack
+-                    overshoot: 1.6
+-                }
+-            }
++    // Caps Lock: read once per prompt, then followed from the keys typed, never polled.
++    Process {
++        id: capsProbe
++        command: ["sh", "-c", "cat /sys/class/leds/*::capslock/brightness 2>/dev/null"]
++        stdout: StdioCollector {
++            id: capsOut
++            onStreamFinished: root.capsLock = String(capsOut.text ?? "").split("\n")
++                .some(line => line.trim() !== "" && line.trim() !== "0")
+         }
+-        Behavior on transform {
+-            NumberAnimation {
+-                duration: root.animateIn ? 400 : 200
+-                easing.type: Easing.OutCubic
+-            }
++    }
++
++    function noteKey(event) {
++        if (event.key === Qt.Key_CapsLock) {
++            root.capsLock = !root.capsLock;
++            return;
+         }
+-        Behavior on transform {
+-            NumberAnimation {
+-                duration: root.animateIn ? 450 : 200
+-                easing {
+-                    type: Easing.OutBack
+-                    overshoot: 1.45
+-                }
++        const text = event.text;
++        if (text.length !== 1 || text.toUpperCase() === text.toLowerCase())
++            return;
++        root.capsLock = (text === text.toUpperCase()) !== ((event.modifiers & Qt.ShiftModifier) !== 0);
++    }
++
++    TextInput {
++        id: input
++        x: -10000
++        width: 10
++        enabled: PolkitService.interactionAvailable
++        echoMode: TextInput.Password
++        passwordMaskDelay: 0
++        onAccepted: root.submit()
++        Keys.onPressed: event => {
++            root.noteKey(event);
++            if (event.key === Qt.Key_Escape) {
++                root.cancel();
++                event.accepted = true;
++            } else if (event.key === Qt.Key_U && (event.modifiers & Qt.ControlModifier)) {
++                input.text = "";
++                event.accepted = true;
+             }
+         }
++    }
+ 
+-
+-        ColumnLayout {
+-            id: contentColumn
+-            anchors.fill: parent
+-            anchors.margins: Appearance.rounding.large
+-            spacing: Appearance.font.pixelSize.larger
+-
+-            MaterialSymbol {
+-                Layout.alignment: Qt.AlignHCenter
+-                iconSize: Appearance.font.pixelSize.huge + Appearance.rounding.unsharpenmore
+-                text: "security"
+-                color: Appearance.colors.colSecondary
+-
+-                scale: root.animateIn ? 1 : 0.4
+-                Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
++    WindowDialog {
++        id: dialog
++        anchors.fill: parent
++        // The scrim covers the whole screen, whose corners are square.
++        radius: 0
++        backgroundWidth: 400
++        onDismiss: root.cancel()
++
++        // One header row: what is asking, and the way out. Submitting lives in the field.
++        RowLayout {
++            Layout.fillWidth: true
++            spacing: 12
++
++            MaterialShapeWrappedMaterialSymbol {
++                Layout.alignment: Qt.AlignVCenter
++                text: "shield_lock"
++                fill: 1
++                iconSize: 24
++                padding: 10
++                shape: MaterialShape.Shape.Cookie7Sided
++                color: Appearance.colors.colPrimaryContainer
++                colSymbol: Appearance.colors.colOnPrimaryContainer
+             }
+ 
+             WindowDialogTitle {
+-                text: Translation.tr("Authentication")
+                 Layout.fillWidth: true
+-                horizontalAlignment: Text.AlignHCenter
++                Layout.alignment: Qt.AlignVCenter
++                text: Translation.tr("Authentication required")
+             }
+ 
+-            WindowDialogParagraph {
+-                text: PolkitService.cleanMessage
+-                Layout.fillWidth: true
+-                horizontalAlignment: Text.AlignLeft
+-                lineHeight: 1.2
++            RippleButton {
++                Layout.alignment: Qt.AlignVCenter
++                implicitWidth: 40
++                implicitHeight: 40
++                buttonRadius: Appearance.rounding.full
++                colBackground: "transparent"
++                onClicked: root.cancel()
++                contentItem: MaterialSymbol {
++                    anchors.centerIn: parent
++                    text: "close"
++                    iconSize: 24
++                    color: Appearance.colors.colOnSurfaceVariant
++                }
++                StyledToolTip {
++                    text: Translation.tr("Cancel") + " (Esc)"
++                }
+             }
++        }
++
++        WindowDialogParagraph {
++            Layout.fillWidth: true
++            visible: root.message.length > 0
++            text: root.message
++        }
++
++        // The status is the field's supporting text: M3's 4dp under it, not a paragraph's 16.
++        ColumnLayout {
++            Layout.fillWidth: true
++            spacing: 4
+ 
+             Rectangle {
+-                id: inputContainer
++                id: field
+                 Layout.fillWidth: true
+-                implicitHeight: Appearance.font.pixelSize.huge * 2.5
+-                radius: implicitHeight / 2
+-                color: "transparent"
+-                border.color: inputField.activeFocus ? Appearance.colors.colSecondary : Appearance.colors.colOutline
+-                border.width: inputField.activeFocus ? Appearance.borderWidth : 1
++                implicitHeight: 56
++                radius: height / 2
++                // Filled, no outline: the caret says focus, an outline says only an error.
++                color: fieldMouse.containsMouse
++                    ? ColorUtils.mix(Appearance.m3colors.m3surfaceContainerHighest, Appearance.colors.colOnSurface, 0.92)
++                    : Appearance.m3colors.m3surfaceContainerHighest
++                border.width: root.statusIsError ? 2 : 0
++                border.color: Appearance.colors.colError
++                Behavior on color {
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                }
+ 
+-                scale: inputField.activeFocus ? 1.02 : 1.0
++                readonly property bool plain: root.echo || root.revealed
+ 
+-                Behavior on border.color { ColorAnimation { duration: 180 } }
+-                Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutBack; easing.overshoot: 1.3 } }
++                transform: Translate {
++                    id: shakeOffset
++                }
++                // Android's wrong-PIN shake. Swings on the ladder's 50ms step, settles on a spring.
++                SequentialAnimation {
++                    id: shake
++                    NumberAnimation { target: shakeOffset; property: "x"; to: -8; duration: Appearance.animation.elementMoveFast.duration / 4 }
++                    NumberAnimation { target: shakeOffset; property: "x"; to: 8; duration: Appearance.animation.elementMoveFast.duration / 4 }
++                    NumberAnimation { target: shakeOffset; property: "x"; to: -4; duration: Appearance.animation.elementMoveFast.duration / 4 }
++                    NumberAnimation {
++                        target: shakeOffset
++                        property: "x"
++                        to: 0
++                        duration: Appearance.animation.clickBounce.duration
++                        easing.type: Easing.BezierSpline
++                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
++                    }
++                }
+ 
+-                Item {
++                MouseArea {
++                    id: fieldMouse
+                     anchors.fill: parent
+-                    anchors.leftMargin: Appearance.font.pixelSize.normal * 1.25
+-                    anchors.rightMargin: Appearance.font.pixelSize.normal * 1.25
++                    hoverEnabled: true
++                    cursorShape: Qt.IBeamCursor
++                    onPressed: root.takeFocus()
++                }
+ 
+-                    MouseArea {
+-                        anchors.fill: parent
+-                        cursorShape: Qt.IBeamCursor
+-                        acceptedButtons: Qt.NoButton
+-                    }
++                MaterialSymbol {
++                    id: leadingIcon
++                    anchors.left: parent.left
++                    anchors.leftMargin: 16
++                    anchors.verticalCenter: parent.verticalCenter
++                    text: "password"
++                    iconSize: 24
++                    color: root.statusIsError ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
++                }
++
++                Item {
++                    id: textArea
++                    anchors.left: leadingIcon.right
++                    anchors.leftMargin: 12
++                    anchors.right: trailing.left
++                    anchors.rightMargin: 4
++                    anchors.top: parent.top
++                    anchors.bottom: parent.bottom
+ 
+                     StyledText {
+-                        text: PolkitService.cleanPrompt || "Enter password..."
+-                        color: Appearance.colors.colSubtext
+-                        visible: !inputField.text && !inputField.activeFocus
++                        anchors.left: parent.left
++                        anchors.right: parent.right
++                        anchors.verticalCenter: parent.verticalCenter
++                        visible: input.text.length === 0
++                        text: root.checking ? Translation.tr("Checking…") : root.prompt
++                        elide: Text.ElideRight
+                         font.pixelSize: Appearance.font.pixelSize.normal
++                        color: Appearance.colors.colOnSurfaceVariant
++                    }
++
++                    PasswordChars {
++                        anchors.left: parent.left
++                        anchors.right: parent.right
+                         anchors.verticalCenter: parent.verticalCenter
++                        height: parent.height - 16
++                        clip: true
++                        visible: !field.plain && input.text.length > 0
++                        length: input.text.length
++                        selectionStart: input.selectionStart
++                        selectionEnd: input.selectionEnd
++                        cursorPosition: input.cursorPosition
+                     }
+ 
+-                    TextInput {
+-                        id: inputField
+-                        anchors.fill: parent
+-                        verticalAlignment: TextInput.AlignVCenter
+-                        focus: true
+-                        enabled: PolkitService.interactionAvailable
+-                        color: "transparent"
+-                        echoMode: TextInput.Normal
+-                        cursorVisible: false
+-                        cursorDelegate: Item {}
+-                        selectionColor: "transparent"
+-                        selectedTextColor: "transparent"
++                    StyledText {
++                        anchors.left: parent.left
++                        anchors.right: parent.right
++                        anchors.verticalCenter: parent.verticalCenter
++                        visible: field.plain && input.text.length > 0
++                        // Only while the user asked to see it, or it was never a secret.
++                        text: field.plain ? input.text : ""
++                        elide: Text.ElideLeft
++                        font.family: Appearance.font.family.monospace
+                         font.pixelSize: Appearance.font.pixelSize.normal
+-                        z: 2
+-
+-                        onAccepted: root.submit()
+-
+-                        Keys.onPressed: event => {
+-                            if (event.key === Qt.Key_Escape) {
+-                                root.closeGracefully()
+-                                event.accepted = true
+-                            }
+-                        }
++                        color: Appearance.colors.colOnSurface
+                     }
++                }
+ 
+-                    StyledFlickable {
+-                        id: visualDisplay
+-                        anchors.fill: parent
+-                        z: 1
+-                        clip: true
+-
+-                        // declared properties explicitly to fix the engine crash
+-                        property int length: inputField.text.length
+-                        property int selectionStart: inputField.selectionStart
+-                        property int selectionEnd: inputField.selectionEnd
+-                        property int cursorPosition: inputField.cursorPosition
+-
+-                        property color color: Appearance.colors.colPrimary
+-                        property color selectedTextColor: Appearance.colors.colOnSecondaryContainer
+-                        property color selectionColor: Appearance.colors.colSecondaryContainer
+-                        property int charSize: Appearance.font.pixelSize.larger
+-
+-                        contentWidth: dotsRow.implicitWidth
+-                        contentX: (Math.max(contentWidth - width, 0))
+-                        Behavior on contentX {
+-                            animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(visualDisplay)
++                Row {
++                    id: trailing
++                    anchors.right: parent.right
++                    anchors.rightMargin: 8
++                    anchors.verticalCenter: parent.verticalCenter
++                    spacing: 4
++
++                    RippleButton {
++                        visible: !root.echo
++                        implicitWidth: 40
++                        implicitHeight: 40
++                        buttonRadius: Appearance.rounding.full
++                        colBackground: "transparent"
++                        onClicked: {
++                            root.revealed = !root.revealed;
++                            root.takeFocus();
++                        }
++                        contentItem: MaterialSymbol {
++                            anchors.centerIn: parent
++                            text: root.revealed ? "visibility_off" : "visibility"
++                            iconSize: 24
++                            color: Appearance.colors.colOnSurfaceVariant
+                         }
++                        StyledToolTip {
++                            text: root.revealed ? Translation.tr("Hide password") : Translation.tr("Show password")
++                        }
++                    }
+ 
+-                        Rectangle {
+-                            id: cursor
+-                            anchors {
+-                                verticalCenter: parent.verticalCenter
+-                                left: parent.left
+-                                leftMargin: visualDisplay.charSize * visualDisplay.cursorPosition
+-                            }
+-                            color: visualDisplay.color
+-                            implicitWidth: 2
+-                            implicitHeight: visualDisplay.charSize
+-                            visible: inputField.activeFocus
+-                            Behavior on anchors.leftMargin {
+-                                animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(cursor)
+-                            }
++                    // The confirming action; the loading shape takes its place while PAM checks.
++                    Item {
++                        implicitWidth: 40
++                        implicitHeight: 40
++
++                        MaterialLoadingIndicator {
++                            anchors.centerIn: parent
++                            visible: root.checking
++                            loading: visible
++                            implicitSize: 40
++                            shapeColor: Appearance.colors.colPrimary
+                         }
+ 
+-                        Row {
+-                            id: dotsRow
+-                            anchors {
+-                                left: parent.left
+-                                verticalCenter: parent.verticalCenter
+-                                leftMargin: -1
++                        RippleButton {
++                            anchors.fill: parent
++                            visible: !root.checking
++                            enabled: PolkitService.interactionAvailable && input.text.length > 0
++                            buttonRadius: Appearance.rounding.full
++                            colBackground: Appearance.colors.colPrimary
++                            colBackgroundHover: Appearance.colors.colPrimaryHover
++                            colRipple: Appearance.colors.colPrimaryActive
++                            onClicked: root.submit()
++                            contentItem: MaterialSymbol {
++                                anchors.centerIn: parent
++                                text: "arrow_forward"
++                                iconSize: 24
++                                color: Appearance.colors.colOnPrimary
+                             }
+-                            spacing: 0
+-
+-                            Repeater {
+-                                model: ScriptModel {
+-                                    values: Array(visualDisplay.length)
+-                                }
+-
+-                                delegate: Rectangle {
+-                                    id: charItem
+-                                    required property int index
+-                                    implicitWidth: visualDisplay.charSize
+-                                    implicitHeight: visualDisplay.charSize
+-                                    property bool selected: index >= visualDisplay.selectionStart && index < visualDisplay.selectionEnd
+-
+-                                    color: ColorUtils.transparentize(visualDisplay.selectionColor, selected ? 0 : 1)
+-
+-                                    MaterialShape {
+-                                        id: materialShape
+-                                        anchors.centerIn: parent
+-
+-                                        property list<var> charShapes: [
+-                                            MaterialShape.Shape.Clover4Leaf,
+-                                            MaterialShape.Shape.Arrow,
+-                                            MaterialShape.Shape.Pill,
+-                                            MaterialShape.Shape.SoftBurst,
+-                                            MaterialShape.Shape.Diamond,
+-                                            MaterialShape.Shape.ClamShell,
+-                                            MaterialShape.Shape.Pentagon
+-                                        ]
+-
+-                                        property int randomShapeIndex: Math.floor(Math.random() * charShapes.length)
+-                                        shape: charShapes[randomShapeIndex]
+-
+-                                        color: charItem.selected ? visualDisplay.selectedTextColor : visualDisplay.color
+-                                        implicitSize: 0
+-                                        opacity: 0
+-                                        scale: 0.5
+-
+-                                        Component.onCompleted: {
+-                                            appearAnim.start();
+-                                        }
+-
+-                                        ParallelAnimation {
+-                                            id: appearAnim
+-                                            NumberAnimation {
+-                                                target: materialShape
+-                                                properties: "opacity"
+-                                                to: 1
+-                                                duration: 50
+-                                                easing.type: Appearance.animation.elementMoveFast.type
+-                                                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                                            }
+-                                            NumberAnimation {
+-                                                target: materialShape
+-                                                properties: "scale"
+-                                                to: 1
+-                                                duration: 220
+-                                                easing.type: Easing.BezierSpline
+-                                                easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-                                            }
+-                                            NumberAnimation {
+-                                                target: materialShape
+-                                                properties: "implicitSize"
+-                                                to: visualDisplay.charSize - 2
+-                                                easing.type: Easing.BezierSpline
+-                                                easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-                                            }
+-                                            ColorAnimation {
+-                                                target: materialShape
+-                                                properties: "color"
+-                                                from: Appearance.colors.colPrimary
+-                                                to: Appearance.colors.colOnLayer1
+-                                                duration: 1000
+-                                                easing.type: Appearance.animation.elementMoveFast.type
+-                                                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+-                                            }
+-                                        }
+-                                    }
+-                                }
++                            StyledToolTip {
++                                text: Translation.tr("Authenticate")
+                             }
+                         }
+                     }
+                 }
+             }
+ 
+-            RowLayout {
++            StyledText {
+                 Layout.fillWidth: true
+-                Layout.topMargin: 6
+-                spacing: 12
+-
+-                Item {
+-                    Layout.fillWidth: true
+-                }
+-
+-                Rectangle {
+-                    id: cancelBtn
+-                    implicitWidth: cancelText.implicitWidth + Appearance.font.pixelSize.normal * 2
+-                    implicitHeight: cancelText.implicitHeight + Appearance.font.pixelSize.normal
+-                    radius: implicitHeight / 2
+-                    color: "transparent"
+-                    border.color: Appearance.colors.colSecondary
+-                    border.width: 1
+-
+-                    scale: cancelMouse.pressed ? 0.92 : (cancelMouse.containsMouse ? 1.05 : 1.0)
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+-                    Behavior on color { ColorAnimation { duration: 120 } }
+-
+-                    StyledText {
+-                        id: cancelText
+-                        anchors.centerIn: parent
+-                        text: Translation.tr("Cancel")
+-                        color: Appearance.colors.colSecondary
+-                        font.pixelSize: Appearance.font.pixelSize.small
+-                        font.weight: Font.Medium
+-                    }
+-
+-                    MouseArea {
+-                        id: cancelMouse
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onClicked: root.closeGracefully()
+-                        onEntered: cancelBtn.color = Qt.rgba(1, 1, 1, 0.08)
+-                        onExited: cancelBtn.color = "transparent"
+-                    }
+-                }
+-
+-                Rectangle {
+-                    id: okBtn
+-                    implicitWidth: okText.implicitWidth + Appearance.font.pixelSize.normal * 5
+-                    implicitHeight: okText.implicitHeight + Appearance.font.pixelSize.normal
+-                    radius: implicitHeight / 2
+-                    color: PolkitService.interactionAvailable ? Appearance.colors.colSecondary : Qt.rgba(1, 1, 1, 0.1)
+-
+-                    scale: okMouse.pressed ? 0.92 : (okMouse.containsMouse && PolkitService.interactionAvailable ? 1.05 : 1.0)
+-                    opacity: PolkitService.interactionAvailable ? (okMouse.containsMouse ? 0.9 : 1.0) : 0.5
+-
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+-
+-                    StyledText {
+-                        id: okText
+-                        anchors.centerIn: parent
+-                        text: Translation.tr("OK")
+-                        color: Appearance.colors.colOnSecondary
+-                        font.pixelSize: Appearance.font.pixelSize.small
+-                        font.weight: Font.Medium
+-                    }
+-
+-                    MouseArea {
+-                        id: okMouse
+-                        anchors.fill: parent
+-                        enabled: PolkitService.interactionAvailable
+-                        hoverEnabled: true
+-                        cursorShape: PolkitService.interactionAvailable ? Qt.PointingHandCursor : Qt.ArrowCursor
+-                        onClicked: root.submit()
+-                    }
+-                }
++                Layout.leftMargin: 16
++                Layout.rightMargin: 16
++                visible: root.status.length > 0
++                // Wrapped, not elided: faillock's lockout runs to two sentences.
++                wrapMode: Text.Wrap
++                font.pixelSize: Appearance.font.pixelSize.smaller
++                color: root.statusIsError ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
++                text: root.status
+             }
+         }
+     }
+ }
+-

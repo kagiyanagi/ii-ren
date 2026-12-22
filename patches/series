@@ -138,3 +138,4 @@ design/the-screenshot-preview-shows-no-countdown-bar.patch
 features/every-corner-card-picks-its-corner-and-timeout-stacks-and-st.patch
 design/a-flung-notification-is-thrown-and-leaves-at-that-speed.patch
 design/the-video-editor-and-its-saved-card-are-redrawn-and-fit-any.patch
+design/the-polkit-prompt-is-one-header-row-and-a-field-that-submits.patch
