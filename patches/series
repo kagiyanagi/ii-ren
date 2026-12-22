@@ -147,3 +147,4 @@ fixes/privacy-and-screen-share-indicators-hold-settle-and-end-like.patch
 performance/fast-pair-looks-for-devices-in-rounds-and-bluetooth-lists-fo.patch
 performance/the-charge-limit-and-keyboard-light-are-watched-not-polled.patch
 performance/the-screen-share-chip-reads-the-privacy-probe.patch
+performance/live-window-previews-rest-while-nothing-moves.patch

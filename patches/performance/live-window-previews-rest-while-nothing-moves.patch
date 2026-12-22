@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:38:14 +0530
+Subject: [PATCH] performance: live window previews rest while nothing moves
+
+- A live ScreencopyView asks again from every paint, and that paint answers it: 60 fps for still windows
+- PacedScreencopy asks once its own window has stopped drawing, so Hyprland answers a real change
+- Hidden windows refresh every second, at film rate while media plays
+- Overview, search, dock, Alt+Tab, island and the Settings preview use it
+---
+ .../panels/windowSwitcher/SwitcherCard.qml     |  4 ++--
+ .../ii/bar/widgets/dockToPanel/DockToPanel.qml |  4 ++--
+ .../modules/ii/dock/DockLivePreviewWidget.qml  |  4 ++--
+ .../ii/dock/widgets/DockPreviewPopup.qml       |  4 ++--
+ .../widgets/IslandWindowSwitcher.qml           |  4 ++--
+ .../ii/modules/ii/overview/OverviewWindow.qml  | 18 ++++++++++--------
+ .../ii/overview/OverviewWindowTransition.qml   |  4 ++--
+ .../configs/windows/WindowsSwitcherPreview.qml |  4 ++--
+ .../tests/test_window_switcher_contract.py     |  2 +-
+ 9 files changed, 25 insertions(+), 23 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml b/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml
+index c6c52ef75a12a846f4818dea41ba9c4ee047e84b..ed8c715d7c1c66136f653a4406fd1f43f83553f6 100644
+--- a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml
+@@ -70,11 +70,11 @@ Item {
+         radius: Appearance.rounding.small
+         color: Appearance.colors.colLayer1
+ 
+-        ScreencopyView {
++        PacedScreencopy {
+             id: screencopy
+             anchors.fill: parent
+             captureSource: card.thumbnails && card.entry?.toplevel ? card.entry.toplevel : null
+-            live: card.capturing
++            following: card.capturing
+             constraintSize: Qt.size(Math.round(card.boxWidth), Math.round(card.boxHeight))
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
+index dcdbe41b1636804a6838366266b65492c5b5c168..ac5a059c27ae1cfbe4db4771898e70f6df3d254e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
+@@ -1019,10 +1019,10 @@ Item {
+                             }
+                         }
+ 
+-                        ScreencopyView {
++                        PacedScreencopy {
+                             id: screencopyView
+                             captureSource: winBtn.modelData
+-                            live: true
++                            following: true
+                             paintCursor: true
+                             constraintSize: Qt.size(240, 150)
+                             layer.enabled: true
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
+index 87aa298bc252ee3c13e10fbb2e8ff12cf059ceb0..6a5e97dff2342be2e2105de82610117fa6c923dc 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockLivePreviewWidget.qml
+@@ -294,13 +294,13 @@ Item {
+             visible: root.captureActive
+             opacity: root.captureReady ? root.previewOpacity : 0.0
+ 
+-            ScreencopyView {
++            PacedScreencopy {
+                 id: screencopyView
+                 anchors.fill: parent
+                 scale: root.previewZoom
+                 transformOrigin: Item.Center
+                 captureSource: root.captureActive ? root.displayedToplevel : null
+-                live: true
++                following: true
+                 paintCursor: Config.options?.dock?.livePreviewPaintCursor ?? false
+                 constraintSize: Qt.size(
+                     Math.max(1, Math.round(horizontalSurface.width * root.captureResolutionScale)),
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+index fc32bf0d9c2e9edd9da4b7f8d0d47463aaf4a44a..cffde3169829a41222aa57e7e115af855a821fc7 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
+@@ -684,11 +684,11 @@ PopupWindow {
+                         implicitWidth: dockRoot.maxWindowPreviewWidth
+                         implicitHeight: previewPopup.slotHeight
+ 
+-                        ScreencopyView {
++                        PacedScreencopy {
+                             id: screencopyView
+                             anchors.centerIn: parent
+                             captureSource: previewPopup.active && !windowButton.rearming ? windowButton.modelData : null
+-                            live: true
++                            following: true
+                             paintCursor: true
+                             // Fits the frame inside the slot; it is the
+                             // display size, not the capture size.
+diff --git a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/IslandWindowSwitcher.qml b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/IslandWindowSwitcher.qml
+index 3df80d1caf0c51c97052f8b9a0069cf039acff25..c73f3ce8455d61c464d31b6a97c989630ecd7516 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/IslandWindowSwitcher.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/IslandWindowSwitcher.qml
+@@ -274,13 +274,13 @@ Item {
+                     color: root.thumbnails ? Appearance.colors.colLayer1 : Appearance.colors.colLayer2
+                     antialiasing: true
+ 
+-                    ScreencopyView {
++                    PacedScreencopy {
+                         id: screencopy
+                         anchors.fill: parent
+                         // Let go of windows far round the loop; the near ones keep streaming.
+                         captureSource: root.thumbnails && cover.a < root.reach + 1 && cover.entry?.toplevel
+                             ? cover.entry.toplevel : null
+-                        live: root.shown && cover.a < root.reach + 0.5
++                        following: root.shown && cover.a < root.reach + 0.5
+                         constraintSize: Qt.size(Math.round(root.coverWidth), Math.round(root.coverHeight))
+                     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+index e89f1b375baebe594b38636b7f559782218833af..885e99fb2f70442710a2b2b8af8db376a97391ab 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+@@ -161,13 +161,15 @@ Item { // Window
+     // window lands on our workspace and Hyprland silently shrinks us to half
+     // width. Without this the live:false texture stays letterboxed at the old
+     // aspect, producing the "empty space above/below" bug after drops.
++    // A followed preview needs it too: a retile out of sight changes nothing
++    // on screen for its waiting request to be answered by.
+     onWindowDataChanged: {
+-        if (root.initialized && root.visible && root.toplevel && !windowPreview.live)
++        if (root.initialized && root.visible && root.toplevel)
+             recaptureDebounce.restart()
+     }
+ 
+     function requestRecapture() {
+-        if (root.visible && !windowPreview.live)
++        if (root.visible)
+             recaptureDebounce.restart()
+     }
+ 
+@@ -185,8 +187,8 @@ Item { // Window
+         interval: 60
+         repeat: false
+         onTriggered: {
+-            if (root.visible && !windowPreview.live && root.toplevel && windowPreview.captureSource)
+-                windowPreview.captureFrame()
++            if (root.visible && root.toplevel && windowPreview.captureSource)
++                windowPreview.refresh()
+         }
+     }
+ 
+@@ -336,17 +338,17 @@ Item { // Window
+             visible: root.hyprscrollingEnabled || (root.recents && !windowPreview.hasContent)
+         }
+ 
+-        ScreencopyView {
++        PacedScreencopy {
+             id: windowPreview
+             anchors.fill: parent
+             captureSource: (root.toplevel && Config.options.overview.showWindowPreviews) ? root.toplevel : null
+             // Respect the configured capture mode. The transition layer uses the
+             // same setting, so a live overview never silently becomes frozen just
+             // because the background animation is active.
+-            live: root.visible && GlobalStates.overviewOpen && Config.options.background.windowZoomLiveCapture
++            following: root.visible && GlobalStates.overviewOpen && Config.options.background.windowZoomLiveCapture
+ 
+-            onLiveChanged: {
+-                if (!live)
++            onFollowingChanged: {
++                if (!following)
+                     root.requestRecapture();
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowTransition.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowTransition.qml
+index e9596b1575d9f1071d697392ad5225c0142fcfad..a36267f0a18d4a1c0cf1582c4f939a1ee8aa4e42 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowTransition.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindowTransition.qml
+@@ -1913,11 +1913,11 @@ Scope {
+                 cornerRadius: Appearance.rounding.windowRounding
+             }
+ 
+-            ScreencopyView {
++            PacedScreencopy {
+                 id: capture
+                 anchors.fill: parent
+                 captureSource: tile.visible ? tile.toplevel : null
+-                live: tile.liveCapture
++                following: tile.liveCapture
+                 paintCursor: false
+                 opacity: 1.0
+             }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/windows/WindowsSwitcherPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/windows/WindowsSwitcherPreview.qml
+index f9337f573e6dddc3b592cf514994d64afb727e4c..d213d0280d679a4691225a98a1fad78832755b00 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/windows/WindowsSwitcherPreview.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/windows/WindowsSwitcherPreview.qml
+@@ -137,11 +137,11 @@ Item {
+                         radius: Appearance.rounding.normal
+                         color: root.thumbnails ? Appearance.colors.colLayer1 : Appearance.colors.colLayer2
+ 
+-                        ScreencopyView {
++                        PacedScreencopy {
+                             id: picture
+                             anchors.fill: parent
+                             captureSource: root.thumbnails && root.visible && cover.modelData.toplevel ? cover.modelData.toplevel : null
+-                            live: root.capturing
++                            following: root.capturing
+                             constraintSize: Qt.size(island.coverWidth, island.coverHeight)
+                         }
+                         Image {
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_window_switcher_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_window_switcher_contract.py
+index 17b3874a7cb5e630646aa2b4fcb363aedb7992ee..0f214a64082bc351afab2a345f5f499dfb31bef9 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_window_switcher_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_window_switcher_contract.py
+@@ -383,7 +383,7 @@ class MotionTests(unittest.TestCase):
+         self.assertIn("root.count * Math.round(d / root.count)", face)
+         self.assertIn("offset -= root.count * Math.round(offset / root.count)", face)
+         # Fifteen windows must not mean fifteen live streams.
+-        self.assertIn("live: root.shown && cover.a < root.reach + 0.5", face)
++        self.assertIn("following: root.shown && cover.a < root.reach + 0.5", face)
+         self.assertIn("cover.a < root.reach + 1 && cover.entry?.toplevel", face)
+ 
+ 
