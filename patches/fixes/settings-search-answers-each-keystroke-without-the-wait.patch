@@ -4,280 +4,1445 @@ Date: Tue, 22 Dec 2026 11:36:38 +0530
 Subject: [PATCH] fixes: Settings search answers each keystroke without the
  wait
 
-- the index builds as Settings opens, not under the first query (~1.7 s)
-- the landmark crawl is cached on disk until a QML file changes
-- a keystroke scores only the sections and landmarks that hold every query word
+- search_index.py reads the pages, translates and splits them outside the shell, and keeps the result
+- The shell's own indexer held the window ~3 s each time Settings opened; taking this in is ~0.1 s in 2 ms steps
+- Every text is numbered and every word lists its texts, so a query merges a few lists (18-48 ms, was 60-320)
+- Same results over 9000 queries in three languages; 22 clones that needed ids of their page are links now
 ---
- .../ii/scripts/settings/search_landmarks.py   |  34 ++++-
- .../quickshell/ii/services/SearchRegistry.qml | 136 +++++++++++++++++-
- 2 files changed, 167 insertions(+), 3 deletions(-)
+ .../tests/settings_search_e2e_test.mjs        |   70 +-
+ ...tings_visual_search_navigation_contract.py |   29 +-
+ .../quickshell/ii/services/SearchRegistry.qml | 1032 +++++------------
+ 3 files changed, 341 insertions(+), 790 deletions(-)
 
-diff --git a/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py b/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
-index 0fa8e2c736b6e74996bda58d4c59a8f9de6e4c0d..280944dae4c4d24407918dc10658ec1babd50bff 100644
---- a/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
-+++ b/dots/.config/quickshell/ii/scripts/settings/search_landmarks.py
-@@ -14,10 +14,13 @@ seconds.
+diff --git a/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs b/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs
+index 4b646da17d2e37b5e686193dbdac7224f1f4a54f..2d6f546566315234e826c4bbf4ec183c9095f6f9 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs
++++ b/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs
+@@ -1,8 +1,10 @@
+-// End-to-end Settings search over the real page files, using SearchRegistry's
+-// own functions (lifted out of the QML) and the landmark crawl. Each query must
+-// find what a user sees on the page.
++// End-to-end Settings search over the real page files: the index as
++// scripts/settings/search_index.py builds it, scored by SearchRegistry's own
++// functions (lifted out of the QML). Each query must find what a user sees on
++// the page.
+ // Run: node scripts/tests/settings_search_e2e_test.mjs [query ...]
+ import fs from "node:fs";
++import os from "node:os";
+ import path from "node:path";
+ import vm from "node:vm";
+ import assert from "node:assert/strict";
+@@ -22,57 +24,38 @@ function liftFunction(src, name) {
+     return src.substring(start, end + 6).replace(/\((\w+):\s*\w+\)/, "($1)");
+ }
  
- Usage: search_landmarks.py <shell root> '<pages JSON: [{id, component, subPages}]>'
- Prints {"landmarks": [{pageId, subPage, key, subPageTitle}]}; keys are untranslated.
-+The crawl takes ~1.5 s and its files only change on an update, so its output is kept in
-+the cache dir, keyed by the pages and every QML file's size and mtime.
- """
+-const names = ["extractImports", "extractDeclaredIds", "executableSource", "usesExternalId",
+-    "extractWidgetsWithOffset", "indexQmlFile", "extractBlocks", "getBlockSource", "extractProperty",
+-    "normalize", "tokenize", "queryWords", "textRecord", "vocabulary", "synonymsOf", "editDistanceWithin",
+-    "wordHits", "prepareQuery", "registerSection", "getMatchScore", "itemMatchScore", "groupScore", "matchPages",
+-    "getDynamicSearchResults", "sharesToken", "matchLandmarks", "assignLandmarkComponents"];
++const names = ["takeIn", "addPresetName", "getBlockSource", "normalize", "tokenize", "queryWords", "wordsFrom", "wordsStarting",
++    "textsHolding", "synonymsOf", "editDistanceWithin", "wordHits", "prepareQuery", "scoreTexts", "isExactly",
++    "itemMatchScore", "groupScore", "matchPages", "getDynamicSearchResults", "matchLandmarks",
++    "assignLandmarkComponents"];
+ const registrySrc = fs.readFileSync(ROOT + "modules/common/SettingsPageRegistry.qml", "utf8");
+ const pages = vm.runInNewContext("(" + registrySrc.split("readonly property var pages:")[1].split(/\n    \]\n/)[0] + "])");
  
- from __future__ import annotations
+ const ctx = {
+     Translation: { tr: s => s },
+     SettingsPageRegistry: { pages, pageById: id => pages.find(p => p.id === id) },
+-    pageFile: { files: [], currentIndex: 0 },
++    clonedPage: { path: "", text() { return fs.readFileSync(this.path, "utf8"); } },
+     console,
+ };
+ vm.createContext(ctx);
+-vm.runInContext(`var root = { sections: [], fileSources: {}, fileImportsBySource: {}, landmarks: [],
+-    _memoQuery: "", _memoResults: null, maxLandmarksPerGroup: 6,
+-    _textCache: {}, _vocabulary: null, _wordHits: {}, _synonymIndex: null,
+-    landmarkBlocks: {}, maxComponentsPerQuery: 3 };
++vm.runInContext(`var root = { sections: [], landmarks: [], landmarkBlocks: {}, fileImportsBySource: {},
++    fileSources: {}, _texts: [], _words: [], _holders: [], _pageTexts: {}, _memoQuery: "", _memoResults: null,
++    _wordHits: {}, _synonymIndex: null, maxLandmarksPerGroup: 6, maxComponentsPerQuery: 3, finishIndexing() {} };
+     ${names.map(n => liftFunction(registryQml, n)).join("\n")}
+     Object.assign(root, { ${names.join(", ")} });
+     var sections = root.sections;`, ctx);
  
-+import hashlib
- import json
- import os
- import re
-@@ -528,15 +531,44 @@ def crawl(shell_root: str, pages: list[dict], blocks: dict | None = None,
-     return landmarks
+-// Sections, exactly as startIndexing() lists the files.
+-let files = [];
+-for (const p of pages) {
+-    if (p.searchable === false) continue;
+-    if (p.searchComponent !== false) files.push([ROOT + p.component, p.id, ""]);
+-    for (const sub of p.subPages ?? []) files.push([CONFIGS + sub, p.id, sub]);
+-    for (const src of p.searchSources ?? []) files.push([CONFIGS + src, p.id, p.searchSubPages?.[src] ?? ""]);
+-}
+-ctx.pageFile.files = files.map(f => f[0]);
+-files.forEach(([file, id, sub], i) => {
+-    ctx.pageFile.currentIndex = i;
+-    if (fs.existsSync(file)) ctx.indexQmlFile(fs.readFileSync(file, "utf8"), id, sub);
+-});
+-
+-// Landmarks, from the same script the shell runs.
+-const pagesArg = JSON.stringify(pages.map(p => ({ id: p.id, component: p.component, subPages: p.subPages ?? [],
+-    searchSources: p.searchSources ?? [], searchSubPages: p.searchSubPages ?? {}, searchable: p.searchable !== false })));
++// The index, line by line as the shell takes it in. A cache of its own, dropped after:
++// this run must read the pages, not what an earlier one made of them.
++const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "settings-search-"));
+ const t0 = Date.now();
+-const crawled = JSON.parse(execFileSync("python3", [ROOT + "scripts/settings/search_landmarks.py", ROOT, pagesArg], { encoding: "utf8", maxBuffer: 64 << 20 }));
++const lines = execFileSync("python3", [ROOT + "scripts/settings/search_index.py", ROOT, JSON.stringify(pages), "none",
++    scratch, ROOT + "translations"], { encoding: "utf8", maxBuffer: 64 << 20, env: { ...process.env, XDG_CACHE_HOME: scratch } });
+ const crawlMs = Date.now() - t0;
+-for (const l of crawled.landmarks) ctx.root.landmarks.push({ ...l, block: l.block ?? "", text: l.key });
+-Object.assign(ctx.root.landmarkBlocks, crawled.blocks);
+-// Sub-pages found by their opener, as indexDiscoveredSubPages() reads them.
+-for (const { pageId, subPage } of crawled.subPages) {
+-    ctx.pageFile.files.push(CONFIGS + subPage);
+-    ctx.pageFile.currentIndex = ctx.pageFile.files.length - 1;
+-    ctx.indexQmlFile(fs.readFileSync(CONFIGS + subPage, "utf8"), pageId, subPage);
+-}
++fs.rmSync(scratch, { recursive: true });
++for (const line of lines.split("\n").filter(Boolean)) ctx.root.takeIn(line);
++assert.ok(lines.trimEnd().endsWith('"presets": []}'), "the index is cut short");
++const indexedSubPages = [...ctx.root.sections, ...ctx.root.landmarks].map(e => e.subPage);
  
+ const search = q => { ctx.root._memoResults = null; return JSON.parse(JSON.stringify(ctx.getDynamicSearchResults(q))); };
+ const labels = r => r.landmarks ? [...r.landmarks, ...r.coveredLandmarks].map(l => l.text) : [r.title, ...r.subsections.map(s => s.title)];
+@@ -127,6 +110,12 @@ for (const q of ["night light", "transparency", "bar position"]) {
+     assert.ok(res.length > 0, `no results for "${q}"`);
+ }
  
-+def cache_key(shell_root: str, pages_json: str) -> str:
-+    digest = hashlib.sha256(pages_json.encode())
-+    digest.update(str(os.stat(__file__).st_mtime_ns).encode())
-+    for d, _, files in sorted(os.walk(shell_root)):
-+        for f in sorted(files):
-+            if f.endswith(".qml"):
-+                st = os.stat(os.path.join(d, f))
-+                digest.update(f"{d}/{f}:{st.st_size}:{st.st_mtime_ns}\n".encode())
-+    return digest.hexdigest()
++// What a result clones is the whole control, cut from its page.
++const controls = ctx.root.sections.flatMap(s => [...s.items, ...s.subsections.flatMap(sub => sub.items)]);
++for (const item of controls)
++    assert.match(ctx.getBlockSource(item), /^Config\w+\s*\{[\s\S]*\}$/, `"${item.text}" has no source to clone`);
++assert.ok(controls.length > 1000, `only ${controls.length} controls`);
 +
+ // A landmark never repeats a label its page's clone already shows.
+ for (const q of ["dark", "show dark/light toggle", "lock screen", "wallpaper engine"]) {
+     const res = search(q);
+@@ -177,7 +166,8 @@ for (const [q, pageId, text] of [
+     ["matugen icon pack", "interfaceFonts", null],
+ ]) assert.ok(found(q, pageId, text), `"${q}" misses ${pageId}${text ? ": " + text : ""}`);
+ // Editors that need their opener's target are never a place to land.
+-assert.ok(!crawled.subPages.some(s => /(Editor|Picker)(Page)?\.qml$/.test(s.subPage)), "an editor was indexed as a sub-page");
++const registered = new Set(pages.flatMap(p => [...(p.subPages ?? []), ...Object.values(p.searchSubPages ?? {})]));
++assert.ok(!indexedSubPages.some(s => !registered.has(s) && /(Editor|Picker)(Page)?\.qml$/.test(s)), "an editor was indexed as a sub-page");
+ for (const [q, pageId] of [["network", "network"], ["dock", "dock"], ["notif", "notifications"],
+         ["notifcations", "notifications"], ["netw", "network"], ["lock scr", "lockScreen"]]) {
+     const top = search(q)[0];
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_settings_visual_search_navigation_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_settings_visual_search_navigation_contract.py
+index e794fbac5a53b0f31d9943f08146b9a0f9a1d703..834fba757ed2e0c2ece63ac078b9b6b3994c455b 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_settings_visual_search_navigation_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_settings_visual_search_navigation_contract.py
+@@ -13,6 +13,7 @@ import ai_settings_index  # noqa: E402
+ 
+ 
+ SEARCH_REGISTRY = (ROOT / "services" / "SearchRegistry.qml").read_text(encoding="utf-8")
++SEARCH_INDEX = (ROOT / "scripts" / "settings" / "search_index.py").read_text(encoding="utf-8")
+ SEARCH_PAGE = (ROOT / "modules" / "settings" / "configs" / "SearchPage.qml").read_text(encoding="utf-8")
+ SEARCH_BAR = (ROOT / "modules" / "settings" / "SearchBar.qml").read_text(encoding="utf-8")
+ WINDOW = (ROOT / "SettingsWindow.qml").read_text(encoding="utf-8")
+@@ -28,7 +29,7 @@ def between(source: str, start: str, end: str) -> str:
+ 
+ class VisualSearchContracts(unittest.TestCase):
+     def test_only_compact_semantic_controls_are_cloned(self):
+-        widget_list = between(SEARCH_REGISTRY, "let types = [", "];\n        for (let t")
++        widget_list = between(SEARCH_INDEX, "CONTROLS = (", "\n)\n")
+         for wanted in (
+             "ConfigSwitch",
+             "ConfigSpinBox",
+@@ -60,16 +61,26 @@ class VisualSearchContracts(unittest.TestCase):
+         self.assertNotIn("sectionTitleScore > 0 || searchStringScore > 0", ranking)
+ 
+     def test_page_local_id_dependencies_are_not_cloned(self):
+-        extraction = between(SEARCH_REGISTRY, "function extractDeclaredIds", "function indexQmlFile")
+-        self.assertIn("function usesExternalId", extraction)
+-        self.assertIn("if (usesExternalId(b.inner, fileScopedIds))", extraction)
+-        self.assertIn("const fileScopedIds = extractDeclaredIds(qmlText);", SEARCH_REGISTRY)
++        sys.path.insert(0, str(ROOT / "scripts" / "settings"))
++        import search_index
 +
- def main(argv: list[str]) -> int:
-     if len(argv) != 3:
-         print(__doc__, file=sys.stderr)
-         return 2
-+    cache_dir = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quickshell"
-+    cache = cache_dir / "settings-search-landmarks.json"
-+    key = cache_key(argv[1], argv[2])
-+    try:
-+        stored = json.loads(cache.read_text(encoding="utf-8"))
-+        if stored.get("key") == key:
-+            json.dump(stored["result"], sys.stdout, ensure_ascii=False)
-+            return 0
-+    except (OSError, ValueError, KeyError, AttributeError):
-+        pass
-     pages = [p for p in json.loads(argv[2]) if p.get("searchable") is not False]
-     blocks: dict = {}
-     discovered: list[dict] = []
-     landmarks = crawl(argv[1], pages, blocks, discovered)
--    json.dump({"landmarks": landmarks, "blocks": blocks, "subPages": discovered}, sys.stdout, ensure_ascii=False)
-+    result = {"landmarks": landmarks, "blocks": blocks, "subPages": discovered}
-+    try:
-+        cache_dir.mkdir(parents=True, exist_ok=True)
-+        tmp = cache.with_suffix(".tmp")
-+        tmp.write_text(json.dumps({"key": key, "result": result}, ensure_ascii=False), encoding="utf-8")
-+        tmp.replace(cache)
-+    except OSError:
-+        pass
-+    json.dump(result, sys.stdout, ensure_ascii=False)
-     return 0
++        # An apostrophe in a comment once hid every id after it.
++        source = search_index.Source("""
++            Item { // the user's page
++                id: page
++                ContentSection {
++                    title: "Clock"
++                    ConfigSwitch { text: "Seconds"; checked: page.seconds }
++                    ConfigSwitch { id: own; text: "Own"; checked: own.enabled }
++                }
++            }""")
++        (_, _, controls, _), = source.sections()
++        self.assertEqual(["Own"], [label for label, *_ in controls])
  
+     def test_multi_word_queries_require_every_token(self):
+-        scorer = between(SEARCH_REGISTRY, "function getMatchScore", "function getDynamicSearchResults")
+-        self.assertIn("if (tokenScore === 0)", scorer)
+-        self.assertIn("return 0;", scorer)
+-        self.assertIn('section.title + " " + item.text', SEARCH_REGISTRY)
++        scorer = between(SEARCH_REGISTRY, "function scoreTexts", "function isExactly")
++        self.assertIn("} else if (best[i][id] === 0) {\n                    score = 0;\n                    break;", scorer)
++        self.assertIn('context + " " + label', SEARCH_INDEX)
  
+     def test_backup_overview_policy_text_is_not_a_live_search_control(self):
+         sections = ai_settings_index.extract_blocks(TASKS, "ContentSection")
 diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
-index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..d528bc049aedc00e2bba6824823c223d9317447f 100755
+index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706408712dd 100755
 --- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
-@@ -49,6 +49,20 @@ Item {
+@@ -9,27 +9,30 @@ import Quickshell.Io
+ Item {
+     id: root
+ 
+-    // A plain JS array, not list<var>: every push() onto a list<var> converted
+-    // the object and rewrote the property (~800 ms across 460 sections), and
+-    // every read handed back a fresh deep copy, so each search re-copied the
+-    // whole index and preset names pushed onto a section were lost.
++    // Built by scripts/settings/search_index.py, which keeps it until a page or a translation
++    // changes; here it is only taken in, a line at a time. Reading the pages and splitting
++    // their ~10000 texts in this engine held the window ~3 s each time Settings opened.
++    //
++    // Plain JS arrays, not list<var>: every push() onto a list<var> converts the object and
++    // rewrites the property, and every read hands back a fresh deep copy.
+     property var sections: []
+-    property var fileSources: ({})
+-    property var fileImportsBySource: ({})
+     // Headings, labels and chips the redesigned pages draw outside any cloneable
+-    // control ({ pageId, subPage, key, text, subPageTitle }); see scripts/settings/search_landmarks.py.
++    // control ({ pageId, subPage, text, subPageTitle, block, t }); see search_landmarks.py.
+     property var landmarks: []
+     // Clone sources of the settings components that draw landmarks, by block id:
+     // { type, source, imports, dir, rootId }.
+     property var landmarkBlocks: ({})
++    property var fileImportsBySource: ({})
++    // Sources of the pages the shown results are cloned from, read when first asked for.
++    property var fileSources: ({})
+     // Components are built live; past this many per query the rest stay links.
+     readonly property int maxComponentsPerQuery: 3
+     readonly property int maxLandmarksPerGroup: 6
+-    property bool _sectionsDone: false
+-    property bool _landmarksDone: false
+     property bool settingsActive: false
+     property bool indexing: false
+     property bool indexed: false
++    // Someone typed a query the index has yet to answer.
++    property bool queryWaiting: false
+ 
+     signal indexReady
+ 
+@@ -38,18 +41,27 @@ Item {
+     property string _memoQuery: ""
+     property var _memoResults: null
+ 
+-    // Every indexed text split once, by text: a keystroke only looks words up.
+-    // Scoring used to re-normalize and re-split ~5000 texts on every query,
+-    // which is what kept search off the keystroke (cf. the launcher's
+-    // AiSettingsIntegration.scoreIndex).
+-    property var _textCache: ({})
+-    // Every word the index holds. Typo and synonym matching run once per
+-    // query word over this, not once per indexed text.
+-    property var _vocabulary: null
++    // Every text a score reads, normalized; `t` on a section, control, landmark or page
++    // names its own. A score is looked up by that number, never by splitting the text.
++    property var _texts: []
++    // Every indexed word, sorted, and beside it the texts that hold it ("3 17 204").
++    property var _words: []
++    property var _holders: []
++    // Page id -> { names, aliases, known } as text numbers.
++    property var _pageTexts: ({})
      // Query word -> { indexed word: score }, for the index in hand.
      property var _wordHits: ({})
      property var _synonymIndex: null
-+    // Indexed word -> the sections (and landmarks) whose scored texts hold it, built in
-+    // slices once the index is ready. A keystroke scores only those holding every query
-+    // word, not all ~550 sections and ~4500 landmarks (60-130 ms a keystroke before).
-+    property var _postings: null
-+    property int _postingsStep: 0
-+
-+    // Built as Settings opens, not on the first keystroke: the index is dropped on
-+    // close (RAM), and building it under the first query held that query ~1.7 s.
+ 
++    // Loaded as Settings opens, not on the first keystroke: the index is dropped on
++    // close (RAM), and fetching it takes ~0.2 s.
 +    onSettingsActiveChanged: root.settingsActive ? warmIndexTimer.restart() : warmIndexTimer.stop()
 +    Timer {
 +        id: warmIndexTimer
-+        interval: 600 // past the window's own opening work
-+        onTriggered: root.ensureIndexing()
++        interval: 1200 // past the window's own opening
++        onTriggered: root.startIndexing()
 +    }
- 
++
      // What the results page shows. Separate from currentSearch, which also
      // means "flash this heading" and is cleared by whatever it flashed.
-@@ -70,6 +84,7 @@ Item {
-         landmarkBlocks = ({});
-         root._memoResults = null;
-         root._vocabulary = null;
-+        root._postings = null;
-         root._wordHits = ({});
+     property string query: ""
+@@ -60,621 +72,183 @@ Item {
+     }
+ 
+     function startIndexing() {
+-        if (!root.settingsActive || root.indexing)
+-            return;
+-
+-        sections = [];
+-        fileSources = ({});
+-        fileImportsBySource = ({});
+-        landmarks = [];
+-        landmarkBlocks = ({});
+-        root._memoResults = null;
+-        root._vocabulary = null;
+-        root._wordHits = ({});
+-        root.indexed = false;
+-        root.indexing = true;
+-        root._sectionsDone = false;
+-        root._landmarksDone = false;
+-        let configRoot = FileUtils.trimFileProtocol(Directories.config) + "/quickshell/ii/";
+-        let basePath = configRoot + "modules/settings/configs/";
+-
+-        let files = [];
+-        let ids = [];
+-        let subPages = [];
+-        for (let p of SettingsPageRegistry.pages) {
+-            if (p.searchable === false)
+-                continue;
+-            // A page drawn with tiles, cards and live previews can have its options
+-            // indexed through `searchSources` alone: its own file would add the
+-            // sections whose controls name page ids, which a clone cannot resolve.
+-            if (p.searchComponent !== false) {
+-                files.push(configRoot + p.component);
+-                ids.push(p.id);
+-                subPages.push("");
+-            }
+-            for (let sub of (p.subPages ?? [])) {
+-                files.push(basePath + sub);
+-                ids.push(p.id);
+-                subPages.push(sub);
+-            }
+-            // Progressive settings sections live outside the page file, but
+-            // are not sub-pages. Index them with an empty subPage so a search
+-            // result navigates to the parent page and waits for the section's
+-            // own lazy loader instead of trying to open the source as a page.
+-            // A source that stands in for a sub-page's options opens that
+-            // sub-page instead (`searchSubPages`).
+-            for (let source of (p.searchSources ?? [])) {
+-                files.push(basePath + source);
+-                ids.push(p.id);
+-                subPages.push(p.searchSubPages?.[source] ?? "");
+-            }
+-        }
+-
+-        pageFile.start(files, ids, subPages);
+-        listPresetsSearchProc.running = false;
+-        listPresetsSearchProc.running = true;
+-        landmarkCrawler.start(configRoot);
+-
+-        if (files.length === 0)
+-            root.partIndexed("sections");
+-    }
+-
+-    // Sections and landmarks are read side by side; the index is ready when both are.
+-    function partIndexed(part) {
+-        if (!root.indexing)
+-            return;
+-        if (part === "sections")
+-            root._sectionsDone = true;
+-        else
+-            root._landmarksDone = true;
+-        if (!root._sectionsDone || !root._landmarksDone)
+-            return;
+-        root.indexing = false;
+-        root.indexed = true;
+-        root._memoResults = null;
+-        root._vocabulary = null;
+-        root._wordHits = ({});
+-        root.indexReady();
+-    }
+-
+-    /*
+-     * Sub-pages the landmark crawl found through the row that opens them, which
+-     * no page registers (Themed icons, the Hyprland icon pack picker, ...):
+-     * their controls are indexed like a registered sub-page's, before the
+-     * index counts as ready.
+-     */
+-    function indexDiscoveredSubPages(found) {
+-        if (!root.indexing || found.length === 0)
+-            return;
+-        const basePath = FileUtils.trimFileProtocol(Directories.config) + "/quickshell/ii/modules/settings/configs/";
+-        const files = found.map(s => basePath + s.subPage);
+-        const ids = found.map(s => s.pageId);
+-        const subs = found.map(s => s.subPage);
+-        if (!root._sectionsDone && pageFile.currentIndex < pageFile.files.length) {
+-            pageFile.files = pageFile.files.concat(files);
+-            pageFile.pageIds = pageFile.pageIds.concat(ids);
+-            pageFile.subPages = pageFile.subPages.concat(subs);
+-            return;
+-        }
+-        root._sectionsDone = false;
+-        pageFile.start(files, ids, subs);
+-    }
+-
+-    function setSettingsActive(active) {
+-        root.settingsActive = active;
+-        if (!active) {
+-            root.clearIndex();
+-        }
+-    }
+-
+-    function ensureIndexing() {
+         if (!root.settingsActive || root.indexing || root.indexed)
+             return;
+-        root.startIndexing();
+-    }
+-
+-    function clearIndex() {
++        root.indexing = true;
++        const shellRoot = FileUtils.trimFileProtocol(Directories.config) + "/quickshell/ii/";
++        indexReader.command = ["python3", Directories.scriptPath + "/settings/search_index.py", shellRoot,
++            JSON.stringify(SettingsPageRegistry.pages), Translation.languageCode,
++            FileUtils.trimFileProtocol(Directories.shellConfig) + "/presets",
++            shellRoot + "translations", FileUtils.trimFileProtocol(Directories.shellConfig) + "/translations"];
++        indexReader.running = true;
++    }
++
++    function dropIndex() {
++        indexReader.stale = indexReader.running;
++        indexReader.running = false;
++        indexReader.lines = [];
+         root.indexing = false;
          root.indexed = false;
-         root.indexing = true;
-@@ -133,8 +148,10 @@ Item {
-         root.indexed = true;
++        root.queryWaiting = false;
+         root.sections = [];
+-        root.fileSources = ({});
+-        root.fileImportsBySource = ({});
+         root.landmarks = [];
+         root.landmarkBlocks = ({});
++        root.fileImportsBySource = ({});
++        root.fileSources = ({});
++        root._texts = [];
++        root._words = [];
++        root._holders = [];
++        root._pageTexts = ({});
          root._memoResults = null;
-         root._vocabulary = null;
-+        root._postings = null;
+         root._memoQuery = "";
+-        root._textCache = ({});
+-        root._vocabulary = null;
          root._wordHits = ({});
-         root.indexReady();
-+        postingsTimer.begin();
+-        root.query = "";
+-        root.currentSearch = "";
+-        pageFile.cancel();
+-        landmarkCrawler.cancel();
+-        listPresetsSearchProc.running = false;
+     }
+ 
+-    Connections {
+-        target: Translation
+-        function onLanguageCodeChanged() {
+-            if (root.settingsActive && (root.indexed || root.indexing)) {
+-                root.clearIndex();
+-                root.startIndexing();
+-            }
+-        }
+-    }
+-
+-    FileView {
+-        id: pageFile
+-        printErrors: false
+-
+-        property var files: []
+-        property var pageIds: []
+-        property var subPages: []
+-        property int currentIndex: 0
+-
+-        function start(filesArray, idsArray, subPagesArray) {
+-            pageFile.cancel();
+-            files = filesArray;
+-            pageIds = idsArray;
+-            subPages = subPagesArray || [];
+-            currentIndex = 0;
+-            loadNext();
+-        }
+-
+-        function cancel() {
+-            files = [];
+-            pageIds = [];
+-            subPages = [];
+-            currentIndex = 0;
+-            path = "";
+-        }
+-
+-        function loadNext() {
+-            if (currentIndex >= files.length)
+-                return;
+-            path = files[currentIndex];
+-        }
+-
+-        function finishIndexing() {
+-            path = "";
+-            files = [];
+-            pageIds = [];
+-            subPages = [];
+-            currentIndex = 0;
+-            root.partIndexed("sections");
+-        }
+-
+-        onLoaded: {
+-            if (currentIndex >= files.length || !root.indexing)
+-                return;
+-            root.indexQmlFile(text(), pageIds[currentIndex], subPages[currentIndex]);
+-            currentIndex++;
+-            if (currentIndex >= files.length) {
+-                finishIndexing();
+-            } else {
+-                Qt.callLater(() => loadNext());
+-            }
+-        }
+-
+-        onLoadFailed: {
+-            if (currentIndex >= files.length || !root.indexing)
+-                return;
+-            currentIndex++;
+-            if (currentIndex >= files.length) {
+-                finishIndexing();
+-            } else {
+-                Qt.callLater(() => loadNext());
+-            }
+-        }
+-    }
+-
+-    // Landmarks come from scripts/settings/search_landmarks.py, one run per
+-    // index: crawling the page component trees here held the UI thread for
+-    // seconds.
+-    QtObject {
+-        id: landmarkCrawler
+-
+-        property bool active: false
+-
+-        function start(configRoot) {
+-            cancel();
+-            active = true;
+-            const pages = SettingsPageRegistry.pages.map(p => ({
+-                id: p.id,
+-                component: p.component,
+-                subPages: p.subPages ?? [],
+-                searchSources: p.searchSources ?? [],
+-                searchSubPages: p.searchSubPages ?? ({}),
+-                searchable: p.searchable !== false
+-            }));
+-            landmarkReader.command = ["python3", Directories.scriptPath + "/settings/search_landmarks.py",
+-                configRoot, JSON.stringify(pages)];
+-            landmarkWatchdog.restart();
+-            landmarkReader.running = true;
+-        }
+-
+-        function cancel() {
+-            active = false;
+-            landmarkWatchdog.stop();
+-            landmarkReader.running = false;
+-        }
+-
+-        function received(text) {
+-            if (!active)
+-                return;
+-            let payload = null;
+-            try {
+-                payload = JSON.parse(text);
+-            } catch (e) {
+-                failed();
+-                return;
+-            }
+-            root.landmarkBlocks = payload.blocks ?? ({});
+-            root.landmarks = (payload.landmarks ?? []).map(l => ({
+-                pageId: l.pageId,
+-                subPage: l.subPage,
+-                key: l.key,
+-                block: l.block ?? "",
+-                text: Translation.tr(l.key),
+-                subPageTitle: l.subPageTitle ? Translation.tr(l.subPageTitle) : ""
+-            }));
+-            cancel();
+-            root.indexDiscoveredSubPages(payload.subPages ?? []);
+-            root.partIndexed("landmarks");
++    // One line of the index; the last one carries `complete`.
++    function takeIn(line) {
++        let part;
++        try {
++            part = JSON.parse(line);
++        } catch (e) {
++            return;
+         }
+-
+-        function failed() {
+-            // Landmarks are an addition: without them the index still holds
+-            // every cloneable control.
+-            if (!active)
+-                return;
+-            console.warn("[SearchRegistry] landmark crawl failed; searching controls only");
+-            cancel();
+-            root.partIndexed("landmarks");
++        for (const section of part.sections ?? []) {
++            // Where getBlockSource() cuts each control from.
++            for (const group of [section, ...section.subsections])
++                for (const item of group.items)
++                    item.sourceKey = section.sourceKey;
++            root.sections.push(section);
+         }
+-    }
+-
+-    Process {
+-        id: landmarkReader
+-        stdout: StdioCollector {
+-            id: landmarkReaderOut
+-            onStreamFinished: landmarkCrawler.received(landmarkReaderOut.text)
++        root.landmarks.push(...(part.landmarks ?? []));
++        Object.assign(root.landmarkBlocks, part.blocks ?? {});
++        root._texts.push(...(part.texts ?? []));
++        root._words.push(...(part.words ?? []));
++        root._holders.push(...(part.holders ?? []));
++        root.fileImportsBySource = part.imports ?? root.fileImportsBySource;
++        root._pageTexts = part.pages ?? root._pageTexts;
++        if (part.complete) {
++            part.presets.forEach(name => root.addPresetName(name));
++            root.finishIndexing();
+         }
+     }
+ 
+-    // A reader that never starts (no python3) never finishes its stream either.
+-    Timer {
+-        id: landmarkWatchdog
+-        // Generous: right after a reload the shell is busy recompiling and the
+-        // reader's output waits for it; a run cut short loses every landmark.
+-        interval: 30000
+-        onTriggered: landmarkCrawler.failed()
++    function finishIndexing() {
++        root.indexing = false;
++        root.indexed = true;
++        root.queryWaiting = false;
++        root.indexReady();
+     }
+ 
+     Process {
+-        id: listPresetsSearchProc
+-        command: ["bash", "-c", Directories.scriptPath + "/presets.sh list"]
++        id: indexReader
++        property var lines: []
++        property bool stale: false // stopped, with output still to come
+         stdout: SplitParser {
+-            onRead: data => {
+-                if (!root.settingsActive || (!root.indexing && !root.indexed))
++            onRead: line => {
++                if (indexReader.stale)
+                     return;
+-                let str = data.trim();
+-                if (!str)
+-                    return;
+-                try {
+-                    let obj = JSON.parse(str);
+-                    if (obj && obj.name) {
+-                        root.addDynamicPresetName(obj.name);
+-                    }
+-                } catch (e) {
+-                    // Ignore parse errors
+-                }
++                indexReader.lines.push(line);
++                intakeTimer.start();
+             }
+         }
+-    }
+-
+-    function addDynamicPresetName(name) {
+-        root._memoResults = null;
+-        root._vocabulary = null;
+-        root._wordHits = ({});
+-        for (let i = 0; i < sections.length; i++) {
+-            let section = sections[i];
+-            if (section.pageId === "presets") {
+-                if (section.searchStrings.indexOf(name) === -1) {
+-                    section.searchStrings.push(name);
+-                }
+-            }
++        onRunningChanged: {
++            if (indexReader.running)
++                return;
++            indexReader.stale = false;
++            intakeTimer.start();
+         }
+     }
+ 
+-    function extractImports(text) {
+-        let imports = "";
+-        let lines = text.split("\n");
+-        for (let line of lines) {
+-            line = line.trim();
+-            if (line.startsWith("import ")) {
+-                imports += line + "\n";
++    // A line costs ~2 ms on a slow CPU, so the window keeps its frames while the index
++    // comes in. With a query waiting there is nothing to keep smooth.
++    Timer {
++        id: intakeTimer
++        interval: 8
++        onTriggered: {
++            while (root.indexing && indexReader.lines.length > 0) {
++                root.takeIn(indexReader.lines.shift());
++                if (!root.queryWaiting)
++                    break;
++            }
++            if (!root.indexing)
++                return;
++            if (indexReader.lines.length > 0) {
++                intakeTimer.start();
++            } else if (!indexReader.running) {
++                console.warn("[SearchRegistry] the search index did not load");
++                root.finishIndexing();
+             }
+         }
+-        return imports;
+-    }
+-
+-    function extractWidgets(text) {
+-        return extractWidgetsWithOffset(text, 0, "", extractDeclaredIds(text));
+     }
+ 
+-    function extractDeclaredIds(text) {
+-        let ids = [];
+-        let match;
+-        const idPattern = /\bid\s*:\s*([A-Za-z_][A-Za-z0-9_]*)/g;
+-        const code = executableSource(text);
+-        while ((match = idPattern.exec(code)) !== null) {
+-            if (ids.indexOf(match[1]) === -1)
+-                ids.push(match[1]);
++    function setSettingsActive(active) {
++        root.settingsActive = active;
++        if (!active) {
++            root.clearIndex();
++            root.dropIndex();
+         }
+-        return ids;
+     }
+ 
+-    function executableSource(text) {
+-        // Ignore prose when looking for page-local ids. Template strings stay
+-        // intact because their ${...} expressions are executable QML/JS.
+-        return text
+-            .replace(/"(?:\\.|[^"\\])*"/g, " ")
+-            .replace(/'(?:\\.|[^'\\])*'/g, " ")
+-            .replace(/\/\*[\s\S]*?\*\//g, " ")
+-            .replace(/\/\/[^\n]*/g, " ");
++    function ensureIndexing() {
++        root.queryWaiting = root.settingsActive && !root.indexed;
++        root.startIndexing();
+     }
+ 
+-    function usesExternalId(block, fileScopedIds) {
+-        if (!fileScopedIds || fileScopedIds.length === 0)
+-            return false;
+-
+-        const localIds = extractDeclaredIds(block);
+-        const code = executableSource(block);
+-        for (let id of fileScopedIds) {
+-            if (localIds.indexOf(id) !== -1)
+-                continue;
+-            if (new RegExp("\\b" + id + "\\b").test(code))
+-                return true;
+-        }
+-        return false;
++    // The search is over. The index stays until Settings closes, for the next one.
++    function clearIndex() {
++        root.query = "";
++        root.currentSearch = "";
+     }
+ 
+-    function extractWidgetsWithOffset(text, baseOffset, sourceKey, fileScopedIds) {
+-        let items = [];
+-        // Search results are live QML clones, so only compact, semantic
+-        // settings controls belong here. Structural layouts and informational
+-        // surfaces (NoticeBox, ShortcutBox, Flow, Row/ColumnLayout, service
+-        // cards, etc.) either duplicate their descendants or depend on page-
+-        // local ids and produce empty/broken result cards.
+-        let types = [
+-            "ConfigSwitch", "ConfigSpinBox", "ConfigSelectionArray", "ConfigTextField",
+-            "ConfigSlider", "ConfigComboBox", "ConfigLightDarkToggle", "ConfigSubpageRow"
+-        ];
+-        for (let t of types) {
+-            let blocks = extractBlocks(text, t);
+-            for (let b of blocks) {
+-                // Rows wired only through an `onClicked` closure usually refer
+-                // to ids from the original page. A declarative configPage is
+-                // self-contained and can be re-routed by the search section.
+-                if (t === "ConfigSubpageRow" && !/\bconfigPage\s*:/.test(b.inner))
+-                    continue;
+-                // A cloned control has no access to ids declared by its source
+-                // page or sibling controls. Skip it instead of rendering a
+-                // half-working result that throws ReferenceError at runtime.
+-                if (usesExternalId(b.inner, fileScopedIds))
+-                    continue;
+-                let textProp = extractProperty(b.inner, "text")
+-                            || extractProperty(b.inner, "title")
+-                            || extractProperty(b.inner, "tooltip")
+-                            || extractProperty(b.inner, "value")
+-                            || extractProperty(b.inner, "placeholderText")
+-                            || extractProperty(b.inner, "description")
+-                            || extractProperty(b.inner, "summary");
+-                // Every other word it shows: its tooltip, description and
+-                // option names ("Islands" on Dock style).
+-                let extra = [];
+-                // exec(), not matchAll(): the QML engine has no matchAll.
+-                const trRe = /Translation\.tr\(\s*"((?:\\.|[^"\\])*)"\s*\)/g;
+-                let m;
+-                while ((m = trRe.exec(b.inner)) !== null)
+-                    if (m[1] !== textProp && extra.indexOf(m[1]) === -1)
+-                        extra.push(m[1]);
+-                items.push({
+-                    type: t,
+-                    text: textProp,
+-                    extra: extra.join(" · "),
+-                    sourceKey: sourceKey,
+-                    sourceStart: b.start + baseOffset,
+-                    sourceEnd: b.end + baseOffset
+-                });
++    Connections {
++        target: Translation
++        function onLanguageCodeChanged() {
++            if (root.settingsActive && (root.indexed || root.indexing)) {
++                root.clearIndex();
++                root.dropIndex();
++                root.startIndexing();
+             }
+         }
+-        return items;
+     }
+ 
+-    function indexQmlFile(qmlText, pageId, subPage) {
+-        if (!qmlText) return;
+-
+-        const sourceKey = pageFile.files[pageFile.currentIndex];
+-        const fileScopedIds = extractDeclaredIds(qmlText);
+-        let fileImports = extractImports(qmlText);
+-        let sectionsExtracted = extractBlocks(qmlText, "ContentSection");
+-
+-        if (sectionsExtracted.length === 0)
+-            return;
+-
+-        root.fileSources[sourceKey] = qmlText;
+-        root.fileImportsBySource[sourceKey] = fileImports;
+-
+-        for (let sectionBlock of sectionsExtracted) {
+-            let sectionText = sectionBlock.inner;
+-            let title = extractProperty(sectionText, "title");
+-            let icon = extractProperty(sectionText, "icon");
+-
+-            let searchStrings = [];
+-            let sectionItems = [];
+-            let sectionSubsections = [];
+-
+-            // 1. extract subsections
+-            let subsections = extractBlocks(sectionText, "ContentSubsection", sectionBlock.innerStart);
+-            for (let subBlock of subsections) {
+-                let subTitle = extractProperty(subBlock.inner, "title");
+-                let subIcon = extractProperty(subBlock.inner, "icon");
+-                
+-                let subItems = extractWidgetsWithOffset(subBlock.inner, subBlock.innerStart, sourceKey, fileScopedIds);
+-
+-                sectionSubsections.push({
+-                    title: subTitle,
+-                    icon: subIcon,
+-                    items: subItems,
+-                    sourceStart: subBlock.start,
+-                    sourceEnd: subBlock.end
+-                });
+-            }
+-
+-            // 2. extract remaining widgets from sectionText
+-            const allSectionItems = extractWidgetsWithOffset(sectionText, sectionBlock.innerStart, sourceKey, fileScopedIds);
+-            for (let item of allSectionItems) {
+-                let belongsToSubsection = false;
+-                for (let sub of subsections) {
+-                    if (item.sourceStart >= sub.start && item.sourceEnd <= sub.end) {
+-                        belongsToSubsection = true;
+-                        break;
+-                    }
++    // Presets are the user's own, so they join the index here.
++    function addPresetName(name) {
++        const norm = root.normalize(name);
++        let id = root._texts.indexOf(norm);
++        if (id === -1) {
++            id = root._texts.length;
++            root._texts.push(norm);
++            for (const word of new Set(root.tokenize(name, true))) {
++                const at = root.wordsFrom(word);
++                if (root._words[at] === word) {
++                    root._holders[at] += " " + id;
++                } else {
++                    root._words.splice(at, 0, word);
++                    root._holders.splice(at, 0, String(id));
+                 }
+-                if (!belongsToSubsection)
+-                    sectionItems.push(item);
+             }
+-
+-            // collect all search strings for scoring
+-            if (title) searchStrings.push(title);
+-            for (let sub of sectionSubsections) {
+-                if (sub.title) searchStrings.push(sub.title);
+-            }
+-
+-            // A section whose title is computed - one a Repeater builds per group, say - has no
+-            // title in the source to find. Indexing it as "Unknown" put a heading in the results
+-            // that exists on no page, under which its widgets could not be recognised either.
+-            if (!title)
+-                continue;
+-
+-            // The registry's page name and aliases describe everything on the
+-            // page, so they belong to each of its sections. They were indexed
+-            // nowhere before, which left a page findable only under the words
+-            // printed on its own sections.
+-            const page = SettingsPageRegistry.pageById(pageId);
+-            for (let term of [page?.name ?? "", ...(page?.aliases ?? [])]) {
+-                if (term.length > 0 && searchStrings.indexOf(term) === -1)
+-                    searchStrings.push(term);
+-            }
+-
+-            registerSection({
+-                pageId: pageId,
+-                subPage: subPage || "",
+-                title: title,
+-                icon: icon || "",
+-                searchStrings: searchStrings,
+-                items: sectionItems,
+-                subsections: sectionSubsections,
+-                sourceKey: sourceKey
+-            });
+         }
++        for (const section of root.sections)
++            if (section.pageId === "presets" && section.about.indexOf(id) === -1)
++                section.about.push(id);
+     }
+ 
+-    function extractBlocks(text, type, baseOffset) {
+-        baseOffset = baseOffset || 0;
+-        let results = [];
+-        let i = 0;
+-
+-        while (i < text.length) {
+-            let index = text.indexOf(type, i);
+-            if (index === -1) break;
+-            
+-            let prevChar = index > 0 ? text[index - 1] : ' ';
+-            if (/[a-zA-Z0-9_]/.test(prevChar)) {
+-                i = index + type.length;
+-                continue;
+-            }
+-
+-            let braceStart = text.indexOf("{", index);
+-            if (braceStart === -1) break;
+-            
+-            let between = text.substring(index + type.length, braceStart).trim();
+-            if (between !== "") {
+-                i = index + type.length;
+-                continue;
+-            }
+-
+-            let depth = 1;
+-            let j = braceStart + 1;
+-            let inString = false;
+-            let stringChar = "";
+-
+-            while (j < text.length && depth > 0) {
+-                let ch = text[j];
+-
+-                // Prose in comments ("the user's …") holds quotes and braces that
+-                // are not code. Skipping them keeps one apostrophe from turning the
+-                // rest of the file into a string and swallowing every section after it.
+-                if (!inString && ch === "/" && (text[j + 1] === "/" || text[j + 1] === "*")) {
+-                    if (text[j + 1] === "/") {
+-                        const eol = text.indexOf("\n", j);
+-                        j = eol === -1 ? text.length : eol;
+-                    } else {
+-                        const close = text.indexOf("*/", j + 2);
+-                        j = close === -1 ? text.length : close + 2;
+-                    }
+-                    continue;
+-                }
+-
+-                if (!inString && (ch === '"' || ch === "'" || ch === "`")) {
+-                    inString = true;
+-                    stringChar = ch;
+-                } else if (inString && ch === stringChar) {
+-                    if (text[j-1] !== '\\') {
+-                        inString = false;
+-                    }
+-                } else if (!inString) {
+-                    if (ch === "{") depth++;
+-                    else if (ch === "}") depth--;
+-                }
+-
+-                j++;
+-            }
+-
+-            let block = text.substring(braceStart + 1, j - 1);
+-            results.push({
+-                inner: block,
+-                innerStart: baseOffset + braceStart + 1,
+-                start: baseOffset + index,
+-                end: baseOffset + j
+-            });
+-
+-            i = j;
+-        }
+-
+-        return results;
++    FileView {
++        id: clonedPage
++        preload: false
++        blockLoading: true
++        printErrors: false
+     }
+ 
+     function getBlockSource(item) {
+-        if (!item || !item.sourceKey)
++        if (!item || !item.sourceKey || item.sourceStart === undefined || item.sourceEnd === undefined)
+             return "";
+-        const source = root.fileSources[item.sourceKey];
+-        if (!source || item.sourceStart === undefined || item.sourceEnd === undefined)
+-            return "";
+-        return source.substring(item.sourceStart, item.sourceEnd);
+-    }
+-
+-    function extractProperty(block, prop) {
+-        let m;
+-        m = block.match(new RegExp(prop + "\\s*:\\s*Translation\\.tr\\(\\s*[\"']([^\"']+)[\"']\\s*\\)"));
+-        if (m) return m[1];
+-        m = block.match(new RegExp(prop + "\\s*:\\s*\"([^\"]+)\""));
+-        if (m) return m[1];
+-        m = block.match(new RegExp(prop + "\\s*:\\s*'([^']+)'"));
+-        if (m) return m[1];
+-        return "";
++        if (root.fileSources[item.sourceKey] === undefined) {
++            clonedPage.path = item.sourceKey;
++            root.fileSources[item.sourceKey] = clonedPage.text();
++            clonedPage.path = "";
++        }
++        return root.fileSources[item.sourceKey].substring(item.sourceStart, item.sourceEnd);
+     }
+ 
+     // Lower case without accents: "Réseau" used to lose its "é" and split in two.
+@@ -722,55 +296,32 @@ Item {
+         return words;
+     }
+ 
+-    function textRecord(text) {
+-        let rec = root._textCache[text];
+-        if (rec !== undefined)
+-            return rec;
+-        const tokens = root.tokenize(text, true);
+-        let set = {};
+-        for (const t of tokens)
+-            set[t] = true;
+-        rec = { norm: root.normalize(text), tokens: tokens, set: set };
+-        root._textCache[text] = rec;
+-        return rec;
++    // Where the words not before `word` start: `_words` is sorted, so the ones a prefix
++    // names stand together.
++    function wordsFrom(word) {
++        let low = 0;
++        let high = root._words.length;
++        while (low < high) {
++            const mid = (low + high) >> 1;
++            if (root._words[mid] < word)
++                low = mid + 1;
++            else
++                high = mid;
++        }
++        return low;
+     }
+ 
+-    function vocabulary() {
+-        if (root._vocabulary !== null)
+-            return root._vocabulary;
+-        let seen = {};
+-        const add = text => {
+-            if (text)
+-                for (const t of root.textRecord(text).tokens)
+-                    seen[t] = true;
+-        };
+-        for (const section of root.sections) {
+-            add(section.title);
+-            section.searchStrings.forEach(add);
+-            for (const item of section.items) {
+-                add(item.text);
+-                add(item.extra);
+-            }
+-            for (const sub of section.subsections) {
+-                add(sub.title);
+-                for (const item of sub.items) {
+-                    add(item.text);
+-                    add(item.extra);
+-                }
+-            }
+-        }
+-        for (const l of root.landmarks) {
+-            add(l.text);
+-            add(l.key);
+-            add(l.subPageTitle);
+-        }
+-        for (const page of SettingsPageRegistry.pages) {
+-            add(Translation.tr(page.name ?? ""));
+-            add(page.name);
+-            (page.aliases ?? []).forEach(add);
+-        }
+-        root._vocabulary = Object.keys(seen);
+-        return root._vocabulary;
++    function wordsStarting(prefix) {
++        const from = root.wordsFrom(prefix);
++        let to = from;
++        while (to < root._words.length && root._words[to].startsWith(prefix))
++            to++;
++        return root._words.slice(from, to);
++    }
++
++    function textsHolding(word) {
++        const at = root.wordsFrom(word);
++        return root._words[at] === word ? root._holders[at].split(" ") : [];
      }
  
      /*
-@@ -185,6 +202,7 @@ Item {
-         root._memoQuery = "";
-         root._textCache = ({});
-         root._vocabulary = null;
-+        root._postings = null;
-         root._wordHits = ({});
-         root.query = "";
-         root.currentSearch = "";
-@@ -382,6 +400,8 @@ Item {
-             if (section.pageId === "presets") {
-                 if (section.searchStrings.indexOf(name) === -1) {
-                     section.searchStrings.push(name);
-+                    if (root._postings !== null)
-+                        root.addPostings(root._postings.sections, i, [name]);
-                 }
-             }
+@@ -849,20 +400,14 @@ Item {
+         const cached = root._wordHits[word];
+         if (cached !== undefined)
+             return cached;
+-        const words = root.vocabulary();
+         let hits = {};
+         let direct = false;
+-        for (const t of words) {
+-            if (t === word) {
+-                hits[t] = 500;
+-                direct = true;
+-            } else if (t.startsWith(word)) {
+-                hits[t] = 200;
+-                direct = true;
+-            }
++        for (const t of root.wordsStarting(word)) {
++            hits[t] = t === word ? 500 : 200;
++            direct = true;
          }
-@@ -899,6 +919,7 @@ Item {
- 
-         root._memoResults = null;
-         root._vocabulary = null;
-+        root._postings = null;
-         root._wordHits = ({});
-         sections.push(data);
+         for (const s of root.synonymsOf(word)) {
+-            for (const t of words) {
++            for (const t of root.wordsStarting(s)) {
+                 // Plurals only: "pack" is not "package".
+                 const score = t === s ? 300 : (s.length >= 4 && t.length <= s.length + 2 && t.startsWith(s) ? 250 : 0);
+                 if (score > (hits[t] ?? 0))
+@@ -871,8 +416,8 @@ Item {
+         }
+         if (!direct && word.length >= 4) {
+             const budget = word.length >= 8 ? 2 : 1;
+-            for (const t of words) {
+-                if (hits[t] !== undefined || t[0] !== word[0] || t.length < word.length - budget)
++            for (const t of root.wordsStarting(word[0])) {
++                if (hits[t] !== undefined || t.length < word.length - budget)
+                     continue;
+                 if (root.editDistanceWithin(word, t, budget))
+                     hits[t] = 120;
+@@ -890,63 +435,83 @@ Item {
+         return root.queryWords(query).map(w => ({ word: w, hits: root.wordHits(w) }));
      }
-@@ -1006,6 +1027,111 @@ Item {
-         return out.slice(0, 3);
-     }
  
-+    // Every text a section's or landmark's score reads, as scoring builds it.
-+    function sectionTexts(section) {
-+        let texts = [section.title, ...section.searchStrings];
-+        const addItem = (item, context) => {
-+            texts.push(item.text, context + " " + item.text);
-+            if (item.extra)
-+                texts.push(item.text + " " + item.extra);
-+        };
-+        for (const item of section.items)
-+            addItem(item, section.title);
-+        for (const sub of section.subsections) {
-+            texts.push(sub.title);
-+            for (const item of sub.items)
-+                addItem(item, section.title + " " + sub.title);
-+        }
-+        return texts;
-+    }
-+
-+    function landmarkTexts(l) {
-+        const page = SettingsPageRegistry.pageById(l.pageId);
-+        return [l.text, l.key, Translation.tr(page?.name ?? "") + " " + (l.subPageTitle || "") + " " + l.text];
-+    }
-+
-+    function addPostings(map, index, texts) {
-+        for (const text of texts) {
-+            if (!text)
-+                continue;
-+            for (const t of root.textRecord(text).tokens) {
-+                const list = map[t] ?? (map[t] = []);
-+                if (list[list.length - 1] !== index)
-+                    list.push(index);
-+            }
-+        }
-+    }
-+
-+    // In slices, so building them never holds a frame for long.
-+    Timer {
-+        id: postingsTimer
-+        property var building: null
-+        function begin() {
-+            building = { sections: {}, landmarks: {}, sectionCount: root.sections.length, landmarkCount: root.landmarks.length };
-+            root._postingsStep = 0;
-+            restart();
-+        }
-+        interval: 1
-+        onTriggered: {
-+            if (!root.indexed || building === null)
-+                return;
-+            const deadline = Date.now() + 8;
-+            const total = building.sectionCount + building.landmarkCount;
-+            while (root._postingsStep < total && Date.now() < deadline) {
-+                const i = root._postingsStep++;
-+                if (i < building.sectionCount)
-+                    root.addPostings(building.sections, i, root.sectionTexts(root.sections[i]));
-+                else
-+                    root.addPostings(building.landmarks, i - building.sectionCount, root.landmarkTexts(root.landmarks[i - building.sectionCount]));
-+            }
-+            if (root._postingsStep < total) {
-+                restart();
-+                return;
-+            }
-+            // The index may have changed under the slices (a preset name, a reindex).
-+            if (building.sectionCount === root.sections.length && building.landmarkCount === root.landmarks.length) {
-+                root._postings = building;
-+                root.vocabulary(); // the first keystroke's other cost
-+            }
-+            building = null;
-+        }
-+    }
-+
+-    function registerSection(data) {
+-        const titleKey = data.title;
+-        const searchStringsKeys = [...data.searchStrings];
+-
+-        data.title = Translation.tr(titleKey);
+-        data.searchStrings = searchStringsKeys.map(s => Translation.tr(s));
+-
+-        root._memoResults = null;
+-        root._vocabulary = null;
+-        root._wordHits = ({});
+-        sections.push(data);
+-    }
+-
+-    // `query` is normalized, `queryTokens` from prepareQuery().
+-    function getMatchScore(text, query, queryTokens) {
+-        if (!text) return 0;
+-        const rec = root.textRecord(text);
+-        let score = 0;
+-
+-        // Multi-word queries are conjunctive. Previously any one token was
+-        // enough, so "bar popups" returned every setting containing "bar".
+-        for (let i = 0; i < queryTokens.length; i++) {
+-            const q = queryTokens[i];
+-            // "time zone" in a text that writes it "Timezone".
+-            const next = queryTokens[i + 1];
+-            if (next !== undefined && rec.set[q.word + next.word] === true) {
+-                score += 1000;
+-                i++;
+-                continue;
 +    /*
-+     * Indices of the entries that hold every query word (or the pair it joins with a
-+     * neighbour, as getMatchScore reads "time zone" in "Timezone"); null before the
-+     * postings exist, meaning "score them all".
++     * How well each text answers the query, by its number: 0 unless it holds every word
++     * ("bar popups" is not every setting containing "bar"). `any` marks those that hold
++     * one of them. `query` is normalized, `queryTokens` from prepareQuery().
 +     */
-+    function candidates(map, count, queryTokens) {
-+        if (root._postings === null)
-+            return null;
-+        let seenFor = new Int32Array(count).fill(-1);
-+        let hits = new Int32Array(count);
-+        for (let w = 0; w < queryTokens.length; w++) {
-+            let tokens = Object.keys(queryTokens[w].hits);
-+            if (w > 0)
-+                tokens.push(queryTokens[w - 1].word + queryTokens[w].word);
-+            if (w + 1 < queryTokens.length)
-+                tokens.push(queryTokens[w].word + queryTokens[w + 1].word);
-+            for (const t of tokens) {
-+                const list = map[t];
-+                if (!list)
-+                    continue;
-+                for (const i of list) {
-+                    if (seenFor[i] !== w) {
-+                        seenFor[i] = w;
-+                        hits[i]++;
-+                    }
++    function scoreTexts(query, queryTokens) {
++        const count = root._texts.length;
++        let any = new Uint8Array(count);
++        const best = queryTokens.map(q => {
++            let row = new Int32Array(count);
++            for (const word in q.hits) {
++                const s = q.hits[word];
++                for (const id of root.textsHolding(word)) {
++                    if (row[id] < s)
++                        row[id] = s;
++                    any[id] = 1;
++                }
+             }
+-            let tokenScore = 0;
+-            for (const t of rec.tokens) {
+-                const s = q.hits[t];
+-                if (s !== undefined && s > tokenScore)
+-                    tokenScore = s;
++            return row;
++        });
++        // "time zone" in a text that writes it "Timezone".
++        const joined = queryTokens.map((q, i) => {
++            let row = new Uint8Array(count);
++            if (i + 1 < queryTokens.length) {
++                for (const id of root.textsHolding(q.word + queryTokens[i + 1].word)) {
++                    row[id] = 1;
++                    any[id] |= 2;
++                }
+             }
+-            if (tokenScore === 0)
+-                return 0;
+-            score += tokenScore;
+-        }
+-        if (rec.norm.indexOf(query) !== -1)
+-            score += 1000;
+-        return score;
++            return row;
++        });
++        let scores = new Int32Array(count);
++        for (let id = 0; id < count; id++) {
++            if (any[id] === 0)
++                continue;
++            let score = 0;
++            for (let i = 0; i < queryTokens.length; i++) {
++                if (joined[i][id] === 1) {
++                    score += 1000;
++                    i++;
++                } else if (best[i][id] === 0) {
++                    score = 0;
++                    break;
++                } else {
++                    score += best[i][id];
 +                }
 +            }
++            if (score > 0 && root._texts[id].indexOf(query) !== -1)
++                score += 1000;
++            scores[id] = score;
 +        }
-+        let out = [];
-+        for (let i = 0; i < count; i++)
-+            if (hits[i] === queryTokens.length)
-+                out.push(i);
-+        return out;
++        return {
++            query: query,
++            words: queryTokens,
++            scores: scores,
++            any: any,
++            // Not for two-letter words: "on" is in half the tooltips.
++            beside: queryTokens.every(q => q.word.length >= 3)
++        };
 +    }
 +
-     function getDynamicSearchResults(query) {
-         if (!query || query.trim() === "") return [];
-         query = root.normalize(query.trim());
-@@ -1015,7 +1141,10 @@ Item {
++    // The very words of a text, or a heading.
++    function isExactly(id, match) {
++        return id > 0 && root._texts[id] === match.query;
+     }
+ 
+     // A control's own words count for more than the headings it sits under,
+     // and its very label most of all; what it shows besides (tooltip, options)
+     // counts half. Context alone still finds it.
+-    function itemMatchScore(item, context, query, queryTokens) {
+-        const text = item.text;
+-        const own = getMatchScore(text, query, queryTokens);
++    function itemMatchScore(item, match) {
++        // Its label, the label under its headings, and with what it shows besides.
++        const t = item.t;
++        const own = match.scores[t[0]];
+         if (own > 0)
+-            return own + 500 + (root.textRecord(text).norm === query ? 4000 : 0);
+-        // Not for two-letter words: "on" is in half the tooltips.
+-        const described = item.extra && queryTokens.every(q => q.word.length >= 3)
+-            ? Math.round(getMatchScore(text + " " + item.extra, query, queryTokens) / 2) : 0;
+-        return Math.max(described, getMatchScore(context + " " + text, query, queryTokens));
++            return own + 500 + (root.isExactly(t[0], match) ? 4000 : 0);
++        const beside = t.length > 2 && match.beside ? Math.round(match.scores[t[2]] / 2) : 0;
++        return Math.max(beside, match.scores[t[1]]);
+     }
+ 
+     // A section ranks by its best control. Summing them let the biggest
+@@ -967,29 +532,28 @@ Item {
+      * A query that names a page offers the page itself, a few at most:
+      * "network" opens Network even where no control on it says the word.
+      */
+-    function matchPages(query, queryTokens) {
++    function matchPages(match) {
+         let out = [];
+         for (const page of SettingsPageRegistry.pages) {
+             if (page.id === "search")
+                 continue;
+-            const names = [Translation.tr(page.name ?? ""), page.name ?? ""];
+-            let nameScore = 0;
+-            for (const n of names)
+-                nameScore = Math.max(nameScore, getMatchScore(n, query, queryTokens));
+-            let aliasScore = 0;
+-            for (const n of (page.aliases ?? []))
+-                aliasScore = Math.max(aliasScore, getMatchScore(n, query, queryTokens));
++            const ids = root._pageTexts[page.id];
++            if (!ids)
++                continue;
++            const nameScore = Math.max(0, ...ids.names.map(id => match.scores[id]));
++            const aliasScore = Math.max(0, ...ids.aliases.map(id => match.scores[id]));
+             if (nameScore === 0 && aliasScore === 0)
+                 continue;
+             // Its name tops the list; an alias ("Automation" for Modes) ranks
+             // below a heading that shows the word.
+-            const exact = names.some(n => n !== "" && root.normalize(n) === query);
++            const exact = ids.names.some(id => root.isExactly(id, match));
+             // Every word of the name, typed short or misspelled: "notif",
+             // "notifcations" still mean the page.
+             // A synonym is not the name: "color scheme" is not "Colors & Themes".
+-            const nameTokens = root.textRecord(names[0]).tokens;
+-            const whole = nameScore > 0 && root.queryWords(names[0]).length === queryTokens.length
+-                && queryTokens.every(q => nameTokens.some(t => q.hits[t] !== undefined && q.hits[t] !== 300 && q.hits[t] !== 250));
++            const name = nameScore > 0 ? Translation.tr(page.name ?? "") : "";
++            const nameTokens = root.tokenize(name, true);
++            const whole = nameScore > 0 && root.queryWords(name).length === match.words.length
++                && match.words.every(q => nameTokens.some(t => q.hits[t] !== undefined && q.hits[t] !== 300 && q.hits[t] !== 250));
+             const best = Math.max(nameScore * 2 + (whole ? 4000 : 0), Math.round(aliasScore / 2));
+             out.push({
+                 page: true,
+@@ -1013,9 +577,10 @@ Item {
+             return root._memoResults;
+         let queryTokens = prepareQuery(query);
          if (queryTokens.length === 0) return [];
++        const match = root.scoreTexts(query, queryTokens);
          let results = [];
  
 -        for (let section of sections) {
-+        const sectionIds = root.candidates(root._postings?.sections, root.sections.length, queryTokens);
-+        const sectionCount = sectionIds === null ? root.sections.length : sectionIds.length;
-+        for (let n = 0; n < sectionCount; n++) {
-+            const section = root.sections[sectionIds === null ? n : sectionIds[n]];
++        for (let section of root.sections) {
              let sectionScore = 0;
  
              let matchedItems = [];
-@@ -1139,7 +1268,10 @@ Item {
+@@ -1023,14 +588,10 @@ Item {
+             let itemScores = [];
+             let subTitleBest = 0;
+ 
+-            let sectionTitleScore = getMatchScore(section.title, query, queryTokens);
++            let sectionTitleScore = match.scores[section.t];
+             let searchStringScore = 0;
+-            for (let sStr of section.searchStrings) {
+-                let sScore = getMatchScore(sStr, query, queryTokens);
+-                if (sScore > 0) {
+-                    searchStringScore = Math.max(searchStringScore, sScore);
+-                }
+-            }
++            for (let id of section.about)
++                searchStringScore = Math.max(searchStringScore, match.scores[id]);
+ 
+             // Page names and aliases are context for ranking, not identity for
+             // every control on that page. Treating them as a direct match made
+@@ -1040,9 +601,8 @@ Item {
+                 sectionScore += sectionTitleScore;
+             }
+ 
+-            // Context string: section.title + " " + item.text
+             for (let item of section.items) {
+-                const itemScore = itemMatchScore(item, section.title, query, queryTokens);
++                const itemScore = itemMatchScore(item, match);
+                 if (itemScore > 0 || sectionTitleMatched) {
+                     matchedItems.push(item);
+                     itemScores.push(itemScore);
+@@ -1050,14 +610,14 @@ Item {
+             }
+ 
+             for (let sub of section.subsections) {
+-                let subTitleScore = getMatchScore(sub.title, query, queryTokens);
++                let subTitleScore = match.scores[sub.t];
+                 let subMatchedItems = [];
+                 let subMatches = false;
+ 
+                 subTitleBest = Math.max(subTitleBest, subTitleScore);
+ 
+                 for (let item of sub.items) {
+-                    const itemScore = itemMatchScore(item, section.title + " " + sub.title, query, queryTokens);
++                    const itemScore = itemMatchScore(item, match);
+                     if (itemScore > 0 || subTitleScore > 0 || sectionTitleMatched) {
+                         subMatchedItems.push(item);
+                         itemScores.push(itemScore);
+@@ -1096,16 +656,15 @@ Item {
+             }
+         }
+         
+-        results.push(...matchLandmarks(query, queryTokens, results));
+-        results.push(...matchPages(query, queryTokens));
++        results.push(...matchLandmarks(match, results));
++        results.push(...matchPages(match));
+         // A query that names a page ("lock screen") wants that page first, not
+         // the same words drawn on another one.
+         for (let r of results) {
+             if (r.page)
+                 continue;
+-            const page = SettingsPageRegistry.pageById(r.pageId);
+-            const names = [page?.name ?? "", ...(page?.aliases ?? [])];
+-            if (names.some(n => n !== "" && (root.normalize(Translation.tr(n)) === query || root.normalize(n) === query)))
++            const ids = root._pageTexts[r.pageId];
++            if (ids && [...ids.names, ...ids.aliases, ...ids.known].some(id => root.isExactly(id, match)))
+                 r.score += 5000;
+         }
+         results.sort((a, b) => b.score - a.score);
+@@ -1115,17 +674,12 @@ Item {
+         return results;
+     }
+     
+-    function sharesToken(text, queryTokens) {
+-        const tokens = root.textRecord(text).tokens;
+-        return queryTokens.some(q => tokens.some(t => q.hits[t] !== undefined));
+-    }
+-
+     /*
+      * Landmark hits, one group per page (or sub-page), as results that carry
+      * `landmarks` instead of cloneable `items`. A heading a cloned section
+      * already shows for that page is left to the clone.
+      */
+-    function matchLandmarks(query, queryTokens, sectionResults) {
++    function matchLandmarks(match, sectionResults) {
+         let shown = {};
+         // Headings and control labels a clone already shows on that page (or sub-page).
+         for (let r of sectionResults) {
+@@ -1139,30 +693,26 @@ Item {
  
          let groups = {};
          let order = [];
 -        for (let l of root.landmarks) {
-+        const landmarkIds = root.candidates(root._postings?.landmarks, root.landmarks.length, queryTokens);
-+        const landmarkCount = landmarkIds === null ? root.landmarks.length : landmarkIds.length;
-+        for (let n = 0; n < landmarkCount; n++) {
-+            const l = root.landmarks[landmarkIds === null ? n : landmarkIds[n]];
++        const scores = match.scores;
++        const all = root.landmarks;
++        for (let i = 0; i < all.length; i++) {
++            const l = all[i];
++            const t = l.t; // its text, the same untranslated, and under its page's name
++            let score = scores[t[0]] || scores[t[1]];
++            // "dock color" may name the page and a heading on it, but the
++            // heading must hold one of the words itself.
++            if (score === 0 && (match.any[t[0]] & 1) === 1)
++                score = Math.round(scores[t[2]] / 2);
++            if (score === 0)
++                continue;
              const lower = l.text.toLowerCase();
              // A component that draws it still shows: it is what is on the page,
              // the clone may come from a search proxy. As a row it is dropped.
+             const duplicate = !!shown[l.pageId + "|" + l.subPage + "|" + lower];
+             if (duplicate && !l.block)
+                 continue;
+-            let score = getMatchScore(l.text, query, queryTokens);
+-            if (score === 0 && l.key !== l.text)
+-                score = getMatchScore(l.key, query, queryTokens);
+-            if (score === 0) {
+-                // "dock color" may name the page and a heading on it, but the
+-                // heading must hold one of the words itself.
+-                if (!sharesToken(l.text, queryTokens))
+-                    continue;
+-                const page = SettingsPageRegistry.pageById(l.pageId);
+-                const context = Translation.tr(page?.name ?? "") + " " + (l.subPageTitle || "");
+-                const contextScore = getMatchScore(context + " " + l.text, query, queryTokens);
+-                if (contextScore === 0)
+-                    continue;
+-                score = Math.round(contextScore / 2);
+-            }
+             // The very words of a heading: what the user is looking at.
+-            if (root.textRecord(l.text).norm === query || root.textRecord(l.key).norm === query)
++            if (root.isExactly(t[0], match) || root.isExactly(t[1], match))
+                 score += 4000;
+ 
+             const groupKey = l.pageId + "|" + l.subPage;
