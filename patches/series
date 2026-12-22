@@ -143,3 +143,4 @@ features/the-recording-pill-has-an-android-style-the-fixed-red-status.patch
 features/the-privacy-pill-is-legacy-s-android-chips-on-p3-s-probe-mad.patch
 fixes/an-open-camera-is-not-screen-sharing.patch
 features/screen-sharing-is-android-17-s-red-chip-with-a-timer.patch
+fixes/privacy-and-screen-share-indicators-hold-settle-and-end-like.patch

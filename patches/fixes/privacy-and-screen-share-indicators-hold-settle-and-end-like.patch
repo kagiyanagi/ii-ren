@@ -1,0 +1,289 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:53:01 +0530
+Subject: [PATCH] fixes: privacy and screen-share indicators hold, settle and
+ end like Android's
+
+- Privacy holds an item 5 s after it ends, 10 s for location (AOSP TIME_TO_HOLD_INDICATORS)
+- The pill re-announces only for an added sensor, and not in the first 5 s (MIN_UPTIME)
+- Its popup says In use / Recently used; both popups go when their chip does
+- Share watcher: one missed poll keeps the share; a crash's stale start time is not reused
+- The shell's own video consumers are not a screen share
+---
+ .../ii/bar/popups/privacy/PrivacyPopup.qml    | 44 ++++++++++++----
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    | 27 ++++++----
+ .../scripts/screenShare/screensharestate.sh   | 24 +++++++--
+ .../quickshell/ii/services/Privacy.qml        | 52 ++++++++++++++++++-
+ 4 files changed, 124 insertions(+), 23 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+index ea5c8a84aaaa8851d0dd5065f801bf9f5c28a309..2831f717612624f218669c36fa432649829a342e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+@@ -32,13 +32,21 @@ StyledPopup {
+             if (byKind[kind] === undefined)
+                 byKind[kind] = [];
+             const name = String(item.app ?? "").trim();
+-            if (name.length > 0 && !byKind[kind].some(app => app.name === name))
+-                byKind[kind].push({ name: name, pid: item.pid ?? 0 });
++            const known = byKind[kind].find(app => app.name.toLowerCase() === name.toLowerCase());
++            if (known)
++                known.held = known.held && item.held === true;
++            else
++                byKind[kind].push({ name: name, pid: item.pid ?? 0, held: item.held === true });
+         }
+-        return Privacy.activeKinds.map(kind => ({
+-            kind: kind,
+-            apps: byKind[kind] ?? []
+-        }));
++        // A sensor is "in use" while any app still holds it; held-only means just used.
++        return Privacy.activeKinds.map(kind => {
++            const all = byKind[kind] ?? [];
++            return {
++                kind: kind,
++                apps: all.filter(app => app.name.length > 0),
++                inUse: all.some(app => !app.held)
++            };
++        });
+     }
+ 
+     function labelFor(kind) {
+@@ -47,6 +55,16 @@ StyledPopup {
+         return Privacy.labelFor(kind);
+     }
+ 
++    function pastUsageFor(kind) {
++        if (kind === "microphone")
++            return Translation.tr("used your microphone");
++        if (kind === "camera")
++            return Translation.tr("used your camera");
++        if (kind === "screen")
++            return Translation.tr("shared your screen");
++        return Translation.tr("used your location");
++    }
++
+     function usageFor(kind) {
+         if (kind === "microphone")
+             return Translation.tr("is using your microphone");
+@@ -74,11 +92,15 @@ StyledPopup {
+                 title: root.labelFor(String(kindCard.modelData.kind))
+                 shapeColor: kindCard.isLocation ? Appearance.colors.colPrivacyLocationChip : Appearance.colors.colPrivacyChip
+                 symbolColor: kindCard.isLocation ? Appearance.colors.colOnPrivacyLocationChip : Appearance.colors.colOnPrivacyChip
+-                headerExtraText: kindCard.modelData.kind === "screen" ? Translation.tr("Sharing") : Translation.tr("In use")
++                headerExtraText: !kindCard.modelData.inUse
++                    ? Translation.tr("Recently used")
++                    : (kindCard.modelData.kind === "screen" ? Translation.tr("Sharing") : Translation.tr("In use"))
+                 // An app that reaches GeoClue over raw D-Bus never names itself.
+                 subtitle: kindCard.modelData.apps.length > 0 || !root.showAppNames
+                     ? ""
+-                    : Translation.tr("An unidentified app %1").arg(root.usageFor(String(kindCard.modelData.kind)))
++                    : Translation.tr("An unidentified app %1").arg(kindCard.modelData.inUse
++                        ? root.usageFor(String(kindCard.modelData.kind))
++                        : root.pastUsageFor(String(kindCard.modelData.kind)))
+                 spacing: 6
+ 
+                 Repeater {
+@@ -95,7 +117,9 @@ StyledPopup {
+                         StyledText {
+                             Layout.fillWidth: true
+                             elide: Text.ElideRight
+-                            text: `${appRow.modelData.name} ${root.usageFor(String(kindCard.modelData.kind))}`
++                            text: `${appRow.modelData.name} ${appRow.modelData.held
++                                ? root.pastUsageFor(String(kindCard.modelData.kind))
++                                : root.usageFor(String(kindCard.modelData.kind))}`
+                             color: Appearance.colors.colOnSurface
+                         }
+                         StyledText {
+@@ -117,7 +141,7 @@ StyledPopup {
+             shown: root.groups.length === 0
+             icon: Privacy.available ? "shield_lock" : "error"
+             title: Privacy.available
+-                ? Translation.tr("No app is using your camera, microphone or screen")
++                ? Translation.tr("Nothing is in use right now")
+                 : (Privacy.errorMessage.length > 0 ? Privacy.errorMessage : Translation.tr("The privacy probe is not running"))
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+index 345dffa9b0ae1bc1de7dde1ed92c243757333717..cf0fee972278587871abaebd0fe30d71241dc960 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+@@ -94,23 +94,32 @@ MouseArea {
+         collapseTimer.restart();
+     }
+ 
++    // Android animates the chip only when a sensor is added, never for one going away,
++    // and not in the first 5 s after start-up (AOSP SystemStatusAnimationScheduler
++    // MIN_UPTIME): a reload mid-call shows the dot, not a fresh announcement.
++    property bool settling: true
++    Timer {
++        running: true
++        interval: 5000
++        onTriggered: root.settling = false
++    }
++
+     onKindSignatureChanged: {
+-        if (Privacy.activeKinds.length === 0) {
++        const next = Privacy.activeKinds;
++        if (next.length === 0) {
+             collapseTimer.stop();
+             return;
+         }
+-        // Any change in *what* is being accessed re-announces itself.
+-        root.kinds = Privacy.activeKinds;
+-        root.announce();
++        const added = next.some(kind => root.kinds.indexOf(kind) < 0);
++        root.kinds = next;
++        if (added && !root.settling)
++            root.announce();
+     }
+     onOpennessChanged: if (root.openness === 0 && !root.shown) {
+         root.kinds = [];
+         root.announcing = false;
+     }
+-    Component.onCompleted: if (Privacy.activeKinds.length > 0) {
+-        root.kinds = Privacy.activeKinds;
+-        root.announce();
+-    }
++    Component.onCompleted: root.kinds = Privacy.activeKinds
+ 
+     Timer {
+         id: collapseTimer
+@@ -211,7 +220,7 @@ MouseArea {
+     // Lazy: popup controller is only built on approach (same as ExpressiveSports).
+     PopupLoader {
+         id: popupLoader
+-        active: BarInteraction.enablePopups
++        active: BarInteraction.enablePopups && root.shown
+             && (BarInteraction.clickToShow || root.containsMouse || held)
+         sourceComponent: PrivacyPopup {
+             hoverTarget: root
+diff --git a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh b/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+index 45346ab07bd55303c2bb002631ec526f44244af2..2fde220aec14de0a4786fe9aeff43b7155135db8 100755
+--- a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
++++ b/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+@@ -42,15 +42,24 @@ if ! flock -n 9; then
+ fi
+ 
+ ORIG_PPID=$(awk '{print $4}' /proc/self/stat)
++# Read before our first beat overwrites it: was a watcher alive a moment ago?
++read -r _ PREV_BEAT 2>/dev/null < "$BEAT_FILE"
+ beat
+ 
+ LAST_STATE=""
+ # Beside apps.txt: {"since": unix time the share began, "apps": [{name, pid}]},
+ # for the chip's timer and the details card.
+ DETAILS_FILE="${STATE_FILE%.txt}.json"
+-# A share already running when the watcher (re)starts keeps its start time.
+-SINCE=$(jq -r 'if (.apps | length) > 0 then .since else 0 end' "$DETAILS_FILE" 2>/dev/null)
+-SINCE=${SINCE:-0}
++# A share already running when the watcher (re)starts keeps its start time, but only
++# if the previous watcher was alive (same 6 s rule as the takeover above): after a
++# crash or a reboot the file may describe some earlier share.
++SINCE=0
++if [ $(( $(date +%s) - ${PREV_BEAT:-0} )) -lt 6 ]; then
++    SINCE=$(jq -r 'if (.apps | length) > 0 then .since else 0 end' "$DETAILS_FILE" 2>/dev/null)
++    SINCE=${SINCE:-0}
++fi
++# One poll that misses the stream must not end the share and zero its timer.
++EMPTY_POLLS=0
+ 
+ while true; do
+ 
+@@ -65,6 +74,8 @@ while true; do
+         | [.[] | select((.info.props."media.class" == "Stream/Input/Video" or .info.props."media.role" == "Screen") and .info.state == "running")
+             | .info.props as $p
+             | select($p."media.role" != "Camera")
++            # Consumers owned by this shell are not an app sharing your screen.
++            | select([$p["application.process.binary"], $p["application.name"]] | map(ascii_downcase? // "") | any(. == "qs" or . == "quickshell") | not)
+             | select(($camIds | index($p."node.driver-id")) == null)
+             | select(($camNames | index($p."node.target" // $p."target.object")) == null)
+             | {name: ($p["application.name"] // $p["node.description"] // $p["node.name"]),
+@@ -78,6 +89,12 @@ while true; do
+     if [ -z "$CURRENT_STATE" ]; then
+         CURRENT_STATE="NONE"
+     fi
++    if [ "$CURRENT_STATE" = "NONE" ] && [ -n "$LAST_STATE" ] && [ "$LAST_STATE" != "NONE" ]; then
++        EMPTY_POLLS=$(( EMPTY_POLLS + 1 ))
++        [ "$EMPTY_POLLS" -lt 2 ] && CURRENT_STATE="$LAST_STATE" && sharing="$LAST_SHARING"
++    else
++        EMPTY_POLLS=0
++    fi
+ 
+     if [ "$CURRENT_STATE" != "$LAST_STATE" ]; then
+         if [ "$CURRENT_STATE" = "NONE" ]; then
+@@ -93,6 +110,7 @@ while true; do
+ 
+         LAST_STATE="$CURRENT_STATE"
+     fi
++    LAST_SHARING="$sharing"
+ 
+     # Orphan guard: parent changed means the shell that owned us died.
+     [ "$(awk '{print $4}' /proc/self/stat)" != "$ORIG_PPID" ] && exit 0
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 8b588c3c55744177cf186aef2c99d40eafc73bd5..9cd5236fa827ce751b9cc318b2b52ddc9719d62d 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -69,12 +69,62 @@ Singleton {
+     // because the probe happened to list a stream first this time.
+     readonly property var kindOrder: ["camera", "microphone", "screen", "location"]
+ 
++    // Android holds an indicator after the access ends, so a short one is still seen and
++    // a blip never flashes the pill: 5 s, 10 s for location (AOSP PrivacyItemController
++    // TIME_TO_HOLD_INDICATORS[_FOR_LOCATION]). Held items carry `held: true`.
++    readonly property int holdMs: 5000
++    readonly property int holdLocationMs: 10000
++    property var _held: []
++    property var _lastItems: []
++
++    function _keyOf(item): string {
++        return `${item.kind}|${String(item.app ?? "").toLowerCase()}|${item.pid ?? 0}`;
++    }
++
++    onItemsChanged: {
++        const now = Date.now();
++        const live = new Set(root.items.map(item => root._keyOf(item)));
++        const held = root._held.filter(entry => entry.until > now && !live.has(root._keyOf(entry.item)));
++        for (const old of root._lastItems) {
++            const key = root._keyOf(old);
++            if (live.has(key) || held.some(entry => root._keyOf(entry.item) === key))
++                continue;
++            held.push({
++                item: Object.assign({}, old, { held: true }),
++                until: now + (old.kind === "location" ? root.holdLocationMs : root.holdMs)
++            });
++        }
++        root._lastItems = root.items;
++        root._held = held;
++        root._scheduleExpiry();
++    }
++
++    function _scheduleExpiry(): void {
++        if (root._held.length === 0) {
++            expiryTimer.stop();
++            return;
++        }
++        const next = Math.min(...root._held.map(entry => entry.until));
++        expiryTimer.interval = Math.max(1, next - Date.now());
++        expiryTimer.restart();
++    }
++
++    Timer {
++        id: expiryTimer
++        onTriggered: {
++            root._held = root._held.filter(entry => entry.until > Date.now());
++            root._scheduleExpiry();
++        }
++    }
++
++    readonly property var shownItems: root.items.concat(root._held.map(entry => entry.item))
++
+     readonly property var activeItems: {
+         const ignored = String(root._cfg?.ignoreApps ?? "")
+             .split(",")
+             .map(part => part.trim().toLowerCase())
+             .filter(part => part.length > 0);
+-        return root.items.filter(item => {
++        return root.shownItems.filter(item => {
+             if (root.watchedKinds.indexOf(String(item.kind)) < 0)
+                 return false;
+             const app = String(item.app ?? "").toLowerCase();
