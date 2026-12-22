@@ -1,0 +1,287 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:42:40 +0530
+Subject: [PATCH] features: screen sharing is Android 17's red chip with a
+ timer
+
+- ScreenShareIndicator draws AndroidRecordIndicator with present_to_all and elapsed time
+- The watcher also writes apps.json: share start time and each app's name and PID
+- Hover card in the privacy popup's style; no Stop, the portal's client owns the share
+- The privacy pill no longer watches the screen by default, as Android's dot doesn't
+---
+ .../quickshell/ii/modules/common/Config.qml   |   4 +-
+ .../ii/modules/ii/bar/BarComponent.qml        |   3 +
+ .../indicators/ScreenShareIndicator.qml       | 137 +++++++++++++-----
+ .../scripts/screenShare/screensharestate.sh   |  33 ++++-
+ .../quickshell/ii/services/Privacy.qml        |   2 +-
+ 5 files changed, 133 insertions(+), 46 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 6e58cdc957c6004b7e673da1de7e8ae63e49b639..a9f7b49ec803bd049e268cffb39e5d50887c2ff2 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5611,7 +5611,9 @@ Singleton {
+                     property bool enabled: true
+                     property bool watchCamera: true
+                     property bool watchMicrophone: true
+-                    property bool watchScreen: true
++                    // Android keeps screen sharing out of the privacy dot: it has its own
++                    // red chip (ScreenShareIndicator).
++                    property bool watchScreen: false
+                     // GeoClue keeps its client latched while anything holds a
+                     // position source — including this shell's own weather GPS —
+                     // so watching it would pin the pill on. Opt-in.
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+index 7b841a5cc6a2b835599ed1c4c6ed4b420872af7c..66ab4894851cd1ae82f4c529caed117ee6d7e2ea 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+@@ -664,6 +664,9 @@ Item {
+         // Bare indicator: no group chip, no padding around it.
+         if (modelData.id === "privacy_pill")
+             return true;
++        // The Android share chip paints its own red pill.
++        if (modelData.id === "screen_share_indicator")
++            return true;
+         return false;
+     }
+     // Cookie is the default resources widget with shapes, so it joins its neighbours like it.
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+index 8c4f0e8ee4d245b99415500101775cba1b0f5acc..4156486cca0dc4584bf012bc50c75c99c5182b22 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+@@ -28,9 +28,38 @@ MouseArea {
+     // on the real condition, and the bar ORs the mode in on its side.
+     readonly property bool shown: indicator.activelyScreenSharing || GlobalStates.editMode
+ 
++    // Who is sharing and since when, written beside apps.txt by the watcher.
++    property var apps: []
++    property real since: 0
++    property real now: Date.now() / 1000
++    readonly property int elapsedSeconds: indicator.since > 0 ? Math.max(0, Math.floor(indicator.now - indicator.since)) : 0
++    readonly property string timeText: {
++        const s = indicator.elapsedSeconds;
++        const h = Math.floor(s / 3600);
++        const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
++        const ss = String(s % 60).padStart(2, "0");
++        return h > 0 ? `${String(h).padStart(2, "0")}:${mm}:${ss}` : `${mm}:${ss}`;
++    }
++
++    Timer {
++        running: indicator.activelyScreenSharing
++        interval: 1000
++        repeat: true
++        triggeredOnStart: true
++        onTriggered: indicator.now = Date.now() / 1000
++    }
++
++    // The chip widens when the minutes or hours gain a digit; ride the bar's resize spec.
++    readonly property real targetLength: indicator.vertical ? chip.implicitHeight + 8 : chip.implicitWidth + 8
++    property real animatedLength: indicator.targetLength
++    Behavior on animatedLength {
++        enabled: !Appearance.reducedMotion
++        animation: Appearance.animation.barResize.numberAnimation.createObject(indicator)
++    }
++
+     visible: shown
+-    implicitWidth: shown ? (vertical ? Appearance.sizes.verticalBarWidth : 40) : 0
+-    implicitHeight: shown ? (vertical ? 40 : Appearance.sizes.baseBarHeight) : 0
++    implicitWidth: shown ? (vertical ? Appearance.sizes.verticalBarWidth : indicator.animatedLength) : 0
++    implicitHeight: shown ? (vertical ? indicator.animatedLength : Appearance.sizes.baseBarHeight) : 0
+     hoverEnabled: true
+     cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
+ 
+@@ -70,50 +99,84 @@ MouseArea {
+             let txt = stateFile.text().trim()
+             indicator.activelyScreenSharing = txt.length > 0 && txt.toLowerCase() !== "none" && !txt.toLowerCase().includes("none")
+             rootItem.toggleVisible(indicator.activelyScreenSharing)
++            detailsFile.reload()
+         }
+     }
+ 
+-    MaterialShape {
+-        id: indicatorShape
+-        implicitSize: 32
+-        shapeString: "Cookie9Sided"
+-        color: indicator.containsMouse
+-            ? Appearance.colors.colPrimaryContainerHover
+-            : Appearance.colors.colPrimaryContainer
+-        anchors.centerIn: parent
+-
+-        Behavior on color {
+-            ColorAnimation { duration: 150 }
++    FileView {
++        id: detailsFile
++        path: Directories.screenshareStatePath.replace(/\.txt$/, ".json")
++        onLoaded: {
++            try {
++                const details = JSON.parse(detailsFile.text());
++                indicator.apps = details.apps ?? [];
++                indicator.since = details.since ?? 0;
++            } catch (e) {
++                indicator.apps = [];
++                indicator.since = 0;
++            }
+         }
++    }
+ 
+-        MaterialSymbol {
+-            anchors.centerIn: parent
+-            text: "cast"
+-            iconSize: 20
+-            color: Appearance.colors.colOnPrimaryContainer
+-        }
++    // Android 17's share-to-app chip: the record chip's red, `present_to_all`, a timer.
++    AndroidRecordIndicator {
++        id: chip
++        anchors.centerIn: parent
++        vertical: indicator.vertical
++        thickness: indicator.vertical ? Appearance.sizes.verticalBarWidth - 8 : Appearance.sizes.baseBarHeight - 8
++        hovering: indicator.containsMouse && !BarInteraction.clickToShow
++        pressed: indicator.pressed && BarInteraction.clickToShow
++        stateIcon: "present_to_all"
++        timeText: indicator.timeText
+     }
+ 
+-    // Lazy: popup controller is only built on approach (same as ExpressiveSports).
+     PopupLoader {
+         active: BarInteraction.enablePopups && (BarInteraction.clickToShow || indicator.containsMouse || held)
+         sourceComponent: StyledPopup {
+-        id: sharePopup
+-        popupId: "screenShare"
+-        hoverTarget: indicator
+-        animate: false
+-        contentItem: HeroCard {
+-            startAnim: sharePopup.opened && sharePopup.popupOpenProgress > 0.6
+-            compactMode: true
+-            anchors.centerIn: parent
+-            icon: "cast_connected"
+-
+-            title: stateFile.text().trim()
+-            subtitle: Translation.tr("is using your screen")
+-
+-            pillText: Translation.tr("Sharing..")
+-            pillIcon: "screen_share"
++            id: sharePopup
++            popupId: "screenShare"
++            hoverTarget: indicator
++            stickyHover: true
++            popupRadius: Appearance.rounding.large
++
++            // Reporting only: the app that asked the portal owns the share, and the shell
++            // has no honest way to end it.
++            contentItem: SectionCard {
++                showDivider: false
++                icon: "present_to_all"
++                title: Translation.tr("Screen sharing")
++                headerExtraText: indicator.timeText
++                shapeColor: Appearance.colors.colRecordChip
++                symbolColor: Appearance.colors.colOnRecordChip
++                subtitle: indicator.apps.length > 0 ? "" : Translation.tr("An unidentified app is sharing your screen")
++                spacing: 6
++
++                Repeater {
++                    model: indicator.apps
++
++                    delegate: RowLayout {
++                        id: appRow
++
++                        required property var modelData
++
++                        Layout.fillWidth: true
++                        spacing: 8
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            elide: Text.ElideRight
++                            text: Translation.tr("%1 is sharing your screen").arg(appRow.modelData.name)
++                            color: Appearance.colors.colOnSurface
++                        }
++                        StyledText {
++                            visible: appRow.modelData.pid > 0
++                            text: `PID ${appRow.modelData.pid}`
++                            font.pixelSize: Appearance.font.pixelSize.smaller
++                            color: Appearance.colors.colOnSurfaceVariant
++                        }
++                    }
++                }
++            }
+         }
+-    } // end Loader
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh b/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+index cd4a563532d4ee0edaf282f6e3ff48026817ac38..45346ab07bd55303c2bb002631ec526f44244af2 100755
+--- a/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
++++ b/dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
+@@ -45,23 +45,34 @@ ORIG_PPID=$(awk '{print $4}' /proc/self/stat)
+ beat
+ 
+ LAST_STATE=""
++# Beside apps.txt: {"since": unix time the share began, "apps": [{name, pid}]},
++# for the chip's timer and the details card.
++DETAILS_FILE="${STATE_FILE%.txt}.json"
++# A share already running when the watcher (re)starts keeps its start time.
++SINCE=$(jq -r 'if (.apps | length) > 0 then .since else 0 end' "$DETAILS_FILE" 2>/dev/null)
++SINCE=${SINCE:-0}
+ 
+ while true; do
+ 
+     # A video input fed by a camera source is the webcam, not a screen share:
+     # follow each stream to its driver (or named target) and drop those.
+-    apps=$(pw-dump 2>/dev/null | jq -r '
++    sharing=$(pw-dump 2>/dev/null | jq -c '
+         [.[] | select(.info.props."media.class" == "Video/Source"
+             and (.info.props."device.api" == "v4l2" or .info.props."device.api" == "libcamera"
+                  or .info.props."media.role" == "Camera"))] as $cams
+         | ($cams | map(.id)) as $camIds
+         | ($cams | map(.info.props."node.name")) as $camNames
+-        | .[] | select((.info.props."media.class" == "Stream/Input/Video" or .info.props."media.role" == "Screen") and .info.state == "running")
+-        | .info.props as $p
+-        | select($p."media.role" != "Camera")
+-        | select(($camIds | index($p."node.driver-id")) == null)
+-        | select(($camNames | index($p."node.target" // $p."target.object")) == null)
+-        | ($p["application.name"] // $p["node.description"] // $p["node.name"]) | select(. != null and . != "")' | sort -u | paste -sd ", " -)
++        | [.[] | select((.info.props."media.class" == "Stream/Input/Video" or .info.props."media.role" == "Screen") and .info.state == "running")
++            | .info.props as $p
++            | select($p."media.role" != "Camera")
++            | select(($camIds | index($p."node.driver-id")) == null)
++            | select(($camNames | index($p."node.target" // $p."target.object")) == null)
++            | {name: ($p["application.name"] // $p["node.description"] // $p["node.name"]),
++               pid: ($p["application.process.id"] // 0 | tonumber? // 0)}
++            | select(.name != null and .name != "")]
++        | unique_by(.name)')
++    sharing=${sharing:-[]}
++    apps=$(jq -r 'map(.name) | join(", ")' <<<"$sharing")
+ 
+     CURRENT_STATE="${apps:-NONE}"
+     if [ -z "$CURRENT_STATE" ]; then
+@@ -69,6 +80,14 @@ while true; do
+     fi
+ 
+     if [ "$CURRENT_STATE" != "$LAST_STATE" ]; then
++        if [ "$CURRENT_STATE" = "NONE" ]; then
++            SINCE=0
++        elif [ "$SINCE" = "0" ]; then
++            SINCE=$(date +%s)
++        fi
++        # Details first: the indicator reloads both when apps.txt changes.
++        jq -nc --argjson since "$SINCE" --argjson apps "$sharing" '{since: $since, apps: $apps}' > "${DETAILS_FILE}.tmp"
++        mv "${DETAILS_FILE}.tmp" "$DETAILS_FILE"
+         echo "$CURRENT_STATE" > "${STATE_FILE}.tmp"
+         mv "${STATE_FILE}.tmp" "$STATE_FILE"
+ 
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 6c756d87c503479ca1753320f9f6f6f438fda615..8b588c3c55744177cf186aef2c99d40eafc73bd5 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -58,7 +58,7 @@ Singleton {
+             kinds.push("camera");
+         if (cfg?.watchMicrophone ?? true)
+             kinds.push("microphone");
+-        if (cfg?.watchScreen ?? true)
++        if (cfg?.watchScreen ?? false)
+             kinds.push("screen");
+         if (cfg?.watchLocation ?? false)
+             kinds.push("location");

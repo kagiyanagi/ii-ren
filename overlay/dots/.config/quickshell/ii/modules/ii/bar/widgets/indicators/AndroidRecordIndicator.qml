@@ -7,6 +7,7 @@ import qs.modules.common.widgets
 
 /**
  * Android record indicator: the status bar's screen-record chip, as legacy ii-ren drew it.
+ * The screen-share chip is the same chip with `present_to_all` (ScreenShareIndicator).
  *
  * One fixed-red pill, a filled glyph and a plain clock in white. It paints its own
  * surface, so the bar's group chip stays off behind it. The clock ticks plainly, as
