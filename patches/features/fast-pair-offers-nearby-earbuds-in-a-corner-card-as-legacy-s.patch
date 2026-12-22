@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 14:56:30 +0530
+Subject: [PATCH] features: Fast Pair offers nearby earbuds in a corner card,
+ as legacy's
+
+- Legacy's service: discovery while nothing is connected, adverts from BlueZ,
+  snooze, ignore and a mute that outlives the shell
+- Pairs through p3's own BluetoothAgent instead of borrowing bluetoothctl's
+- The card is legacy's layout on the desktop menu's surface, with p3's device
+  picture on a cookie; settings sit in Network > Bluetooth
+---
+ .../quickshell/ii/modules/common/Config.qml   | 12 +++
+ .../settings/configs/network/BluetoothTab.qml | 81 +++++++++++++++++++
+ .../panelFamilies/IllogicalImpulseFamily.qml  |  5 ++
+ 3 files changed, 98 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 4e6d72bb7b8ee791f19a0e361cb8be9fd7ff4c9e..427690f5d6f01eb08d0a3fb1c07e18cd3654dc1d 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -3368,6 +3368,18 @@ Singleton {
+             property list<var> bluetoothDeviceImages: []
+ 
+             property JsonObject bluetooth: JsonObject {
++                // Android's Fast Pair card for a nearby unpaired device. Off by default:
++                // it keeps the adapter discovering whenever nothing is connected.
++                property JsonObject fastPair: JsonObject {
++                    property bool enable: false
++                    property string popupCorner: "top_right" // the connected card's corner too
++                    property int rssiThreshold: -65 // dBm; higher means the device must be closer
++                    property bool audioOnly: true
++                    property int popupTimeout: 20 // seconds before the card snoozes itself; 0 never
++                    property int snoozeSeconds: 300
++                    property real mutedUntil: 0 // epoch ms; nothing is offered before this
++                    property list<string> ignoredDevices: [] // names never offered again
++                }
+                 property JsonObject budsLink: JsonObject {
+                     // Off by default: the BudsLink companion app is an optional,
+                     // niche integration. With this off, the bridge process never
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
+index 12e3051cfb6b9f0d48303768d7ecbf2292b4f161..30fccdfb29205e7005f00cca070b80dd9e114144 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
+@@ -193,6 +193,87 @@ ContentPage {
+         }
+     }
+ 
++    ContentSection {
++        icon: "bluetooth_searching"
++        title: Translation.tr("Fast Pair")
++
++        ConfigSwitch {
++            buttonIcon: "bluetooth_searching"
++            text: Translation.tr("Offer nearby devices for pairing")
++            description: Translation.tr("A card offers earbuds in pairing mode for one-tap connecting. Keeps Bluetooth searching whenever nothing is connected, which costs battery.")
++            checked: Config.options.bluetooth.fastPair.enable
++            onCheckedChanged: Config.options.bluetooth.fastPair.enable = checked
++        }
++
++        ContentSubsection {
++            title: Translation.tr("Corner for Bluetooth cards")
++            icon: "picture_in_picture"
++            tooltip: Translation.tr("Where the Fast Pair and connected cards appear")
++            ConfigSelectionArray {
++                currentValue: Config.options.bluetooth.fastPair.popupCorner
++                onSelected: newValue => Config.options.bluetooth.fastPair.popupCorner = newValue
++                options: [
++                    { "displayName": Translation.tr("Top left"), "icon": "north_west", "value": "top_left" },
++                    { "displayName": Translation.tr("Top right"), "icon": "north_east", "value": "top_right" },
++                    { "displayName": Translation.tr("Bottom left"), "icon": "south_west", "value": "bottom_left" },
++                    { "displayName": Translation.tr("Bottom right"), "icon": "south_east", "value": "bottom_right" }
++                ]
++            }
++        }
++
++        ConfigSwitch {
++            visible: Config.options.bluetooth.fastPair.enable
++            buttonIcon: "headphones"
++            text: Translation.tr("Audio devices only")
++            description: Translation.tr("Ignore watches, phones and anything that is not a headset or speaker")
++            checked: Config.options.bluetooth.fastPair.audioOnly
++            onCheckedChanged: Config.options.bluetooth.fastPair.audioOnly = checked
++        }
++
++        ConfigSpinBox {
++            visible: Config.options.bluetooth.fastPair.enable
++            icon: "settings_input_antenna"
++            text: Translation.tr("Minimum signal strength (dBm)")
++            value: Config.options.bluetooth.fastPair.rssiThreshold
++            from: -95
++            to: -35
++            stepSize: 5
++            onValueChanged: Config.options.bluetooth.fastPair.rssiThreshold = value
++        }
++
++        ConfigSpinBox {
++            visible: Config.options.bluetooth.fastPair.enable
++            icon: "timer"
++            text: Translation.tr("Card timeout (seconds)")
++            value: Config.options.bluetooth.fastPair.popupTimeout
++            from: 0
++            to: 120
++            stepSize: 5
++            onValueChanged: Config.options.bluetooth.fastPair.popupTimeout = value
++
++            StyledToolTip {
++                text: Translation.tr("0 keeps the card up until it is closed")
++            }
++        }
++
++        // The mute outlives the shell, so there is a way out of a six-hour one.
++        RippleButtonWithIcon {
++            visible: Config.options.bluetooth.fastPair.mutedUntil > 0
++            materialIcon: "notifications_active"
++            mainText: Translation.tr("Unmute pairing cards (muted until %1)").arg(Qt.formatDateTime(new Date(Config.options.bluetooth.fastPair.mutedUntil), "HH:mm"))
++            onClicked: Config.options.bluetooth.fastPair.mutedUntil = 0
++        }
++
++        RippleButtonWithIcon {
++            visible: Config.options.bluetooth.fastPair.ignoredDevices.length > 0
++            materialIcon: "playlist_remove"
++            mainText: Config.options.bluetooth.fastPair.ignoredDevices.length === 1
++                ? Translation.tr("Clear 1 ignored device")
++                : Translation.tr("Clear %1 ignored devices").arg(Config.options.bluetooth.fastPair.ignoredDevices.length)
++            onClicked: Config.options.bluetooth.fastPair.ignoredDevices = []
++        }
++    }
++
+     ContentSection {
+         icon: "bluetooth_connected"
+         title: Translation.tr("Connected")
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index b0da969570d146ca7715eb80ec1b7ff7fab5907e..d3249311ff3ffb71549e0876abadd688acc5d7fb 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -260,6 +260,11 @@ Scope {
+     PanelUrlLoader {
+         panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
+     }
++    PanelUrlLoader {
++        // Android's Fast Pair: a nearby device in pairing mode, one tap to connect.
++        extraCondition: Config.options.bluetooth.fastPair.enable
++        panelUrl: Qt.resolvedUrl("../modules/ii/fastPair/FastPairPopup.qml")
++    }
+     PanelUrlLoader {
+         // Android's copy card: what was copied, and what to do with it.
+         extraCondition: Config.options.search.clipboard.copyToast.enable
