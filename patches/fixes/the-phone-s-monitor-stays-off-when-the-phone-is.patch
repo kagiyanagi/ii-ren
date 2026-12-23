@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] fixes: the phone's monitor stays off when the phone is
+
+- the monitor started with the shell even with the phone turned off in the settings
+---
+ dots/.config/quickshell/ii/services/KdeConnectService.qml | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/services/KdeConnectService.qml b/dots/.config/quickshell/ii/services/KdeConnectService.qml
+index 55543c81053c5cd63f4ffc734b220f2e1332876c..cf900662f8a76377174092a01b328f34b35d8650 100644
+--- a/dots/.config/quickshell/ii/services/KdeConnectService.qml
++++ b/dots/.config/quickshell/ii/services/KdeConnectService.qml
+@@ -659,7 +659,8 @@ Singleton {
+     }
+ 
+     function startMonitor() {
+-        if (monitorProc.running) return
++        // Also reached by timers and probes that outlive the phone being switched off.
++        if (!root._enabled || monitorProc.running) return
+         cleanupProc.running = true
+     }
+ 
