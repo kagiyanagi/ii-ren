@@ -171,3 +171,4 @@ performance/the-camera-check-asks-the-kernel-before-it-reads-every-open.patch
 performance/a-key-press-no-longer-starts-a-second-quickshell.patch
 performance/a-copy-no-longer-starts-a-second-quickshell.patch
 performance/a-text-entry-in-the-clipboard-panel-decodes-no-picture.patch
+performance/a-new-window-is-probed-by-two-programs-not-nine.patch
