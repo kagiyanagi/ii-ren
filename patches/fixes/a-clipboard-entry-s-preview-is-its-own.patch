@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:27:32 +0530
+Subject: [PATCH] fixes: a clipboard entry's preview is its own
+
+- moving down quickly, the text of the entry passed over ran into the next one's, with a wrong
+  size and checksum
+---
+ .../quickshell/ii/modules/ii/overview/ClipboardPanel.qml | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+index f035414e0e40f4bd7d001f47db79b515ec16a19a..2f27689cf961006dc57c2afbb6b06d8ed6be7cea 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+@@ -364,6 +364,13 @@ Item {
+ 
+         command: ["bash", "-c", ""]
+ 
++        // A run stopped for this one ends, and may still print, after its entry was replaced.
++        property string printedEntry: ""
++        onStarted: {
++            decodeProc.buffer = [];
++            decodeProc.printedEntry = decodeProc.targetEntry;
++        }
++
+         stdout: SplitParser {
+             onRead: line => {
+                 decodeProc.buffer.push(line);
+@@ -371,7 +378,7 @@ Item {
+         }
+ 
+         onExited: (exitCode, exitStatus) => {
+-            if (exitCode === 0 && targetEntry === root.selectedEntry) {
++            if (exitCode === 0 && decodeProc.printedEntry === root.selectedEntry) {
+                 root.selectedDecodedContent = decodeProc.buffer.join("\n");
+             }
+         }

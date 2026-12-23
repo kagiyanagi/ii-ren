@@ -24,7 +24,7 @@ index 61aeff8be8fc4b2285a8939796616fae5196b81b..44af9d2b14f4c1e644c0752d065f6261
      }
  
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index fa9f111c982446fedbfb1ec6624f1190e7eac10a..1ee25653cebdb59430a14595966ecbb6fe3ae050 100755
+index 329bdcfe2fb686c2a7b4f84f032da8af0169bd91..89c6d54e4ca3783563ae49f8f27d10e16c35e6ae 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
 @@ -150,11 +150,10 @@ Singleton {

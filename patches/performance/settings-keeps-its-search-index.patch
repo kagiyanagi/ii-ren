@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:27:32 +0530
+Subject: [PATCH] performance: Settings keeps its search index
+
+- taking it in was two thirds of the work of every opening, in steps of up to 13 ms just as
+  the page is used; kept, it adds 3 ms to a garbage collection at rest
+---
+ dots/.config/quickshell/ii/SettingsWindow.qml |  3 +--
+ .../quickshell/ii/services/SearchRegistry.qml | 26 +++++++++++--------
+ 2 files changed, 16 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index fc30d9a179fd592294ef03b04095a802230f172d..4c622d0509722294bc6addb03b872863e13de2df 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -903,8 +903,7 @@ FloatingWindow {
+ 
+                 onTextChanged: text => {
+                     root.typedSearch = text;
+-                    // Index while the query is being typed: the index is
+-                    // dropped whenever Settings closes, and rebuilding it on
++                    // Index while the query is being typed: building it on
+                     // Enter added its whole cost to the first search.
+                     if (text !== "") {
+                         SearchRegistry.ensureIndexing();
+diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
+index 322f87bc49ef0fd64136804934bc60ac24909794..6ac0042b800d2f70419218ec5b6f67f87fbb65e5 100755
+--- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
++++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
+@@ -53,8 +53,8 @@ Item {
+     property var _wordHits: ({})
+     property var _synonymIndex: null
+ 
+-    // Loaded as Settings opens, not on the first keystroke: the index is dropped on
+-    // close (RAM), and fetching it takes ~0.2 s.
++    // Loaded as Settings opens, not on the first keystroke: fetching it takes ~0.2 s. It is
++    // kept from then on, as taking it in was two thirds of the CPU of every opening.
+     onSettingsActiveChanged: root.settingsActive ? warmIndexTimer.restart() : warmIndexTimer.stop()
+     Timer {
+         id: warmIndexTimer
+@@ -184,10 +184,14 @@ Item {
+ 
+     function setSettingsActive(active) {
+         root.settingsActive = active;
+-        if (!active) {
+-            root.clearIndex();
++        if (active)
++            return;
++        root.clearIndex();
++        root.fileSources = ({});
++        root._memoResults = null;
++        root._memoQuery = "";
++        if (!root.indexed)
+             root.dropIndex();
+-        }
+     }
+ 
+     function ensureIndexing() {
+@@ -195,7 +199,7 @@ Item {
+         root.startIndexing();
+     }
+ 
+-    // The search is over. The index stays until Settings closes, for the next one.
++    // The search is over. The index stays for the next one.
+     function clearIndex() {
+         root.query = "";
+         root.currentSearch = "";
+@@ -204,11 +208,11 @@ Item {
+     Connections {
+         target: Translation
+         function onLanguageCodeChanged() {
+-            if (root.settingsActive && (root.indexed || root.indexing)) {
+-                root.clearIndex();
+-                root.dropIndex();
+-                root.startIndexing();
+-            }
++            if (!root.indexed && !root.indexing)
++                return;
++            root.clearIndex();
++            root.dropIndex();
++            root.startIndexing(); // once Settings is open
+         }
+     }
+ 

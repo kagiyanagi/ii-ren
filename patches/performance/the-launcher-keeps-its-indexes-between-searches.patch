@@ -6,14 +6,74 @@ Subject: [PATCH] performance: the launcher keeps its indexes between searches
 - closed for five minutes it threw them away, and the next first letter waited for a dozen
   programs and 90 ms of work: they now stay, unread between searches
 - the process list is asked for by the first letter, not by every opening
+- the texts key binds and tools are found by are put together once, not on every letter
 ---
- .../quickshell/ii/services/LauncherSearch.qml | 63 ++++++++-----------
- .../ii/services/QuickToggleRegistry.qml       | 12 +---
- .../quickshell/ii/services/ResourceUsage.qml  | 19 +++---
- 3 files changed, 39 insertions(+), 55 deletions(-)
+ .../ii/modules/common/DevToolsRegistry.qml    |  30 ++--
+ .../quickshell/ii/services/LauncherSearch.qml | 129 ++++++++++--------
+ .../ii/services/QuickToggleRegistry.qml       |  12 +-
+ .../quickshell/ii/services/ResourceUsage.qml  |  19 ++-
+ 4 files changed, 105 insertions(+), 85 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml b/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
+index f8e0ff7875495ac7de3d3fae4b908e408573fe1b..0a36e9c7e638929df4884fe69ac2477565e2520e 100644
+--- a/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
+@@ -764,9 +764,23 @@ Singleton {
+     // Full searchable text of a tool: id, name, description, command keywords
+     // and the natural-language search terms (accent-insensitive).
+     function _toolSearchText(tool: var): string {
++        return root._searchEntry(tool).text;
++    }
++
++    // That text and its words, put together once per tool instead of on every letter.
++    property var _searchEntries: ({})
++    onToolsChanged: root._searchEntries = ({}) // another language
++    function _searchEntry(tool: var): var {
++        const kept = root._searchEntries[tool.id];
++        if (kept)
++            return kept;
+         const keywordsStr = Array.isArray(tool.keywords) ? tool.keywords.join(" ") : String(tool.keywords ?? "");
+         const searchTermsStr = Array.isArray(tool.searchTerms) ? tool.searchTerms.join(" ") : String(tool.searchTerms ?? "");
+-        return root._normalizeText([tool.id, tool.name, tool.description, keywordsStr, searchTermsStr].join(" "));
++        const text = root._normalizeText([tool.id, tool.name, tool.description, keywordsStr, searchTermsStr].join(" "));
++        const words = new Set(text.split(/[^a-z0-9]+/).filter(word => word.length >= 3));
++        const entry = { text, words };
++        root._searchEntries[tool.id] = entry;
++        return entry;
+     }
+ 
+     function _browseTerms(queryText: string): var {
+@@ -778,11 +792,12 @@ Singleton {
+             .filter(term => term.length >= 3 && !stopwords.includes(term));
+     }
+ 
+-    function _termMatchesText(term: string, text: string, words: var): bool {
+-        if (text.includes(term))
++    function _termMatchesText(term: string, entry: var): bool {
++        if (entry.text.includes(term))
+             return true;
+-        for (const word of words) {
+-            if (word.length >= 3 && (word.startsWith(term) || term.startsWith(word)))
++        // "passwords" also finds "password".
++        for (let length = 3; length < term.length; length++) {
++            if (entry.words.has(term.slice(0, length)))
+                 return true;
+         }
+         return false;
+@@ -793,9 +808,8 @@ Singleton {
+         if (terms.length === 0)
+             return [];
+         return root.searchTools.filter(tool => {
+-            const text = root._toolSearchText(tool);
+-            const words = text.split(/[^a-z0-9]+/).filter(w => w.length > 0);
+-            return terms.every(term => root._termMatchesText(term, text, words));
++            const entry = root._searchEntry(tool);
++            return terms.every(term => root._termMatchesText(term, entry));
+         });
+     }
+ 
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809ae091abc8 100755
+index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8ece6f61a 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
 @@ -86,7 +86,6 @@ Singleton {
@@ -79,7 +139,94 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809a
          AiSettingsIntegration.purge();
          // Other close handlers still hold the ListModel and rowRefs during
          // this signal. Collect only after those handlers and deferred deletes.
-@@ -1704,6 +1671,10 @@ Singleton {
+@@ -575,13 +542,17 @@ Singleton {
+         });
+     }
+ 
+-    function keybindMatches(queryText: string, limit: int): var {
+-        const terms = String(queryText ?? "").trim().toLocaleLowerCase().split(/\s+/).filter(term => term.length > 0);
+-        if (terms.length === 0)
+-            return [];
+-        const output = [];
++    // Each file's binds in one flat list with the text they are found by. Worked out on the
++    // first search after they are read, not on every letter.
++    property var _keybindEntries: ({})
++    function keybindEntries(source: string, children: var): var {
++        const language = Translation.languageCode;
++        const kept = root._keybindEntries[source];
++        if (kept && kept.children === children && kept.language === language)
++            return kept.entries;
++        const entries = [];
+ 
+-        function collect(nodes, source, parentSection) {
++        function collect(nodes, parentSection) {
+             for (const node of Array.from(nodes ?? [])) {
+                 const section = String(node?.name ?? parentSection ?? "").trim() || Translation.tr("Keybinds");
+                 for (const binding of Array.from(node?.keybinds ?? [])) {
+@@ -589,28 +560,46 @@ Singleton {
+                         .concat([String(binding?.key ?? "")]).filter(part => part.length > 0);
+                     const name = String(binding?.comment ?? "").trim()
+                         || `${String(binding?.dispatcher ?? "").trim()} ${String(binding?.params ?? "").trim()}`.trim();
+-                    const haystack = [section, name, keys.join(" "), binding?.dispatcher ?? "", binding?.params ?? ""]
+-                        .join(" ").toLocaleLowerCase();
+-                    if (keys.length > 0 && name.length > 0 && terms.every(term => haystack.includes(term))) {
+-                        output.push({
+-                            section,
+-                            source,
+-                            keys,
+-                            name,
+-                            dispatcher: String(binding?.dispatcher ?? "").trim(),
+-                            params: String(binding?.params ?? "").trim()
+-                        });
+-                    }
++                    if (keys.length === 0 || name.length === 0)
++                        continue;
++                    entries.push({
++                        haystack: [section, name, keys.join(" "), binding?.dispatcher ?? "", binding?.params ?? ""]
++                            .join(" ").toLocaleLowerCase(),
++                        section,
++                        source,
++                        keys,
++                        name,
++                        dispatcher: String(binding?.dispatcher ?? "").trim(),
++                        params: String(binding?.params ?? "").trim()
++                    });
+                 }
+-                collect(node?.children, source, section);
++                collect(node?.children, section);
++            }
++        }
++
++        collect(children, "");
++        root._keybindEntries[source] = { children, language, entries };
++        return entries;
++    }
++
++    function keybindMatches(queryText: string, limit: int): var {
++        const terms = String(queryText ?? "").trim().toLocaleLowerCase().split(/\s+/).filter(term => term.length > 0);
++        if (terms.length === 0)
++            return [];
++        const output = [];
++
++        function collect(entries) {
++            for (let i = 0; i < entries.length && output.length < limit; i++) {
++                if (terms.every(term => entries[i].haystack.includes(term)))
++                    output.push(entries[i]);
+             }
+         }
+ 
+         if (Config.options.search.modules.keybinds.includeDefaultBinds)
+-            collect(HyprlandKeybinds.defaultKeybinds?.children, "default", "");
++            collect(root.keybindEntries("default", HyprlandKeybinds.defaultKeybinds?.children));
+         if (Config.options.search.modules.keybinds.includeUserBinds)
+-            collect(HyprlandKeybinds.userKeybinds?.children, "user", "");
+-        return output.slice(0, limit);
++            collect(root.keybindEntries("user", HyprlandKeybinds.userKeybinds?.children));
++        return output;
+     }
+ 
+     function createKeybindResultObject(binding: var): var {
+@@ -1704,6 +1693,10 @@ Singleton {
          root.selectedResult = null;
          WebSuggest.request(root._webSuggestText());
          root.processConfirmKey = "";
@@ -90,7 +237,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809a
          root._fileSearchGeneration++;
          nonAppResultsTimer.stop();
          contentPublishTimer.stop();
-@@ -2392,6 +2363,10 @@ Singleton {
+@@ -2392,6 +2385,10 @@ Singleton {
       * delegate.
       */
      property var appResultCache: ({})
@@ -101,7 +248,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809a
  
      Connections {
          target: AppSearch
-@@ -2947,7 +2922,6 @@ Singleton {
+@@ -2947,7 +2944,6 @@ Singleton {
  
          root._resultsUpdateQueued = true;
          Qt.callLater(function () {
@@ -109,7 +256,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809a
              if (root.hasResultConsumer) {
                  if (Config.options?.search?.modules?.quickToggles?.enable ?? false)
                      QuickToggleRegistry.ensureLoaded();
-@@ -2956,8 +2930,11 @@ Singleton {
+@@ -2956,8 +2952,11 @@ Singleton {
                  // registry (and its models) must exist.
                  if (!root.watchQuickToggleRevision && (Config.options?.search?.modules?.quickToggles?.enable ?? false))
                      root.watchQuickToggleRevision = true;
@@ -122,7 +269,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..a265ff823c785e47b5f3c4f39ca2809a
          });
      }
  
-@@ -3036,6 +3013,16 @@ Singleton {
+@@ -3036,6 +3035,16 @@ Singleton {
      onContentResultsChanged: _scheduleResultsUpdate()
      onMprisTriggerChanged: _scheduleResultsUpdate()
  

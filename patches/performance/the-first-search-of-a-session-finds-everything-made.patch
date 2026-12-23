@@ -148,7 +148,7 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
          root.scoreIndex = [];
          root.purge();
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 1ee25653cebdb59430a14595966ecbb6fe3ae050..21662c30120011edd3a59fa1a025026485c204f8 100755
+index 89c6d54e4ca3783563ae49f8f27d10e16c35e6ae..eff7880728aba012f18b6dce49386e4b5cf82c33 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
 @@ -120,6 +120,27 @@ Singleton {
@@ -179,7 +179,7 @@ index 1ee25653cebdb59430a14595966ecbb6fe3ae050..21662c30120011edd3a59fa1a0250264
      function clearResults() {
          // Invalidate callbacks before stopping processes: termination can emit
          // their final output. Nothing from the old query may repopulate caches.
-@@ -3158,7 +3179,7 @@ Singleton {
+@@ -3180,7 +3201,7 @@ Singleton {
                      keepOverviewOpen: true,
                      controlKind: "switch",
                      controlValue: model.toggled,
@@ -188,7 +188,7 @@ index 1ee25653cebdb59430a14595966ecbb6fe3ae050..21662c30120011edd3a59fa1a0250264
                  }));
              }
          }
-@@ -3834,7 +3855,7 @@ Singleton {
+@@ -3856,7 +3877,7 @@ Singleton {
                      keepOverviewOpen: true,
                      controlKind: "switch",
                      controlValue: model.toggled,

@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:27:32 +0530
+Subject: [PATCH] performance: hidden windows are laid out at rest
+
+- Qt leaves layouts, lists and texts of a hidden window alone and does all of it at the first
+  showing: up to 50 ms in one piece for the launcher, 160 for the cheat sheet
+- our Quickshell gets a call for it; with another one the first showing does it, as before
+---
+ dots/.config/quickshell/ii/SettingsWindow.qml          |  5 +++++
+ .../quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml |  5 +++++
+ .../quickshell/ii/modules/ii/overview/Overview.qml     |  5 +++++
+ .../ii/modules/ii/regionSelector/RegionSelection.qml   |  5 +++++
+ .../modules/ii/wallpaperSelector/WallpaperSelector.qml |  4 ++++
+ .../illogical-impulse-quickshell-git/PKGBUILD          | 10 ++++++----
+ 6 files changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index b6132b574c9cfb2bcaa651169d509abc587bad5d..fc30d9a179fd592294ef03b04095a802230f172d 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -648,6 +648,11 @@ FloatingWindow {
+     // page loads after and is revealed whole (see pageLoader).
+     readonly property bool readyToShow: sidebarV2.built
+ 
++    LayOutAhead {
++        window: root
++        ready: root.pageReady
++    }
++
+     onReadyToShowChanged: {
+         if (root.readyToShow && GlobalStates.settingsOpen && !root.visible)
+             root.visible = true;
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
+index e2d6cb3628ceb249de6ec24b8def7eeab468f08c..fbb7f996c09b575b4a3972377aeec54c7e8844ba 100755
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
+@@ -235,6 +235,11 @@ Scope {
+             }
+             readonly property bool pageReady: swipeView.selectionReady && swipeView.currentItem?.isCurrent === true && swipeView.currentItem?.status === Loader.Ready && (swipeView.currentItem.item?.lookupReady ?? true)
+ 
++            LayOutAhead {
++                window: cheatsheetRoot
++                ready: cheatsheetRoot.pageReady
++            }
++
+             function clampTab(index) {
+                 return Math.max(0, Math.min(root.tabButtonList.length - 1, Number(index) || 0));
+             }
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+index d4c7d93347a8b97e9f5d44ccf2b8f98b67c3df47..646055a1d3aa11280b246b87351c6de8c98fd027 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+@@ -105,6 +105,11 @@ Scope {
+                     component: PanelWindow {
+                         id: root
+ 
++                        LayOutAhead {
++                            window: root
++                            content: [searchWidget.panelsMadeAhead, overviewLoader.status]
++                        }
++
+                         screen: realOverviewLoader.modelData
+                         readonly property bool monitorIsFocused: realOverviewLoader.monitorIsFocused
+                         readonly property int monitorIndex: realOverviewLoader.monitorIndex
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+index a3d0aba3b97e559cc4f7edd7a6c9237afdc3ad78..932bace1ec850155f6c8b52e8acc49b296032659 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+@@ -20,6 +20,11 @@ import Quickshell.Hyprland
+ 
+ PanelWindow {
+     id: root
++
++    LayOutAhead {
++        window: root
++    }
++
+     visible: GlobalStates.regionSelectorOpen && root.preparationDone
+     color: "transparent"
+     WlrLayershell.namespace: "quickshell:regionSelector"
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
+index 773dc182d75c0ba88efc99c480c6a82580c4912f..414f3c697f56426212fbbf8a1d151ddd6186c17f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
+@@ -32,6 +32,10 @@ Scope {
+             readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
+             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
+ 
++            LayOutAhead {
++                window: panelWindow
++            }
++
+             exclusionMode: ExclusionMode.Ignore
+             WlrLayershell.namespace: "quickshell:wallpaperSelector"
+             WlrLayershell.layer: WlrLayer.Overlay
+diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
+index 6d2e43e2ed0f26ab1337b6a6ae9047f3b7f468db..6dc52cd74a56f62972fd6b0fb5f628669a86be30 100644
+--- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
++++ b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
+@@ -10,7 +10,7 @@ _prefix='illogical-impulse'
+ _pkgname=quickshell
+ pkgname="$_prefix-$_pkgname-git"
+ pkgver=0.1.0.r1
+-pkgrel=14
++pkgrel=15
+ pkgdesc="$_pkgname-git pinned commit and extra deps for $_prefix"
+ arch=(x86_64 aarch64)
+ url='https://git.outfoxxed.me/quickshell/quickshell'
+@@ -70,7 +70,8 @@ source=("$_pkgsrc::git+$url.git#commit=$_commit"
+   keep-gbm-device.patch
+   cheap-fonts.patch
+   cheap-settings.patch
+-  cheap-icons.patch)
++  cheap-icons.patch
++  lay-out-hidden.patch)
+ sha256sums=('SKIP'
+   '8543e21aeaaa5441b73a679160e7601a957f16c433e8d6bd9257e80bd0e94083'
+   '8ee9bdca487ce0070853e5edf818047972f2a229db4445cdfd8fe8a0334483b9'
+@@ -79,11 +80,12 @@ sha256sums=('SKIP'
+   'e925dac7907291b36934b86aa8c25030f01ee874a6f3f4ca20e1bd9a0781fa36'
+   'a7707276429a169ccc1b35993c2a80e5692e86f679b5ac94ebb49d551d95075c'
+   'ec3ba06ae30e5552b9ee3e4c54048c52e20ca7599476d22f27dd5222ebea8b27'
+-  '982f1bd962a3f9cc9eaacc27eabc36da89c5ea4f9669fe69c00ff8210ba31702')
++  '982f1bd962a3f9cc9eaacc27eabc36da89c5ea4f9669fe69c00ff8210ba31702'
++  '6a7072184ceb72135910e6e73cf0462cc3aa4f2693db1a620856ac58037b2bba')
+ 
+ prepare() {
+   cd "$_pkgname"
+-  git apply ../{scan-folders-once,keep-compiled-qml,keep-windows,keep-gbm-device,cheap-fonts,cheap-settings,cheap-icons}.patch
++  git apply ../{scan-folders-once,keep-compiled-qml,keep-windows,keep-gbm-device,cheap-fonts,cheap-settings,cheap-icons,lay-out-hidden}.patch
+ }
+ 
+ build() {

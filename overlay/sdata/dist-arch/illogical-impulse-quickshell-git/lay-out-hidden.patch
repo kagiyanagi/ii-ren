@@ -1,0 +1,65 @@
+Lay a hidden window out.
+
+Qt leaves layouts, lists and texts of a window alone until it is visible, and then does all of
+it before the first picture. layOutHidden() has it done while the shell is at rest.
+
+diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
+index 68aef7a..4435bd1 100644
+--- a/src/window/proxywindow.cpp
++++ b/src/window/proxywindow.cpp
+@@ -358,6 +358,13 @@ void ProxyWindowBase::polishItems() {
+ 	QQuickWindowPrivate::get(this->window)->polishItems();
+ }
+ 
++void ProxyWindowBase::layOutHidden() {
++	if (!this->reloadComplete || this->isVisibleDirect()) return;
++	// Items only ask for a layout once they belong to a window.
++	if (this->window == nullptr) this->createWindow();
++	this->polishItems();
++}
++
+ void ProxyWindowBase::onExposed() {
+ 	QQuickWindowPrivate::get(this->window)->updatesEnabled = this->mUpdatesEnabled;
+ 	this->onPolished();
+diff --git a/src/window/proxywindow.hpp b/src/window/proxywindow.hpp
+index abbcf50..1f35364 100644
+--- a/src/window/proxywindow.hpp
++++ b/src/window/proxywindow.hpp
+@@ -82,6 +82,7 @@ public:
+ 	Q_INVOKABLE [[nodiscard]] QRectF mapFromItem(QQuickItem* item, QRectF rect) const;
+ 	Q_INVOKABLE [[nodiscard]] QRectF
+ 	mapFromItem(QQuickItem* item, qreal x, qreal y, qreal width, qreal height) const;
++	Q_INVOKABLE void layOutHidden();
+ 
+ 	void onReload(QObject* oldInstance) override;
+ 	void ensureQWindow();
+diff --git a/src/window/windowinterface.cpp b/src/window/windowinterface.cpp
+index e41afc2..2632510 100644
+--- a/src/window/windowinterface.cpp
++++ b/src/window/windowinterface.cpp
+@@ -35,6 +35,8 @@ WindowInterface::mapFromItem(QQuickItem* item, qreal x, qreal y, qreal width, qr
+ 	return this->proxyWindow()->mapFromItem(item, x, y, width, height);
+ }
+ 
++void WindowInterface::layOutHidden() const { this->proxyWindow()->layOutHidden(); }
++
+ QsWindowAttached::QsWindowAttached(QQuickItem* parent): QObject(parent) {
+ 	QObject::connect(parent, &QQuickItem::windowChanged, this, &QsWindowAttached::updateWindow);
+ }
+diff --git a/src/window/windowinterface.hpp b/src/window/windowinterface.hpp
+index a2d7b49..6cac041 100644
+--- a/src/window/windowinterface.hpp
++++ b/src/window/windowinterface.hpp
+@@ -205,6 +205,12 @@ public:
+ 	Q_INVOKABLE [[nodiscard]] QRectF mapFromItem(QQuickItem* item, qreal x, qreal y, qreal width, qreal height) const;
+ 	// clang-format on
+ 
++	/// Lays out the content of a hidden window now, instead of all at once when it is shown.
++	///
++	/// Qt leaves layouts, lists and texts of a window alone until it is visible.
++	/// Does nothing if the window is visible.
++	Q_INVOKABLE void layOutHidden() const;
++
+ 	[[nodiscard]] virtual ProxyWindowBase* proxyWindow() const = 0;
+ 	[[nodiscard]] QQuickItem* contentItem() const;
+ 

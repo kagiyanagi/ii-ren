@@ -207,3 +207,8 @@ performance/a-dock-icon-makes-its-menu-on-the-first-right-click.patch
 performance/new-notification-cards-are-made-before-the-sidebar-opens.patch
 fixes/a-touchpad-swipe-turns-one-page-of-the-quick-toggles.patch
 design/the-android-media-popup-reads-on-any-cover.patch
+performance/hidden-windows-are-laid-out-at-rest.patch
+performance/the-launcher-s-first-opening-finds-its-window-drawn.patch
+performance/typing-makes-only-the-result-rows-that-show.patch
+performance/settings-keeps-its-search-index.patch
+fixes/a-clipboard-entry-s-preview-is-its-own.patch

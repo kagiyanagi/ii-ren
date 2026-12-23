@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:27:32 +0530
+Subject: [PATCH] performance: the launcher's first opening finds its window
+ drawn
+
+- its first picture loads fonts, glyphs and emoji for 0.2 s: it is drawn once, out of sight,
+  as the sidebars are
+- both wait until the hands are off
+---
+ .../quickshell/ii/modules/ii/overview/Overview.qml  | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+index 646055a1d3aa11280b246b87351c6de8c98fd027..30698fcebf8a95adcec1e8cb18d259ad5d6f8e76 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+@@ -109,6 +109,10 @@ Scope {
+                             window: root
+                             content: [searchWidget.panelsMadeAhead, overviewLoader.status]
+                         }
++                        FirstDrawAhead {
++                            id: firstDraw
++                            shown: root.shown
++                        }
+ 
+                         screen: realOverviewLoader.modelData
+                         readonly property bool monitorIsFocused: realOverviewLoader.monitorIsFocused
+@@ -466,8 +470,9 @@ Scope {
+                         onKeepAliveChanged: realOverviewLoader.setContentKeepAliveLater(keepAlive)
+                         Component.onDestruction: realOverviewLoader.setContentKeepAliveLater(false)
+ 
+-                        visible: root.monitorIsFocused
++                        readonly property bool shown: root.monitorIsFocused
+                             && (GlobalStates.overviewOpen || searchWidgetWrapper.slideOpacity > 0)
++                        visible: firstDraw.ahead ? firstDraw.drawing : root.shown
+                         // True up to the end of the tick that shows the window again: it enters as a
+                         // new one does, with the grid in place and the keyboard from the compositor.
+                         property bool waitedHidden: false
+@@ -632,7 +637,9 @@ Scope {
+                                 // Driven directly — no Behavior, to avoid QML skipping anim while invisible
+                                 property real slideY: initialYOffset
+                                 property real slideOpacity: 0.0
+-                                opacity: isNotchMode ? 0.0 : slideOpacity
++                                // Drawn ahead, it is as good as invisible: Qt leaves out what is under 0.001.
++                                readonly property real drawnOpacity: firstDraw.ahead ? 0.003 : slideOpacity
++                                opacity: isNotchMode ? 0.0 : drawnOpacity
+                                 transform: [
+                                     Translate {
+                                         y: searchWidgetWrapper.slideY
+@@ -841,7 +848,7 @@ Scope {
+                                 // `overviewShouldShow` too meant a panel that opened
+                                 // without ever changing the query could leave the grid
+                                 // on screen behind it.
+-                                opacity: searchWidgetWrapper.slideOpacity * root.overviewFadeProgress
++                                opacity: searchWidgetWrapper.drawnOpacity * root.overviewFadeProgress
+                                 visible: overviewLoader.wanted && opacity > 0.001
+ 
+                                 transform: [

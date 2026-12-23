@@ -4,12 +4,16 @@ Date: Wed, 23 Dec 2026 18:26:01 +0530
 Subject: [PATCH] performance: the clipboard and emoji panels are built ahead
 
 - both are made at rest, a few milliseconds per frame, and wait without decoding pictures
+- closed, they stay for the next time, put back to how a new one starts
+- each has its final size from the start: following the growing launcher, a panel laid out
+  its rows on every frame, 0.3 s in all
 ---
- .../ii/modules/common/widgets/KeyHintBar.qml  |  5 +++
- .../ii/modules/ii/overview/ClipboardPanel.qml | 33 +++++++++++++-
- .../modules/ii/overview/SearchPanelHost.qml   | 45 ++++++++++++++++---
- .../ii/modules/ii/overview/SearchWidget.qml   |  4 +-
- 4 files changed, 78 insertions(+), 9 deletions(-)
+ .../ii/modules/common/widgets/KeyHintBar.qml  |  5 ++
+ .../ii/modules/ii/overview/ClipboardPanel.qml | 47 +++++++++-
+ .../ii/modules/ii/overview/EmojiPanel.qml     | 19 +++-
+ .../modules/ii/overview/SearchPanelHost.qml   | 88 +++++++++++++++----
+ .../ii/modules/ii/overview/SearchWidget.qml   |  9 +-
+ 5 files changed, 143 insertions(+), 25 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml
 index 8635186e4b2e4506eb5aff6915400a4b79242c17..bc0eaafd3f31e56c77ba1fed039ef09b10ab189e 100644
@@ -40,17 +44,18 @@ index 8635186e4b2e4506eb5aff6915400a4b79242c17..bc0eaafd3f31e56c77ba1fed039ef09b
              delegate: RowLayout {
                  required property var modelData
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b5d3db6fb 100644
+index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..f035414e0e40f4bd7d001f47db79b515ec16a19a 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-@@ -32,6 +32,21 @@ Item {
+@@ -32,6 +32,35 @@ Item {
      readonly property bool animationsDisabled: Config.options.overview.animationStyle === "none"
      property string searchQuery: ""
  
-+    /// Built ahead of its opening (SearchPanelHost): what runs or plays for someone waits.
++    /// Built ahead of its opening, or kept after one (SearchPanelHost): what runs or plays for
++    /// someone waits.
 +    property bool dormant: false
-+    /// Woken while the launcher still grows, the list would scroll to keep the selected row in
-+    /// its first, small height, and the highlight look for a row not made yet: both wait.
++    /// Woken before it was ever laid out, the list would scroll to keep the selected row in its
++    /// first, small height, and the highlight look for a row not made yet: both wait.
 +    property bool placed: true
 +    onDormantChanged: {
 +        root.placed = false;
@@ -59,13 +64,26 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
 +        root.startDecoding(root.selectedEntry);
 +        detailEntryAnim.restart();
 +        entryListView.positionViewAtBeginning();
-+        selectTimer.restart();
++        if (entryListView.itemAtIndex(0))
++            root.selectFirstRegular();
++        else
++            selectTimer.restart();
++    }
++
++    /// The next opening starts as a new panel would.
++    function putBack(): void {
++        root.activeFilter = "all";
++        root.selectedActionIndex = -1;
++        root.confirmWipe = false;
++        confirmWipeTimer.stop();
++        chipFlickable.contentX = 0;
++        root.selectFirstRegular();
 +    }
 +
      readonly property int panelWidth: Config.options.search.clipboard.panelWidth
      readonly property real listColumnRatio: Config.options.search.clipboard.listColumnRatio
  
-@@ -212,7 +227,7 @@ Item {
+@@ -212,7 +241,7 @@ Item {
      // position it was painted at, then the offset glides to zero.
      property real selectionSlideOffset: 0
      property real selectionSlideHeightDelta: 0
@@ -74,7 +92,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
      readonly property real selectionIndicatorY: selectionIndicatorItem
          ? selectionIndicatorItem.y + selectionSlideOffset
          : -100000
-@@ -299,6 +314,7 @@ Item {
+@@ -299,6 +328,7 @@ Item {
          }
          let targetIndex = Math.min(firstRegularIndex, filteredEntries.length > 0 ? filteredEntries.length - 1 : 0);
          root.snapSelection = true;
@@ -82,7 +100,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
          if (selectedIndex !== targetIndex) {
              selectedIndex = targetIndex;
          }
-@@ -365,6 +381,8 @@ Item {
+@@ -365,6 +395,8 @@ Item {
  
          // Set fallback first line immediately to avoid blank flashes
          root.selectedDecodedContent = StringUtils.cleanCliphistEntry(entry);
@@ -91,7 +109,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
  
          let cmd = "";
          if (Cliphist.cliphistBinary.includes("cliphist")) {
-@@ -470,7 +488,16 @@ Item {
+@@ -470,7 +502,16 @@ Item {
          return c;
      }
  
@@ -108,7 +126,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
          selectedActionIndex = -1;
          if (selectedIndex > 0) {
              selectedIndex--;
-@@ -479,6 +506,7 @@ Item {
+@@ -479,6 +520,7 @@ Item {
      }
  
      function navigateDown() {
@@ -116,7 +134,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
          selectedActionIndex = -1;
          if (selectedIndex < filteredEntries.length - 1) {
              selectedIndex++;
-@@ -700,7 +728,8 @@ Item {
+@@ -700,7 +742,8 @@ Item {
  
                      model: root.filteredEntries
  
@@ -126,8 +144,59 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b
                      highlightMoveDuration: root.animationsDisabled ? 0 : 80
  
                      // edge fade lives on the pane, anchored to this view
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
+index 61a32d8bc5e0763b898a39261561ae3ee8ca9eda..25bfa1e94ab698fd02639f3c219c9f5a475ed707 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
+@@ -18,7 +18,9 @@ Item {
+     property int selectedIndex: 0
+     property string selectedCategory: Config.options.search.modules.emojis.defaultCategory
+     property string noticeText: ""
+-    property int loadedEntryLimit: Math.max(1, root.pageSize)
++    property int loadedEntryLimit: root.firstEntries
++    // Two pages, so a scroll does not meet the end of the first one at once.
++    readonly property int firstEntries: root.pageSize * 2
+     property bool loadMorePending: false
+     property bool pageModelUpdating: false
+     property bool paginationReady: false
+@@ -80,7 +82,7 @@ Item {
+ 
+     function resetPagination(): void {
+         root.loadMorePending = false;
+-        root.loadedEntryLimit = root.pageSize;
++        root.loadedEntryLimit = root.firstEntries;
+         root.selectedIndex = 0;
+         root.pageModelUpdating = true;
+         emojiPageModel.clear();
+@@ -310,6 +312,17 @@ Item {
+         Emojis.load();
+     }
+ 
++    /// Kept for the next opening (SearchPanelHost), which starts as a new panel would.
++    function putBack(): void {
++        noticeTimer.stop();
++        root.noticeText = "";
++        root.selectedIndex = root.filteredEntries.length > 0 ? 0 : -1;
++        if (root.loadedEntryLimit > root.firstEntries)
++            root.resetPagination();
++        else
++            emojiGrid.positionViewAtBeginning();
++    }
++
+     Timer { id: noticeTimer; interval: 3200; onTriggered: root.noticeText = "" }
+     ListModel { id: emojiPageModel }
+ 
+@@ -588,7 +601,7 @@ Item {
+                     cellWidth: width / root.gridColumns
+                     cellHeight: cellWidth
+                     onAtYEndChanged: {
+-                        if (atYEnd)
++                        if (atYEnd && count > 0)
+                             root.loadMoreEntries();
+                     }
+ 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
-index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde1287a6c83d 100644
+index f7416095474a04981255288e5b7d80f991337868..0aff067299fb9ca7eca9554f6cf5b8c892dc8b9b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
 @@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
@@ -139,13 +208,33 @@ index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde12
  import qs.modules.common
  
  Item {
-@@ -27,6 +29,14 @@ Item {
-     property real settledWidth: 0
+@@ -15,18 +17,26 @@ Item {
+     property string searchQuery: ""
+     property bool inNotchMode: false
+     /**
+-     * The width the panel will have once its host has finished growing, or 0 to follow
+-     * the host.
++     * The most a panel may take once its surface has finished growing, or 0 to follow the host.
+      *
+-     * Inside the island the host is the island's own animated width, so a panel that
+-     * filled it was laid out again on every frame of the open - two columns, a list and
+-     * a preview whose picture was decoded afresh at each new size. Given its final
+-     * width from the first frame it is laid out once, centred, and the growing island
+-     * simply uncovers it.
++     * A panel that fills a growing surface is laid out again on every frame of the open.
++     * Given these, each has its own final size from the start, also while it waits hidden or
++     * fades out: it is laid out once, centred, and the surface simply uncovers it.
+      */
+-    property real settledWidth: 0
++    property real widthLimit: 0
++    property real heightLimit: 0
      property var activePanel: SearchPanelRegistry.byId(activePanelId)
      property Item activeItem: null
-+    // Super+V and Super+. open these two: the next copy of each is built between frames while
-+    // the shell is at rest, and opening only shows it.
-+    readonly property var aheadIds: ["clipboard", "emojis"]
++    // Super+V and Super+. open these two: each is built between frames while the shell is at
++    // rest and kept from then on. Opening only shows it, closing leaves it for the next time.
++    readonly property var keptIds: ["clipboard", "emojis"]
++    /// Counts the panels made or put back while hidden: their window is laid out after each.
++    property int madeAhead: 0
 +    /// The active panel, set once it is known whether it takes over from another one.
 +    property string shownPanelId: ""
 +    property bool switching: false
@@ -154,32 +243,43 @@ index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde12
      readonly property bool keepAlive: {
          for (let index = 0; index < panelRepeater.count; index++) {
              const loader = panelRepeater.itemAt(index);
-@@ -56,19 +66,21 @@ Item {
+@@ -56,19 +66,30 @@ Item {
              id: panelLoader
              required property var modelData
  
 -            readonly property bool isActive: root.activePanelId === modelData.id
 +            readonly property bool isActive: root.shownPanelId === modelData.id
              readonly property bool keepAlive: item?.keepAlive === true
-+            property bool ahead: false
++            readonly property bool keeps: root.keptIds.includes(modelData.id)
++            property bool kept: false
++            /// Shown since it was made or put back: it still holds that opening's filter and place.
++            property bool used: false
++
++            function putBack(): void {
++                if (panelLoader.used)
++                    panelLoader.item?.putBack();
++                panelLoader.used = false;
++            }
  
              anchors.top: parent.top
-             anchors.bottom: parent.bottom
+-            anchors.bottom: parent.bottom
              anchors.horizontalCenter: parent.horizontalCenter
-             width: root.settledWidth > 0 ? root.settledWidth : parent.width
+-            width: root.settledWidth > 0 ? root.settledWidth : parent.width
++            width: root.widthLimit > 0 ? Math.min(modelData.width(), root.widthLimit) : parent.width
++            height: root.heightLimit > 0 ? Math.min(item?.implicitHeight ?? 520, root.heightLimit) : parent.height
 +            asynchronous: !isActive // above active and source, which start the load
              // A hidden file operation must be allowed to finish after Search
              // returns to its default level. Destroying the Loader here used to
              // terminate an in-flight cross-filesystem move halfway through.
 -            active: isActive || opacity > 0.01 || keepAlive
-+            active: isActive || opacity > 0.01 || keepAlive || ahead
++            active: isActive || opacity > 0.01 || keepAlive || kept
              visible: opacity > 0.01
 -            source: (isActive || opacity > 0.01 || keepAlive) ? modelData.source : ""
-+            source: (isActive || opacity > 0.01 || keepAlive || ahead) ? modelData.source : ""
++            source: (isActive || opacity > 0.01 || keepAlive || kept) ? modelData.source : ""
              opacity: isActive ? 1.0 : 0.0
  
              transform: Translate {
-@@ -83,7 +95,7 @@ Item {
+@@ -83,7 +104,7 @@ Item {
              }
  
              Behavior on opacity {
@@ -188,48 +288,61 @@ index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde12
                  NumberAnimation {
                      duration: Appearance.animation.elementMoveFast.duration
                      easing.type: Appearance.animation.elementMoveFast.type
-@@ -91,21 +103,38 @@ Item {
+@@ -91,21 +112,50 @@ Item {
                  }
              }
  
 +            Timer {
 +                interval: 3000
 +                repeat: true
-+                running: root.aheadIds.includes(panelLoader.modelData.id) && !panelLoader.active
-+                onTriggered: panelLoader.ahead = !MemoryTrim.surfaceOpen
++                running: panelLoader.keeps && !panelLoader.isActive && (panelLoader.used || !panelLoader.kept)
++                onTriggered: {
++                    if (MemoryTrim.surfaceOpen)
++                        return;
++                    if (panelLoader.used)
++                        root.madeAhead++;
++                    panelLoader.putBack();
++                    panelLoader.kept = true;
++                }
 +            }
 +
              onLoaded: {
++                kept = keeps;
++                used = isActive;
                  if (isActive)
                      root.activeItem = item;
++                else if (kept)
++                    root.madeAhead++;
              }
              onIsActiveChanged: {
 -                if (isActive && status === Loader.Ready)
-+                if (!isActive)
+-                    root.activeItem = item;
++                if (!isActive || status !== Loader.Ready)
 +                    return;
-+                ahead = false;
-+                if (status === Loader.Ready)
-                     root.activeItem = item;
++                putBack();
++                used = true;
++                root.activeItem = item;
              }
  
              Binding {
                  target: panelLoader.item
                  property: modelData.queryProperty ?? "searchQuery"
 -                value: root.queryFor(modelData)
-+                value: panelLoader.ahead ? "" : root.queryFor(modelData)
++                value: panelLoader.isActive || !panelLoader.kept ? root.queryFor(modelData)
++                    : panelLoader.used ? panelLoader.item[modelData.queryProperty] : ""
                  when: panelLoader.status === Loader.Ready && String(modelData.queryProperty ?? "").length > 0
              }
 +
 +            Binding {
 +                target: panelLoader.item
 +                property: "dormant"
-+                value: panelLoader.ahead
++                value: panelLoader.kept && !panelLoader.isActive
 +                when: panelLoader.item?.dormant !== undefined
 +            }
          }
      }
  
-@@ -113,5 +142,9 @@ Item {
+@@ -113,5 +163,9 @@ Item {
          // Never route keys or geometry to the panel that just faded out while
          // the next Loader is still incubating.
          activeItem = null;
@@ -240,10 +353,18 @@ index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde12
 +    Component.onCompleted: if (root.shownPanelId !== root.activePanelId) root.shownPanelId = root.activePanelId
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-index 147251af5027bfd5984de1ddbe5c430257ec569a..c0687d53b036bbd29bb9949a02d6656789979232 100755
+index 147251af5027bfd5984de1ddbe5c430257ec569a..8ef37015d8ec5898a8c3d99cfd9cc7b9f3eba762 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-@@ -3772,7 +3772,8 @@ Item {
+@@ -66,6 +66,7 @@ Item {
+     // surface. The per-monitor Overview host propagates this through its lazy
+     // loader, keeping the invisible object tree alive until work completes.
+     readonly property bool keepAlive: registeredPanelHostLoader.keepAlive
++    readonly property int panelsMadeAhead: registeredPanelHostLoader.item?.madeAhead ?? 0
+     onKeepAliveChanged: {
+         if (!root.keepAlive && !GlobalStates.overviewOpen)
+             Qt.callLater(LauncherSearch.collectReleasedResults);
+@@ -3772,7 +3773,8 @@ Item {
                      id: registeredPanelHostLoader
  
                      readonly property bool keepAlive: item?.keepAlive === true
@@ -253,7 +374,7 @@ index 147251af5027bfd5984de1ddbe5c430257ec569a..c0687d53b036bbd29bb9949a02d66567
                      visible: GlobalStates.overviewOpen && searchResultsSurface.registeredPanelActive
                      anchors.left: parent.left
                      anchors.right: parent.right
-@@ -3783,6 +3784,7 @@ Item {
+@@ -3783,11 +3785,12 @@ Item {
  
                      sourceComponent: Component {
                          SearchPanelHost {
@@ -261,3 +382,10 @@ index 147251af5027bfd5984de1ddbe5c430257ec569a..c0687d53b036bbd29bb9949a02d66567
                              activePanelId: GlobalStates.overviewOpen ? root.activePanelId : ""
                              searchQuery: root.searchingText
                              inNotchMode: root.inNotchMode
+-                            settledWidth: (root.hostDrivesSize && root.activePanelUsesHost)
+-                                ? Math.max(0, root.contentTargetWidth - root.connectSideInset * 2 - root.hostedPanelSideMargin * 2) : 0
++                            widthLimit: root.maximumSurfaceWidth - root.connectSideInset * 2 - root.hostedPanelSideMargin * 2
++                            heightLimit: root.activePanelHeightBudget
+                         }
+                     }
+                 }
