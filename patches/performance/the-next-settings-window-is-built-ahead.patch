@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] performance: the next Settings window is built ahead
+
+- opening Settings built the whole window: up to 130 ms without a picture
+- it is built between frames while the shell is at rest, and opening only shows it
+---
+ dots/.config/quickshell/ii/SettingsWindow.qml | 11 ++++++++++-
+ dots/.config/quickshell/ii/shell.qml          | 16 +++++++++++++---
+ 2 files changed, 23 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index 0131827595674370ddfaa0bdc5e5d405aec81dd3..66559cd47f105966581cea4ae9fbd3c99d784d68 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -629,7 +629,9 @@ FloatingWindow {
+ 
+     // Whether pages should be built: the window may still be hidden while
+     // its first content comes in, and hidden-while-open must not stop that.
+-    readonly property bool pageWanted: GlobalStates.settingsOpen && !GlobalStates.settingsSuspendedForScreenshot
++    readonly property bool pageWanted: (GlobalStates.settingsOpen || root.ahead) && !GlobalStates.settingsSuspendedForScreenshot
++    // Built before anyone asked for it (shell.qml): hidden, with its first page up.
++    property bool ahead: false
+ 
+     // Map the window once its sidebar is complete; a rebuilt group list is
+     // created asynchronously and would otherwise land group by group. The
+@@ -656,6 +658,12 @@ FloatingWindow {
+                     GlobalStates.settingsSuspendedForScreenshot = false;
+                     return;
+                 }
++                if (root.ahead) {
++                    root.ahead = false;
++                    // The waiting page arrives with the motion of one loaded just now.
++                    if (pageLoader.status === Loader.Ready && !root.settingsPerformanceMode)
++                        switchAnimIncoming.start();
++                }
+                 root.navigationHistoryActive = false;
+                 SearchRegistry.setSettingsActive(true);
+                 settingsSearchBar.forceFocus();
+@@ -714,6 +722,7 @@ FloatingWindow {
+     }
+ 
+     Component.onCompleted: {
++        root.ahead = !GlobalStates.settingsOpen;
+         root.visible = GlobalStates.settingsOpen && root.readyToShow;
+         if (GlobalStates.settingsOpen) {
+             // The deep link that opened this window fired before the window
+diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
+index 3a88f2151f3384b53e1850a040d89c57f64fc74d..1ca2efa12cdee8d0a8d0e67a463fe06a4d814629 100755
+--- a/dots/.config/quickshell/ii/shell.qml
++++ b/dots/.config/quickshell/ii/shell.qml
+@@ -254,11 +254,13 @@ ShellRoot {
+         // Raised when Settings opens, not when it closes: the close would
+         // otherwise race `active` below and tear the window down first.
+         property bool keptAlive: false
++        // The next window, built while the shell is at rest: opening Settings only shows it.
++        property bool ahead: false
+ 
+-        active: GlobalStates.settingsOpen || GlobalStates.settingsSuspendedForScreenshot || keptAlive
++        active: GlobalStates.settingsOpen || GlobalStates.settingsSuspendedForScreenshot || keptAlive || ahead
+         // In one go: an asynchronous build held the window back for most of a second.
+-        // Only beside a sidebar that is still sliding out does it build between frames.
+-        asynchronous: GlobalStates.sidebarLeaving
++        // Only beside a sidebar that is still sliding out, or ahead, is it built between frames.
++        asynchronous: GlobalStates.sidebarLeaving || !GlobalStates.settingsOpen
+         source: "SettingsWindow.qml"
+         onActiveChanged: {
+             if (!active)
+@@ -285,10 +287,18 @@ ShellRoot {
+         }
+     }
+ 
++    Timer {
++        interval: 10000
++        repeat: true
++        running: settingsWarmup.components.length > 0 && !settingsLoader.active
++        onTriggered: settingsLoader.ahead = !MemoryTrim.surfaceOpen
++    }
++
+     Connections {
+         target: GlobalStates
+         function onSettingsOpenChanged() {
+             if (GlobalStates.settingsOpen) {
++                settingsLoader.ahead = false;
+                 settingsUnloadTimer.stop();
+                 settingsLoader.keptAlive = settingsLoader.keepAliveWanted;
+             } else if (settingsLoader.keptAlive && settingsLoader.unloadDelay > 0) {

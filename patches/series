@@ -183,3 +183,4 @@ performance/result-rows-are-handed-on-instead-of-rebuilt.patch
 performance/a-file-search-checks-what-changed-instead-of-walking-the-hom.patch
 performance/the-launcher-s-litter-is-collected-at-rest.patch
 performance/the-first-search-of-a-session-finds-everything-made.patch
+performance/the-next-settings-window-is-built-ahead.patch
