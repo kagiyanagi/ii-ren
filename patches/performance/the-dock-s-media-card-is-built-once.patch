@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:37:12 +0530
+Subject: [PATCH] performance: the dock's media card is built once
+
+- It was destroyed whenever the dock hid and rebuilt in one piece at every reveal
+- That held up the first frame of the slide for 15-18 ms on every switch from a fullscreen window
+- A track change while the dock is away is simply there at the next reveal
+- A track change in view left the card one track behind until the dock next hid
+---
+ .../ii/modules/ii/dock/DockContent.qml        |  4 +-
+ .../ii/modules/ii/dock/DockMediaWidget.qml    | 43 ++++++++++++++++---
+ .../ii/modules/ii/dock/DockWidgetStack.qml    |  2 +-
+ 3 files changed, 40 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index 1474d9696e5ea0ea358fe5c13c2731557095b474..505a9e35fd5c2595b36299d2d9b9e8495ad9f78d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -3881,9 +3881,11 @@ Item {
+             width: root.isVertical ? root.buttonSlotSize : root.buttonSlotSize * root.mediaSlots
+             height: root.isVertical ? root.buttonSlotSize : root.buttonSlotHeight
+             readonly property int _index: parent._index
++            // Built once, in slices while the dock is away: made anew at every
++            // reveal, the card held up the slide's first frame for 15 ms.
+             Loader {
+                 anchors.fill: parent
+-                active: root.dockWidgetsActive
++                asynchronous: !root.dockWidgetsActive
+                 sourceComponent: DockMediaWidget {
+                     anchors.centerIn: parent
+                     isVertical: root.isVertical
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+index b961c234e4ca5ee89007a154c5c7b3bf42ca74b2..de50a17e43a936f34f816224f18b6b30fec92375 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+@@ -76,6 +76,16 @@ Item {
+     property bool mediaHovered: false
+     property bool _initialized: false
+ 
++    // The card outlives the dock's absence. What changes meanwhile is simply
++    // there at the next reveal, and nothing stays open over an absent dock.
++    readonly property bool dockShown: root.dockContent?.dockWidgetsActive ?? true
++    onDockShownChanged: {
++        if (root.dockShown)
++            return;
++        mediaPopup.close();
++        mediaContextMenu.close();
++    }
++
+     readonly property bool anyMouseContained: dragOverlay.containsMouse || playBtnMouseArea.containsMouse || nextBtnMouseArea.containsMouse || albumArtMouseArea.containsMouse
+ 
+     onAnyMouseContainedChanged: {
+@@ -175,13 +185,15 @@ Item {
+     Connections {
+         target: MprisController
+         function onTrackChanged(reverse) {
++            if (songSwitchAnimation.running)
++                return;
+             root.displayTitle = root.title;
+             root.displayArtist = root.artist;
+         }
+     }
+ 
+     onTitleChanged: {
+-        if (root.displayTitle === "") {
++        if (root.displayTitle === "" || !root.dockShown) {
+             root.displayTitle = root.title;
+             root.displayArtist = root.artist;
+         } else if (songSwitchAnimation) {
+@@ -190,6 +202,14 @@ Item {
+         }
+     }
+ 
++    // Browsers and streams often send the artist after the title. With a new title, the
++    // animation brings both.
++    onArtistChanged: Qt.callLater(root.followArtist)
++    function followArtist() {
++        if (root.displayTitle === root.title)
++            root.displayArtist = root.artist;
++    }
++
+     onIdentityChanged: {
+         if (root.displayTitle !== "" && songSwitchAnimation) {
+             songSwitchAnimation.stop();
+@@ -215,8 +235,14 @@ Item {
+                 easing.type: Easing.OutQuad
+             }
+         }
+-        PropertyAction { target: root; property: "displayTitle"; value: root.title }
+-        PropertyAction { target: root; property: "displayArtist"; value: root.artist }
++        // Not a PropertyAction: that takes its value as the animation starts, before
++        // the new title got to it, and the card stayed one track behind.
++        ScriptAction {
++            script: {
++                root.displayTitle = root.title;
++                root.displayArtist = root.artist;
++            }
++        }
+         PropertyAction { target: root; property: "titleYOffset"; value: 8 }
+         ParallelAnimation {
+             NumberAnimation {
+@@ -247,7 +273,10 @@ Item {
+     }
+ 
+     function applyArtTransition(newSrc) {
+-        if (!root._initialized) {
++        if (!root._initialized || !root.dockShown) {
++            artPreloadTimer.stop();
++            artCrossfadeAnim.stop();
++            artFadeOutAnim.stop();
+             artImgA.source = newSrc;
+             artImgA.opacity = newSrc !== "" ? 1.0 : 0.0;
+             artImgB.source = "";
+@@ -410,7 +439,7 @@ Item {
+             color: root.cardBgColor
+ 
+             Behavior on color {
+-                enabled: !Appearance.reducedMotion
++                enabled: !Appearance.reducedMotion && root.dockShown
+                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(cardBg)
+             }
+ 
+@@ -642,7 +671,7 @@ Item {
+ 
+                             color: playBtnMouseArea.containsMouse ? root.btnPlayBgHover : root.btnPlayBg
+                             Behavior on color {
+-                                enabled: !Appearance.reducedMotion
++                                enabled: !Appearance.reducedMotion && root.dockShown
+                                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(playBtn)
+                             }
+ 
+@@ -738,7 +767,7 @@ Item {
+ 
+                             color: nextBtnMouseArea.containsMouse ? root.btnNextBgHover : root.btnNextBg
+                             Behavior on color {
+-                                enabled: !Appearance.reducedMotion
++                                enabled: !Appearance.reducedMotion && root.dockShown
+                                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(nextBtn)
+                             }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockWidgetStack.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockWidgetStack.qml
+index 8ca190fe61fabe761acdc5dc84537dac666165d4..f337927ad79d8d1708ffa8079d0e684ad4a6fe7e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockWidgetStack.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockWidgetStack.qml
+@@ -263,7 +263,7 @@ Item {
+         Item {
+             Loader {
+                 anchors.centerIn: parent
+-                active: root.dockContent?.dockWidgetsActive ?? true
++                asynchronous: !(root.dockContent?.dockWidgetsActive ?? true)
+                 sourceComponent: DockMediaWidget {
+                     isVertical: root.isVertical
+                     dockContent: root.dockContent
