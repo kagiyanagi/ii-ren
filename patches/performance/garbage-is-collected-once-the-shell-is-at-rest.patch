@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:12:29 +0530
+Subject: [PATCH] performance: garbage is collected once the shell is at rest
+
+- A forced collection stops the GUI thread for about 50 ms on power-saver; the launcher, Settings,
+  notes and Hyprland's settings each ran one while their window was still closing
+- They ask MemoryTrim, which runs one collection for all of them 5 s later, when nothing is open
+- Closing the launcher: GUI thread 138 to 48 ms, 2 dropped frames to 0; Settings 140 to 60, 3 to 0
+---
+ .../quickshell/ii/modules/ii/notes/NotesApp.qml   |  4 ++--
+ .../ii/modules/ii/overview/SearchWidget.qml       |  3 +--
+ .../quickshell/ii/services/HyprlandGui.qml        |  2 +-
+ .../quickshell/ii/services/LauncherSearch.qml     |  4 ++--
+ dots/.config/quickshell/ii/shell.qml              | 15 ++-------------
+ 5 files changed, 8 insertions(+), 20 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
+index d0124b7e603170397ad5e08679cae99db4be2248..ba7f1e64f34b8323a74c4e5ab04319cf72f4818b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
++++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
+@@ -27,8 +27,8 @@ Scope {
+     readonly property bool windowWanted: GlobalStates.notesAppOpen || root.aiBusy
+ 
+     function collectClosedWindow(): void {
+-        if (!root.windowWanted && !windowLoader.item && typeof gc === "function")
+-            gc();
++        if (!root.windowWanted && !windowLoader.item)
++            MemoryTrim.request();
+     }
+ 
+     function releaseClosedWindow(): void {
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+index 3322332be1c203607adaaa8d824bf1eeae845084..0085005d7565a496ae3c31e6b7a2a42c39a5be46 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+@@ -551,8 +551,7 @@ Item {
+             resultModel.clear();
+             if (appResults)
+                 appResults.rowRefs = [];
+-            if (typeof gc === "function")
+-                gc();
++            MemoryTrim.request();
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/services/HyprlandGui.qml b/dots/.config/quickshell/ii/services/HyprlandGui.qml
+index 42fd07829d3ab42a3dc04d81c8c634a72171c72d..3c37bfaf9416f1d83bc6bbe962cdb264bfcabe77 100644
+--- a/dots/.config/quickshell/ii/services/HyprlandGui.qml
++++ b/dots/.config/quickshell/ii/services/HyprlandGui.qml
+@@ -253,7 +253,7 @@ Singleton {
+         writeProc.result = null;
+         writeProc.payload = "";
+         writeProc.stderrText = "";
+-        gc();
++        MemoryTrim.request();
+     }
+ 
+     Timer {
+diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+index f3c5ae06ee2f9df812ec3f7fe6dd5f83154596df..1cbd5a784e4eb907490c56f5d29bc021968d66ae 100755
+--- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
++++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+@@ -189,8 +189,8 @@ Singleton {
+     }
+ 
+     function collectReleasedResults(): void {
+-        if (!root.hasResultConsumer && typeof gc === "function")
+-            gc();
++        if (!root.hasResultConsumer)
++            MemoryTrim.request();
+     }
+ 
+     Component.onCompleted: Qt.callLater(() => {
+diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
+index 4ae92de9943a877a50300622e2ec9472f61d4d2a..82a30fa29a7fe1fbd0bcdd20fdfaefabf2897094 100755
+--- a/dots/.config/quickshell/ii/shell.qml
++++ b/dots/.config/quickshell/ii/shell.qml
+@@ -262,8 +262,8 @@ ShellRoot {
+         asynchronous: false
+         source: "SettingsWindow.qml"
+         onActiveChanged: {
+-            if (!active && settingsGarbageCollect)
+-                settingsGarbageCollect.restart();
++            if (!active)
++                MemoryTrim.request();
+         }
+         onUnloadDelayChanged: {
+             settingsUnloadTimer.stop();
+@@ -313,17 +313,6 @@ ShellRoot {
+         }
+     }
+ 
+-    // Loader deletion is deferred. Collect only after its tree and the
+-    // window-owned search data have been released, never inside destruction.
+-    Timer {
+-        id: settingsGarbageCollect
+-        interval: 0
+-        onTriggered: {
+-            if (!settingsLoader.active)
+-                gc();
+-        }
+-    }
+-
+     // Welcome runs in-process so it shares Config, GlobalStates and the same
+     // Quickshell lifecycle as Settings and is also destroyed on close.
+     Loader {
