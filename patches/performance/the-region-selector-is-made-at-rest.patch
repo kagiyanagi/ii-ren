@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 20:44:52 +0530
+Subject: [PATCH] performance: the region selector is made at rest
+
+- The first screenshot of a session built the whole overlay on the key press: 44 + 57 ms
+- It is now built 25 s after the start, in small pieces
+- While closed it does not look at windows: each change rebuilt its frames
+---
+ .../ii/modules/ii/regionSelector/CursorGuide.qml           | 4 +++-
+ .../ii/modules/ii/regionSelector/RegionSelection.qml       | 7 ++++---
+ .../ii/modules/ii/regionSelector/RegionSelector.qml        | 6 ++++++
+ 3 files changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
+index e04913863f68d33f719909bbd0acb87e8070b321..e0458b563a2374a9c74c57d8a70c68e48d105402 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
+@@ -9,6 +9,8 @@ Item {
+     property var selectionMode
+ 
+     property int duration: 1000
++    /// On screen: the hint's time does not run out before the selector is first shown.
++    property bool shown: true
+ 
+     property string description: switch (root.action) {
+     case RegionSelection.SnipAction.Copy:
+@@ -49,7 +51,7 @@ Item {
+     Timer {
+         id: descTimeout
+         interval: root.duration
+-        running: true
++        running: root.shown
+         onTriggered: {
+             root.hideDescription()
+         }
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+index 4873d64bae277ec5d8ab4763f9ea3430c36c931f..a3d0aba3b97e559cc4f7edd7a6c9237afdc3ad78 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
+@@ -627,14 +627,14 @@ PanelWindow {
+     property real targetRegionOpacity: Config.options.regionSelector.targetRegions.opacity
+     property bool contentRegionOpacity: Config.options.regionSelector.targetRegions.contentRegionOpacity
+ 
+-    // Vars for indicators
+-    readonly property var windows: [...HyprlandData.windowList].sort((a, b) => {
++    // Vars for indicators, followed only while the selector is up: it waits closed all session.
++    readonly property var windows: !GlobalStates.regionSelectorOpen ? [] : [...HyprlandData.windowList].sort((a, b) => {
+         // Sort floating=true windows before others
+         if (a.floating === b.floating)
+             return 0;
+         return a.floating ? -1 : 1;
+     })
+-    readonly property var layers: HyprlandData.layers
++    readonly property var layers: GlobalStates.regionSelectorOpen ? HyprlandData.layers : ({})
+     readonly property real falsePositivePreventionRatio: 0.5
+ 
+     // Screen & interaction vars
+@@ -1134,6 +1134,7 @@ PanelWindow {
+         CursorGuide {
+             z: 9999
+             visible: root.phase === RegionSelection.Phase.Select && !root.inlineEditorActive
++            shown: root.visible
+             x: root.dragging ? root.regionX + root.regionWidth : mouseArea.mouseX
+             y: root.dragging ? root.regionY + root.regionHeight : mouseArea.mouseY
+             action: root.action
+diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
+index a9b91bec4af486e9e594ddb3e5e594373a1a5eb9..f2c5d3bc213544b36027e03eb27b54521b8f4320 100755
+--- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
++++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelector.qml
+@@ -46,6 +46,12 @@ Scope {
+             // Keep the overlay tree after the first open so later screenshots
+             // only wait on grim, not on rebuilding ~2k lines of QML.
+             property bool stickyLoaded: false
++            // The first screenshot of a session built it on the key press: it is made at rest.
++            Timer {
++                interval: 25000
++                running: Config.ready && monitorScope.monitorWantsSelector && !monitorScope.stickyLoaded
++                onTriggered: monitorScope.stickyLoaded = true
++            }
+ 
+             TempScreenshotProcess {
+                 id: captureProc
