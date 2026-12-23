@@ -198,3 +198,4 @@ performance/the-clipboard-and-emoji-panels-are-built-ahead.patch
 performance/the-next-wallpaper-selector-is-built-ahead.patch
 performance/a-settings-page-is-built-while-the-pointer-rests-on-its-butt.patch
 performance/the-dock-s-media-card-is-built-once.patch
+performance/wi-fi-details-are-read-without-a-scan-nobody-asked-for.patch

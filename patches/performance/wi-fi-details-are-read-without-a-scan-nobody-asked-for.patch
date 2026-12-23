@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:36:17 +0530
+Subject: [PATCH] performance: Wi-Fi details are read without a scan nobody
+ asked for
+
+- nmcli scans before it lists when the last scan is older than 30 s: up to 3.5 s of radio
+- the shell reads these details at every change of the network list, 13 times in 20 minutes
+- now it only may scan while a list of networks is on screen, as the scanner itself
+---
+ .../quickshell/ii/modules/ii/modes/forms/TriggerWifi.qml   | 6 ++++++
+ dots/.config/quickshell/ii/services/Network.qml            | 2 +-
+ dots/.config/quickshell/ii/services/NetworkCommands.qml    | 7 ++++---
+ 3 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/modes/forms/TriggerWifi.qml b/dots/.config/quickshell/ii/modules/ii/modes/forms/TriggerWifi.qml
+index 1dd3407ce7741014263a0a745b8816d01f8b72de..13b2f6611ceb397a85d7e091ec565ccc70a84d35 100644
+--- a/dots/.config/quickshell/ii/modules/ii/modes/forms/TriggerWifi.qml
++++ b/dots/.config/quickshell/ii/modules/ii/modes/forms/TriggerWifi.qml
+@@ -12,10 +12,16 @@ import QtQuick.Layouts
+  * unfolds from; every change goes back through it.
+  */
+ ColumnLayout {
++    id: root
+     required property var row
+ 
+     spacing: 10
+ 
++    // Its suggestions are the networks in reach, which only a scan finds. Two may be unfolded.
++    readonly property string scanKey: `triggerWifi ${root}`
++    Component.onCompleted: Network.setWifiScanHolder(root.scanKey, true)
++    Component.onDestruction: Network.setWifiScanHolder(root.scanKey, false)
++
+     FormChoice {
+         current: row.trigger.connected === false ? "off" : "on"
+         onPicked: v => row.set({ connected: v === "on" })
+diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
+index e14ecc89ef2c76141fd0066beda443992609ae20..964e9b18c0f2aa7a6576b5bcb4141ebdd30300f9 100755
+--- a/dots/.config/quickshell/ii/services/Network.qml
++++ b/dots/.config/quickshell/ii/services/Network.qml
+@@ -543,7 +543,7 @@ Singleton {
+     Timer {
+         id: detailsDebounce
+         interval: 250
+-        onTriggered: NetworkCommands.readWifiDetails(details => {
++        onTriggered: NetworkCommands.readWifiDetails(root.wifiScanWanted || NetworkState.wifiFromNmcli, details => {
+             root.wifiDetails = details;
+             root.syncNetworks();
+             if (root.wifiScanWanted && !root.wifiScanning)
+diff --git a/dots/.config/quickshell/ii/services/NetworkCommands.qml b/dots/.config/quickshell/ii/services/NetworkCommands.qml
+index 3656ebd9a2f2e5efab28a146a52ff236e1350347..d2a54f88faae1337d3d9dd3aede1a38304f5f543 100644
+--- a/dots/.config/quickshell/ii/services/NetworkCommands.qml
++++ b/dots/.config/quickshell/ii/services/NetworkCommands.qml
+@@ -296,10 +296,11 @@ Singleton {
+ 
+     /**
+      * Per access point extras the D-Bus backend doesn't expose: BSSID, frequency
+-     * and NetworkManager's own security string. Keyed by SSID.
++     * and NetworkManager's own security string. Keyed by SSID. nmcli scans first when the
++     * last scan is older than 30 s, which only a list on screen is worth.
+      */
+-    function readWifiDetails(callback): void {
+-        root.run(["nmcli", "-t", "-e", "yes", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "device", "wifi"], "details", (code, out) => {
++    function readWifiDetails(mayScan: bool, callback): void {
++        root.run(["nmcli", "-t", "-e", "yes", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "device", "wifi", "list", "--rescan", mayScan ? "auto" : "no"], "details", (code, out) => {
+             callback(code === 0 ? root.parseWifiDetails(out) : ({}));
+         });
+     }
