@@ -48,10 +48,10 @@ index 1e75819..d7e1897 100644
  
 diff --git a/src/core/unitcache.cpp b/src/core/unitcache.cpp
 new file mode 100644
-index 0000000..6367c31
+index 0000000..1434e9a
 --- /dev/null
 +++ b/src/core/unitcache.cpp
-@@ -0,0 +1,374 @@
+@@ -0,0 +1,387 @@
 +#include "unitcache.hpp"
 +#include <atomic>
 +#include <utility>
@@ -79,6 +79,7 @@ index 0000000..6367c31
 +#include <qset.h>
 +#include <qstandardpaths.h>
 +#include <qstring.h>
++#include <qstringlist.h>
 +#include <qthread.h>
 +#include <qtimer.h>
 +#include <qtypes.h>
@@ -122,6 +123,8 @@ index 0000000..6367c31
 +	QMutex mutex;
 +	QDir rootPath;
 +	QDir dir;
++	// Names the configuration by its path and what its files say, see checkLastLoad.
++	QString id;
 +	bool enabled = false;
 +	// Path to MD5 of the source, for the files of the configuration.
 +	QHash<QString, QByteArray> sources;
@@ -139,15 +142,12 @@ index 0000000..6367c31
 +	}
 +
 +	[[nodiscard]] QString marker() const {
-+		return this->dir.filePath("loading-" % QString::number(QCoreApplication::applicationPid()));
++		const auto pid = QString::number(QCoreApplication::applicationPid());
++		return this->dir.filePath("loading-" % this->id % '-' % pid);
 +	}
 +
-+	[[nodiscard]] QString strikes() const { return this->dir.filePath("strikes"); }
-+
-+	void removeUnits() const {
-+		for (const auto& name: this->dir.entryList({"*.qmlc"}, QDir::Files)) {
-+			QFile::remove(this->dir.filePath(name));
-+		}
++	[[nodiscard]] QString strikes(const QString& id) const {
++		return this->dir.filePath("strikes-" % id);
 +	}
 +
 +	void checkLastLoad();
@@ -276,46 +276,46 @@ index 0000000..6367c31
 +}
 +
 +// A start that never settled may have died on a unit, though most were only stopped early.
-+// After two in a row every unit is compiled anew, and if that happens twice within a day the
-+// cache stays off for the next one.
++// After two in a row the configuration starts once without the cache, and if that happens twice
++// within a day the cache stays off for it that day. Every change to its files is a fresh start,
++// and no other configuration pays for one that is broken.
 +void Cache::checkLastLoad() {
 +	auto processName = [](const QString& pid) {
 +		auto file = QFile("/proc/" % pid % "/comm");
 +		return file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
 +	};
 +
-+	auto count = [](QFile& file) {
++	auto count = [](const QString& path) {
++		auto file = QFile(path);
 +		if (file.open(QFile::Append)) file.write("x");
-+		file.close();
 +	};
 +
-+	auto unfinished = false;
-+	for (const auto& name: this->dir.entryList({"loading-*"}, QDir::Files)) {
-+		const auto pid = name.sliced(8);
++	for (const auto& name: this->dir.entryList({"loading-*-*"}, QDir::Files)) {
++		const auto id = name.section('-', 1, 1);
++		const auto pid = name.section('-', 2);
 +		if (pid != QString::number(QCoreApplication::applicationPid())
 +		    && processName(pid) == processName("self"))
 +		{
 +			continue; // another shell, loading at the same time
 +		}
-+		unfinished = true;
 +		QFile::remove(this->dir.filePath(name));
++		count(this->strikes(id));
 +	}
 +
-+	auto strikes = QFile(this->strikes());
-+	if (unfinished) count(strikes);
-+
-+	auto drops = QFile(this->dir.filePath("drops"));
++	const auto drops = this->dir.filePath("drops-" % this->id);
 +	const auto lastDrop = QFileInfo(drops).lastModified();
-+	if (lastDrop.isValid() && lastDrop.daysTo(QDateTime::currentDateTime()) >= 1) drops.remove();
++	if (lastDrop.isValid() && lastDrop.daysTo(QDateTime::currentDateTime()) >= 1) {
++		QFile::remove(drops);
++	}
 +
-+	if (QFileInfo(strikes).size() >= 2) {
-+		qCWarning(logUnitCache) << "Two starts in a row did not finish, dropping all compiled units.";
-+		this->removeUnits();
-+		strikes.remove();
++	const auto struck = QFileInfo(this->strikes(this->id)).size() >= 2;
++	if (struck) {
++		qCWarning(logUnitCache) << "Two starts in a row did not finish, starting without compiled units.";
++		QFile::remove(this->strikes(this->id));
 +		count(drops);
 +	}
 +
-+	this->enabled = QFileInfo(drops).size() < 2;
++	this->enabled = !struck && QFileInfo(drops).size() < 2;
 +}
 +
 +// Drops the units of other Qt builds, and those of sources nobody has loaded for a while.
@@ -340,11 +340,15 @@ index 0000000..6367c31
 +			}
 +		}
 +	}
++
++	for (const auto& info: this->dir.entryInfoList({"strikes*", "drops*"}, QDir::Files)) {
++		if (info.lastModified().daysTo(now) >= KEEP_UNUSED_DAYS) QFile::remove(info.filePath());
++	}
 +}
 +
 +void Cache::settled() {
 +	QFile::remove(this->marker());
-+	QFile::remove(this->strikes());
++	QFile::remove(this->strikes(this->id));
 +	if (!this->enabled || this->worker != nullptr) return;
 +
 +	auto lock = QMutexLocker(&this->mutex);
@@ -374,8 +378,9 @@ index 0000000..6367c31
 +
 +void beginLoad(const QDir& rootPath, const QmlScanner& scanner) {
 +	auto& cache = ::cache();
++	const auto first = cache.settleTimer == nullptr;
 +
-+	if (cache.settleTimer == nullptr) {
++	if (first) {
 +		cache.dir = QDir(
 +		    QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
 +		    % "/quickshell/qmlunits/" % qtBuild()
@@ -394,7 +399,28 @@ index 0000000..6367c31
 +			cache.worker->setPriority(QThread::NormalPriority);
 +			cache.worker->wait();
 +		});
++	} else {
++		cache.settleTimer->stop();
++		QFile::remove(cache.marker());
++	}
 +
++	auto lock = QMutexLocker(&cache.mutex);
++	cache.rootPath = rootPath;
++	cache.missing.clear();
++	cache.sources.clear();
++
++	auto content = QStringList {rootPath.path()};
++	for (const auto& [path, source]: scanner.fileHashes.asKeyValueRange()) {
++		content.append(path % QString::fromLatin1(source.toHex()));
++		// The engine gets something else than what is on disk for these.
++		if (!path.endsWith(".qml") || scanner.fileIntercepts.contains(path)) continue;
++		cache.sources.insert(QDir::cleanPath(path), source);
++	}
++	content.sort();
++	cache.id = QString::fromLatin1(md5(content.join('\n').toUtf8()).toHex().first(12));
++	lock.unlock();
++
++	if (first) {
 +		cache.checkLastLoad();
 +
 +		auto hook = QQmlPrivate::RegisterQmlUnitCacheHook {
@@ -404,21 +430,8 @@ index 0000000..6367c31
 +		QQmlPrivate::qmlregister(QQmlPrivate::QmlUnitCacheHookRegistration, &hook);
 +	}
 +
-+	cache.settleTimer->stop();
-+
 +	auto marker = QFile(cache.marker());
 +	if (!marker.open(QFile::WriteOnly)) cache.enabled = false;
-+
-+	auto lock = QMutexLocker(&cache.mutex);
-+	cache.rootPath = rootPath;
-+	cache.missing.clear();
-+	cache.sources.clear();
-+
-+	for (const auto& [path, source]: scanner.fileHashes.asKeyValueRange()) {
-+		// The engine gets something else than what is on disk for these.
-+		if (!path.endsWith(".qml") || scanner.fileIntercepts.contains(path)) continue;
-+		cache.sources.insert(QDir::cleanPath(path), source);
-+	}
 +}
 +
 +void endLoad() {
