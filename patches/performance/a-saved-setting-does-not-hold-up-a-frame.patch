@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:36:17 +0530
+Subject: [PATCH] performance: a saved setting does not hold up a frame
+
+- after each save every protected setting was compared with its copy in one go: 8 to 17 ms
+- the walk is spread over about ten frames, 2 ms in each
+- a load, a reset and the short-lived dialogs still sync at once
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 +-
+ .../ii/modules/common/LocalPreferences.qml    | 83 +++++++++++++++----
+ 2 files changed, 69 insertions(+), 17 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 200db1b6c5c54ebdbb4776f8f343af1521bea6c6..f57e936ab90966ff4af748d2e21bff31ffd3c773 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -518,6 +518,7 @@ Singleton {
+         // Our own writes come back through the watcher; nothing to apply.
+         if (root._stagedTextCurrent ? text === root._stagedText : text === configFileView.text())
+             return;
++        LocalPreferences.finishSync();
+         let raw;
+         try {
+             raw = JSON.parse(text);
+@@ -643,7 +644,7 @@ Singleton {
+             }
+             configFileView.writeAdapter();
+             root._adapterMatchesDisk();
+-            LocalPreferences.syncFromConfig();
++            LocalPreferences.syncSoon();
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml b/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
+index f727f3e7c1c760029dda92828630b669b74c4b88..c9d515d5e54f843e904eacf8e43cb8d91f9631cd 100644
+--- a/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
++++ b/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
+@@ -27,7 +27,7 @@ import Quickshell.Io
+  *   defaults. For each saved path, if the live value still equals the QML
+  *   default, the saved value is pushed back into the adapter — which is
+  *   exactly the state after config.json was deleted, and a no-op otherwise.
+- * - `syncFromConfig()` runs after every normal config.json write and pulls
++ * - `syncSoon()` runs after every normal config.json write and pulls
+  *   the current protected values back into this file (write only on change;
+  *   equality check against `lastSerialized`, no re-parse).
+  * - `overlayOntoDefaults()` lets `Config.resetConfigToDefaults()` build its
+@@ -40,8 +40,8 @@ import Quickshell.Io
+  * there).
+  *
+  * Cost: one subtree walk on config-save ticks (debounced by Config.qml's own
+- * write timer), one small stringify per tick, and a file write only when the
+- * protected subset actually changed. Nothing runs on a timer or per frame.
++ * write timer), spread over about ten frames, one small stringify at its end, and a
++ * file write only when the protected subset actually changed.
+  */
+ Singleton {
+     id: root
+@@ -283,23 +283,74 @@ Singleton {
+     // config.json -> local-preferences.json. Values equal to the QML
+     // defaults are pruned, so the file only ever pins what the user set.
+     function syncFromConfig() {
+-        if (!root.ready || !Config.ready || Config.defaultOptions === null || Config.configMalformed)
++        walk.stop();
++        if (!root.canSync())
+             return;
+         let payload = {};
+-        for (const pattern of root.protectedPatterns) {
+-            let paths = [];
+-            root.expandPattern(Config.options, pattern, paths);
+-            for (const keys of paths) {
+-                const value = root.getIn(Config.options, keys);
+-                if (value === undefined)
+-                    continue;
+-                const snapshot = typeof value === "object" ? Config.snapshotDefaults(value) : value;
+-                const defaultValue = root.getIn(Config.defaultOptions, keys);
+-                if (defaultValue !== undefined && root.sameAsDefault(snapshot, defaultValue))
+-                    continue;
+-                payload[keys.join(".")] = snapshot;
++        for (const pattern of root.protectedPatterns)
++            root.collectInto(payload, pattern);
++        root.storePayload(payload);
++    }
++
++    // The same, a little per frame: in one go every setting saved was a dropped frame.
++    // A value that changes on the way brings a save, and a new walk, of its own.
++    function syncSoon() {
++        walk.payload = {};
++        walk.next = 0;
++        walk.restart();
++    }
++
++    // Before a change from outside is taken in: a value the walk has not stored yet would
++    // look lost, and restoreIntoConfig() would bring back the one before it.
++    function finishSync() {
++        if (walk.running && !Config.applyingExternal)
++            root.syncFromConfig();
++    }
++
++    Timer {
++        id: walk
++        property var payload: ({})
++        property int next: 0
++        interval: 16
++        repeat: true
++        onTriggered: {
++            // A change from outside ends in a reconcile() of its own.
++            if (!root.canSync() || Config.applyingExternal) {
++                stop();
++                return;
+             }
++            const until = Date.now() + 2;
++            do {
++                if (next >= root.protectedPatterns.length) {
++                    stop();
++                    root.storePayload(payload);
++                    return;
++                }
++                root.collectInto(payload, root.protectedPatterns[next++]);
++            } while (Date.now() < until);
+         }
++    }
++
++    function canSync() {
++        return root.ready && Config.ready && Config.defaultOptions !== null && !Config.configMalformed;
++    }
++
++    function collectInto(payload, pattern) {
++        let paths = [];
++        root.expandPattern(Config.options, pattern, paths);
++        for (const keys of paths) {
++            const value = root.getIn(Config.options, keys);
++            if (value === undefined)
++                continue;
++            const snapshot = typeof value === "object" ? Config.snapshotDefaults(value) : value;
++            const defaultValue = root.getIn(Config.defaultOptions, keys);
++            if (defaultValue !== undefined && root.sameAsDefault(snapshot, defaultValue))
++                continue;
++            payload[keys.join(".")] = snapshot;
++        }
++    }
++
++    function storePayload(payload) {
+         let serialized;
+         try {
+             serialized = JSON.stringify(payload);
