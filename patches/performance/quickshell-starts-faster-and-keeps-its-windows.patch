@@ -9,10 +9,27 @@ Subject: [PATCH] performance: Quickshell starts faster and keeps its windows
 - The GBM device of the window previews outlives the last preview
 - QS_NO_WINDOW_REUSE=1 turns the window part off
 ---
+ .../quickshell/ii/modules/common/Config.qml   |  5 +++--
  .../ii/scripts/quickshell-guard/qs-rebuild.sh |  2 +-
  .../illogical-impulse-quickshell-git/PKGBUILD | 19 ++++++++++++++++---
- 2 files changed, 17 insertions(+), 4 deletions(-)
+ 3 files changed, 20 insertions(+), 6 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 211885449949f502ed9330e8bd8dfb4df692f2f7..200db1b6c5c54ebdbb4776f8f343af1521bea6c6 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7084,8 +7084,9 @@ Singleton {
+                     property int diskCritPercent: 97
+                     property int psiMemPercent: 10
+                     property int restartLoop: 5
+-                    // The shell's memory, in MiB, past which it is a finding.
+-                    property int shellMemoryMb: 1200
++                    // The shell's resident memory, in MiB, past which it is a finding. A window
++                    // kept ready maps the fonts once more, and each mapping counts in full.
++                    property int shellMemoryMb: 1500
+                     // Battery health (full charge against design, %) to warn below;
+                     // 20 points lower is critical.
+                     property int batteryWearPercent: 80
 diff --git a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh b/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
 index 72922d647bf4a9848cb862348ae3f0e98eeb55d2..c8967b0490bc7e55dda90c5554ef46223e7e8b2b 100755
 --- a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
