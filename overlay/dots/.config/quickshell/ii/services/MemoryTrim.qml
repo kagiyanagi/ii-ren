@@ -16,19 +16,30 @@ Singleton {
     readonly property bool surfaceOpen: GlobalFocusGrab.dismissable.length > 0 || GlobalStates.overviewOpen
         || GlobalStates.anyBarPopupOpen || GlobalStates.sessionOpen
 
+    /** A surface was taken down: what it leaves is worth a collection. */
     function request(): void {
         trim.restart();
     }
+
+    // The launcher stays loaded and only litters. Left alone, the engine collects after four
+    // or five uses, in the middle of whatever moves then; every third stays ahead of it.
+    function noteUse(): void {
+        if (++root.uses >= 3)
+            root.request();
+    }
+    property int uses: 0
 
     Timer {
         id: trim
         // Longer than any closing motion and the deferred deletions after it.
         interval: 5000
         onTriggered: {
-            if (root.surfaceOpen)
+            if (root.surfaceOpen) {
                 trim.restart();
-            else
-                gc();
+                return;
+            }
+            root.uses = 0;
+            gc();
         }
     }
 }

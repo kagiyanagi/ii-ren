@@ -181,3 +181,4 @@ performance/the-first-panel-after-a-start-does-not-read-the-clipboard-tw.patch
 performance/the-launcher-keeps-its-indexes-between-searches.patch
 performance/result-rows-are-handed-on-instead-of-rebuilt.patch
 performance/a-file-search-checks-what-changed-instead-of-walking-the-hom.patch
+performance/the-launcher-s-litter-is-collected-at-rest.patch
