@@ -156,3 +156,4 @@ performance/garbage-is-collected-once-the-shell-is-at-rest.patch
 fixes/colors-themes-keeps-the-previews-it-has.patch
 performance/settings-builds-between-a-closing-sidebar-s-frames.patch
 performance/quickshell-starts-faster-and-keeps-its-windows.patch
+performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch

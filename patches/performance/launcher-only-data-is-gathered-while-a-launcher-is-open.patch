@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:11:39 +0530
+Subject: [PATCH] performance: launcher-only data is gathered while a launcher
+ is open
+
+- The process list ran ps every 15 s all day, for results only the launcher shows
+- The browser index started Python every minute, forever when no Mozilla profile exists
+- Both now wait for an open launcher, past its opening animation; the AI health tool samples per request
+- A missing profile is looked for again after refreshMinutes instead of being retried
+---
+ dots/.config/quickshell/ii/GlobalStates.qml   |  2 ++
+ .../ii/scripts/browser_sites_helper.py        |  4 +--
+ dots/.config/quickshell/ii/services/Ai.qml    |  3 ++
+ .../quickshell/ii/services/BrowserSites.qml   | 28 +++++++++++++------
+ .../quickshell/ii/services/ResourceUsage.qml  | 18 ++++++++++--
+ 5 files changed, 41 insertions(+), 14 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index ae6390d0f32bc785083000f218c504f0d377cb54..d86e03179f3ea0e38669aba89114139e17db46ee 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -248,6 +248,8 @@ Singleton {
+         && !root.overviewUsesAppDrawer
+     readonly property bool overviewSurfaceOpen: root.overviewUsesAppDrawer
+         ? root.appDrawerOpen : root.overviewOpen
++    /** Launcher results can be on screen, in any family. What only they show is gathered then. */
++    readonly property bool launcherOpen: root.overviewOpen || root.overviewSurfaceOpen || root.searchOpen
+     property bool searchOnlyMode: false
+     // Snapshot before the Overview receives focus. Window-management actions
+     // must never target the layer-shell surface that hosts Search itself.
+diff --git a/dots/.config/quickshell/ii/scripts/browser_sites_helper.py b/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
+index e9e1c7d5e5c02bd10abf017a000aa7c89efd705a..8fc519c0543dd3b0070d158d798daa8977dfd11e 100644
+--- a/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
++++ b/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
+@@ -878,7 +878,7 @@ def _discover_from_args(args) -> ProfileDiscovery | None:
+ def _command_discover(args) -> tuple[dict[str, object], int]:
+     discovery = _discover_from_args(args)
+     if discovery is None:
+-        return {"ok": False, "error": "No valid Mozilla profile with places.sqlite found"}, 1
++        return {"ok": False, "missing": True, "error": "No valid Mozilla profile with places.sqlite found"}, 1
+     return {"ok": True, **_profile_payload(discovery)}, 0
+ 
+ 
+@@ -889,7 +889,7 @@ def _command_status(args) -> tuple[dict[str, object], int]:
+ def _command_build(args) -> tuple[dict[str, object], int]:
+     discovery = _discover_from_args(args)
+     if discovery is None:
+-        return {"ok": False, "error": "No valid Mozilla profile with places.sqlite found"}, 1
++        return {"ok": False, "missing": True, "error": "No valid Mozilla profile with places.sqlite found"}, 1
+     try:
+         indexed_sites = build_index(
+             discovery.places_path,
+diff --git a/dots/.config/quickshell/ii/services/Ai.qml b/dots/.config/quickshell/ii/services/Ai.qml
+index d8b4e77de31ba4ff34778462648bc4eab128daa2..151e58d6b952d3b896c7038c93058bede848d34b 100755
+--- a/dots/.config/quickshell/ii/services/Ai.qml
++++ b/dots/.config/quickshell/ii/services/Ai.qml
+@@ -3168,6 +3168,9 @@ Singleton {
+             return;
+         }
+ 
++        // The health tool answers from this sample.
++        ResourceUsage.sampleProcesses();
++
+         // Give the run a stable destination before creating its placeholder.
+         // The first user turn may not have been flushed yet because it was
+         // typed into a brand-new chat.
+diff --git a/dots/.config/quickshell/ii/services/BrowserSites.qml b/dots/.config/quickshell/ii/services/BrowserSites.qml
+index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f4465801a3a2 100644
+--- a/dots/.config/quickshell/ii/services/BrowserSites.qml
++++ b/dots/.config/quickshell/ii/services/BrowserSites.qml
+@@ -1,6 +1,7 @@
+ pragma Singleton
+ pragma ComponentBehavior: Bound
+ 
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import QtQuick
+@@ -47,6 +48,7 @@ Singleton {
+     property real placesMtime: 0
+     property real sessionMtime: 0
+     property real lastBuildAt: 0
++    property real lastCheckAt: 0
+     property int buildGeneration: 0
+     property bool rebuildPending: false
+     property bool rebuildPendingPeriodicRefresh: false
+@@ -160,6 +162,7 @@ Singleton {
+             root.clearPublishedIndex();
+         root.loading = true;
+         root.error = "";
++        root.lastCheckAt = Date.now();
+         buildProcess.generation = root.buildGeneration;
+         buildProcess.signature = root.configSignature;
+         buildProcess.periodicRefresh = preservePublishedIndex;
+@@ -236,7 +239,6 @@ Singleton {
+             root.ready = true;
+             root.error = "";
+             root.revision++;
+-            refreshTimer.restart();
+         } else {
+             const preservePublishedIndex = buildProcess.periodicRefresh
+                 && buildProcess.hadReady;
+@@ -248,7 +250,8 @@ Singleton {
+ 
+         if (root.runPendingBuild())
+             return;
+-        if (result?.ok !== true)
++        // Without a Mozilla profile there is nothing to retry; refreshTimer looks again later.
++        if (result?.ok !== true && result?.missing !== true)
+             root.scheduleBuildRetry(buildProcess.periodicRefresh && root.ready);
+     }
+ 
+@@ -563,10 +566,6 @@ Singleton {
+     }
+ 
+     onAllowRemoteFaviconsChanged: root.revision++
+-    onRefreshMinutesChanged: {
+-        if (refreshTimer.running)
+-            refreshTimer.restart();
+-    }
+     onMaxResultsChanged: root.revision++
+ 
+     Component.onCompleted: Qt.callLater(root.initialize)
+@@ -587,12 +586,23 @@ Singleton {
+         onTriggered: root.startBuild(false)
+     }
+ 
++    // Only the launcher shows these sites, so news is looked for while it is open: once its
++    // opening animation is over, then at the usual pace.
+     Timer {
+         id: refreshTimer
+-        interval: Math.min(root.openTabsRefreshMs, root.refreshIntervalMs)
++        interval: 1000
+         repeat: true
+-        running: root.enabled && root.ready && !root.loading
+-        onTriggered: root.checkForRefresh()
++        running: root.enabled && root.initialized && !root.loading && GlobalStates.launcherOpen
++        onTriggered: {
++            const pace = root.ready ? Math.min(root.openTabsRefreshMs, root.refreshIntervalMs) : root.refreshIntervalMs;
++            if (Date.now() - root.lastCheckAt < pace)
++                return;
++            root.lastCheckAt = Date.now();
++            if (root.ready)
++                root.checkForRefresh();
++            else if (!buildRetryTimer.running)
++                root.startBuild(false);
++        }
+     }
+ 
+     Timer {
+diff --git a/dots/.config/quickshell/ii/services/ResourceUsage.qml b/dots/.config/quickshell/ii/services/ResourceUsage.qml
+index 8eb1d187f7fe3a9c376f109495c82039e204000f..0f00797d0cb00212e6d7644509b39ab50612874e 100755
+--- a/dots/.config/quickshell/ii/services/ResourceUsage.qml
++++ b/dots/.config/quickshell/ii/services/ResourceUsage.qml
+@@ -1,6 +1,7 @@
+ pragma Singleton
+ pragma ComponentBehavior: Bound
+ 
++import qs
+ import qs.modules.common
+ import QtQuick
+ import Quickshell
+@@ -367,16 +368,27 @@ Singleton {
+         }
+     }
+ 
++    readonly property bool processSearchEnabled: Config.options?.search?.modules?.processes?.enable ?? false
++
++    /** A fresh list for someone who reads it in a moment, as the assistant's health tool does. */
++    function sampleProcesses(): void {
++        if (root.processSearchEnabled && !topProcessesProc.running)
++            topProcessesProc.running = true;
++    }
++
+     Timer {
+         id: topProcessesTimer
+-        interval: 15000
++        // The first sample waits out the opening animation of the launcher.
++        property bool first: true
++        interval: topProcessesTimer.first ? 500 : 15000
+         repeat: true
+         // Process enumeration is not part of the bar metrics. Keep it
+         // demand-driven so a background shell does not fork `ps` forever.
+         running: root.resourcePopupMonitoringEnabled
+-            || (Config.options?.search?.modules?.processes?.enable ?? false)
+-        triggeredOnStart: true
++            || (root.processSearchEnabled && GlobalStates.launcherOpen)
++        onRunningChanged: topProcessesTimer.first = true
+         onTriggered: {
++            topProcessesTimer.first = false;
+             if (!topProcessesProc.running)
+                 topProcessesProc.running = true;
+         }
