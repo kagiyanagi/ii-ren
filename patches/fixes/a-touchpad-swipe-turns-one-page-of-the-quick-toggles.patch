@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:36:46 +0530
+Subject: [PATCH] fixes: a touchpad swipe turns one page of the quick toggles
+
+---
+ .../common/quickToggles/AndroidQuickPanel.qml | 69 ++++++++++++-------
+ 1 file changed, 44 insertions(+), 25 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+index 5032a02bab43f898f506c88ded97dddf4e2b01dc..6760a3bf4fb3bb429f35b3342134b910c03fefee 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
+@@ -480,6 +480,49 @@ AbstractQuickPanel {
+         currentPage = pageIndex;
+     }
+ 
++    // A touchpad reports one swipe as dozens of wheel events: the distance is summed
++    // and a swipe turns one page, however long it is. A mouse notch turns one each.
++    readonly property real swipePageAngle: 120
++    property real swipeX: 0
++    property real swipeY: 0
++    property bool swipePaged: false
++
++    function pageByWheel(wheelEvent) {
++        const x = wheelEvent.angleDelta.x;
++        const y = wheelEvent.angleDelta.y;
++        const phase = wheelEvent.phase;
++        if (phase === Qt.ScrollBegin || phase === Qt.ScrollEnd) {
++            swipeX = 0;
++            swipeY = 0;
++            swipePaged = false;
++        }
++        if (externalVerticalScroll && Math.abs(y) >= Math.abs(x)) {
++            // Let the host's vertical WheelHandler move the complete column,
++            // from configured toggles all the way through the unused tray.
++            wheelEvent.accepted = false;
++            return;
++        }
++        wheelEvent.accepted = true;
++        if (phase === Qt.NoScrollPhase) {
++            turnPage(Math.abs(x) > Math.abs(y) ? x : y);
++            return;
++        }
++        if (swipePaged)
++            return;
++        swipeX += x;
++        swipeY += y;
++        const travel = Math.abs(swipeX) > Math.abs(swipeY) ? swipeX : swipeY;
++        if (Math.abs(travel) < swipePageAngle)
++            return;
++        swipePaged = true;
++        turnPage(travel);
++    }
++
++    function turnPage(delta) {
++        if (delta !== 0)
++            goToPage(currentPage + (delta < 0 ? 1 : -1));
++    }
++
+     // Drag-scroll: called by toggle buttons during drag to auto-scroll pages
+     // absX: x coordinate mapped to panel root
+     // dragButton: the toggle button being dragged
+@@ -648,31 +691,7 @@ AbstractQuickPanel {
+                     // Off with paging: a single page has nothing to page to, and taking
+                     // the wheel would starve the host (the island pages with it).
+                     enabled: root.pagingEnabled
+-                    onWheel: function (wheelEvent) {
+-                        if (root.externalVerticalScroll
+-                                && Math.abs(wheelEvent.angleDelta.y) >= Math.abs(wheelEvent.angleDelta.x)) {
+-                            // Let the host's vertical WheelHandler move the complete column,
+-                            // from configured toggles all the way through the unused tray.
+-                            wheelEvent.accepted = false;
+-                            return;
+-                        }
+-                        if (Math.abs(wheelEvent.angleDelta.x) > Math.abs(wheelEvent.angleDelta.y)) {
+-                            // Horizontal scroll
+-                            if (wheelEvent.angleDelta.x < 0 && root.currentPage < root.displayPages.length - 1) {
+-                                root.goToPage(root.currentPage + 1);
+-                            } else if (wheelEvent.angleDelta.x > 0 && root.currentPage > 0) {
+-                                root.goToPage(root.currentPage - 1);
+-                            }
+-                        } else {
+-                            // Vertical scroll → map to horizontal paging
+-                            if (wheelEvent.angleDelta.y < 0 && root.currentPage < root.displayPages.length - 1) {
+-                                root.goToPage(root.currentPage + 1);
+-                            } else if (wheelEvent.angleDelta.y > 0 && root.currentPage > 0) {
+-                                root.goToPage(root.currentPage - 1);
+-                            }
+-                        }
+-                        wheelEvent.accepted = true;
+-                    }
++                    onWheel: wheelEvent => root.pageByWheel(wheelEvent)
+                 }
+ 
+                 NumberAnimation {
