@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:26:01 +0530
+Subject: [PATCH] performance: the next wallpaper selector is built ahead
+
+- made at rest, 15 s after the last one closed, instead of while it opens
+---
+ .../common/widgets/NavigationRailTabArray.qml |  5 ++++
+ .../wallpaperSelector/WallpaperSelector.qml   | 23 ++++++++++++++++---
+ .../WallpaperSelectorContent.qml              | 13 ++++-------
+ 3 files changed, 29 insertions(+), 12 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml b/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml
+index 957f51640da4f9c0c0544e9d839d555c120a01e1..359786f2587a203369aa6c876a0c62897be97af1 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml
+@@ -9,6 +9,9 @@ Item {
+     property bool expanded: false
+     property bool _isInitialized: false
+     property real spacing: 0
++    // Rows made between frames come last first, and are then put in order without a signal.
++    property int _rowsRevision: 0
++    function _rowsOrdered(): void { _rowsRevision++ }
+     Component.onCompleted: _isInitialized = true
+ 
+     default property alias tabData: tabBarColumn.data  
+@@ -59,9 +62,11 @@ Item {
+         id: tabBarColumn
+         anchors.fill: parent
+         spacing: root.spacing
++        onChildrenChanged: Qt.callLater(root._rowsOrdered)
+     }
+ 
+     function itemTopOffset(index) {
++        root._rowsRevision;
+         if (index < 0) return 0;
+ 
+         let offset = 0;
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
+index a863ef6c21e4140ca45158c98d88d0907e776b9a..773dc182d75c0ba88efc99c480c6a82580c4912f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
+@@ -17,10 +17,17 @@ Scope {
+         id: wallpaperSelectorLoader
+         // The island draws the picker itself when it owns it; two surfaces showing the
+         // same browser is the duplicate-surface bug. See IslandPolicy.ownsWallpaper.
+-        active: GlobalStates.wallpaperSelectorOpen && !GlobalStates.islandOwnsWallpaper
++        readonly property bool wanted: GlobalStates.wallpaperSelectorOpen && !GlobalStates.islandOwnsWallpaper
++        // The next one, built hidden while the shell is at rest: opening only shows it.
++        property bool ahead: false
++
++        asynchronous: !wallpaperSelectorLoader.wanted // above active, which starts the load
++        active: wallpaperSelectorLoader.wanted || wallpaperSelectorLoader.ahead
++        onWantedChanged: wallpaperSelectorLoader.ahead = false
+ 
+         sourceComponent: PanelWindow {
+             id: panelWindow
++            visible: wallpaperSelectorLoader.wanted
+             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
+             readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
+             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
+@@ -43,13 +50,15 @@ Scope {
+             implicitHeight: Appearance.sizes.wallpaperSelectorHeight
+             implicitWidth: Appearance.sizes.wallpaperSelectorWidth
+ 
+-            Component.onCompleted: {
++            function takeFocus() {
+                 Qt.callLater(() => {
+-                    if (wallpaperSelectorLoader.active) {
++                    if (wallpaperSelectorLoader.wanted) {
+                         GlobalFocusGrab.addDismissable(panelWindow);
+                     }
+                 });
+             }
++            Component.onCompleted: if (panelWindow.visible) panelWindow.takeFocus()
++            onVisibleChanged: if (panelWindow.visible) panelWindow.takeFocus()
+             Component.onDestruction: {
+                 GlobalFocusGrab.removeDismissable(panelWindow);
+             }
+@@ -69,6 +78,14 @@ Scope {
+         }
+     }
+ 
++    Timer {
++        interval: 15000
++        repeat: true
++        running: Config.ready && !wallpaperSelectorLoader.active && !GlobalStates.islandOwnsWallpaper
++            && !Config.options.wallpaperSelector.useSystemFileDialog
++        onTriggered: wallpaperSelectorLoader.ahead = !MemoryTrim.surfaceOpen
++    }
++
+     function toggleWallpaperSelector(target = "desktop") {
+         if (Config.options.wallpaperSelector.useSystemFileDialog) {
+             Wallpapers.openFallbackPicker(Appearance.m3colors.darkmode, target === "lockscreen");
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+index 9a050aa2c6b5c1bcf75e195ba0fc60c40c56b415..e6763f2b5405016d212a07361c213aa1de9849f0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+@@ -778,7 +778,7 @@ function moveToTrashFile(modelData) {
+             id: wpContentDelayTimer
+             interval: 70
+             repeat: false
+-            running: true
++            running: wallpaperGridBackground.opened
+             onTriggered: wallpaperGridBackground.animateIn = true
+         }
+ 
+@@ -2455,14 +2455,9 @@ function moveToTrashFile(modelData) {
+     Connections {
+         target: GlobalStates
+         function onWallpaperSelectorOpenChanged() {
+-            if (GlobalStates.wallpaperSelectorOpen) {
+-                // The island hands the keyboard over through takeKeyboard; the field
+-                // only grabs it on its own in the full selector.
+-                if (!wallpaperSelectorContent.compact)
+-                    wallpaperSelectorContent.focusSearchInput();
+-            } else {
+-                colorCacheProc.signal(9)
+-            }
++            // Built ahead or not, the full selector opens with the keyboard on the grid.
++            if (!GlobalStates.wallpaperSelectorOpen)
++                colorCacheProc.signal(9);
+         }
+     }
+ 

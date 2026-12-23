@@ -195,3 +195,4 @@ fixes/the-phone-s-monitor-stays-off-when-the-phone-is.patch
 fixes/kded6-is-left-alone-unless-it-holds-the-tray.patch
 performance/base-widgets-build-only-what-shows.patch
 performance/the-clipboard-and-emoji-panels-are-built-ahead.patch
+performance/the-next-wallpaper-selector-is-built-ahead.patch
