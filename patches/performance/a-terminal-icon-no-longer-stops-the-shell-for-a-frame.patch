@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 09:45:11 +0530
+Subject: [PATCH] performance: a terminal icon no longer stops the shell for a
+ frame
+
+- text with a Nerd Font icon asked fontconfig about 150 to 230 fonts, one by one, at every
+  new text size: 0.25 s in the clipboard with one copied prompt in it
+- the shell alone now looks in Noto Sans, DejaVu Sans and Maple Mono NF first
+- of 95322 characters 459 change font: 427 are such icons, the rest rare symbols it never draws
+---
+ dots/.config/fontconfig/fonts.conf | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/dots/.config/fontconfig/fonts.conf b/dots/.config/fontconfig/fonts.conf
+index f450859f10e1fa69da49714d0b53119596d49e96..00c416f9fb0b241a0fa2b5a5c6a60058643ccee9 100644
+--- a/dots/.config/fontconfig/fonts.conf
++++ b/dots/.config/fontconfig/fonts.conf
+@@ -6,4 +6,15 @@
+         <const>none</const>
+     </edit>
+   </match>
++  <!-- Icons copied out of a terminal are in no text font. Without this the shell asks fontconfig
++       about 150 fonts, one by one, at each new text size: 0.2 s with a frame on screen. -->
++  <match target="pattern">
++    <test name="prgname"><string>quickshell</string></test>
++    <test name="family"><string>sans-serif</string></test>
++    <edit name="family" mode="prepend" binding="strong">
++      <string>Noto Sans</string>
++      <string>DejaVu Sans</string>
++      <string>Maple Mono NF</string>
++    </edit>
++  </match>
+ </fontconfig>
