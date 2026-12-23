@@ -6,10 +6,10 @@ Subject: [PATCH] performance: a device search rests while nobody is there
 - a Bluetooth or Wi-Fi dialog left open kept searching, its bar running, for hours
 - after two minutes without a key or the pointer both rest, and go on with the next one
 ---
- .../bluetoothDevices/BluetoothDialog.qml      |  8 +++----
- .../ii/services/BluetoothStatus.qml           | 23 +++++++++++++++++++
- .../quickshell/ii/services/Network.qml        | 12 +++++++++-
- 3 files changed, 38 insertions(+), 5 deletions(-)
+ .../bluetoothDevices/BluetoothDialog.qml      |  8 ++--
+ .../ii/services/BluetoothStatus.qml           | 23 +++++++++++
+ .../quickshell/ii/services/Network.qml        | 38 ++++++++++++++++++-
+ 3 files changed, 63 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
 index f3810382543e41d42e67fb9c976266c83e4625b6..0bbb9b9afc84b9736516764f0cd26a43354a7b74 100755
@@ -111,7 +111,7 @@ index b623f203528e6af6b38538dc8d60bc1a136bf523..13d038a985c09302e4355f0fa2187f3c
      onAdapterIdChanged: root.readAdapterAddress()
      Component.onCompleted: {
 diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
-index 1bf4e9ba0d774197207cfa70207a10dc33353538..c6238da0092fddf4a25b50d1765b29612b2e1bdb 100755
+index 1bf4e9ba0d774197207cfa70207a10dc33353538..e14ecc89ef2c76141fd0066beda443992609ae20 100755
 --- a/dots/.config/quickshell/ii/services/Network.qml
 +++ b/dots/.config/quickshell/ii/services/Network.qml
 @@ -7,6 +7,7 @@ import QtQuick
@@ -140,3 +140,61 @@ index 1bf4e9ba0d774197207cfa70207a10dc33353538..c6238da0092fddf4a25b50d1765b2961
  
      function setWifiScanHolder(key: string, held: bool): void {
          if ((root.wifiScanHolders[key] === true) === held)
+@@ -178,10 +188,28 @@ Singleton {
+     }
+ 
+     onWifiScanWantedChanged: {
++        if (root.wifiScanHeld && !root.wifiScanWanted)
++            root.keepWifiList();
+         NetworkState.setScannerEnabled(root.wifiScanWanted);
+         if (root.wifiScanWanted)
+             root.rescanWifi();
+     }
++    onWifiScanHeldChanged: if (!root.wifiScanHeld) root.releaseWifiList()
++
++    // Without scans the backend soon knows only the saved networks. The list stays as it was left,
++    // a half typed password with it, until the scan after the return is done.
++    property bool wifiListKept: false
++    function keepWifiList(): void {
++        for (const ap of root.wifiNetworks)
++            ap.lastIpcObject = { ssid: ap.ssid, bssid: ap.bssid, strength: ap.strength, frequency: ap.frequency, security: ap.security };
++        root.wifiListKept = true;
++    }
++    function releaseWifiList(): void {
++        if (!root.wifiListKept)
++            return;
++        root.wifiListKept = false;
++        root.syncNetworks();
++    }
+ 
+     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
+         if (!accessPoint)
+@@ -359,6 +387,10 @@ Singleton {
+             const wrapper = wrappers[i];
+             if (live.some(n => n === wrapper.backend))
+                 continue;
++            if (root.wifiListKept) {
++                wrapper.backend = live.find(n => n.name === wrapper.ssid) ?? wrapper.backend;
++                continue;
++            }
+             wrappers.splice(i, 1);
+             if (root.wifiConnectTarget === wrapper)
+                 root.wifiConnectTarget = null;
+@@ -390,7 +422,7 @@ Singleton {
+         const wrappers = root.wifiNetworks;
+         for (let i = wrappers.length - 1; i >= 0; i--) {
+             const wrapper = wrappers[i];
+-            if (rows.some(row => row.ssid === wrapper.ssid))
++            if (root.wifiListKept || rows.some(row => row.ssid === wrapper.ssid))
+                 continue;
+             wrappers.splice(i, 1);
+             if (root.wifiConnectTarget === wrapper)
+@@ -514,6 +546,8 @@ Singleton {
+         onTriggered: NetworkCommands.readWifiDetails(details => {
+             root.wifiDetails = details;
+             root.syncNetworks();
++            if (root.wifiScanWanted && !root.wifiScanning)
++                root.releaseWifiList();
+         })
+     }
+ 

@@ -1,0 +1,204 @@
+Load a font once, and quickly.
+
+Each size, weight and thread loads its own, and with 2,600 fonts installed one took about 5 ms
+of the frame that needed it: fontconfig compared them all to give back the file it was handed.
+Qt also dropped them seconds after a panel closed, so the next opening paid again.
+
+diff --git a/src/launch/CMakeLists.txt b/src/launch/CMakeLists.txt
+index 4db11bf..81f0d2c 100644
+--- a/src/launch/CMakeLists.txt
++++ b/src/launch/CMakeLists.txt
+@@ -3,12 +3,13 @@ find_package(CLI11 CONFIG REQUIRED)
+ qt_add_library(quickshell-launch STATIC
+ 	parsecommand.cpp
+ 	command.cpp
++	fontkeeper.cpp
+ 	launch.cpp
+ 	main.cpp
+ )
+ 
+ target_link_libraries(quickshell-launch PRIVATE
+-	Qt::Quick Qt::Widgets CLI11::CLI11 quickshell-build
++	Qt::Quick Qt::QuickPrivate Qt::Widgets CLI11::CLI11 quickshell-build
+ )
+ 
+ qs_add_pchset(launch
+@@ -21,3 +22,8 @@ qs_add_pchset(launch
+ qs_pch(quickshell-launch SET launch)
+ 
+ target_link_libraries(quickshell PRIVATE quickshell-launch)
++
++# In the executable itself: an archive member nothing here refers to would be left out.
++target_sources(quickshell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/fontmatch.cpp)
++target_link_libraries(quickshell PRIVATE fontconfig)
++target_link_options(quickshell PRIVATE LINKER:--export-dynamic-symbol=FcFontMatch)
+diff --git a/src/launch/fontkeeper.cpp b/src/launch/fontkeeper.cpp
+new file mode 100644
+index 0000000..94f39dc
+--- /dev/null
++++ b/src/launch/fontkeeper.cpp
+@@ -0,0 +1,31 @@
++#include "fontkeeper.hpp"
++
++#include <private/qfont_p.h>
++#include <private/qfontengine_p.h>
++#include <qcoreevent.h>
++#include <qobject.h>
++#include <qtypes.h>
++
++namespace qs::launch {
++
++bool FontKeeper::eventFilter(QObject* object, QEvent* event) {
++	if (event->type() != QEvent::Timer) return false;
++	const auto& known = static_cast<QFontCache*>(object)->engineCacheCount; // NOLINT
++
++	// Adding or removing a font empties the cache: what it no longer knows is let go.
++	this->held.removeIf([&](QFontEngine* engine) {
++		if (known.contains(engine)) return false;
++		if (!engine->ref.deref()) delete engine;
++		return true;
++	});
++
++	for (auto it = known.keyBegin(); it != known.keyEnd() && this->held.size() < LIMIT; ++it) {
++		if (this->held.contains(*it)) continue;
++		(*it)->ref.ref();
++		this->held.insert(*it);
++	}
++
++	return false;
++}
++
++} // namespace qs::launch
+diff --git a/src/launch/fontkeeper.hpp b/src/launch/fontkeeper.hpp
+new file mode 100644
+index 0000000..824c85a
+--- /dev/null
++++ b/src/launch/fontkeeper.hpp
+@@ -0,0 +1,26 @@
++#pragma once
++
++#include <private/qfont_p.h>
++#include <qevent.h>
++#include <qobject.h>
++#include <qset.h>
++
++namespace qs::launch {
++
++// A few seconds after a panel closes Qt drops the fonts only that panel used, and loads each
++// again (3-5 ms) when it opens next. Memory is the cheaper of the two, so fonts are held: Qt then
++// finds everything in use and slows its clean-up timer down to five minutes by itself.
++class FontKeeper: public QObject {
++public:
++	explicit FontKeeper(QFontCache* cache): QObject(cache) { cache->installEventFilter(this); }
++
++	bool eventFilter(QObject* object, QEvent* event) override;
++
++private:
++	// Animated sizes and axes make a font per step, so there has to be an end to it.
++	static constexpr qsizetype LIMIT = 1000;
++
++	QSet<QFontEngine*> held;
++};
++
++} // namespace qs::launch
+diff --git a/src/launch/fontmatch.cpp b/src/launch/fontmatch.cpp
+new file mode 100644
+index 0000000..e4cae17
+--- /dev/null
++++ b/src/launch/fontmatch.cpp
+@@ -0,0 +1,74 @@
++// Qt asks fontconfig for the rendering options of a font it has already chosen, once for every
++// size, weight and thread it loads it in. FcFontMatch compares every installed font for that:
++// 3 ms with 2,600 of them. The file is the first thing it compares, so only the faces of that
++// file can win; matching among those gives the same answer in a fraction of the time.
++#include <mutex>
++#include <string>
++#include <unordered_map>
++
++#include <fontconfig/fontconfig.h>
++
++namespace {
++
++struct FileFaces {
++	FcConfig* config = nullptr;
++	int applicationFonts = 0;
++	std::unordered_map<std::string, FcFontSet*> sets;
++	std::mutex mutex;
++};
++
++// Never freed: render threads may still be matching while the process exits.
++FileFaces& fileFaces() {
++	static auto* faces = new FileFaces;
++	return *faces;
++}
++
++FcFontSet* facesOf(FcConfig* config, const FcChar8* file, FcFontSet* const* all) {
++	auto& faces = fileFaces();
++	auto lock = std::lock_guard(faces.mutex);
++
++	auto applicationFonts = all[1] ? all[1]->nfont : 0;
++	if (faces.config != config || faces.applicationFonts != applicationFonts) {
++		// Sets handed out before stay valid for whoever still matches in them.
++		faces.sets.clear();
++		faces.config = config;
++		faces.applicationFonts = applicationFonts;
++	}
++
++	auto& set = faces.sets[reinterpret_cast<const char*>(file)];
++	if (set) return set;
++
++	set = FcFontSetCreate();
++	for (auto i = 0; i != 2; i++) {
++		for (auto j = 0; all[i] && j != all[i]->nfont; j++) {
++			auto* font = all[i]->fonts[j];
++			FcChar8* own = nullptr;
++			if (FcPatternGetString(font, FC_FILE, 0, &own) != FcResultMatch) continue;
++			if (FcStrCmp(own, file) != 0) continue;
++			FcPatternReference(font);
++			FcFontSetAdd(set, font);
++		}
++	}
++
++	return set;
++}
++
++} // namespace
++
++// Defined in the executable, this is the one Qt finds.
++extern "C" __attribute__((visibility("default"))) FcPattern*
++FcFontMatch(FcConfig* config, FcPattern* pattern, FcResult* result) {
++	auto* current = config ? config : FcConfigGetCurrent();
++	FcFontSet* all[2] = {
++	    FcConfigGetFonts(current, FcSetSystem),
++	    FcConfigGetFonts(current, FcSetApplication),
++	};
++
++	FcChar8* file = nullptr;
++	if (FcPatternGetString(pattern, FC_FILE, 0, &file) == FcResultMatch) {
++		auto* faces = facesOf(current, file, all);
++		if (faces->nfont > 0) return FcFontSetMatch(current, &faces, 1, pattern, result);
++	}
++
++	return FcFontSetMatch(current, all, 2, pattern, result);
++}
+diff --git a/src/launch/launch.cpp b/src/launch/launch.cpp
+index 1edd60c..d419cb1 100644
+--- a/src/launch/launch.cpp
++++ b/src/launch/launch.cpp
+@@ -26,6 +26,7 @@
+ #include "../core/rootwrapper.hpp"
+ #include "../ipc/ipc.hpp"
+ #include "build.hpp"
++#include "fontkeeper.hpp"
+ #include "launch_p.hpp"
+ 
+ #if CRASH_HANDLER
+@@ -288,6 +289,8 @@ int launch(const LaunchArgs& args, char** argv) {
+ 		app = new QGuiApplication(qArgC, argv);
+ 	}
+ 
++	new FontKeeper(QFontCache::instance());
++
+ 	LogManager::initThreadLogging();
+ 	LogManager::initFs();
+ 

@@ -48,7 +48,7 @@ index 0b0e7d7..a03a809 100644
  	}
  
 diff --git a/src/wayland/wlr_layershell/wlr_layershell.cpp b/src/wayland/wlr_layershell/wlr_layershell.cpp
-index d675925..019cb44 100644
+index d675925..ab8ea45 100644
 --- a/src/wayland/wlr_layershell/wlr_layershell.cpp
 +++ b/src/wayland/wlr_layershell/wlr_layershell.cpp
 @@ -5,6 +5,7 @@
@@ -67,15 +67,16 @@ index d675925..019cb44 100644
  		this->connectBridge(LayerSurfaceBridge::init(window, this->computeState()));
  
  		if (this->bridge) {
-@@ -68,6 +70,7 @@ ProxiedWindow* WlrLayershell::createQQuickWindow() {
+@@ -68,6 +70,8 @@ ProxiedWindow* WlrLayershell::createQQuickWindow() {
  
  void WlrLayershell::connectWindow() {
  	this->ProxyWindowBase::connectWindow();
-+	this->wasShown = false;
++	// One taken over at a reload is on screen already.
++	this->wasShown = this->window->isVisible();
  
  	QObject::connect(this, &ProxyWindowBase::widthChanged, this, &WlrLayershell::updateAutoExclusion);
  
-@@ -78,6 +81,11 @@ void WlrLayershell::connectWindow() {
+@@ -78,6 +82,11 @@ void WlrLayershell::connectWindow() {
  	    &WlrLayershell::updateAutoExclusion
  	);
  
@@ -87,7 +88,7 @@ index d675925..019cb44 100644
  	this->updateAutoExclusion();
  }
  
-@@ -110,8 +118,60 @@ bool WlrLayershell::deleteOnInvisible() const {
+@@ -110,8 +119,60 @@ bool WlrLayershell::deleteOnInvisible() const {
  	// is subsequently called in the same frame.
  	// It will attach buffers to the wayland surface unconditionally before
  	// the surface receives a configure event, causing a protocol error.

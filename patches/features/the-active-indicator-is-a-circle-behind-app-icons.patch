@@ -30,10 +30,10 @@ index 601a3381cd95430e9c9d18b89a2e05992ca46d4e..f88b939992bc5a1c99315cf25a3d69de
                      property bool dockShowWindowDots: true
                      property bool dockHoverEffect: true
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
-index 65eee3e6dca6380512485e065bcf8ec8422c8db6..5176fe38992db3967760c1e000a1de48eb2be9cb 100755
+index abe9df20f1a1883094754e9eaf5f98fbfdd4af92..640d985cb7b3acf85a7aeed8fe3ecc4aa1791782 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/workspaces/Workspaces.qml
-@@ -203,6 +203,12 @@ Item {
+@@ -210,6 +210,12 @@ Item {
      // across a multi-workspace pill would be sheared rather than rotated.
      readonly property bool squareActiveIndicator: root.directionArrowEnabled || wsModel.useRandomShape
  
@@ -46,7 +46,7 @@ index 65eee3e6dca6380512485e065bcf8ec8422c8db6..5176fe38992db3967760c1e000a1de48
      // `ShapeCanvas`' own morph runs on the M3 expressive fast-spatial bezier,
      // whose third control point is 1.67 — it overshoots by construction. That
      // is right for a shape *arriving* somewhere, and wrong for a polygon morph:
-@@ -355,6 +361,8 @@ Item {
+@@ -362,6 +368,8 @@ Item {
                      anchors.fill: parent
                      transformOrigin: Item.Center
                      shapeString: {

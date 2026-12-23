@@ -8,19 +8,22 @@ Subject: [PATCH] performance: a bar popup is built once and kept
 - the password popup is still built anew: what it showed has to be gone
 - closed, the weather asks for no forecast and a paused stopwatch does not blink
 ---
- .../ii/modules/common/widgets/PopupLoader.qml | 34 +++++++++++++++----
- .../ii/bar/popups/clock/ClockWidgetPopup.qml  |  2 +-
- .../ii/bar/popups/weather/WeatherPopup.qml    |  3 +-
+ .../ii/modules/common/widgets/PopupLoader.qml | 53 ++++++++++++++++---
+ .../ii/bar/popups/clock/ClockWidgetPopup.qml  |  5 +-
+ .../keyboard/KeyboardLayoutPopupContent.qml   |  2 +-
+ .../ii/bar/popups/weather/WeatherPopup.qml    |  4 +-
+ .../ii/modules/ii/bar/shared/StyledPopup.qml  | 19 +++++++
  .../ExpressivePasswordManager.qml             |  1 +
  .../passwordManager/PasswordManagerWidget.qml |  1 +
- 5 files changed, 32 insertions(+), 9 deletions(-)
+ 7 files changed, 74 insertions(+), 11 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
-index 247c2ce4957937947b0e75f7b98f5876ea95bcac..eeed21e6e219ca0bb5d419bbe84152ce321a3d30 100644
+index 247c2ce4957937947b0e75f7b98f5876ea95bcac..e5bd9084456fbc5dbec9773b1a8db5eff0f4e221 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
-@@ -1,26 +1,46 @@
+@@ -1,26 +1,65 @@
  import QtQuick
++import qs
 +import qs.services
  
  /**
@@ -44,6 +47,8 @@ index 247c2ce4957937947b0e75f7b98f5876ea95bcac..eeed21e6e219ca0bb5d419bbe84152ce
      property bool held: false
 +    /// False for a popup whose contents have to be gone once it closes.
 +    property bool kept: true
++    // One that was pressed or scrolled is built anew, so that it opens as it always does.
++    property bool rebuilt: false
  
 -    onLoaded: root.held = root.item?.active ?? false
 +    onLoaded: {
@@ -53,31 +58,57 @@ index 247c2ce4957937947b0e75f7b98f5876ea95bcac..eeed21e6e219ca0bb5d419bbe84152ce
      onActiveChanged: if (!root.active) root.held = false
  
      Connections {
--        target: root.item
-+        target: root.kept ? null : root.item
+         target: root.item
          ignoreUnknownSignals: true
          function onActiveChanged() {
-             root.held = root.item?.active ?? false;
-         }
-     }
+-            root.held = root.item?.active ?? false;
++            if (root.item?.active) {
++                root.held = true;
++            } else if (!root.kept || root.item?.used) {
++                root.rebuilt = true;
++                root.held = false;
++            }
++        }
++    }
 +
-+    Timer {
-+        interval: 20000
-+        repeat: true
-+        running: root.kept && !root.held
-+        onTriggered: {
-+            if (MemoryTrim.surfaceOpen)
++    // Asked for by key while the next copy is still to be made.
++    Connections {
++        target: GlobalStates
++        function onOpenBarPopupsChanged() {
++            if (root.item || !root.rebuilt || !root.kept || !GlobalStates.anyBarPopupOpen)
 +                return;
-+            root.asynchronous = true;
++            root.asynchronous = false;
 +            root.held = true;
 +        }
 +    }
++
++    Timer {
++        interval: root.rebuilt ? 2000 : 20000
++        repeat: true
++        running: root.kept && !root.held
++        onTriggered: {
++            if (MemoryTrim.surfaceOpen || root.item)
++                return;
++            root.asynchronous = true;
++            root.held = true;
+         }
+     }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
-index 6816cbda9c5bfdce150ada147263d6ac8770000b..12eb083440e6d174d2cf5f24c1d7e323c26698c3 100755
+index 6816cbda9c5bfdce150ada147263d6ac8770000b..f3acf497d87e46a94a14d97c3347595b67024d17 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
-@@ -406,7 +406,7 @@ StyledPopup {
+@@ -327,7 +327,8 @@ StyledPopup {
+             Layout.fillWidth: true
+             Layout.minimumWidth: root.compact ? 320 : 360
+             visible: active
+-            active: LocalSend.currentTransfer !== null || LocalSend.droppedFiles.length > 0
++            // It looks for devices as long as it is there, and the popup is kept between openings.
++            active: root.active && (LocalSend.currentTransfer !== null || LocalSend.droppedFiles.length > 0)
+             sourceComponent: LocalSend.currentTransfer !== null ? transferCard : sendCard
+             
+             opacity: 0.0
+@@ -406,7 +407,7 @@ StyledPopup {
                  spacing: 0
  
                  SequentialAnimation {
@@ -86,11 +117,32 @@ index 6816cbda9c5bfdce150ada147263d6ac8770000b..12eb083440e6d174d2cf5f24c1d7e323
                      loops: Animation.Infinite
  
                      ScriptAction { script: textLayout.visible = true }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
+index 0f609c780e237df150b85bd55a320de4a5795d5d..d581121b8280a485c879260c449b25a5e2523bc7 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
+@@ -38,7 +38,7 @@ ColumnLayout {
+     readonly property int panelWidth: 420
+     spacing: 14
+ 
+-    Component.onCompleted: HyprlandXkb.requestLayoutDescriptions()
++    onOpenedChanged: if (content.opened) HyprlandXkb.requestLayoutDescriptions()
+     onCountChanged: HyprlandXkb.requestLayoutDescriptions()
+ 
+     // The letter row that names a layout family. Only families known for sure: an unknown
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
-index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..756e8b75937605ce51f2822f8effe135b59dc87e 100755
+index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..179457ee5aa1725e7dd000dd1fa28a233636eef1 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
-@@ -91,7 +91,8 @@ StyledPopup {
+@@ -26,6 +26,7 @@ StyledPopup {
+     property int maxHourlyBars: 5
+ 
+     property var filteredHourlyData: {
++        void root.opened; // kept between openings, while the hours go by
+         const now = new Date();
+         const currentHr = now.getHours();
+         // Round down to nearest 3-hour slot (API intervals: 0, 3, 6, 9, 12, 15, 18, 21)
+@@ -91,7 +92,8 @@ StyledPopup {
          };
      }
  
@@ -100,6 +152,42 @@ index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..756e8b75937605ce51f2822f8effe135
  
      contentItem: ColumnLayout {
          id: contentLayout
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
+index ad8c349c75943fcc8b55bfb5eb270101f91781b5..6ac4440bed3c4794dc810fce29e94c4362dc1177 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
+@@ -80,6 +80,8 @@ LazyLoader {
+     property bool _clickActive: false
+     property bool _isClosing: false
+     property bool _reopenPending: false
++    /// Pressed or scrolled since it was built. PopupLoader reads it.
++    property bool used: false
+ 
+     property string popupId: ""
+     readonly property string screenName: root.hoverTarget?.QsWindow?.window?.screen?.name ?? root.QsWindow?.window?.screen?.name ?? ""
+@@ -801,5 +803,22 @@ LazyLoader {
+                 border.color: Appearance.colors.colLayer0Border
+             }
+         }
++
++        // Above the contents, where a press arrives first; it takes nothing from them.
++        Item {
++            anchors.fill: parent
++
++            PointHandler {
++                acceptedButtons: Qt.AllButtons
++                onActiveChanged: root.used = true
++            }
++
++            WheelHandler {
++                blocking: false
++                acceptedDevices: PointerDevice.AllDevices
++                orientation: Qt.Vertical
++                onWheel: root.used = true
++            }
++        }
+     }
+ }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
 index 487a31f40e746a60709634e70d6b6ebcb8cb3ae5..35fe255b0831d83169613edc4485ad1dff300420 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml

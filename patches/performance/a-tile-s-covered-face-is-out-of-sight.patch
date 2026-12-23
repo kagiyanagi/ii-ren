@@ -7,7 +7,8 @@ Subject: [PATCH] performance: a tile's covered face is out of sight
   or Bluetooth dialog kept the sidebar at 60 frames a second
 ---
  .../quickToggles/androidStyle/AndroidQuickToggleButton.qml  | 6 ++++--
- 1 file changed, 4 insertions(+), 2 deletions(-)
+ .../modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml | 1 +
+ 2 files changed, 5 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
 index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f64068d72fee0 100755
@@ -35,3 +36,15 @@ index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f6406
                  reveal: 1 - parent.sliderReveal
                  directionX: root.resizeDirectionX
                  directionY: root.resizeDirectionY
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
+index cbdf4ef32c0c713921da7264805f1cb0a980f584..10cea79bbb30ff5576c572387f471a3f1f8ff7c3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
+@@ -55,6 +55,7 @@ Item {
+ 
+     Connections {
+         target: DashboardIconCues
++        enabled: root.visible
+         function onCue(channel, name) {
+             if (root.cueChannel.length > 0 && channel === root.cueChannel)
+                 root.play(name);

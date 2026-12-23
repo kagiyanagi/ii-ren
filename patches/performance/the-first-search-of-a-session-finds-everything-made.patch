@@ -9,12 +9,12 @@ Subject: [PATCH] performance: the first search of a session finds everything
 - all of it is made in small pieces once the start is over
 - the settings index is read in slices; whole, it stopped everything for 75 ms
 ---
- .../ii/modules/ii/overview/Overview.qml       | 16 ++++++++++++-
- .../ii/modules/ii/overview/SearchWidget.qml   | 19 ++++++++++++++-
- .../ii/services/AiSettingsIntegration.qml     | 23 +++++++++++++++----
- .../quickshell/ii/services/LauncherSearch.qml | 21 +++++++++++++++++
- .../ii/services/QuickToggleRegistry.qml       |  8 +++++++
- 5 files changed, 81 insertions(+), 6 deletions(-)
+ .../ii/modules/ii/overview/Overview.qml       | 16 +++++++++++-
+ .../ii/modules/ii/overview/SearchWidget.qml   | 19 +++++++++++++-
+ .../ii/services/AiSettingsIntegration.qml     | 23 ++++++++++++++---
+ .../quickshell/ii/services/LauncherSearch.qml | 25 +++++++++++++++++--
+ .../ii/services/QuickToggleRegistry.qml       | 23 +++++++++++++++++
+ 5 files changed, 98 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 index 7dab47082f4aa0049930ab2a7ef084e8b34c145c..f0968d393b7997b7ce9d5d59ba5eab0d0be05436 100755
@@ -148,7 +148,7 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
          root.scoreIndex = [];
          root.purge();
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index f7757b792ab08cd8aaf19ae011387e6b0c567acd..57fcad31b83118edfe976e573a5703728fcc03c1 100755
+index 1ee25653cebdb59430a14595966ecbb6fe3ae050..21662c30120011edd3a59fa1a025026485c204f8 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
 @@ -120,6 +120,27 @@ Singleton {
@@ -179,17 +179,43 @@ index f7757b792ab08cd8aaf19ae011387e6b0c567acd..57fcad31b83118edfe976e573a570372
      function clearResults() {
          // Invalidate callbacks before stopping processes: termination can emit
          // their final output. Nothing from the old query may repopulate caches.
+@@ -3158,7 +3179,7 @@ Singleton {
+                     keepOverviewOpen: true,
+                     controlKind: "switch",
+                     controlValue: model.toggled,
+-                    execute: () => model.mainAction()
++                    execute: () => entry.model.mainAction()
+                 }));
+             }
+         }
+@@ -3834,7 +3855,7 @@ Singleton {
+                     keepOverviewOpen: true,
+                     controlKind: "switch",
+                     controlValue: model.toggled,
+-                    execute: () => model.mainAction()
++                    execute: () => entry.model.mainAction()
+                 }));
+             }
+         }
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index b740f84608959575de818cc337fc3ecb81eb75af..fee42de9ffab77c875b116bcc732581a6756e1e7 100644
+index b740f84608959575de818cc337fc3ecb81eb75af..117b9c22f1fdea2d377056e7f5919e514383c368 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -32,6 +32,14 @@ Singleton {
+@@ -15,6 +15,7 @@ Singleton {
+     function ensureLoaded(): void {
+         if (!root.suspended)
+             return;
++        outdated.stop();
+         for (const entry of root.allEntries)
+             root.getModel(entry.id);
+         root.suspended = false;
+@@ -32,9 +33,31 @@ Singleton {
          return null;
      }
  
 +    /** Makes one more model ahead of the first search; false once all are there. */
 +    function prepareNext(): bool {
-+        const entry = root.allEntries.find(one => !(one.id in root._instantiatedModels));
++        const entry = root.allEntries.find(one => !(one.id in root._instantiatedModels) && !root.readOnce.includes(one.id));
 +        if (entry)
 +            root._instantiatedModels[entry.id] = root.getModel(entry.id);
 +        return !!entry;
@@ -198,3 +224,20 @@ index b740f84608959575de818cc337fc3ecb81eb75af..fee42de9ffab77c875b116bcc732581a
      // Between searches nobody reads `entries` or `revision`; the models stay for the next one.
      function rest(): void {
          root.suspended = true;
++        outdated.restart();
++    }
++
++    // These learn their state only when they are made, so they do not outlive a pause between searches.
++    readonly property var readOnce: ["gameMode", "cloudflareWarp"]
++    Timer {
++        id: outdated
++        interval: 5 * 60 * 1000
++        onTriggered: {
++            for (const id of root.readOnce) {
++                root._instantiatedModels[id]?.destroy();
++                delete root._instantiatedModels[id];
++            }
++        }
+     }
+ 
+     readonly property var _modelComponentMap: ({

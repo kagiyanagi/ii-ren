@@ -8,13 +8,51 @@ Subject: [PATCH] performance: garbage is collected once the shell is at rest
 - They ask MemoryTrim, which runs one collection for all of them 5 s later, when nothing is open
 - Closing the launcher: GUI thread 138 to 48 ms, 2 dropped frames to 0; Settings 140 to 60, 3 to 0
 ---
+ .../ii/modules/common/widgets/RetainedLoader.qml  | 11 +++--------
  .../quickshell/ii/modules/ii/notes/NotesApp.qml   |  4 ++--
  .../ii/modules/ii/overview/SearchWidget.qml       |  3 +--
+ .../ii/scripts/tests/run_cheatsheet_tabs_smoke.py |  3 ++-
+ .../ii/scripts/tests/run_keyboard_editor_smoke.py |  1 +
  .../quickshell/ii/services/HyprlandGui.qml        |  2 +-
  .../quickshell/ii/services/LauncherSearch.qml     |  4 ++--
  dots/.config/quickshell/ii/shell.qml              | 15 ++-------------
- 5 files changed, 8 insertions(+), 20 deletions(-)
+ 8 files changed, 14 insertions(+), 29 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
+index a9102e61a49aa59a235f827316fca2d1a9c09152..ec1aec3305d6a6e4e522bed883e30eb718fe830c 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
+@@ -1,5 +1,6 @@
+ pragma ComponentBehavior: Bound
+ import QtQuick
++import qs.services
+ 
+ // Reuse a recently opened surface without retaining an unbounded set of pages.
+ // Visibility/focus belong to the caller; keeping the object does not show it.
+@@ -26,21 +27,15 @@ Loader {
+         }
+     }
+     // A released surface leaves its JS objects for a GC that may not come
+-    // for a long time, and the engine's heap only shrinks after one. Collect
+-    // once the deferred deletion has run, while nothing is animating on it.
++    // for a long time, and the engine's heap only shrinks after one.
+     // A Connections, not onActiveChanged: instances (Usage) declare their own.
+     Connections {
+         target: root
+         function onActiveChanged() {
+             if (!root.active)
+-                releaseCollect.restart();
++                MemoryTrim.request();
+         }
+     }
+-    Timer {
+-        id: releaseCollect
+-        interval: 1000
+-        onTriggered: if (!root.active) gc()
+-    }
+     Timer {
+         id: expiry
+         interval: Math.max(0, root.retainFor)
 diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
 index d0124b7e603170397ad5e08679cae99db4be2248..ba7f1e64f34b8323a74c4e5ab04319cf72f4818b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
@@ -44,6 +82,32 @@ index 3322332be1c203607adaaa8d824bf1eeae845084..0085005d7565a496ae3c31e6b7a2a42c
          }
      }
  
+diff --git a/dots/.config/quickshell/ii/scripts/tests/run_cheatsheet_tabs_smoke.py b/dots/.config/quickshell/ii/scripts/tests/run_cheatsheet_tabs_smoke.py
+index 485d1e05f945b0daae08871457bd1e14f0bc0372..4e440e1ac8b279405387d4542dda7e7a2f90ebed 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/run_cheatsheet_tabs_smoke.py
++++ b/dots/.config/quickshell/ii/scripts/tests/run_cheatsheet_tabs_smoke.py
+@@ -41,7 +41,8 @@ with tempfile.TemporaryDirectory(prefix="ii-tabs-smoke-") as directory:
+     toolbar = (ROOT / "modules/common/widgets/ToolbarTabBar.qml").read_text()
+     controller = toolbar.split("Item {", 1)[1].split("    Layout.alignment:", 1)[0]
+     put("ToolbarTabBar.qml", "import QtQuick\nItem {" + controller + "\n property bool showShortcutHints: false\n property bool collapseInactiveLabels: false\n}")
+-    shutil.copy(ROOT / "modules/common/widgets/RetainedLoader.qml", out / "RetainedLoader.qml")
++    put("RetainedLoader.qml", (ROOT / "modules/common/widgets/RetainedLoader.qml").read_text()
++        .replace("import qs.services\n", "").replace("MemoryTrim.request()", "gc()"))
+     appearance = (ROOT / "modules/common/Appearance.qml").read_text()
+     put("qmldir", "singleton Appearance 1.0 Appearance.qml\n")
+     put("Appearance.qml", "pragma Singleton\nimport QtQuick\nQtObject { id: root; property real animMultiplier: 1; readonly property bool reducedMotion: animMultiplier <= 0.25; property QtObject "
+diff --git a/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py b/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
+index 3695ec1736cb8b1e7d607473228a9eb249c18269..ee5078fe34668036c575132d8363eef45d14179b 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
++++ b/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
+@@ -81,6 +81,7 @@ put('qs/services/VialKeyboard.qml','''pragma Singleton
+ import QtQuick
+ QtObject { property bool loading: false; property var snapshot: ({}); signal readFinished(bool success); function refresh() {} }
+ ''')
++put('qs/services/MemoryTrim.qml','pragma Singleton\nimport QtQuick\nQtObject { function request() {} }')
+ put('qs/services/KeybindsService.qml','''pragma Singleton
+ import QtQuick
+ QtObject {
 diff --git a/dots/.config/quickshell/ii/services/HyprlandGui.qml b/dots/.config/quickshell/ii/services/HyprlandGui.qml
 index 42fd07829d3ab42a3dc04d81c8c634a72171c72d..3c37bfaf9416f1d83bc6bbe962cdb264bfcabe77 100644
 --- a/dots/.config/quickshell/ii/services/HyprlandGui.qml

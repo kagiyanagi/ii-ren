@@ -1,0 +1,57 @@
+Look an icon up once.
+
+KDE's icon library carries the Breeze themes in itself, and Qt searches that copy after the
+installed ones: a name without an icon, as most window classes and tray names are, took twice
+as long as needed on the interface thread. Where the same themes are installed, it is skipped.
+
+diff --git a/src/launch/launch.cpp b/src/launch/launch.cpp
+index d419cb1..927263e 100644
+--- a/src/launch/launch.cpp
++++ b/src/launch/launch.cpp
+@@ -6,6 +6,7 @@
+ #include <qfile.h>
+ #include <qguiapplication.h>
+ #include <qhash.h>
++#include <qicon.h>
+ #include <qlist.h>
+ #include <qlogging.h>
+ #include <qnamespace.h>
+@@ -57,6 +58,30 @@ QString base36Encode(T number) {
+ 	return result;
+ }
+ 
++// KDE's icon library carries a copy of the Breeze themes in itself, and a name without an
++// icon was looked up in all of its folders too, which took half of the time. Where the same
++// themes are installed, that copy adds nothing.
++void skipInstalledIconCopies() {
++	const auto copies = QStringLiteral(":/icons");
++	auto paths = QIcon::themeSearchPaths();
++	const auto themes = QDir(copies).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++	if (themes.isEmpty() || !paths.removeAll(copies)) return;
++
++	for (const auto& theme: themes) {
++		auto installed = false;
++
++		for (const auto& path: paths) {
++			if (path.startsWith(u':')) continue;
++			installed = QFile::exists(QDir(path).filePath(theme + "/index.theme"));
++			if (installed) break;
++		}
++
++		if (!installed) return;
++	}
++
++	QIcon::setThemeSearchPaths(paths);
++}
++
+ } // namespace
+ 
+ int launch(const LaunchArgs& args, char** argv) {
+@@ -289,6 +314,7 @@ int launch(const LaunchArgs& args, char** argv) {
+ 		app = new QGuiApplication(qArgC, argv);
+ 	}
+ 
++	skipInstalledIconCopies();
+ 	new FontKeeper(QFontCache::instance());
+ 
+ 	LogManager::initThreadLogging();

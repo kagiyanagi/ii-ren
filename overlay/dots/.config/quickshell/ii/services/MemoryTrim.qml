@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import qs
 
 /**
@@ -8,7 +9,8 @@ import qs
  *
  * A forced collection holds the GUI thread for about 50 ms on a laptop's power-saver
  * profile: three dropped frames if it runs while the surface is still closing. Requests
- * made here share a collection, which waits until the shell has nothing open.
+ * made here share a collection, which waits until the shell has nothing open and the
+ * hands are off for a moment.
  */
 Singleton {
     id: root
@@ -18,6 +20,7 @@ Singleton {
 
     /** A surface was taken down: what it leaves is worth a collection. */
     function request(): void {
+        root.due = false;
         trim.restart();
     }
 
@@ -29,17 +32,27 @@ Singleton {
     }
     property int uses: 0
 
+    property bool due: false
+
     Timer {
         id: trim
         // Longer than any closing motion and the deferred deletions after it.
         interval: 5000
-        onTriggered: {
-            if (root.surfaceOpen) {
-                trim.restart();
-                return;
-            }
-            root.uses = 0;
-            gc();
-        }
+        onTriggered: root.due = true
+    }
+
+    IdleMonitor {
+        enabled: root.due && !root.surfaceOpen
+        timeout: 2
+        respectInhibitors: false
+        onIsIdleChanged: if (isIdle) Qt.callLater(root.collect)
+    }
+
+    function collect(): void {
+        if (!root.due || root.surfaceOpen)
+            return;
+        root.due = false;
+        root.uses = 0;
+        gc();
     }
 }

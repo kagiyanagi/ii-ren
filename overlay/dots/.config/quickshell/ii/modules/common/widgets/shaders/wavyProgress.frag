@@ -69,7 +69,8 @@ void main()
     for (int i = 0; i < 2; i++) {
         vec2 ends = clamp(pieces[i], cap, barWidth - cap);
         bool drawn = pieces[i].y > pieces[i].x;
-        if (drawn)
+        // Still outside, both ends sit on one point, and rounding would make it blink.
+        if (drawn && ends.y > ends.x)
             wave = min(wave, waveDistance(p, ends.x, ends.y));
         if (next > ends.y + space)
             track = min(track, lineDistance(p, max(cap, ends.y + space), next));

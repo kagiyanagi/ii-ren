@@ -7,9 +7,46 @@ Subject: [PATCH] performance: result rows are handed on instead of rebuilt
   letters built twenty rows
 - a list row now borrows one from a stock and hands it back: 5,108 objects became 1,096
 ---
+ .../ii/modules/ii/overview/SearchItem.qml     |   9 +
  .../ii/modules/ii/overview/SearchWidget.qml   | 197 ++++++++++++------
- 1 file changed, 132 insertions(+), 65 deletions(-)
+ 2 files changed, 141 insertions(+), 65 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
+index d59e2191973ba6fa5a43d4e7e130b512412485dd..a4e64417326ebcb615543c8fe07c8f2a87fc1926 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
+@@ -129,6 +129,11 @@ RippleButton {
+         root.aliasNotice = "";
+     }
+ 
++    // The row outlives a change of the icon theme, and Qt keeps what it loaded: another size asks anew.
++    function iconSourceSize(edge: real): size {
++        return Qt.size(edge + TaskbarApps.iconThemeRevision, edge + TaskbarApps.iconThemeRevision);
++    }
++
+     function scaledDuration(milliseconds: int): int {
+         if (root.animationsDisabled)
+             return 0;
+@@ -693,7 +698,9 @@ RippleButton {
+                             visible: active
+                             sourceComponent: Component {
+                                 IconImage {
++                                    id: shapedIcon
+                                     source: Quickshell.iconPath(root.iconName, "image-missing")
++                                    backer.sourceSize: root.iconSourceSize(shapedIcon.actualSize)
+                                     implicitSize: 28
+                                     smooth: true
+                                     asynchronous: true
+@@ -708,7 +715,9 @@ RippleButton {
+                             color: ColorUtils.mix(Appearance.colors.colPrimaryContainer, Appearance.colors.colSurfaceContainerHighest, root.actionPanelOpen ? 1 : root.selectionProgress)
+ 
+                             IconImage {
++                                id: systemIcon
+                                 source: Quickshell.iconPath(root.iconName, "image-missing")
++                                backer.sourceSize: root.iconSourceSize(systemIcon.actualSize)
+                                 anchors.centerIn: parent
+                                 implicitSize: Math.round(parent.width * 0.84)
+                                 smooth: true
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 index 0085005d7565a496ae3c31e6b7a2a42c39a5be46..61aeff8be8fc4b2285a8939796616fae5196b81b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml

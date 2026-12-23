@@ -1,0 +1,46 @@
+Saving a setting costs what changed, not the whole file.
+
+One changed property made the adapter walk all of them (3,900 here) for new objects to listen
+to, and reading the saved file back signalled every list as changed, equal or not: 60 ms of
+CPU for one switch, and everything built from those lists was built again.
+
+diff --git a/src/io/jsonadapter.cpp b/src/io/jsonadapter.cpp
+index fbf4b1a..558dc52 100644
+--- a/src/io/jsonadapter.cpp
++++ b/src/io/jsonadapter.cpp
+@@ -92,7 +92,23 @@ void JsonAdapter::connectNotifiersRec(int notifySlot, QObject* obj, const QMetaO
+ void JsonAdapter::onPropertyChanged() {
+ 	if (this->changesBlocked) return;
+ 
+-	this->connectNotifiers();
++	// Walking every property for each change of one is slow in a large adapter, and only
++	// a property holding objects can have brought some that nobody listens to yet.
++	const auto* object = this->sender();
++	const auto* metaObject = object ? object->metaObject() : nullptr;
++	const auto signal = this->senderSignalIndex();
++	auto known = false;
++
++	for (auto i = 0; metaObject && i != metaObject->propertyCount(); i++) {
++		const auto prop = metaObject->property(i);
++		if (prop.notifySignalIndex() != signal) continue;
++
++		const auto val = prop.read(object);
++		known = !val.canView<JsonObject*>() && !val.canConvert<QQmlListProperty<JsonObject>>();
++		if (!known) break;
++	}
++
++	if (!known) this->connectNotifiers();
+ 	this->adapterUpdated();
+ }
+ 
+@@ -264,7 +280,9 @@ void JsonAdapter::deserializeRec(const QJsonObject& json, QObject* obj, const QM
+ 				auto convVariant = variant;
+ 
+ 				if (convVariant.convert(prop.metaType())) {
+-					prop.write(obj, convVariant);
++					// Writing a list signals a change even if there is none, and everything
++					// built from it is built again.
++					if (convVariant != prop.read(obj)) prop.write(obj, convVariant);
+ 				} else {
+ 					auto pval = prop.read(obj);
+ 					if (variant.canConvert<QSequentialIterable>() && pval.canView<QSequentialIterable>()) {

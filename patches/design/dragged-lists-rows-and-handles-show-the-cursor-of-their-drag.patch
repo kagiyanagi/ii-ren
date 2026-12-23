@@ -53,8 +53,9 @@ Subject: [PATCH] design: dragged lists, rows and handles show the cursor of
  .../ii/modules/waffle/looks/WListView.qml       |  5 +++++
  .../ii/modules/waffle/polkit/WPolkitContent.qml |  1 +
  .../modules/waffle/taskView/TaskViewContent.qml |  1 +
+ .../scripts/tests/run_keyboard_editor_smoke.py  |  2 +-
  .../services/ai/blocks/AiMessageTableBlock.qml  |  5 +++++
- 43 files changed, 210 insertions(+), 5 deletions(-)
+ 44 files changed, 211 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 index fa28ae9273ba615175f160aa32da78f92f8a81b3..5032a02bab43f898f506c88ded97dddf4e2b01dc 100755
@@ -757,6 +758,19 @@ index cd8ff9f249fe48690f513e63b33e2a60aa159883..06da94ca406e7c57e8e6cbef314e2ea1
                              xAxis.onActiveValueChanged: {
                                  windowItem.openedX = dragHandler.xAxis.activeValue;
                              }
+diff --git a/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py b/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
+index 6f9dd4af4f952b576951c99a352a66930d2c4faa..3695ec1736cb8b1e7d607473228a9eb249c18269 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
++++ b/dots/.config/quickshell/ii/scripts/tests/run_keyboard_editor_smoke.py
+@@ -12,7 +12,7 @@ def put(rel,text):
+  p=out/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text)
+ actual=['modules/ii/cheatsheet/CheatsheetKeyboardPage.qml','modules/ii/cheatsheet/CheatsheetKeybindEditorSidebar.qml','modules/common/widgets/KeyboardDiagram.qml','modules/common/widgets/KeyboardKey.qml','modules/common/functions/KeyboardMap.js']
+ alltext='\n'.join((root/p).read_text() for p in actual)
+-actual += ['modules/ii/cheatsheet/DeferredKeybindEditor.qml', 'modules/ii/cheatsheet/KeybindPageNavigation.qml', 'modules/common/widgets/RetainedLoader.qml']
++actual += ['modules/ii/cheatsheet/DeferredKeybindEditor.qml', 'modules/ii/cheatsheet/KeybindPageNavigation.qml', 'modules/common/widgets/RetainedLoader.qml', 'modules/common/widgets/DragCursorArea.qml']
+ for p in actual:
+  content=(Path(os.environ['II_KEYBOARD_PAGE_SOURCE']).read_text() if p.endswith('/CheatsheetKeyboardPage.qml') and os.environ.get('II_KEYBOARD_PAGE_SOURCE') else (root/p).read_text())
+  put('qs/'+p,content.replace('MaterialShape.Shape.Cookie9Sided', '0'))
 diff --git a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml b/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
 index 714bfba4a87bc642a8ae491085e591987cbb48d2..68df4c7cf9b95023a86bc0d3b5b5600decf3ec77 100644
 --- a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml

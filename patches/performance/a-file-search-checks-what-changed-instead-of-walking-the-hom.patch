@@ -13,10 +13,10 @@ Subject: [PATCH] performance: a file search checks what changed instead of
  1 file changed, 67 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 03659241de8389427f61ad3672fa60bf6b5993a5..b7aee4100de1f5a768dcf6b6a23bd1cfbab88232 100755
+index a265ff823c785e47b5f3c4f39ca2809ae091abc8..fa9f111c982446fedbfb1ec6624f1190e7eac10a 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -2143,7 +2143,14 @@ Singleton {
+@@ -2145,7 +2145,14 @@ Singleton {
                      command.push("--exclude", systemDirectory);
              }
              command.push(pattern, directory);
@@ -31,7 +31,7 @@ index 03659241de8389427f61ad3672fa60bf6b5993a5..b7aee4100de1f5a768dcf6b6a23bd1cf
              fileProc.running = false;
              fileProc.pending = [];
              fileProc.activeSearchGeneration = generation;
-@@ -2168,6 +2175,66 @@ Singleton {
+@@ -2170,6 +2177,66 @@ Singleton {
          }
      }
  

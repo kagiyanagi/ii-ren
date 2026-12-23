@@ -19,8 +19,9 @@ Subject: [PATCH] performance: still windows sit out other windows' frames
  .../quickshell/ii/modules/ii/topLayer/TopLayer.qml |  9 +++++++++
  .../ii/modules/ii/verticalBar/VerticalBar.qml      |  4 ++++
  .../ii/modules/ii/wrappedFrame/WrappedFrame.qml    |  5 +++++
+ .../scripts/tests/run_dock_preview_popup_tests.py  |  2 ++
  dots/.config/quickshell/ii/services/Idle.qml       |  6 ++++++
- 11 files changed, 82 insertions(+)
+ 12 files changed, 84 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
 index 93ea07af6e13cdc7508649086e5e4c5bb6070b6a..6df290438b17c02bec472157746a7ee66f2c1c19 100644
@@ -238,6 +239,19 @@ index e7d71559ab3ddf3ecee9b8c2fec8b3b91f5c1562..1235da2856cef7f008b1aa042ca60a36
 +        }
      }
  }
+diff --git a/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py b/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py
+index 215ba55958da387eb6ed5404bb2f31da89b751fc..12f45c614a93c76b0f12cf0692b50fec1f4c5093 100755
+--- a/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py
++++ b/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py
+@@ -101,6 +101,8 @@ def main():
+         })
+         module('qs', {'GlobalStates': singleton('property bool editMode: false')})
+         module('qs.modules.common.widgets', {
++            'WindowRest': 'import QtQuick\nQtObject { property var window; property bool busy }',
++            'PacedScreencopy': 'import QtQuick\nimport Quickshell.Wayland\nScreencopyView { property bool following; function refresh() {} }',
+             'StyledText': 'import QtQuick\nText {}',
+             'MaterialSymbol': 'import QtQuick\nText { property real iconSize: 20; font.pixelSize: iconSize }',
+             'StyledRectangularShadow': 'import QtQuick\nItem { property Item target; property color color }',
 diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
 index b76c0f1365c5e6cc0f401951bb6727ba022d592d..f90b5fdd916dcc8591b0ed50a402139a4dad6251 100755
 --- a/dots/.config/quickshell/ii/services/Idle.qml
