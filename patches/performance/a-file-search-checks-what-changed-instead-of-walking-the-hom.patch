@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:11 +0530
+Subject: [PATCH] performance: a file search checks what changed instead of
+ walking the home folder
+
+- every word had fd walk the whole home folder: more than the rest of the launcher together
+- a helper keeps the names and asks the kernel which folders changed since; it sleeps in
+  between and starts with the first file search
+- what it cannot answer for sure goes to fd as before
+---
+ .../quickshell/ii/services/LauncherSearch.qml | 67 +++++++++++++++++++
+ 1 file changed, 67 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+index 03659241de8389427f61ad3672fa60bf6b5993a5..b7aee4100de1f5a768dcf6b6a23bd1cfbab88232 100755
+--- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
++++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+@@ -2143,7 +2143,14 @@ Singleton {
+                     command.push("--exclude", systemDirectory);
+             }
+             command.push(pattern, directory);
++            // The whole system changes too much to be kept in memory.
++            if (fileNames.broken || directory === "/")
++                fileProc.walk(command, generation);
++            else
++                fileNames.search(command, generation);
++        }
+ 
++        function walk(command, generation) {
+             fileProc.running = false;
+             fileProc.pending = [];
+             fileProc.activeSearchGeneration = generation;
+@@ -2168,6 +2175,66 @@ Singleton {
+         }
+     }
+ 
++    // Has fd walk once and answers from memory after that, asleep in between: a walk for every
++    // word cost more than the rest of the launcher. What it cannot tell goes to `fileProc`.
++    Process {
++        id: fileNames
++        property var asked: null
++        property bool broken: false
++
++        function search(command, generation) {
++            fileNames.asked = {
++                id: generation,
++                command: command
++            };
++            if (fileNames.running)
++                fileNames.send();
++            else
++                fileNames.running = true;
++        }
++
++        function send() {
++            fileNames.write(JSON.stringify(fileNames.asked) + "\n");
++        }
++
++        /** The search nobody has answered yet, unless the query has moved on. */
++        function takeAsked(): var {
++            const asked = fileNames.asked;
++            fileNames.asked = null;
++            return asked?.id === root._fileSearchGeneration ? asked : null;
++        }
++
++        command: ["python3", "-I", `${Directories.scriptPath}/fileSearch/file_names.py`]
++        stdinEnabled: true
++        onStarted: fileNames.send()
++        onRunningChanged: {
++            if (fileNames.running)
++                return;
++            fileNames.broken = true;
++            const asked = fileNames.takeAsked();
++            if (asked)
++                fileProc.walk(asked.command, asked.id);
++        }
++        stdout: SplitParser {
++            splitMarker: "\0"
++            onRead: reply => {
++                const [verdict, id] = reply.split("\n", 1)[0].split(" ");
++                if (Number(id) !== fileNames.asked?.id)
++                    return;
++                const asked = fileNames.takeAsked();
++                if (!asked)
++                    return;
++                if (verdict !== "=") {
++                    fileProc.walk(asked.command, asked.id);
++                    return;
++                }
++                const paths = reply.slice(reply.indexOf("\n") + 1);
++                root.allFileResults = paths.length > 0 ? paths.split("\n") : [];
++                root.publishFileResults();
++            }
++        }
++    }
++
+     // ========== File content search ==========
+     //
+     // `'` searches inside files with ripgrep. It is prefix-only: reading file
