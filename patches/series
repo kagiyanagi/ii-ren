@@ -159,3 +159,4 @@ performance/quickshell-starts-faster-and-keeps-its-windows.patch
 performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch
 performance/phone-checks-rest-while-no-device-is-attached.patch
 fixes/the-file-browser-lists-what-a-prefixed-search-found.patch
+performance/typing-in-the-launcher-keeps-its-file-rows.patch

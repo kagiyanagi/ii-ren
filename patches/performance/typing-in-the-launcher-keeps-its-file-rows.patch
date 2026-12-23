@@ -1,0 +1,250 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:45:52 +0530
+Subject: [PATCH] performance: typing in the launcher keeps its file rows
+
+- A query that only grew narrows the files already found; emptied and refilled, the list rebuilt every
+  file row with every letter
+- Ranking keeps the best rows it shows: 7,232 matches took 75 ms, now about 20
+- A row builds its action buttons when Ctrl+K opens them
+- A `,` search lists the best 500 files, each row costs four objects; the File Browser action has all
+- The fifth letter of "firew" costs the interface 50 ms, was 132
+---
+ .../ii/modules/common/SearchResultActions.qml |  2 +-
+ .../ii/modules/ii/overview/SearchItem.qml     |  8 +-
+ .../tests/test_search_raycast_contract.py     | 10 +-
+ .../quickshell/ii/services/LauncherSearch.qml | 96 +++++++++++++------
+ 4 files changed, 81 insertions(+), 35 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml b/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml
+index 80b223c9fc8a038ac281e438606e11a03c1d46f2..da2da265876e61f60909219f48a5e9db2d6175c4 100644
+--- a/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml
++++ b/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml
+@@ -214,7 +214,7 @@ Singleton {
+                 name: Translation.tr("Browse %1 results in File Browser").arg(String(resultCount)),
+                 icon: "folder_data",
+                 execute: () => {
+-                    GlobalStates.openFileBrowserResults(LauncherSearch.allFileResults, LauncherSearch.fileSearchQuery);
++                    GlobalStates.openFileBrowserResults(LauncherSearch.rankedFileResults(), LauncherSearch.fileSearchQuery);
+                     done();
+                 }
+             });
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
+index 0e0a7775208e556daa1776a087e8631e01101561..d59e2191973ba6fa5a43d4e7e130b512412485dd 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
+@@ -118,6 +118,7 @@ RippleButton {
+     /** Drop everything the previous result left open on a recycled row. */
+     function resetTransientState(): void {
+         root.actionPanelOpen = false;
++        root.actionButtonsBuilt = false;
+         root.actionSelectedIndex = 0;
+         root.keyboardDown = false;
+         root.keybindCaptureOpen = false;
+@@ -396,8 +397,12 @@ RippleButton {
+ 
+     property real normalHeight: root.expressive ? 60 : 52
+     readonly property real rowHeight: root.expressive ? 60 : 52
++    // The first result is a new one with almost every letter typed, and building its buttons for
++    // a panel nobody opened cost up to 10 ms each time. They stay until the row changes.
++    property bool actionButtonsBuilt: false
+     onActionPanelOpenChanged: {
+         if (actionPanelOpen) {
++            root.actionButtonsBuilt = true;
+             normalHeight = root.height > 0 ? root.height : contentRow.implicitHeight + buttonVerticalPadding * 2;
+         }
+     }
+@@ -425,6 +430,7 @@ RippleButton {
+     // the panel opens and only moves when the chosen action changes.
+     readonly property real actionOpenX: {
+         let btnX = root.contractedWidth + root.actionBtnSpacing;
++        actionRepeater.count; // the buttons may not be there yet, and itemAt() does not notify
+         for (let i = 0; i < root.actionSelectedIndex; i++) {
+             const btn = actionRepeater.itemAt(i);
+             btnX += (btn ? btn.targetWidth : 0) + root.actionBtnSpacing;
+@@ -1141,7 +1147,7 @@ RippleButton {
+ 
+             Repeater {
+                 id: actionRepeater
+-                model: root.allActionItems
++                model: root.actionButtonsBuilt ? root.allActionItems : []
+ 
+                 delegate: Rectangle {
+                     id: actionBtn
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
+index 1db15dc48abfd72cf8246736184509110cfe31cc..3803d3a5f7e02113faa776543e8d4e215f26f083 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
+@@ -491,10 +491,10 @@ class SearchRaycastContractTests(unittest.TestCase):
+         self.assertEqual(launcher.count("onFileResultsChanged: _scheduleResultsUpdate()"), 1)
+ 
+         # A result cap before ranking silently drops relevant files. The normal
+-        # Search surface gets a preview slice only after the complete ranking.
++        # Search surface gets the best of the complete list.
+         self.assertNotIn('"--max-results"', launcher)
+-        self.assertIn("root.allFileResults = root.rankFilePaths(lines, root._fileQuery, 0)", launcher)
+-        self.assertIn("const next = root.allFileResults.slice(0, limit)", launcher)
++        self.assertIn("root.allFileResults = lines", launcher)
++        self.assertIn("const next = root.rankFilePaths(root.allFileResults, root._fileQuery, limit)", launcher)
+         self.assertIn('command.push("--threads", String(threads))', launcher)
+ 
+         # A query is user text, not a regex: an unescaped bracket would make fd
+@@ -525,9 +525,9 @@ class SearchRaycastContractTests(unittest.TestCase):
+         # The short result list is only a preview. The complete ranked snapshot
+         # is passed to the hosted File Browser by an ephemeral global intent.
+         self.assertIn("property var allFileResults: []", launcher)
+-        self.assertIn("const next = root.allFileResults.slice(0, limit)", launcher)
++        self.assertIn("return root.rankFilePaths(root.allFileResults, root._fileQuery, 0)", launcher)
+         self.assertIn("root.fileResults = next", launcher)
+-        self.assertIn("GlobalStates.openFileBrowserResults", actions)
++        self.assertIn("GlobalStates.openFileBrowserResults(LauncherSearch.rankedFileResults()", actions)
+         self.assertIn("function openFileBrowserResults(paths, query, monitorName)", states)
+         self.assertIn("property var fileBrowserSearchResults: []", states)
+         self.assertIn("function consumeGlobalSearchResults", browser)
+diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb765a6f739 100755
+--- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
++++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+@@ -1730,13 +1730,13 @@ Singleton {
+             // Assigning `[]` over `[]` is still a new reference, so it emits a
+             // change and buys a second full recomputation of the result set
+             // for a list that did not change.
+-            if (root._fileQuery !== fileExpression) {
+-                if (root.fileResults.length > 0)
+-                    root.fileResults = [];
+-                if (root.allFileResults.length > 0)
+-                    root.allFileResults = [];
+-            }
++            const narrowed = root._fileQuery !== fileExpression && root.allFileResults.length > 0
++                ? root.narrowFileResults(fileExpression) : null;
+             root._fileQuery = fileExpression;
++            if (narrowed) {
++                root.allFileResults = narrowed;
++                root.publishFileResults();
++            }
+             fileSearchDebounce.restart();
+         } else {
+             fileSearchDebounce.stop();
+@@ -1848,8 +1848,8 @@ Singleton {
+     // out and walks a directory tree, so it is the only one that has to stay
+     // off the keystroke path entirely: the query queues a walk, the rest of the
+     // results render immediately, and the list simply grows when files arrive.
+-    // Keep the complete ranked snapshot as well: the Search surface uses its
+-    // configured preview length, while File Browser can present every match.
++    // Keep the complete snapshot as well, in the order it came: the Search surface ranks
++    // its configured preview length, while File Browser can present every match.
+     property var fileResults: []
+     property var allFileResults: []
+     property string _fileQuery: ""
+@@ -1910,11 +1910,18 @@ Singleton {
+         if (tokens.length === 0)
+             return limit > 0 ? paths.slice(0, limit) : paths.slice();
+ 
+-        const scored = [];
++        const name = tokens.join(" ");
++        // fd's order differs from run to run; equals must not swap places with every letter.
++        const order = (a, b) => b.score - a.score || (a.path < b.path ? -1 : 1);
++        // Thousands of matches are common and few of them show: now and then only the best are
++        // kept, and whatever scores below the last of those is out.
++        const keep = limit > 0 ? limit : paths.length;
++        let floor = -Infinity;
++        let scored = [];
+         for (let i = 0; i < paths.length; i++) {
+             const path = paths[i];
+-            const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
+-            const base = trimmed.slice(trimmed.lastIndexOf("/") + 1).toLowerCase();
++            const end = path.endsWith("/") ? path.length - 1 : path.length;
++            const base = path.slice(path.lastIndexOf("/", end - 1) + 1, end).toLowerCase();
+ 
+             let matchedInName = 0;
+             for (let t = 0; t < tokens.length; t++) {
+@@ -1927,23 +1934,63 @@ Singleton {
+                 score += 300;
+             if (base.startsWith(tokens[0]))
+                 score += 200;
+-            if (base === tokens.join(" "))
++            if (base === name)
+                 score += 400;
+-            score -= trimmed.split("/").length * 8;
+             score -= base.length;
++            // Checked before the depth as well, which costs the most and can only lower it.
++            if (score < floor)
++                continue;
++            score -= path.slice(0, end).split("/").length * 8;
++            if (score < floor)
++                continue;
+ 
+             scored.push({
+                 path: path,
+                 score: score
+             });
++            if (scored.length >= 2 * keep + 64) {
++                scored = scored.sort(order).slice(0, keep);
++                floor = scored[keep - 1].score;
++            }
+         }
+-        scored.sort((a, b) => b.score - a.score);
++        return scored.sort(order).slice(0, keep).map(entry => entry.path);
++    }
+ 
+-        const ranked = [];
+-        const count = limit > 0 ? Math.min(scored.length, limit) : scored.length;
+-        for (let i = 0; i < count; i++)
+-            ranked.push(scored[i].path);
+-        return ranked;
++    /**
++     * The files already found that still match `expression`.
++     *
++     * A query that only grew matches nothing else, so these are the answer before the walk
++     * confirms it. Emptied and refilled, the list rebuilt every file row with every letter.
++     */
++    function narrowFileResults(expression: string): var {
++        if (root._fileQuery.length === 0 || !expression.startsWith(root._fileQuery) || root.allFileResults.length > 10000)
++            return [];
++        // Case like fd: only a capital in the query makes it matter.
++        const pattern = new RegExp(fileProc.searchPattern(expression), expression === expression.toLowerCase() ? "i" : "");
++        return root.allFileResults.filter(path => {
++            const end = path.endsWith("/") ? path.length - 1 : path.length;
++            return pattern.test(path.slice(path.lastIndexOf("/", end - 1) + 1, end));
++        });
++    }
++
++    /** Every match, best first, for the File Browser. */
++    function rankedFileResults(): var {
++        return root.rankFilePaths(root.allFileResults, root._fileQuery, 0);
++    }
++
++    // An explicit `,` search lists far more than a page, but each row costs four objects and
++    // thousands of them froze the launcher. The File Browser action opens the whole list.
++    readonly property int maxPrefixedFileRows: 500
++
++    /** Offer the best of `allFileResults` as rows, unless they are the rows already offered. */
++    function publishFileResults(): void {
++        const limit = root._fileQueryPrefixed
++            ? root.maxPrefixedFileRows
++            : Math.max(1, Config.options.search.fileSearch?.maxResults ?? 8);
++        const next = root.rankFilePaths(root.allFileResults, root._fileQuery, limit);
++        if (next.length !== root.fileResults.length
++                || next.some((path, index) => path !== root.fileResults[index]))
++            root.fileResults = next;
+     }
+ 
+     /**
+@@ -2147,15 +2194,8 @@ Singleton {
+                 return;
+             const lines = fileProc.pending;
+             fileProc.pending = [];
+-            const settings = Config.options.search.fileSearch;
+-            root.allFileResults = root.rankFilePaths(lines, root._fileQuery, 0);
+-            const limit = root._fileQueryPrefixed
+-                ? root.allFileResults.length
+-                : Math.max(1, settings?.maxResults ?? 8);
+-            const next = root.allFileResults.slice(0, limit);
+-            if (next.length !== root.fileResults.length
+-                    || next.some((path, index) => path !== root.fileResults[index]))
+-                root.fileResults = next;
++            root.allFileResults = lines;
++            root.publishFileResults();
+         }
+     }
+ 
