@@ -1,0 +1,527 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:00:11 +0530
+Subject: [PATCH] design: the Android media popup reads on any cover
+
+- buttons, chip and seek bar take the cover's hue at the theme's lightness
+- a scrim of the surface colour sits behind the text and the seek row
+- times beside the bar, 32px skip buttons, a play button that morphs
+- a lyric keeps the song's name under it, on the active player only
+---
+ .../common/media/AndroidMediaPopup.qml        | 329 ++++++++++--------
+ 1 file changed, 191 insertions(+), 138 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
+index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c859b5510 100644
+--- a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
++++ b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
+@@ -57,16 +57,37 @@ Item {
+         Appearance.colors.colPrimaryContainer, 0.8
+     ) || Appearance.m3colors.m3secondaryContainer
+ 
+-    property QtObject blendedColors: AdaptedMaterialScheme {
+-        color: root.artDominantColor
++    // The cover gives the hue, the theme the lightness: a colour mixed from the cover itself
++    // sinks back into it, which left dark controls on a dark cover.
++    function tinted(base: color): color {
++        if (!root.useDynamicColors)
++            return base;
++        const c = ColorUtils.adaptToAccent(base, root.artDominantColor);
++        return Qt.hsla(c.hslHue, Math.min(c.hslSaturation, 0.45), c.hslLightness, 1);
++    }
++    readonly property color colAccent: root.tinted(Appearance.m3colors.m3primary)
++    readonly property color colOnAccent: root.tinted(Appearance.m3colors.m3onPrimary)
++    readonly property color colTonal: root.tinted(Appearance.m3colors.m3secondaryContainer)
++    readonly property color colOnTonal: root.tinted(Appearance.m3colors.m3onSecondaryContainer)
++
++    // The scrim is lighter on a cover that is already near the surface's own lightness.
++    readonly property real scrim: 0.75 + 0.25 * Math.min(1, 2 * Math.abs(
++        root.artDominantColor.hslLightness - Appearance.m3colors.m3background.hslLightness))
++    function scrimAt(alpha: real): color {
++        return ColorUtils.applyAlpha(Appearance.m3colors.m3background, alpha * root.scrim);
+     }
+ 
+     readonly property color artTextColor: Appearance.colors.colOnSurface
+     readonly property color artSubtextColor: Appearance.colors.colOnSurfaceVariant
+ 
+ 
++    // The lyrics are the active player's; another player's card keeps its own title.
++    readonly property bool showsLyrics: LyricsService.hasSyncedLines && !!root.player
++        && (root.player === MprisController.activePlayer
++            || root.player.trackTitle === MprisController.activePlayer?.trackTitle)
++
+     readonly property string displaySongText: {
+-        if (LyricsService.hasSyncedLines && LyricsService.statusText !== "") {
++        if (root.showsLyrics && LyricsService.statusText !== "") {
+             return LyricsService.statusText;
+         }
+         return root.trackTitle;
+@@ -133,6 +154,48 @@ Item {
+         return Math.min(1.0, Math.max(0.0, val * 1.8));
+     }
+ 
++    // A round button on the card: the hit area is the button, the film its content colour.
++    component CardButton: RippleButton {
++        id: cardButton
++        property string symbol
++        property string tip
++        property real iconSize: Appearance.font.pixelSize.huge
++        property real symbolFill: 1
++        property color colBase: "transparent"
++        property color colContent: root.artTextColor
++
++        implicitWidth: 32
++        implicitHeight: 32
++        padding: 0
++        buttonRadius: Appearance.rounding.full
++        colBackground: cardButton.colBase
++        colBackgroundHover: cardButton.colBase.a > 0
++            ? ColorUtils.mix(cardButton.colBase, cardButton.colContent, 0.92)
++            : ColorUtils.applyAlpha(cardButton.colContent, 0.08)
++        colRipple: ColorUtils.applyAlpha(cardButton.colContent, 0.10)
++        colStateLayer: cardButton.colContent
++
++        contentItem: MaterialSymbol {
++            text: cardButton.symbol
++            iconSize: cardButton.iconSize
++            fill: cardButton.symbolFill
++            color: cardButton.colContent
++            horizontalAlignment: Text.AlignHCenter
++            verticalAlignment: Text.AlignVCenter
++        }
++
++        PopupToolTip {
++            text: cardButton.tip
++        }
++    }
++
++    component TimeText: StyledText {
++        font.family: Appearance.font.family.numbers
++        font.variableAxes: Appearance.font.variableAxes.numbers
++        font.pixelSize: Appearance.font.pixelSize.smaller
++        color: root.artTextColor
++    }
++
+     implicitWidth: 380
+     implicitHeight: 220
+ 
+@@ -152,7 +215,7 @@ Item {
+         id: mainBg
+         anchors.fill: parent
+         color: Appearance.colors.colLayer0
+-        radius: Appearance.rounding.windowRounding
++        radius: Appearance.rounding.large
+         clip: true
+ 
+         // Only the artwork is rounded-clipped. A layer on mainBg would also
+@@ -179,6 +242,27 @@ Item {
+                 playing: root.playing
+                 wide: 1
+             }
++
++            // The theme's own surface behind the text and the seek row, clear over the
++            // rest of the cover, so any cover can carry them.
++            Rectangle {
++                anchors.fill: parent
++                visible: root.artSource !== ""
++                gradient: Gradient {
++                    orientation: Gradient.Horizontal
++                    GradientStop { position: 0.0; color: root.scrimAt(0.66) }
++                    GradientStop { position: 0.7; color: root.scrimAt(0.54) }
++                    GradientStop { position: 1.0; color: root.scrimAt(0.1) }
++                }
++            }
++            Rectangle {
++                anchors.fill: parent
++                visible: root.artSource !== "" && root.showBottomControls
++                gradient: Gradient {
++                    GradientStop { position: 0.6; color: root.scrimAt(0) }
++                    GradientStop { position: 0.85; color: root.scrimAt(0.56) }
++                }
++            }
+         }
+         Connections {
+             target: root.player
+@@ -187,22 +271,22 @@ Item {
+ 
+         ColumnLayout {
+             anchors.fill: parent
+-            anchors.leftMargin: 14
+-            anchors.rightMargin: 14
+-            anchors.topMargin: 12
+-            anchors.bottomMargin: root.showBottomControls ? 10 : 12
+-            spacing: root.showBottomControls ? 6 : 8
++            anchors.margins: 12
++            anchors.leftMargin: 16
++            anchors.bottomMargin: 8
++            spacing: 4
+ 
+             RowLayout {
+                 Layout.fillWidth: true
+-                Layout.preferredHeight: 24
++                Layout.preferredHeight: 32
++                spacing: 8
+ 
+                 MaterialShape {
+                     implicitWidth: 24
+                     implicitHeight: 24
+                     shapeString: "Cookie12Sided"
+                     color: "transparent"
+-                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
++                    Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+ 
+                     Loader {
+                         id: appIconLoader
+@@ -220,8 +304,9 @@ Item {
+                         sourceComponent: MaterialSymbol {
+                             anchors.centerIn: parent
+                             text: "music_note"
+-                            iconSize: Appearance.font.pixelSize.smallest
+-                            color: Appearance.colors.colOnSurface
++                            iconSize: Appearance.font.pixelSize.huge
++                            fill: 1
++                            color: root.artTextColor
+                         }
+                     }
+                 }
+@@ -230,43 +315,33 @@ Item {
+                     Layout.fillWidth: true
+                 }
+ 
+-                RippleButton {
++                CardButton {
+                     visible: root.showPinButton
+-                    implicitWidth: root.showPinButton ? 22 : 0
+-                    implicitHeight: root.showPinButton ? 22 : 0
+-                    Layout.alignment: Qt.AlignTop
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+-                    colRipple: Qt.rgba(1, 1, 1, 0.15)
+-                    buttonRadius: Appearance.rounding.full
+-
+-                    contentItem: MaterialSymbol {
+-                        text: "keep"
+-                        iconSize: 18
+-                        fill: GlobalStates.mediaControlsPinned ? 1 : 0
+-                        color: GlobalStates.mediaControlsPinned
+-                            ? (root.useDynamicColors ? root.blendedColors.colPrimary : Appearance.colors.colPrimary)
+-                            : Appearance.colors.colOnSurfaceVariant
+-                        horizontalAlignment: Text.AlignHCenter
+-                    }
++                    symbol: "keep"
++                    tip: GlobalStates.mediaControlsPinned ? Translation.tr("Unpin") : Translation.tr("Keep open")
++                    iconSize: Appearance.font.pixelSize.larger
++                    symbolFill: GlobalStates.mediaControlsPinned ? 1 : 0
++                    colBase: GlobalStates.mediaControlsPinned ? root.colAccent : root.colTonal
++                    colContent: GlobalStates.mediaControlsPinned ? root.colOnAccent : root.colOnTonal
+                     onClicked: GlobalStates.mediaControlsPinned = !GlobalStates.mediaControlsPinned
+                 }
+ 
+                 RippleButton {
+                     id: audioPill
+-                    implicitHeight: 24
+-                    leftPadding: 8
+-                    rightPadding: 8
+-                    Layout.alignment: Qt.AlignTop
+-                    colBackground: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
+-                    colBackgroundHover: root.useDynamicColors ? root.blendedColors.colPrimaryContainerHover : Appearance.colors.colPrimaryContainerHover
+-                    colRipple: root.useDynamicColors ? root.blendedColors.colOnPrimaryContainer : Appearance.colors.colOnPrimaryContainer
++                    implicitHeight: 32
++                    leftPadding: 10
++                    rightPadding: 12
++                    colBackground: root.colTonal
++                    colBackgroundHover: ColorUtils.mix(root.colTonal, root.colOnTonal, 0.92)
++                    colRipple: ColorUtils.applyAlpha(root.colOnTonal, 0.10)
++                    colStateLayer: root.colOnTonal
+                     buttonRadius: Appearance.rounding.full
+ 
+                     readonly property string activeAudioDeviceName: Audio.sink ? (Audio.sink.description || "") : ""
+                     readonly property string audioDeviceIcon: {
+                         let desc = activeAudioDeviceName.toLowerCase();
+-                        if (desc.includes("headphone") || desc.includes("headset") || desc.includes("wired")) {
++                        if (desc.includes("headphone") || desc.includes("headset") || desc.includes("wired")
++                                || desc.includes("earpod") || desc.includes("airpod") || desc.includes("buds")) {
+                             return "headphones";
+                         }
+                         return "volume_up";
+@@ -276,23 +351,28 @@ Item {
+ 
+                     contentItem: RowLayout {
+                         id: audioPillLayout
+-                        spacing: 4
++                        spacing: 6
+ 
+                         MaterialSymbol {
+                             text: audioPill.audioDeviceIcon
+-                            iconSize: Appearance.font.pixelSize.smallest
+-                            color: root.useDynamicColors ? root.blendedColors.colOnPrimaryContainer : Appearance.colors.colOnPrimaryContainer
++                            iconSize: Appearance.font.pixelSize.large
++                            fill: 1
++                            color: root.colOnTonal
+                         }
+ 
+                         StyledText {
+                             text: audioPill.activeAudioDeviceName !== "" ? audioPill.activeAudioDeviceName : Translation.tr("Audio")
+-                            font.pixelSize: Appearance.font.pixelSize.smallest
+-                            font.bold: true
+-                            color: root.useDynamicColors ? root.blendedColors.colOnPrimaryContainer : Appearance.colors.colOnPrimaryContainer
+-                            Layout.maximumWidth: 100
++                            font.pixelSize: Appearance.font.pixelSize.smaller
++                            font.variableAxes: Appearance.font.variableAxes.title
++                            color: root.colOnTonal
++                            Layout.maximumWidth: 140
+                             elide: Text.ElideRight
+                         }
+                     }
++
++                    PopupToolTip {
++                        text: audioPill.activeAudioDeviceName !== "" ? audioPill.activeAudioDeviceName : Translation.tr("Audio")
++                    }
+                 }
+             }
+ 
+@@ -316,10 +396,11 @@ Item {
+                             width: parent.width
+                             spacing: 0
+                             y: lyricsContainer.baseY - lyricsContainer.rowHeight - lyricsContainer.scrollOffset
+-                            visible: LyricsService.hasSyncedLines
++                            visible: root.showsLyrics
+ 
+-                            readonly property int rowHeight: Math.floor(parent.height / 2.5)
+-                            readonly property real baseY: (parent.height - rowHeight) / 2
++                            // The line being sung and the next one, each whole.
++                            readonly property int rowHeight: Math.floor(parent.height / 2)
++                            readonly property real baseY: 0
+                             readonly property int targetCurrentIndex: LyricsService.hasSyncedLines ? LyricsService.currentIndex : -1
+                             property int lastIndex: -1
+                             property bool isMovingForward: true
+@@ -376,7 +457,7 @@ Item {
+                                     property real startScale: getScaleForOffset(oldLineOffset)
+                                     scale: startScale + (targetScale - startScale) * (1.0 - lyricsContainer.animProgress)
+ 
+-                                    transformOrigin: Item.Center
++                                    transformOrigin: Item.Left
+ 
+                                     StyledText {
+                                         anchors.fill: parent
+@@ -398,7 +479,7 @@ Item {
+                         }
+ 
+                         StyledText {
+-                            visible: !LyricsService.hasSyncedLines
++                            visible: !root.showsLyrics
+                             anchors.fill: parent
+                             font.family: Appearance.font.family.main
+                             font.pixelSize: Appearance.font.pixelSize.large
+@@ -406,7 +487,7 @@ Item {
+                             font.styleName: "Rounded"
+                             color: root.artTextColor
+                             text: root.displaySongText
+-                            maximumLineCount: 3
++                            maximumLineCount: 2
+                             wrapMode: Text.WordWrap
+                             elide: Text.ElideRight
+                             verticalAlignment: Text.AlignVCenter
+@@ -418,20 +499,25 @@ Item {
+                         font.family: Appearance.font.family.main
+                         font.pixelSize: Appearance.font.pixelSize.small
+                         color: root.artSubtextColor
+-                        text: root.displayArtist
++                        // With a lyric in the title's place, this line still names the song.
++                        text: root.showsLyrics ? `${root.trackTitle} \u2013 ${root.displayArtist}` : root.displayArtist
+                         maximumLineCount: 1
+                         elide: Text.ElideRight
+                     }
+                 }
+ 
+-                RippleButton {
++                CardButton {
+                     id: playBtn
+-                    implicitWidth: 52
+-                    implicitHeight: 52
+-                    buttonRadius: 18
+-                    colBackground: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
+-                    colBackgroundHover: root.useDynamicColors ? root.blendedColors.colPrimaryContainerHover : Appearance.colors.colPrimaryContainerHover
+-                    colRipple: root.useDynamicColors ? root.blendedColors.colPrimaryContainerActive : Appearance.colors.colPrimaryContainerActive
++                    implicitWidth: 56
++                    implicitHeight: 56
++                    // M3's toggle morph: round at rest, square while it plays.
++                    buttonRadius: root.playing ? Appearance.rounding.normal : Appearance.rounding.scale * implicitHeight / 2
++                    buttonRadiusPressed: Appearance.rounding.small
++                    symbol: root.playing ? "pause" : "play_arrow"
++                    tip: root.playing ? Translation.tr("Pause") : Translation.tr("Play")
++                    iconSize: Appearance.font.pixelSize.hugeass
++                    colBase: root.colAccent
++                    colContent: root.colOnAccent
+                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+ 
+                     onClicked: {
+@@ -442,67 +528,50 @@ Item {
+                                 root.player.play();
+                         }
+                     }
+-
+-                    contentItem: Item {
+-                        implicitWidth: 52
+-                        implicitHeight: 52
+-                        MaterialSymbol {
+-                            anchors.centerIn: parent
+-                            text: root.playing ? "pause" : "play_arrow"
+-                            iconSize: Appearance.font.pixelSize.hugeass
+-                            color: root.useDynamicColors ? root.blendedColors.colOnPrimaryContainer : Appearance.colors.colOnPrimaryContainer
+-                            fill: 1
+-                        }
+-                    }
+                 }
+             }
+ 
+             RowLayout {
+                 visible: root.showBottomControls
+                 Layout.fillWidth: true
+-                Layout.preferredHeight: root.showBottomControls ? 24 : 0
+-                spacing: 12
++                Layout.preferredHeight: root.showBottomControls ? 32 : 0
++                spacing: 8
+                 Layout.alignment: Qt.AlignBottom
+ 
+-                RippleButton {
++                CardButton {
+                     id: prevBtn
+-                    implicitWidth: 24
+-                    implicitHeight: 24
+-                    buttonRadius: 12
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+-                    colRipple: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
+-
++                    // The glyph, not its hit area, lines up with the title.
++                    Layout.leftMargin: -6
++                    symbol: "skip_previous"
++                    tip: Translation.tr("Previous")
++                    enabled: root.player?.canGoPrevious ?? false
+                     onClicked: {
+-                        if (root.player?.canGoPrevious) {
+-                            artwork.beginChange();
+-                            root.player.previous();
+-                        }
++                        artwork.beginChange();
++                        root.player.previous();
+                     }
++                }
+ 
+-                    contentItem: Item {
+-                        implicitWidth: 24
+-                        implicitHeight: 24
+-                        MaterialSymbol {
+-                            anchors.centerIn: parent
+-                            text: "skip_previous"
+-                            iconSize: Appearance.font.pixelSize.normal
+-                            fill: 1
+-                            color: {
+-                                if (!root.player || !root.player.canGoPrevious) {
+-                                    return Appearance.colors.colOnSurfaceVariant;
+-                                }
+-                                return Appearance.colors.colOnSurface;
+-                            }
+-                            opacity: root.player && root.player.canGoPrevious ? 1.0 : 0.4
+-                        }
++                TimeText {
++                    // As wide as the longest it gets, so the bar never shifts as it counts.
++                    Layout.preferredWidth: Math.max(implicitWidth, lengthMetrics.width)
++                    text: StringUtils.friendlyTimeForSeconds(progressArea.shownPosition)
++
++                    TextMetrics {
++                        id: lengthMetrics
++                        font.family: Appearance.font.family.numbers
++                        font.pixelSize: Appearance.font.pixelSize.smaller
++                        text: StringUtils.friendlyTimeForSeconds(progressArea.trackLength).replace(/\d/g, "0")
+                     }
+                 }
+ 
+                 Item {
+                     id: progressArea
++                    readonly property real trackLength: MprisController.trackLengthOf(root.player)
++                    // While the handle is dragged the time is where it would land.
++                    readonly property real shownPosition: sliderLoader.item?.pressed
++                        ? sliderLoader.item.value * trackLength : MprisController.trackPositionOf(root.player)
+                     Layout.fillWidth: true
+-                    Layout.preferredHeight: 16
++                    Layout.preferredHeight: 24
+                     Layout.alignment: Qt.AlignVCenter
+ 
+                     Loader {
+@@ -512,9 +581,12 @@ Item {
+                         sourceComponent: StyledSlider {
+                             configuration: StyledSlider.Configuration.Wavy
+                             animateWave: root.playing && root.visible
+-                            highlightColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
+-                            trackColor: Qt.rgba(1, 1, 1, 0.2)
+-                            handleColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
++                            highlightColor: root.colAccent
++                            trackColor: ColorUtils.applyAlpha(root.artTextColor, 0.24)
++                            handleColor: root.colAccent
++                            dotColor: root.artTextColor
++                            dotColorHighlighted: root.colOnAccent
++                            tooltipContent: StringUtils.friendlyTimeForSeconds(value * progressArea.trackLength)
+                             value: MprisController.trackProgressOf(root.player)
+                             // Nothing to seek to while the player publishes no length.
+                             enabled: MprisController.hasTrackLength(root.player)
+@@ -538,45 +610,26 @@ Item {
+                         sourceComponent: StyledProgressBar {
+                             wavy: root.player ? root.playing : false
+                             animateWave: root.playing && root.visible
+-                            highlightColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
+-                            trackColor: Qt.rgba(1, 1, 1, 0.2)
++                            highlightColor: root.colAccent
++                            trackColor: ColorUtils.applyAlpha(root.artTextColor, 0.24)
+                             value: MprisController.trackProgressOf(root.player)
+                         }
+                     }
+                 }
+ 
+-                RippleButton {
+-                    id: nextBtn
+-                    implicitWidth: 24
+-                    implicitHeight: 24
+-                    buttonRadius: 12
+-                    colBackground: "transparent"
+-                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+-                    colRipple: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
++                TimeText {
++                    visible: MprisController.hasTrackLength(root.player)
++                    text: StringUtils.friendlyTimeForSeconds(progressArea.trackLength)
++                }
+ 
++                CardButton {
++                    id: nextBtn
++                    symbol: "skip_next"
++                    tip: Translation.tr("Next")
++                    enabled: root.player?.canGoNext ?? false
+                     onClicked: {
+-                        if (root.player?.canGoNext) {
+-                            artwork.beginChange();
+-                            root.player.next();
+-                        }
+-                    }
+-
+-                    contentItem: Item {
+-                        implicitWidth: 24
+-                        implicitHeight: 24
+-                        MaterialSymbol {
+-                            anchors.centerIn: parent
+-                            text: "skip_next"
+-                            iconSize: Appearance.font.pixelSize.normal
+-                            fill: 1
+-                            color: {
+-                                if (!root.player || !root.player.canGoNext) {
+-                                    return Appearance.colors.colOnSurfaceVariant;
+-                                }
+-                                return Appearance.colors.colOnSurface;
+-                            }
+-                            opacity: root.player && root.player.canGoNext ? 1.0 : 0.4
+-                        }
++                        artwork.beginChange();
++                        root.player.next();
+                     }
+                 }
+             }

@@ -206,3 +206,4 @@ performance/the-region-selector-is-made-at-rest.patch
 performance/a-dock-icon-makes-its-menu-on-the-first-right-click.patch
 performance/new-notification-cards-are-made-before-the-sidebar-opens.patch
 fixes/a-touchpad-swipe-turns-one-page-of-the-quick-toggles.patch
+design/the-android-media-popup-reads-on-any-cover.patch
