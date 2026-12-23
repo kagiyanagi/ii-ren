@@ -175,3 +175,4 @@ performance/a-new-window-is-probed-by-two-programs-not-nine.patch
 performance/the-screenshot-helper-starts-no-idle-threads.patch
 fixes/a-link-s-domain-cannot-run-as-a-command.patch
 performance/a-tile-s-animated-icon-is-drawn-once-and-then-kept.patch
+performance/a-sliding-panel-does-not-visit-its-empty-texts.patch
