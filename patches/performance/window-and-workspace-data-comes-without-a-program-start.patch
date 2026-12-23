@@ -1,0 +1,272 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:04:42 +0530
+Subject: [PATCH] performance: window and workspace data comes without a
+ program start
+
+- hyprctl cost 10 ms of CPU per question, and a workspace switch asked eight
+- the same questions now go to Hyprland's own socket, 0.2 ms each
+- one group of events asks once, not twice
+- the window list is asked last, so its readers never see old monitors
+---
+ .../quickshell/ii/services/HyprlandData.qml   | 213 ++++++++----------
+ 1 file changed, 93 insertions(+), 120 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/HyprlandData.qml b/dots/.config/quickshell/ii/services/HyprlandData.qml
+index baae89c88b20334cf3bfaac88f456d2f7e012901..8681ea09e0ae7a509c29b87f3cc76b5fec1e29fe 100755
+--- a/dots/.config/quickshell/ii/services/HyprlandData.qml
++++ b/dots/.config/quickshell/ii/services/HyprlandData.qml
+@@ -129,49 +129,23 @@ Singleton {
+ 
+     // Internals
+ 
+-    property bool _windowListNeedsUpdate: false
+-    property bool _monitorsNeedsUpdate: false
+-    property bool _layersNeedsUpdate: false
+-    property bool _workspacesNeedsUpdate: false
+-    property bool _activeWorkspaceNeedsUpdate: false
+     property string _activeWindowAddress: ""
+ 
+     function updateWindowList() {
+-        if (getClients.running) {
+-            root._windowListNeedsUpdate = true;
+-        } else {
+-            getClients.running = true;
+-        }
++        root._ask("j/clients");
+     }
+ 
+     function updateLayers() {
+-        if (getLayers.running) {
+-            root._layersNeedsUpdate = true;
+-        } else {
+-            getLayers.running = true;
+-        }
++        root._ask("j/layers");
+     }
+ 
+     function updateMonitors() {
+-        if (getMonitors.running) {
+-            root._monitorsNeedsUpdate = true;
+-        } else {
+-            getMonitors.running = true;
+-        }
++        root._ask("j/monitors all");
+     }
+ 
+     function updateWorkspaces() {
+-        if (getWorkspaces.running) {
+-            root._workspacesNeedsUpdate = true;
+-        } else {
+-            getWorkspaces.running = true;
+-        }
+-
+-        if (getActiveWorkspace.running) {
+-            root._activeWorkspaceNeedsUpdate = true;
+-        } else {
+-            getActiveWorkspace.running = true;
+-        }
++        root._ask("j/workspaces");
++        root._ask("j/activeworkspace");
+     }
+ 
+     function updateAll() {
+@@ -357,110 +331,109 @@ Singleton {
+         }
+     }
+ 
+-    Process {
+-        id: getClients
+-        command: ["hyprctl", "clients", "-j"]
+-        stdout: StdioCollector {
+-            id: clientsCollector
+-            onStreamFinished: {
+-                // The phone mirror's scrcpy window is a piece of the Phone
+-                // sidebar, not a window of the user's: it lives under a
+-                // cut-out in the panel and is painted over, so an overview or
+-                // a task list offering to raise it would be offering to raise
+-                // something that cannot be seen.
+-                root.windowList = JSON.parse(clientsCollector.text)
+-                    .filter(win => !String(win?.title ?? "").startsWith("ii-phone-embed-"));
+-                root.windowListLoaded = true;
+-                let tempWinByAddress = {};
+-                for (var i = 0; i < root.windowList.length; ++i) {
+-                    var win = root.windowList[i];
+-                    tempWinByAddress[win.address] = win;
+-                }
+-                root.windowByAddress = tempWinByAddress;
+-                root.addresses = root.windowList.map(win => win.address);
++    // Asked on Hyprland's own socket, one question at a time. hyprctl does the same, but starting
++    // it costs 10 ms of CPU, and a workspace switch started it eight times.
++    // The window list is last: what listens to it reads the monitors too.
++    readonly property var _answers: ({
++        "j/monitors all": reply => root._readMonitors(reply),
++        "j/layers": reply => root.layers = reply,
++        "j/workspaces": reply => root._readWorkspaces(reply),
++        "j/activeworkspace": reply => root.activeWorkspace = reply,
++        "j/clients": reply => root._readClients(reply)
++    })
++    readonly property var _unasked: new Set()
+ 
+-                if (root._windowListNeedsUpdate) {
+-                    root._windowListNeedsUpdate = false;
+-                    getClients.running = true;
+-                }
+-            }
+-        }
++    function _ask(question) {
++        root._unasked.add(question);
++        askDelay.start();
+     }
+ 
+-    Process {
+-        id: getMonitors
+-        command: ["hyprctl", "monitors", "all", "-j"]
+-        stdout: StdioCollector {
+-            id: monitorsCollector
+-            onStreamFinished: {
+-                // Ordered by Hyprland's monitor id, not by `hyprctl` order: a monitor that
+-                // reconnects (e.g. HDMI on resume) keeps its id but is listed last, and the
+-                // workspace map is indexed by this position.
+-                root.monitors = JSON.parse(monitorsCollector.text).sort((a, b) => a.id - b.id);
+-
+-                if (root._monitorsNeedsUpdate) {
+-                    root._monitorsNeedsUpdate = false;
+-                    getMonitors.running = true;
+-                }
++    function _askNext() {
++        if (hyprlandSocket.question !== "")
++            return;
++        hyprlandSocket.question = Object.keys(root._answers).find(question => root._unasked.delete(question)) ?? "";
++        hyprlandSocket.connected = hyprlandSocket.question !== "";
++    }
++
++    // One change is a group of events: wait for all of it, then ask once.
++    Timer {
++        id: askDelay
++        interval: 10
++        onTriggered: root._askNext()
++    }
++
++    Socket {
++        id: hyprlandSocket
++        property string question: ""
++        path: Hyprland.requestSocketPath
++
++        onConnectedChanged: {
++            if (hyprlandSocket.connected) {
++                hyprlandSocket.write(hyprlandSocket.question);
++                hyprlandSocket.flush();
++            } else {
++                hyprlandSocket.question = "";
++                root._askNext();
+             }
+         }
+-    }
++        onError: {
++            hyprlandSocket.question = "";
++            askDelay.start();
++        }
+ 
+-    Process {
+-        id: getLayers
+-        command: ["hyprctl", "layers", "-j"]
+-        stdout: StdioCollector {
+-            id: layersCollector
+-            onStreamFinished: {
+-                root.layers = JSON.parse(layersCollector.text);
+-
+-                if (root._layersNeedsUpdate) {
+-                    root._layersNeedsUpdate = false;
+-                    getLayers.running = true;
++        parser: StdioCollector {
++            id: replyCollector
++            waitForEnd: false
++            onDataChanged: {
++                let reply;
++                try {
++                    reply = JSON.parse(replyCollector.text);
++                } catch (error) {
++                    return; // the rest is on its way
+                 }
++                const question = hyprlandSocket.question;
++                // Before Hyprland hangs up, which Quickshell would log as an error.
++                hyprlandSocket.connected = false;
++                root._answers[question](reply);
+             }
+         }
+     }
+ 
+-    Process {
+-        id: getWorkspaces
+-        command: ["hyprctl", "workspaces", "-j"]
+-        stdout: StdioCollector {
+-            id: workspacesCollector
+-            onStreamFinished: {
+-                var rawWorkspaces = JSON.parse(workspacesCollector.text);
+-                // Filter out invalid workspace ids (e.g. lock-screen temp workspace 2147483647 - N)
+-                root.workspaces = rawWorkspaces.filter(ws => ws.id >= 1 && ws.id <= 100);
+-                let tempWorkspaceById = {};
+-                for (var i = 0; i < root.workspaces.length; ++i) {
+-                    var ws = root.workspaces[i];
+-                    tempWorkspaceById[ws.id] = ws;
+-                }
+-                root.workspaceById = tempWorkspaceById;
+-                root.workspaceIds = root.workspaces.map(ws => ws.id);
+-
+-                if (root._workspacesNeedsUpdate) {
+-                    root._workspacesNeedsUpdate = false;
+-                    getWorkspaces.running = true;
+-                }
+-            }
++    function _readClients(clients) {
++        // The phone mirror's scrcpy window is a piece of the Phone
++        // sidebar, not a window of the user's: it lives under a
++        // cut-out in the panel and is painted over, so an overview or
++        // a task list offering to raise it would be offering to raise
++        // something that cannot be seen.
++        root.windowList = clients
++            .filter(win => !String(win?.title ?? "").startsWith("ii-phone-embed-"));
++        root.windowListLoaded = true;
++        let tempWinByAddress = {};
++        for (var i = 0; i < root.windowList.length; ++i) {
++            var win = root.windowList[i];
++            tempWinByAddress[win.address] = win;
+         }
++        root.windowByAddress = tempWinByAddress;
++        root.addresses = root.windowList.map(win => win.address);
+     }
+ 
+-    Process {
+-        id: getActiveWorkspace
+-        command: ["hyprctl", "activeworkspace", "-j"]
+-        stdout: StdioCollector {
+-            id: activeWorkspaceCollector
+-            onStreamFinished: {
+-                root.activeWorkspace = JSON.parse(activeWorkspaceCollector.text);
+-
+-                if (root._activeWorkspaceNeedsUpdate) {
+-                    root._activeWorkspaceNeedsUpdate = false;
+-                    getActiveWorkspace.running = true;
+-                }
+-            }
++    function _readMonitors(monitors) {
++        // Ordered by Hyprland's monitor id, not by `hyprctl` order: a monitor that
++        // reconnects (e.g. HDMI on resume) keeps its id but is listed last, and the
++        // workspace map is indexed by this position.
++        root.monitors = monitors.sort((a, b) => a.id - b.id);
++    }
++
++    function _readWorkspaces(rawWorkspaces) {
++        // Filter out invalid workspace ids (e.g. lock-screen temp workspace 2147483647 - N)
++        root.workspaces = rawWorkspaces.filter(ws => ws.id >= 1 && ws.id <= 100);
++        let tempWorkspaceById = {};
++        for (var i = 0; i < root.workspaces.length; ++i) {
++            var ws = root.workspaces[i];
++            tempWorkspaceById[ws.id] = ws;
+         }
++        root.workspaceById = tempWorkspaceById;
++        root.workspaceIds = root.workspaces.map(ws => ws.id);
+     }
+ 
+     Process {
