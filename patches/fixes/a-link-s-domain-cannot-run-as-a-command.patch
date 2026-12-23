@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 11:22:12 +0530
+Subject: [PATCH] fixes: a link's domain cannot run as a command
+
+- the favicon download put the domain into its bash script, so a copied link such as
+  https://$(cmd).com/ ran cmd as soon as the launcher listed it; it is an argument now
+- an AI source's title is cut to its domain too: ../ in it wrote outside the icon cache
+---
+ .../quickshell/ii/modules/common/widgets/Favicon.qml       | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/Favicon.qml b/dots/.config/quickshell/ii/modules/common/widgets/Favicon.qml
+index 04e92859246f5ba0d1a31590735b354c774aef61..27fe5299d2976227d3a8c76965a72ec8288ea50b 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/Favicon.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/Favicon.qml
+@@ -15,8 +15,8 @@ IconImage {
+     property real size: 32
+     property string downloadUserAgent: Config.options?.networking.userAgent ?? ""
+     property string faviconDownloadPath: Directories.favicons
+-    property string domainName: url.includes("vertexaisearch") ? displayText : StringUtils.getDomain(url)
+-    property string faviconUrl: `https://www.google.com/s2/favicons?domain=${domainName}&sz=32`
++    property string domainName: StringUtils.getDomain(url.includes("vertexaisearch") ? displayText : url)
++    property string faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domainName)}&sz=32`
+     property string fileName: `${domainName}.ico`
+     property string faviconFilePath: `${faviconDownloadPath}/${fileName}`
+     property string urlToLoad
+@@ -24,7 +24,8 @@ IconImage {
+     Process {
+         id: faviconDownloadProcess
+         running: false
+-        command: ["bash", "-c", `[ -f ${faviconFilePath} ] || curl -s '${root.faviconUrl}' -o '${faviconFilePath}' -L -H 'User-Agent: ${downloadUserAgent}'`]
++        // The domain comes from untrusted links: pass it as an argument, never inside the script.
++        command: ["bash", "-c", '[ -f "$1" ] || curl -s "$2" -o "$1" -L -H "User-Agent: $3"', "favicon", root.faviconFilePath, root.faviconUrl, root.downloadUserAgent]
+         onExited: (exitCode, exitStatus) => {
+             root.urlToLoad = root.faviconFilePath
+         }
