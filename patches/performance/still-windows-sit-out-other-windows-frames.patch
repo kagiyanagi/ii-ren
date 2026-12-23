@@ -6,6 +6,7 @@ Subject: [PATCH] performance: still windows sit out other windows' frames
 - Qt redraws every window of the shell once each time an animation starts in any of them: eleven windows for one hover
 - WindowRest takes a window out of those rounds a second after its last change
 - The wallpaper, corners, bar reservers, Keep awake's window, and the dock and its popups while hidden
+- The last one on the screen stays awake: Qt runs all animations and timers off a lone window's frames
 - One animation start: compositor GPU 4.6 to 0.8 ms, shell GPU 1.2 to 0.3 ms
 ---
  .../ii/modules/ii/background/BackgroundRoot.qml    | 13 +++++++++++++

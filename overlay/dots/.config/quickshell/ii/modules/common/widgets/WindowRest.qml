@@ -17,10 +17,18 @@ Scope {
     // Awake for as long as this holds.
     property bool busy: false
     property bool resting: false
+    property bool counted: false
 
     function wake() {
         root.resting = false;
         settle.restart();
+    }
+
+    function count(shown: bool) {
+        if (shown === root.counted)
+            return;
+        root.counted = shown;
+        RestingWindows.shown += shown ? 1 : -1;
     }
 
     onWatchChanged: root.wake()
@@ -30,6 +38,15 @@ Scope {
                 "implicitHeight", "devicePixelRatio", "color", "mask", "anchors", "margins", "exclusiveZone",
                 "exclusionMode"])
             root.window[`${name}Changed`]?.connect(root.wake);
+        root.count(root.window.backingWindowVisible);
+    }
+    Component.onDestruction: root.count(false)
+
+    Connections {
+        target: root.window
+        function onBackingWindowVisibleChanged() {
+            root.count(root.window.backingWindowVisible);
+        }
     }
 
     Connections {
@@ -39,10 +56,11 @@ Scope {
         }
     }
 
+    // Qt runs every animation of the process off a lone window's frames: the last one stays awake.
     Binding {
         target: root.window
         property: "updatesEnabled"
-        value: !root.resting
+        value: !root.resting || RestingWindows.shown < 2
     }
 
     // Past the longest transition a change starts, and the frames layers repaint after it.
