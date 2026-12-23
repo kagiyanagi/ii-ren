@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 08:23:04 +0530
+Subject: [PATCH] performance: the smart-device check rests while there are
+ none
+
+- Python started every 45 s to list Tuya devices even when none was ever set up
+- without devices it looks every 5 minutes, and whenever the dialog opens
+---
+ .../quickToggleDialogs/smartDevices/SmartDevicesDialog.qml   | 2 ++
+ dots/.config/quickshell/ii/services/SmartDevicesService.qml  | 5 +++--
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/smartDevices/SmartDevicesDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/smartDevices/SmartDevicesDialog.qml
+index 91000bf098b76cf8d5271ff7955d8ea62ea3764c..f7fb6c56f4486f9ab5c351a864d59434b8bf7de3 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/smartDevices/SmartDevicesDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/smartDevices/SmartDevicesDialog.qml
+@@ -15,6 +15,8 @@ WindowDialog {
+     backgroundWidth: 380
+     backgroundHeight: Math.min(860, contentHeight)
+ 
++    Component.onCompleted: if (!SmartDevicesService.hasDevices) SmartDevicesService.refresh()
++
+     property int currentDeviceIndex: 0
+     readonly property var currentDevice: (SmartDevicesService.devices && SmartDevicesService.devices.length > 0)
+         ? SmartDevicesService.devices[Math.min(currentDeviceIndex, SmartDevicesService.devices.length - 1)]
+diff --git a/dots/.config/quickshell/ii/services/SmartDevicesService.qml b/dots/.config/quickshell/ii/services/SmartDevicesService.qml
+index ce87e5a72548a28eb9558e12f061fa16e0937584..61b3a76985a8e0285eae2618def27cb9ba6b378f 100644
+--- a/dots/.config/quickshell/ii/services/SmartDevicesService.qml
++++ b/dots/.config/quickshell/ii/services/SmartDevicesService.qml
+@@ -235,10 +235,11 @@ Singleton {
+         return `#${rHex}${gHex}${bHex}`;
+     }
+ 
+-    // Periodic slow poll (every 45s) to stay in sync with external changes
++    // Periodic slow poll (every 45s) to stay in sync with external changes. With no device there
++    // is nothing to sync, only a set-up to notice, and the dialog looks for one as it opens.
+     Timer {
+         id: periodicPoll
+-        interval: 45000
++        interval: root.hasDevices ? 45000 : 300000
+         repeat: true
+         running: true
+         onTriggered: root.refresh()
