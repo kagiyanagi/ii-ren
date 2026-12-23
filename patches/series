@@ -167,3 +167,4 @@ performance/the-smart-device-check-rests-while-there-are-none.patch
 performance/a-terminal-icon-no-longer-stops-the-shell-for-a-frame.patch
 performance/window-and-workspace-data-comes-without-a-program-start.patch
 performance/opening-a-panel-does-not-re-read-the-clipboard-history.patch
+performance/the-camera-check-asks-the-kernel-before-it-reads-every-open.patch

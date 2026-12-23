@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:13:44 +0530
+Subject: [PATCH] performance: the camera check asks the kernel before it reads
+ every open file
+
+- the backup scan read every open file of every process twice a minute,
+  85-125 ms each time and a third of the shell's CPU at rest
+- the driver's use count says when nobody has a camera open: 1 ms
+- the scan itself takes half the time, it runs all through a video call
+---
+ .../quickshell/ii/scripts/privacy_probe.py    | 31 +++++++++++++------
+ .../ii/scripts/tests/test_privacy_probe.py    | 18 +++++++++--
+ 2 files changed, 36 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index 4e37922527b6b13989699f4beda9bdff6bfaa0d7..d3ce7b33095be1a005e8781d214672c016561359 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -182,41 +182,52 @@ def is_node_suspended(node_path: str) -> bool:
+     return False
+ 
+ 
++def all_closed(nodes: dict[str, str]) -> bool:
++    """True when the kernel counts no open file on any node's driver, so that a
++    walk would find nobody. A built-in driver has no count and is never closed."""
++    return all(
++        read_text(SYS_V4L / os.path.basename(node) / "device/driver/module/refcnt") == "0"
++        for node in nodes
++    )
++
++
+ def camera_users(nodes: dict[str, str]) -> list[dict[str, Any]]:
+     if not nodes:
+         return []
+ 
+     found: dict[tuple[int, str], dict[str, Any]] = {}
+-    for entry in PROC.iterdir():
+-        if not entry.name.isdigit():
++    # Plain strings: this is one readlink for every open file on the system, and
++    # a Path for each costs as much again.
++    for pid in os.listdir(PROC):
++        if not pid.isdigit():
+             continue
+-        fd_dir = entry / "fd"
++        fd_dir = f"{PROC}/{pid}/fd/"
+         try:
+-            handles = list(fd_dir.iterdir())
++            handles = os.listdir(fd_dir)
+         except OSError:
+             # Not ours, or gone between listing and opening. Both are normal.
+             continue
+         for handle in handles:
+             try:
+-                target = os.readlink(handle)
++                target = os.readlink(fd_dir + handle)
+             except OSError:
+                 continue
+             if target not in nodes:
+                 continue
+-            name = process_name(entry.name)
++            name = process_name(pid)
+             if not name or name in IGNORED_PROCESSES:
+                 continue
+             # Check if fd is write-only (producer writing to sink, not capturing)
+-            if is_write_only_fd(entry.name, handle.name):
++            if is_write_only_fd(pid, handle):
+                 continue
+             # Check if the device is explicitly suspended by runtime PM
+             if is_node_suspended(target):
+                 continue
+-            key = (int(entry.name), target)
++            key = (int(pid), target)
+             found[key] = {
+                 "kind": "camera",
+                 "app": name,
+-                "pid": int(entry.name),
++                "pid": int(pid),
+                 "detail": nodes[target],
+             }
+     return list(found.values())
+@@ -893,7 +904,7 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+             nodes = video_capture_nodes()
+             if node_watch:
+                 node_watch.watch(nodes)
+-            if watch_camera:
++            if watch_camera and (cameras or not all_closed(nodes)):
+                 camera_forced = True
+                 camera_due = now
+             rescan_at = now + RESCAN_EVERY
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+index b87de85fd6a350d61c4da324f93f08278acd91bb..3c0434da250348e2d5810780e9760f8168b24885 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+@@ -183,6 +183,20 @@ class CameraNodeTests(unittest.TestCase):
+     def test_no_capture_nodes_means_no_proc_walk(self):
+         self.assertEqual(privacy_probe.camera_users({}), [])
+ 
++    def test_closed_means_a_count_of_zero_on_every_driver(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            counts = [Path(tmp) / name / "device/driver/module/refcnt" for name in ("video0", "video2")]
++            for count in counts:
++                count.parent.mkdir(parents=True)
++                count.write_text("0\n")
++            nodes = {"/dev/video0": "Webcam", "/dev/video2": "Capture card"}
++            with mock.patch.object(privacy_probe, "SYS_V4L", Path(tmp)):
++                self.assertTrue(privacy_probe.all_closed(nodes))
++                counts[1].write_text("1\n")
++                self.assertFalse(privacy_probe.all_closed(nodes))
++                counts[1].unlink()
++                self.assertFalse(privacy_probe.all_closed(nodes))
++
+ 
+ class LocationTests(unittest.TestCase):
+     def busctl(self, stdout, returncode=0):
+@@ -516,9 +530,7 @@ class FalseDetectionPreventionTests(unittest.TestCase):
+         with mock.patch("os.readlink", return_value="/dev/video0"):
+             with mock.patch.object(privacy_probe, "process_name", return_value="producer_app"):
+                 with mock.patch.object(privacy_probe, "is_write_only_fd", return_value=True):
+-                    fake_entry = Path("/proc/1234")
+-                    fake_handle = Path("/proc/1234/fd/3")
+-                    with mock.patch.object(Path, "iterdir", side_effect=[[fake_entry], [fake_handle]]):
++                    with mock.patch("os.listdir", side_effect=[["1234"], ["3"]]):
+                         users = privacy_probe.camera_users({"/dev/video0": "Webcam"})
+                         self.assertEqual(users, [])
+ 
