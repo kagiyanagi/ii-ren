@@ -188,3 +188,4 @@ performance/a-bar-popup-is-built-once-and-kept.patch
 performance/a-sidebar-slides-as-one-picture.patch
 performance/a-sidebar-s-first-opening-finds-its-window-drawn.patch
 performance/an-open-dialog-does-not-redraw-the-sidebar-behind-it.patch
+performance/the-wavy-loading-bar-is-drawn-by-a-shader.patch
