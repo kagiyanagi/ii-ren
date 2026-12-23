@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] performance: a bar popup is built once and kept
+
+- a pointer that only crossed the bar built the popup of every widget it touched, each in
+  one go: 28 ms without a frame, 100 the first time
+- the password popup is still built anew: what it showed has to be gone
+- closed, the weather asks for no forecast and a paused stopwatch does not blink
+---
+ .../ii/modules/common/widgets/PopupLoader.qml | 34 +++++++++++++++----
+ .../ii/bar/popups/clock/ClockWidgetPopup.qml  |  2 +-
+ .../ii/bar/popups/weather/WeatherPopup.qml    |  3 +-
+ .../ExpressivePasswordManager.qml             |  1 +
+ .../passwordManager/PasswordManagerWidget.qml |  1 +
+ 5 files changed, 32 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
+index 247c2ce4957937947b0e75f7b98f5876ea95bcac..eeed21e6e219ca0bb5d419bbe84152ce321a3d30 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/PopupLoader.qml
+@@ -1,26 +1,46 @@
+ import QtQuick
++import qs.services
+ 
+ /**
+- * Loader for a lazily built bar popup that keeps itself alive while it is shown.
++ * Loader for a bar popup, built once and kept.
+  *
+- * Bind `active: … || held`. `held` mirrors the popup's own `active`, but is written
+- * imperatively: reading `item?.active` inside the Loader's `active` binding
+- * re-evaluated that binding while the Loader was still creating or destroying the
+- * item, which Qt logged as a binding loop on "active".
++ * Built anew whenever the pointer touched its widget, a popup held every animation on
++ * screen for some frames, even for a pointer that only crossed the bar. It is built
++ * between frames while the shell is at rest; approached before that, in one go.
++ *
++ * Bind `active: … || held`. Written imperatively: a binding on the item's own state is
++ * a loop while the Loader is still creating it.
+  */
+ Loader {
+     id: root
+ 
+     property bool held: false
++    /// False for a popup whose contents have to be gone once it closes.
++    property bool kept: true
+ 
+-    onLoaded: root.held = root.item?.active ?? false
++    onLoaded: {
++        root.held = root.kept || (root.item?.active ?? false);
++        root.asynchronous = false;
++    }
+     onActiveChanged: if (!root.active) root.held = false
+ 
+     Connections {
+-        target: root.item
++        target: root.kept ? null : root.item
+         ignoreUnknownSignals: true
+         function onActiveChanged() {
+             root.held = root.item?.active ?? false;
+         }
+     }
++
++    Timer {
++        interval: 20000
++        repeat: true
++        running: root.kept && !root.held
++        onTriggered: {
++            if (MemoryTrim.surfaceOpen)
++                return;
++            root.asynchronous = true;
++            root.held = true;
++        }
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
+index 6816cbda9c5bfdce150ada147263d6ac8770000b..12eb083440e6d174d2cf5f24c1d7e323c26698c3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
+@@ -406,7 +406,7 @@ StyledPopup {
+                 spacing: 0
+ 
+                 SequentialAnimation {
+-                    running: root.stopwatchPaused
++                    running: root.stopwatchPaused && root.active
+                     loops: Animation.Infinite
+ 
+                     ScriptAction { script: textLayout.visible = true }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
+index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..756e8b75937605ce51f2822f8effe135b59dc87e 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
+@@ -91,7 +91,8 @@ StyledPopup {
+         };
+     }
+ 
+-    Component.onCompleted: fetchForecast()
++    // The popup is kept between openings.
++    onOpenedChanged: if (root.opened) fetchForecast()
+ 
+     contentItem: ColumnLayout {
+         id: contentLayout
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
+index 487a31f40e746a60709634e70d6b6ebcb8cb3ae5..35fe255b0831d83169613edc4485ad1dff300420 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
+@@ -141,6 +141,7 @@ MouseArea {
+     }
+ 
+     PopupLoader {
++        kept: false // a half-typed vault password goes with it
+         active: BarInteraction.enablePopups
+             && (BarInteraction.clickToShow || root.containsMouse || held
+                 || GlobalStates.isBarPopupOpen("passwords", root.screenName))
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
+index be002cb9c93b981f4c4593fed23bcb37e0a36314..fb428bf092f4422d26a07c678af68d8cd6d94f76 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
+@@ -88,6 +88,7 @@ MouseArea {
+     }
+ 
+     PopupLoader {
++        kept: false // a half-typed vault password goes with it
+         active: BarInteraction.enablePopups
+             && (BarInteraction.clickToShow || root.containsMouse || held
+                 || GlobalStates.isBarPopupOpen("passwords", root.screenName))
