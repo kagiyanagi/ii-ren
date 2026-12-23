@@ -11,8 +11,8 @@ Subject: [PATCH] fixes: Settings search answers each keystroke without the
 ---
  .../tests/settings_search_e2e_test.mjs        |   70 +-
  ...tings_visual_search_navigation_contract.py |   29 +-
- .../quickshell/ii/services/SearchRegistry.qml | 1032 +++++------------
- 3 files changed, 341 insertions(+), 790 deletions(-)
+ .../quickshell/ii/services/SearchRegistry.qml | 1029 +++++------------
+ 3 files changed, 340 insertions(+), 788 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs b/dots/.config/quickshell/ii/scripts/tests/settings_search_e2e_test.mjs
 index 4b646da17d2e37b5e686193dbdac7224f1f4a54f..2d6f546566315234e826c4bbf4ec183c9095f6f9 100644
@@ -187,7 +187,7 @@ index e794fbac5a53b0f31d9943f08146b9a0f9a1d703..834fba757ed2e0c2ece63ac078b9b6b3
      def test_backup_overview_policy_text_is_not_a_live_search_control(self):
          sections = ai_settings_index.extract_blocks(TASKS, "ContentSection")
 diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
-index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706408712dd 100755
+index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac24909794 100755
 --- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
 @@ -9,27 +9,30 @@ import Quickshell.Io
@@ -266,7 +266,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
      // What the results page shows. Separate from currentSearch, which also
      // means "flash this heading" and is cleared by whatever it flashed.
      property string query: ""
-@@ -60,621 +72,183 @@ Item {
+@@ -60,621 +72,184 @@ Item {
      }
  
      function startIndexing() {
@@ -381,21 +381,18 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
          if (!root.settingsActive || root.indexing || root.indexed)
              return;
 -        root.startIndexing();
--    }
--
--    function clearIndex() {
 +        root.indexing = true;
++        indexReader.stale = indexReader.running;
 +        const shellRoot = FileUtils.trimFileProtocol(Directories.config) + "/quickshell/ii/";
 +        indexReader.command = ["python3", Directories.scriptPath + "/settings/search_index.py", shellRoot,
 +            JSON.stringify(SettingsPageRegistry.pages), Translation.languageCode,
 +            FileUtils.trimFileProtocol(Directories.shellConfig) + "/presets",
 +            shellRoot + "translations", FileUtils.trimFileProtocol(Directories.shellConfig) + "/translations"];
 +        indexReader.running = true;
-+    }
-+
+     }
+ 
+-    function clearIndex() {
 +    function dropIndex() {
-+        indexReader.stale = indexReader.running;
-+        indexReader.running = false;
 +        indexReader.lines = [];
          root.indexing = false;
          root.indexed = false;
@@ -421,8 +418,8 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
 -        pageFile.cancel();
 -        landmarkCrawler.cancel();
 -        listPresetsSearchProc.running = false;
-     }
- 
+-    }
+-
 -    Connections {
 -        target: Translation
 -        function onLanguageCodeChanged() {
@@ -496,8 +493,8 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
 -                Qt.callLater(() => loadNext());
 -            }
 -        }
--    }
--
+     }
+ 
 -    // Landmarks come from scripts/settings/search_landmarks.py, one run per
 -    // index: crawling the page component trees here held the UI thread for
 -    // seconds.
@@ -614,16 +611,18 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
 -        command: ["bash", "-c", Directories.scriptPath + "/presets.sh list"]
 +        id: indexReader
 +        property var lines: []
-+        property bool stale: false // stopped, with output still to come
++        // A dropped run is left to finish: stopped halfway, a build keeps nothing and the next
++        // opening would start it over. A request made meanwhile runs after it, not on its output.
++        property bool stale: false
          stdout: SplitParser {
 -            onRead: data => {
 -                if (!root.settingsActive || (!root.indexing && !root.indexed))
-+            onRead: line => {
-+                if (indexReader.stale)
-                     return;
+-                    return;
 -                let str = data.trim();
 -                if (!str)
--                    return;
++            onRead: line => {
++                if (indexReader.stale || !root.indexing)
+                     return;
 -                try {
 -                    let obj = JSON.parse(str);
 -                    if (obj && obj.name) {
@@ -1014,7 +1013,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
      }
  
      // Lower case without accents: "Réseau" used to lose its "é" and split in two.
-@@ -722,55 +296,32 @@ Item {
+@@ -722,55 +297,32 @@ Item {
          return words;
      }
  
@@ -1094,7 +1093,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
      }
  
      /*
-@@ -849,20 +400,14 @@ Item {
+@@ -849,20 +401,14 @@ Item {
          const cached = root._wordHits[word];
          if (cached !== undefined)
              return cached;
@@ -1119,7 +1118,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
                  // Plurals only: "pack" is not "package".
                  const score = t === s ? 300 : (s.length >= 4 && t.length <= s.length + 2 && t.startsWith(s) ? 250 : 0);
                  if (score > (hits[t] ?? 0))
-@@ -871,8 +416,8 @@ Item {
+@@ -871,8 +417,8 @@ Item {
          }
          if (!direct && word.length >= 4) {
              const budget = word.length >= 8 ? 2 : 1;
@@ -1130,7 +1129,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
                      continue;
                  if (root.editDistanceWithin(word, t, budget))
                      hits[t] = 120;
-@@ -890,63 +435,83 @@ Item {
+@@ -890,63 +436,83 @@ Item {
          return root.queryWords(query).map(w => ({ word: w, hits: root.wordHits(w) }));
      }
  
@@ -1263,7 +1262,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
      }
  
      // A section ranks by its best control. Summing them let the biggest
-@@ -967,29 +532,28 @@ Item {
+@@ -967,29 +533,28 @@ Item {
       * A query that names a page offers the page itself, a few at most:
       * "network" opens Network even where no control on it says the word.
       */
@@ -1304,7 +1303,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
              const best = Math.max(nameScore * 2 + (whole ? 4000 : 0), Math.round(aliasScore / 2));
              out.push({
                  page: true,
-@@ -1013,9 +577,10 @@ Item {
+@@ -1013,9 +578,10 @@ Item {
              return root._memoResults;
          let queryTokens = prepareQuery(query);
          if (queryTokens.length === 0) return [];
@@ -1316,7 +1315,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
              let sectionScore = 0;
  
              let matchedItems = [];
-@@ -1023,14 +588,10 @@ Item {
+@@ -1023,14 +589,10 @@ Item {
              let itemScores = [];
              let subTitleBest = 0;
  
@@ -1334,7 +1333,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
  
              // Page names and aliases are context for ranking, not identity for
              // every control on that page. Treating them as a direct match made
-@@ -1040,9 +601,8 @@ Item {
+@@ -1040,9 +602,8 @@ Item {
                  sectionScore += sectionTitleScore;
              }
  
@@ -1345,7 +1344,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
                  if (itemScore > 0 || sectionTitleMatched) {
                      matchedItems.push(item);
                      itemScores.push(itemScore);
-@@ -1050,14 +610,14 @@ Item {
+@@ -1050,14 +611,14 @@ Item {
              }
  
              for (let sub of section.subsections) {
@@ -1362,7 +1361,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
                      if (itemScore > 0 || subTitleScore > 0 || sectionTitleMatched) {
                          subMatchedItems.push(item);
                          itemScores.push(itemScore);
-@@ -1096,16 +656,15 @@ Item {
+@@ -1096,16 +657,15 @@ Item {
              }
          }
          
@@ -1383,7 +1382,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
                  r.score += 5000;
          }
          results.sort((a, b) => b.score - a.score);
-@@ -1115,17 +674,12 @@ Item {
+@@ -1115,17 +675,12 @@ Item {
          return results;
      }
      
@@ -1402,7 +1401,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..ba168f38909346cb50c2fe6363766706
          let shown = {};
          // Headings and control labels a clone already shows on that page (or sub-page).
          for (let r of sectionResults) {
-@@ -1139,30 +693,26 @@ Item {
+@@ -1139,30 +694,26 @@ Item {
  
          let groups = {};
          let order = [];
