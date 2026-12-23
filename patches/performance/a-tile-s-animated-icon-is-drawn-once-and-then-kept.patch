@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 13:23:05 +0530
+Subject: [PATCH] performance: a tile's animated icon is drawn once and then
+ kept
+
+- the icons were taken down when a panel closed and drawn again on every opening:
+  about 900 of the 1,555 objects a sidebar opening built
+- out of sight an icon rests in the pose a new one starts in, and nothing plays on
+---
+ .../common/quickToggles/QuickToggleIcon.qml   | 31 +++++++++++++++----
+ 1 file changed, 25 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+index 3d6222278eb356476ff642a426c05635fac1299f..dc3ef53e75bb56bbaec734f0fa9ddf25dfc6aa0c 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
+@@ -57,13 +57,23 @@ Item {
+     implicitWidth: iconSize
+     implicitHeight: iconSize
+ 
+-    // Unload hidden geometry, including warmed sidebars and custom BT artwork.
++    // Drawn when first seen and then kept: a panel that opens has better things to do.
++    property bool drawn: false
+     Loader {
+         id: iconLoader
+         anchors.centerIn: parent
+-        active: root.animated && root.visible
++        active: root.animated && (root.visible || root.drawn)
+         sourceComponent: root.iconComponent
+-        onLoaded: root.resumeActivity()
++        onLoaded: {
++            root.drawn = true;
++            root.resumeActivity();
++        }
++    }
++    onVisibleChanged: {
++        if (root.visible)
++            root.resumeActivity();
++        else
++            root.rest();
+     }
+     Binding {
+         target: iconLoader.item
+@@ -86,11 +96,20 @@ Item {
+         color: root.color
+     }
+ 
++    // Out of sight nothing plays on, and the icon waits in the pose a new one starts in.
++    function rest(): void {
++        const icon = iconLoader.item;
++        if (!icon?.applyRest) return;
++        icon.stopAll();
++        icon.play("");
++        icon.applyRest();
++    }
++
+     // Seed only ongoing activities on creation; opening a panel is not a
+     // connection event. Subsequent transitions use exactly the bar's driver.
+     function resumeActivity(): void {
+         const icon = iconLoader.item;
+-        if (!icon) return;
++        if (!icon || !root.visible) return;
+         const driver = QuickToggleIconDriver;
+         if (root.toggleType === "network" && driver.shownNetworkKind === "wifi" && driver.wifiCue === "searching")
+             icon.play("searching");
+@@ -102,7 +121,7 @@ Item {
+             icon.play("listening");
+     }
+     Connections {
+-        target: root.animated ? QuickToggleIconDriver : null
++        target: root.animated && root.visible ? QuickToggleIconDriver : null
+         function onCue(channel: string, name: string): void {
+             const icon = iconLoader.item;
+             if (icon && icon.cueChannel === channel)
+@@ -112,7 +131,7 @@ Item {
+     // WARP is the one toggle whose state is owned by its existing model, not
+     // a shared service. Do not start another warp-cli process for the icon.
+     onToggledChanged: {
+-        if (root.toggleType === "cloudflareWarp" && iconLoader.item)
++        if (root.toggleType === "cloudflareWarp" && root.visible && iconLoader.item)
+             iconLoader.item.play(root.toggled ? "connected" : "disconnected");
+     }
+ 
