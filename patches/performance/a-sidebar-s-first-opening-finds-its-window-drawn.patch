@@ -1,0 +1,173 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] performance: a sidebar's first opening finds its window drawn
+
+- the first picture of a window loads fonts, glyphs and shaders: 0.2 s before the first
+  slide of a session moved
+- the window is drawn once at rest, its content beyond the edge, without keyboard,
+  pointer or focus grab
+---
+ .../ii/sidebarDashboard/SidebarDashboard.qml  | 24 +++++++++-----
+ .../ii/sidebarPolicies/SidebarPolicies.qml    | 31 ++++++++++++-------
+ 2 files changed, 37 insertions(+), 18 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
+index 7f60a1e6b8c2c3e41a953a74776afc672fdc71f9..3b9c304c187cabc0f17b9b4e9117278e2fd503f0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
+@@ -57,8 +57,17 @@ Scope {
+                 GlobalStates.sidebarRightOpen = false;
+             }
+ 
+-            // Mapped until the slide out has finished, or there is nothing to animate.
+-            visible: GlobalStates.sidebarRightOpen || GlobalStates.dashboardSlideProgress > 0
++            // Until the slide out has finished, or there is nothing to animate.
++            readonly property bool shown: GlobalStates.sidebarRightOpen || GlobalStates.dashboardSlideProgress > 0
++            visible: firstDraw.ahead ? firstDraw.drawing : panelWindow.shown
++            readonly property bool up: panelWindow.visible && !firstDraw.ahead
++
++            FirstDrawAhead {
++                id: firstDraw
++                shown: panelWindow.shown
++                running: firstDraw.wanted && root.keepContentLoaded
++            }
++
+             // Setting exclusiveZone resets exclusionMode to Normal. Use the Wayland
+             // sentinel directly so the bar cannot push this surface off the screen edge.
+             exclusiveZone: BarPlacement.vertical && (BarPlacement.bottom === root.isOnRight) ? -1 : 0
+@@ -72,7 +81,7 @@ Scope {
+                 x: root.isOnRight ? 0 : root.effectiveBarOffset
+                 y: 0
+                 width: panelWindow.width - root.effectiveBarOffset
+-                height: panelWindow.height
++                height: firstDraw.ahead ? 0 : panelWindow.height
+             }
+             WlrLayershell.namespace: root.isOnRight ? "quickshell:sidebarRight" : "quickshell:sidebarLeft"
+             // Hyprland hands pointer focus to any layer surface that maps asking for keyboard
+@@ -84,12 +93,13 @@ Scope {
+             // The downgrade has to happen after the surface is mapped, so it's driven by
+             // Hyprland's own openlayer event; the timer is only a fallback if that never arrives.
+             property bool keyboardExclusive: true
+-            WlrLayershell.keyboardFocus: panelWindow.keyboardExclusive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
++            WlrLayershell.keyboardFocus: firstDraw.ahead ? WlrKeyboardFocus.None
++                : panelWindow.keyboardExclusive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+ 
+             Connections {
+                 target: Hyprland
+                 function onRawEvent(event) {
+-                    if (!panelWindow.keyboardExclusive) return;
++                    if (!panelWindow.keyboardExclusive || firstDraw.ahead) return;
+                     if (event.name !== "openlayer") return;
+                     if (event.data !== panelWindow.WlrLayershell.namespace) return;
+                     panelWindow.keyboardExclusive = false;
+@@ -110,8 +120,8 @@ Scope {
+                 bottom: true
+             }
+ 
+-            onVisibleChanged: {
+-                if (visible) {
++            onUpChanged: {
++                if (up) {
+                     keyboardFocusDowngrade.restart();
+                     GlobalFocusGrab.addDismissable(panelWindow);
+                 } else {
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
+index ad3f7af765c6f078cbcdc81ebfc43c402e280de0..e5fca6614b595c7851f3fd7d2b23f2aa392744e3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
+@@ -239,8 +239,16 @@ Scope { // Scope
+ 
+         sourceComponent: PanelWindow {
+             id: panelWindow
+-            // Mapped until the slide out has finished, or there is nothing to animate.
+-            visible: GlobalStates.sidebarLeftOpen || GlobalStates.policiesSlideProgress > 0
++            // Until the slide out has finished, or there is nothing to animate.
++            readonly property bool shown: GlobalStates.sidebarLeftOpen || GlobalStates.policiesSlideProgress > 0
++            visible: firstDraw.ahead ? firstDraw.drawing : panelWindow.shown
++            readonly property bool up: panelWindow.visible && !firstDraw.ahead
++
++            FirstDrawAhead {
++                id: firstDraw
++                shown: panelWindow.shown
++                running: firstDraw.wanted && root.keepContentLoaded
++            }
+ 
+             readonly property real sidebarWidth: {
+                 return root.sidebarWidth;
+@@ -271,7 +279,8 @@ Scope { // Scope
+             // The downgrade has to happen after the surface is mapped, so it's driven by
+             // Hyprland's own openlayer event; the timer is only a fallback if that never arrives.
+             property bool keyboardExclusive: true
+-            WlrLayershell.keyboardFocus: panelWindow.keyboardExclusive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
++            WlrLayershell.keyboardFocus: firstDraw.ahead ? WlrKeyboardFocus.None
++                : panelWindow.keyboardExclusive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+ 
+             // Window shortcuts are resolved before a focused TextEdit can consume
+             // Ctrl+D when its text selection is active.
+@@ -307,7 +316,7 @@ Scope { // Scope
+             Connections {
+                 target: Hyprland
+                 function onRawEvent(event) {
+-                    if (!panelWindow.keyboardExclusive) return;
++                    if (!panelWindow.keyboardExclusive || firstDraw.ahead) return;
+                     if (event.name !== "openlayer") return;
+                     if (event.data !== panelWindow.WlrLayershell.namespace) return;
+                     panelWindow.keyboardExclusive = false;
+@@ -356,7 +365,7 @@ Scope { // Scope
+                 x: root.isOnLeft ? panelWindow.effectiveBarOffset : 0
+                 y: 0
+                 width: panelWindow.width - panelWindow.effectiveBarOffset
+-                height: panelWindow.height
++                height: firstDraw.ahead ? 0 : panelWindow.height
+                 regions: GlobalStates.policiesPointerHoleActive ? [pointerHoleRegion] : []
+             }
+ 
+@@ -364,7 +373,7 @@ Scope { // Scope
+             // exactly under the cut-out: the surface's own position accounts
+             // for the bar's exclusive zone, which nothing in QML does.
+             function publishSurface(): void {
+-                const live = panelWindow.visible;
++                const live = panelWindow.up;
+                 GlobalStates.policiesSurfaceNamespace = live ? panelWindow.WlrLayershell.namespace : "";
+                 GlobalStates.policiesSurfaceScreen = live ? (panelWindow.screen?.name ?? "") : "";
+             }
+@@ -381,7 +390,7 @@ Scope { // Scope
+             // the phone underneath it at all. The two cannot both be on, so
+             // the grab gives way to the cut-out and dismissCatcher takes over
+             // the job of noticing a click somewhere else.
+-            readonly property bool wantsDismissGrab: panelWindow.visible && !root.pin
++            readonly property bool wantsDismissGrab: panelWindow.up && !root.pin
+                 && !GlobalStates.policiesPointerHoleActive
+ 
+             onWantsDismissGrabChanged: {
+@@ -393,9 +402,9 @@ Scope { // Scope
+                 console.warn("[GrabProbe] after=", GlobalFocusGrab.dismissable.length);
+             }
+ 
+-            onVisibleChanged: {
++            onUpChanged: {
+                 panelWindow.publishSurface();
+-                if (visible) {
++                if (up) {
+                     keyboardFocusDowngrade.restart();
+                     if (!GlobalStates.policiesPointerHoleActive)
+                         GlobalFocusGrab.addDismissable(panelWindow);
+@@ -409,7 +418,7 @@ Scope { // Scope
+             Connections {
+                 target: root
+                 function onPinChanged() {
+-                    if (panelWindow.visible) {
++                    if (panelWindow.up) {
+                         if (root.pin) GlobalFocusGrab.removeDismissable(panelWindow);
+                         else GlobalFocusGrab.addDismissable(panelWindow);
+                     }
+@@ -433,7 +442,7 @@ Scope { // Scope
+                 target: GlobalStates
+                 function onPoliciesHoldOpenChanged() {
+                     if (GlobalStates.policiesHoldOpen > 0) return;
+-                    if (!panelWindow.visible || root.pin) return;
++                    if (!panelWindow.up || root.pin) return;
+                     GlobalFocusGrab.addDismissable(panelWindow);
+                 }
+             }

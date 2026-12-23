@@ -186,3 +186,4 @@ performance/the-first-search-of-a-session-finds-everything-made.patch
 performance/the-next-settings-window-is-built-ahead.patch
 performance/a-bar-popup-is-built-once-and-kept.patch
 performance/a-sidebar-slides-as-one-picture.patch
+performance/a-sidebar-s-first-opening-finds-its-window-drawn.patch
