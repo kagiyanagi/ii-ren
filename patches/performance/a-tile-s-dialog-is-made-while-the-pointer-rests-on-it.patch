@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 20:12:52 +0530
+Subject: [PATCH] performance: a tile's dialog is made while the pointer rests
+ on it
+
+- opening one built its whole tree in the frame of the press, 40 to 140 ms
+- after 60 ms on the tile it is made a little per frame, and shown only on the press
+- only dialogs that start nothing as they are made; the others open as before
+- one that nobody opens is let go after 5 s, a used one is never shown again
+---
+ .../bluetoothDevices/BluetoothDialog.qml      |  3 +-
+ .../nightLight/NightLightDialog.qml           |  4 ++-
+ .../volumeMixer/VolumeDialogContent.qml       |  2 +-
+ .../wifiNetworks/WifiDialog.qml               | 10 ++++--
+ .../quickToggles/AbstractQuickPanel.qml       |  2 ++
+ .../androidStyle/AndroidQuickToggleButton.qml |  4 +++
+ .../common/widgets/DialogHostLoader.qml       | 13 ++++++--
+ .../SidebarDashboardContent.qml               | 32 +++++++++++++++++++
+ 8 files changed, 62 insertions(+), 8 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+index 0bbb9b9afc84b9736516764f0cd26a43354a7b74..0e6b71bea9613dc815f28913da5c078a1649136a 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/bluetoothDevices/BluetoothDialog.qml
+@@ -200,7 +200,8 @@ WindowDialog {
+             root.cleanupAfterClose();
+     }
+ 
+-    Component.onDestruction: root.cleanupAfterClose()
++    // Made ahead and never shown, it has no search to stop: the one running is someone else's.
++    Component.onDestruction: if (root.show) root.cleanupAfterClose()
+ 
+     // Header (margins, fonts, and spacing matching WifiDialog/VolumeDialog)
+     RowLayout {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
+index 6ed7fdfc9e1192b736d9922f7f58871905a65d83..902ea3e2a664855a146408ed0018a9955985a79a 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/nightLight/NightLightDialog.qml
+@@ -155,7 +155,9 @@ WindowDialog {
+             buttonIcon: "filter"
+             text: Translation.tr("Content adjustment")
+             checked: HyprlandAntiFlashbangShader.enabled
+-            onCheckedChanged: {
++            // The press, not the change: following the state is no request, and disable()
++            // clears any other filter too.
++            onClicked: {
+                 if (checked) HyprlandAntiFlashbangShader.enable()
+                 else HyprlandAntiFlashbangShader.disable()
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 48ba3930ec5ca7768698dd1eaaa7e75089ce33b2..87903b4663ddbeb250c32592438142d9e954a733 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -92,7 +92,7 @@ StyledFlickable {
+ 
+     Process {
+         id: unavailableDevicesProc
+-        running: true
++        running: root.visible
+         command: ["sh", "-c", "pactl list sinks sources | awk '/Name:/ {name=$2} /not available/ {print name}'"]
+         stdout: SplitParser {
+             onRead: data => {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+index 8b4a2df26bb011fd665a86eb14dbbb1586753ba6..8049adb69cad8b7abe125d78cc9ae1d650b1a059 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
+@@ -38,8 +38,14 @@ WindowDialog {
+             NetworkSpeed.stop();
+     }
+ 
+-    // A dialog torn down while open would otherwise hold the scan for good.
+-    Component.onDestruction: Network.setWifiScanHolder("wifiDialog", false)
++    // A dialog torn down while open would otherwise hold the scan for good. One made ahead and
++    // never shown holds none: the scan may be another host's dialog's.
++    Component.onDestruction: {
++        if (!root.show)
++            return;
++        Network.setWifiScanHolder("wifiDialog", false);
++        NetworkSpeed.stop();
++    }
+ 
+     // ── Header ────────────────────────────────────────────
+     RowLayout {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+index 3164c497e30393f436755a38aad1fe848f381f44..e5c1cc00051c5731cee46dc6737a58015d1cfd43 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
+@@ -32,4 +32,6 @@ Rectangle {
+     /** The tray pill tile asks for the tray surface: a dialog on the sidebar hosts,
+      *  a page on the island. Emitted by the tile through `panel`. */
+     signal openTrayDialog
++    /** The pointer came to a tile that opens a dialog on a click, or left it. */
++    signal tilePointed(string type, bool pointed)
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
+index ce4cb85e80475b80318da001732f64068d72fee0..d57a0f8d2911f80b989693884211b8dd00f62960 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
+@@ -106,6 +106,10 @@ Item {
+     property bool hovered: (visualButton.hovered || visualButton.mouseArea.containsMouse)
+                            || (root.editMode && editableItem.containsMouse)
+ 
++    readonly property bool dialogPointed: root.hovered && root.hasMenu && !root.editMode
++        && (root.expandedSize || root.isTall || root.expressive)
++    onDialogPointedChanged: root.panel?.tilePointed?.(root.buttonData.type, root.dialogPointed)
++
+     // Signals
+     signal openMenu
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
+index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f20582a14 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
+@@ -20,6 +20,9 @@ Loader {
+     // dialog's own width alone, which is what the ii sidebar wants.
+     property real dialogWidth: -1
+     property bool closing: false
++    /// The owner expects it to be asked for: it is made a little per frame, and only shown then.
++    readonly property bool ahead: root.owner?.dialogAhead === root.shownPropertyString
++    property bool wasShown: false
+     property alias dialog: root.sourceComponent
+ 
+     readonly property bool shown: root.owner ? Boolean(root.owner[root.shownPropertyString]) : false
+@@ -27,11 +30,13 @@ Loader {
+     signal dialogClosed()
+ 
+     anchors.fill: parent
+-    active: shown || closing
++    asynchronous: ahead && !shown // above active: bindings follow in this order, and it starts the load
++    active: shown || closing || (ahead && !wasShown) // a used one is never shown again
+ 
+     function activateDialog() {
+         if (!root.item)
+             return;
++        root.wasShown = true;
+         root.item.show = true;
+         root.item.forceActiveFocus();
+     }
+@@ -58,12 +63,14 @@ Loader {
+         if (active) {
+             if (root.shown)
+                 root.activateDialog();
+-        } else {
++        } else if (root.wasShown) {
+             root.restoreFocus();
++            Qt.callLater(() => root.wasShown = false);
+         }
+     }
+ 
+-    onLoaded: root.activateDialog()
++    onShownChanged: if (root.shown) root.activateDialog()
++    onLoaded: if (root.shown) root.activateDialog()
+ 
+     Binding {
+         target: root.item
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index 34bad60c53480124c95e881bf3eea32a0c4fd72f..926f887393f7b063dd3107b47b4180dda5166b6c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -194,6 +194,30 @@ Item {
+     onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
+     onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
+     readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showComfortViewDialog || showCustomToggleDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
++
++    // The dialog behind the tile under the pointer is made ahead of the press. Only those that
++    // start nothing as they are made; one that nobody opens is let go a little later.
++    readonly property var quietDialogs: ({
++        network: "showWifiDialog",
++        bluetooth: "showBluetoothDialog",
++        audio: "showAudioOutputDialog",
++        mic: "showAudioInputDialog",
++        nightLight: "showNightLightDialog",
++        antiFlashbang: "showNightLightDialog",
++        darkMode: "showDarkModeDialog",
++        comfortView: "showComfortViewDialog",
++        kdeConnect: "showKdeConnectDialog",
++        idleInhibitor: "showIdleInhibitorDialog"
++    })
++    property string dialogAhead: ""
++    Timer {
++        id: aim
++        property string dialog: ""
++        interval: aim.dialog !== "" ? 60 : 5000 // a pointer on its way elsewhere is gone by then
++        onDialogChanged: aim.restart()
++        onTriggered: root.dialogAhead = aim.dialog
++    }
++
+     property bool editMode: false
+     property bool isLoadedOnLeft: false
+     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
+@@ -331,6 +355,7 @@ Item {
+                 root.showModesDialog = false;
+                 root.showEasyEffectsDialog = false;
+                 root.showTrayDialog = false;
++                aim.dialog = "";
+                 pomodoroTimePicker.close();
+                 // In connect mode the SidebarDashboardContent lives inside the always-present
+                 // topPanel, so the Loader is never torn down automatically when the sidebar
+@@ -1444,6 +1469,13 @@ Item {
+ 
+         Connections {
+             target: quickPanelImplLoader.item
++            function onTilePointed(type, pointed) {
++                const dialog = root.quietDialogs[type] ?? "";
++                if (pointed)
++                    aim.dialog = dialog;
++                else if (aim.dialog === dialog)
++                    aim.dialog = "";
++            }
+             function onOpenAudioOutputDialog() {
+                 root.showAudioOutputDialog = true;
+             }
