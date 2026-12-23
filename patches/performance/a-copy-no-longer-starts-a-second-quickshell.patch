@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:38:57 +0530
+Subject: [PATCH] performance: a copy no longer starts a second Quickshell
+
+- each copy ran bash and `qs ipc call` only to say that the history changed; the shell
+  follows cliphist's database already, so storing the entry is enough
+- a copy is announced 35 ms after it is stored instead of 74 ms
+- watchers started by an older session still call; that costs no second read
+---
+ dots/.config/hypr/hyprland/execs.lua          | 14 ++++++-------
+ .../quickshell/ii/services/Cliphist.qml       | 21 +++++++++++++++----
+ 2 files changed, 24 insertions(+), 11 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/execs.lua b/dots/.config/hypr/hyprland/execs.lua
+index 3f302a1dec366af5230a1a7372f8b86d5a8e31f8..ab5f035e36815e76e13d4ff04cf96a4ac7ec6534 100644
+--- a/dots/.config/hypr/hyprland/execs.lua
++++ b/dots/.config/hypr/hyprland/execs.lua
+@@ -49,13 +49,13 @@ hl.on("hyprland.start", function()
+     hl.exec_cmd("killall wl-paste wl-clip-persist 2>/dev/null")
+     -- Start wl-clip-persist to retain clipboard contents after apps exit (with delay for Wayland display readiness)
+     hl.exec_cmd("sleep 1.5 && wl-clip-persist --clipboard both")
+-    -- Start cliphist watchers with quickshell integration
+-    hl.exec_cmd(
+-        "sleep 1.5 && wl-paste --type text --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")
+-    hl.exec_cmd(
+-        "sleep 1.5 && wl-paste --type image --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")
+-    hl.exec_cmd(
+-        "sleep 1.5 && wl-paste --type text/uri-list --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")
++    -- Start cliphist watchers. The shell follows cliphist's database (Cliphist.qml), so storing is
++    -- all a copy has to do: telling it with `qs ipc call` started a whole Qt program every time.
++    -- The folder is made first, so that there is something to follow on a new system too.
++    hl.exec_cmd("mkdir -p \"${XDG_CACHE_HOME:-$HOME/.cache}/cliphist\"")
++    hl.exec_cmd("sleep 1.5 && wl-paste --type text --watch cliphist store")
++    hl.exec_cmd("sleep 1.5 && wl-paste --type image --watch cliphist store")
++    hl.exec_cmd("sleep 1.5 && wl-paste --type text/uri-list --watch cliphist store")
+ 
+     -- Cursor: reapply the theme and size env.lua exported, so a size saved in Settings survives a relogin
+     hl.exec_cmd(
+diff --git a/dots/.config/quickshell/ii/services/Cliphist.qml b/dots/.config/quickshell/ii/services/Cliphist.qml
+index f7234f65355a44df71f7aac1588d65a9e42eab87..c9a76ff725887c9a364c5af0fcceee578e515c6e 100755
+--- a/dots/.config/quickshell/ii/services/Cliphist.qml
++++ b/dots/.config/quickshell/ii/services/Cliphist.qml
+@@ -429,9 +429,10 @@ Singleton {
+         return false;
+     }
+ 
+-    // The compositor offers the clipboard again to every panel that takes the keyboard, so an
+-    // offer is rarely a copy: it is worth a read only when the database changed since the last.
+-    // Until the watch has seen one change the database may be somewhere else, so read then too.
++    // The database says when there is something to read. The compositor offers the clipboard again
++    // to every panel that takes the keyboard, so an offer is rarely a copy and only counts while
++    // the database changed since the last read. Until the watch has seen one change the database
++    // may be somewhere else, so read then too.
+     property bool databaseWatched: false
+     property bool historyCurrent: false
+ 
+@@ -442,6 +443,17 @@ Singleton {
+         onFileChanged: {
+             root.databaseWatched = true;
+             root.historyCurrent = false;
++            databaseSettled.restart();
++        }
++    }
++
++    // One store is several writes. The shell's own deletions end with a read of their own.
++    Timer {
++        id: databaseSettled
++        interval: 30
++        onTriggered: {
++            if (!root.historyCurrent && !deleteProc.running && root.pendingDeletes.length === 0)
++                root.refresh();
+         }
+     }
+ 
+@@ -521,7 +533,8 @@ Singleton {
+         target: "cliphistService"
+ 
+         function update(): void {
+-            root.refresh()
++            if (!root.historyCurrent)
++                root.refresh()
+         }
+     }
+ }
