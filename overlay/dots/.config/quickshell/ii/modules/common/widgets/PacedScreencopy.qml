@@ -35,6 +35,7 @@ ScreencopyView {
     }
     onFollowingChanged: root.recount()
     onCaptureSourceChanged: root.recount()
+    onSourceSizeChanged: PreviewClock.resized()
     Component.onCompleted: root.recount()
     Component.onDestruction: {
         if (root.counted)

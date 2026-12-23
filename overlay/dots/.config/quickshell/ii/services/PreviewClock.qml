@@ -38,11 +38,25 @@ Singleton {
         onTriggered: root.beat(false)
     }
 
+    /**
+     * A preview got its first picture, or one of a new size. A window resized out of sight
+     * draws that size only when captured, and takes a few captures to get there.
+     */
+    function resized(): void {
+        root.quickBeats = 4;
+    }
+
+    property int quickBeats: 0
+
     // Every second for the odd hidden window; at film rate while one may be showing a video.
     Timer {
         running: root.followers > 0
         repeat: true
-        interval: root.mediaPlaying ? 40 : 1000
-        onTriggered: root.beat(true)
+        interval: root.mediaPlaying ? 40 : root.quickBeats > 0 ? 100 : 1000
+        onTriggered: {
+            if (root.quickBeats > 0)
+                root.quickBeats--;
+            root.beat(true);
+        }
     }
 }

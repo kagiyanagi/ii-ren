@@ -5,7 +5,7 @@ Subject: [PATCH] performance: live window previews rest while nothing moves
 
 - A live ScreencopyView asks again from every paint, and that paint answers it: 60 fps for still windows
 - PacedScreencopy asks once its own window has stopped drawing, so Hyprland answers a real change
-- Hidden windows refresh every second, at film rate while media plays
+- Hidden windows refresh every second, a few times at once after a new size, at film rate while media plays
 - Overview, search, dock, Alt+Tab, island and the Settings preview use it
 ---
  .../panels/windowSwitcher/SwitcherCard.qml     |  4 ++--
