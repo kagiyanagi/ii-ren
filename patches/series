@@ -185,3 +185,4 @@ performance/the-launcher-s-litter-is-collected-at-rest.patch
 performance/the-first-search-of-a-session-finds-everything-made.patch
 performance/the-next-settings-window-is-built-ahead.patch
 performance/a-bar-popup-is-built-once-and-kept.patch
+performance/a-sidebar-slides-as-one-picture.patch

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] performance: a sidebar slides as one picture
+
+- each frame of the slide drew every tile, text and notification again
+- while it moves the panel is one picture, as it already was in Connect mode
+---
+ .../ii/modules/ii/sidebarDashboard/SidebarDashboard.qml        | 1 +
+ .../ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml | 3 +++
+ .../ii/modules/ii/sidebarPolicies/SidebarPolicies.qml          | 2 ++
+ 3 files changed, 6 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
+index bbc2da1c380b8b9da1d668e6bfa75c8d583c96ff..7f60a1e6b8c2c3e41a953a74776afc672fdc71f9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
+@@ -143,6 +143,7 @@ Scope {
+                 asynchronous: false
+                 sourceComponent: SidebarDashboardContent {
+                     keepWarm: root.keepContentLoaded
++                    sliding: GlobalStates.dashboardSlideProgress > 0 && GlobalStates.dashboardSlideProgress < 1
+                 }
+                 
+                 readonly property real surfaceHeight: parent.height > 0 ? parent.height : (panelWindow.screen?.height ?? Screen.height)
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index 779bc0c2cecb7ab544c864202bd4da94bcef6c50..ce8744ae1cbc995bad697fb66fa12d7316d603f7 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -50,6 +50,8 @@ Item {
+     // When the outer dashboard tree is retained, preheat its async children
+     // while hidden so the next open does not compete with the width animation.
+     property bool keepWarm: false
++    // The panel moves as one piece: drawn once, then carried across as a picture.
++    property bool sliding: false
+     property bool showAudioOutputDialog: false
+     property bool showAudioInputDialog: false
+     property bool showBluetoothDialog: false
+@@ -402,6 +404,7 @@ Item {
+ 
+         anchors.fill: parent
+         clip: true
++        layer.enabled: root.sliding
+         implicitHeight: Math.max(0, parent.height - Appearance.sizes.hyprlandGapsOut * 2)
+         implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
+         color: (GlobalStates.connectModeActive && !GlobalStates.connectSidebarsSeparate) ? "transparent" : (Config.options.bar.expressiveColors ? activeTheme.barBackground : Appearance.colors.colLayer0)
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
+index 8f017b7f1b8b03183cb030b5f13c3e655dd9d979..ad3f7af765c6f078cbcdc81ebfc43c402e280de0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
+@@ -452,6 +452,8 @@ Scope { // Scope
+             Rectangle {
+                 id: sidebarLeftBackground
+                 transform: Translate { x: panelWindow.slideOffset }
++                // It moves as one piece: drawn once, then carried across as a picture.
++                layer.enabled: GlobalStates.policiesSlideProgress > 0 && GlobalStates.policiesSlideProgress < 1
+                 focus: GlobalStates.sidebarLeftOpen
+                 color: Config.options.bar.expressiveColors ? activeTheme.barBackground : Appearance.colors.colLayer0
+                 radius: (root.pin && GlobalStates.connectModeActive) ? 0 : Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
