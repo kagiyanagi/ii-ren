@@ -1,0 +1,321 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 20:30:21 +0530
+Subject: [PATCH] performance: the workspace grid is kept between openings
+
+- every opening of the launcher built all cells and window cards before its first frame
+- the grid now waits out of sight and holds still: no window event reaches it there
+- on the way back it catches up in one step, without animating there
+- one with a pressed card is made anew at rest, as a drag leaves things behind
+---
+ .../ii/modules/ii/overview/Overview.qml       | 23 +++++--
+ .../ii/modules/ii/overview/OverviewWidget.qml | 66 ++++++++++++++-----
+ .../ii/modules/ii/overview/OverviewWindow.qml | 27 ++++++--
+ 3 files changed, 89 insertions(+), 27 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+index f0968d393b7997b7ce9d5d59ba5eab0d0be05436..d4c7d93347a8b97e9f5d44ccf2b8f98b67c3df47 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
+@@ -811,21 +811,33 @@ Scope {
+                                 anchors.bottom: root.isBottomBar ? searchWidgetWrapper.top : undefined
+                                 anchors.top: root.isBottomBar ? undefined : searchWidgetWrapper.bottom
+                                 anchors.horizontalCenter: parent.horizontalCenter
+-                                // A panel owning the search destroys the grid rather
++                                // A panel owning the search takes the grid away rather
+                                 // than merely fading it: AI mode was already handled
+                                 // this way, and leaving every other hosted panel to
+                                 // opacity alone is what let the workspaces stay on
+                                 // screen behind them.
+                                 // Real Gnome has no grid: the plane and its neighbours are the workspaces.
+-                                active: root.visible && !root.realGnome && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !Config.options.search.suggestions.enable && (Config?.options.overview.enable ?? true) && !root.searchPanelOwned
++                                readonly property bool possible: !root.realGnome && !Config.options.search.suggestions.enable && (Config?.options.overview.enable ?? true)
++                                readonly property bool wanted: overviewLoader.possible && root.visible && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !root.searchPanelOwned
++                                // Building the grid held up every opening, so it waits for the next one
++                                // out of sight, holding still. One with a pressed card is made anew.
++                                property bool kept: false
++                                asynchronous: !overviewLoader.wanted // above active, which starts the load
++                                active: overviewLoader.wanted || (overviewLoader.possible && overviewLoader.kept)
++                                onLoaded: overviewLoader.kept = true
++                                onWantedChanged: if (!overviewLoader.wanted && overviewLoader.item?.used) overviewLoader.kept = false
++                                Timer {
++                                    interval: 3000
++                                    repeat: true
++                                    running: overviewLoader.possible && !overviewLoader.active
++                                    onTriggered: overviewLoader.kept = !MemoryTrim.surfaceOpen
++                                }
+                                 // Driven by the reveal progress alone. Gating this on
+                                 // `overviewShouldShow` too meant a panel that opened
+                                 // without ever changing the query could leave the grid
+                                 // on screen behind it.
+                                 opacity: searchWidgetWrapper.slideOpacity * root.overviewFadeProgress
+-                                visible: opacity > 0.001
+-
+-
++                                visible: overviewLoader.wanted && opacity > 0.001
+ 
+                                 transform: [
+                                     Translate {
+@@ -841,6 +853,7 @@ Scope {
+ 
+                                 sourceComponent: OverviewWidget {
+                                     panelWindow: root
++                                    resting: !overviewLoader.wanted
+                                     visible: root.overviewFadeProgress > 0.001
+                                     monitorIndex: root.monitorIndex
+                                 }
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
+index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552aaf51f4b2 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
+@@ -15,10 +15,10 @@ Item {
+     id: root
+     // Every motion in the overview and its panels answers to one switch:
+     // Settings -> Overview -> Animation style -> None.
+-    readonly property bool animationsDisabled: Config.options.overview.animationStyle === "none"
++    readonly property bool animationsDisabled: Config.options.overview.animationStyle === "none" || !root.settled
+     property bool hyprscrollingEnabled: false //FIXME
+     readonly property bool enableManualScale: Config.options.overview.enableManualScale ?? false
+-    readonly property bool enableCascade: !root.animationsDisabled && !root.suppressEntrance
++    readonly property bool enableCascade: Config.options.overview.animationStyle !== "none" && !root.suppressEntrance
+         && (Config.options.overview.enableCascadeAnimation ?? true)
+     readonly property real autoScaleFactor: Config.options.overview.autoScaleFactor ?? 1.0
+ 
+@@ -44,6 +44,29 @@ Item {
+      * measures itself with no elevation margin around it.
+      */
+     property bool hosted: false
++
++    /**
++     * A host that keeps the grid between openings sets this while it is out of sight. It then
++     * holds what it last showed, so nothing that happens on the desktop costs it anything, and
++     * catches up in one step, without animating there, when it is wanted again.
++     */
++    property bool resting: false
++    /** A card was pressed or dragged over: what that leaves behind should go with this grid. */
++    property bool used: false
++
++    property bool settled: !root.resting
++    onRestingChanged: {
++        root.settled = false;
++        if (!root.resting)
++            Qt.callLater(() => root.settled = !root.resting);
++    }
++    readonly property var held: ({})
++    function hold(key, read) {
++        if (!root.resting || !(key in root.held))
++            root.held[key] = read();
++        return root.held[key];
++    }
++
+     // One clock drives both the workspace cells and their window previews.
+     // The previous implementation created a timer, animation and two signal
+     // connections for every delegate, which made opening the overview compete
+@@ -127,7 +150,8 @@ Item {
+     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
+     readonly property var toplevels: ToplevelManager.toplevels
+     // Clamp to avoid lock-screen temp workspace (2147483647 - N) leaking into UI
+-    readonly property int effectiveActiveWorkspaceId: Math.max(1, Math.min(100, monitor?.activeWorkspace?.id ?? 1))
++    readonly property var activeWorkspaceId: root.hold("activeWorkspaceId", () => root.monitor?.activeWorkspace?.id)
++    readonly property int effectiveActiveWorkspaceId: Math.max(1, Math.min(100, root.activeWorkspaceId ?? 1))
+     readonly property int workspacesShown: root.gridRows * root.gridColumns
+     //TODO: I may have to use effectibeActiveWorkspace ID like this:
+     // readonly property int effectiveActiveWorkspaceId: Math.max(1, Math.min(100, monitor?.activeWorkspace?.id ?? 1))
+@@ -135,7 +159,7 @@ Item {
+ 
+     readonly property int hyprlandMonitorIndex: {
+         if (!monitor || !monitor.name) return 0;
+-        let idx = HyprlandData.monitors.findIndex(mon => mon.name === monitor.name);
++        let idx = root.monitors.findIndex(mon => mon.name === monitor.name);
+         return idx !== -1 ? idx : 0;
+     }
+ 
+@@ -145,7 +169,7 @@ Item {
+     property int workspaceOffset: useWorkspaceMap ? (workspaceMap.length > hyprlandMonitorIndex ? workspaceMap[hyprlandMonitorIndex] : hyprlandMonitorIndex * (Config.options.bar.workspaces.shown || 10)) : 0
+ 
+     readonly property int workspaceGroup: {
+-        let activeId = monitor.activeWorkspace?.id;
++        let activeId = root.activeWorkspaceId;
+         if (!activeId) return 0;
+         if (activeId <= workspaceOffset) return 0;
+         if (useWorkspaceMap && workspaceMap.length > hyprlandMonitorIndex + 1) {
+@@ -156,17 +180,18 @@ Item {
+         return Math.max(0, group);
+     }
+     readonly property bool isWorkspaceActiveInRange: {
+-        let activeId = monitor.activeWorkspace?.id;
++        let activeId = root.activeWorkspaceId;
+         if (!activeId) return false;
+         let startWs = workspaceOffset + workspaceGroup * workspacesShown + 1;
+         let endWs = workspaceOffset + (workspaceGroup + 1) * workspacesShown;
+         return activeId >= startWs && activeId <= endWs;
+     }
+     property bool monitorIsFocused: (Hyprland.focusedMonitor?.name == monitor.name)
+-    property var windows: HyprlandData.windowList
+-    property var windowByAddress: HyprlandData.windowByAddress
+-    property var windowAddresses: HyprlandData.addresses
+-    property var monitorData: HyprlandData.monitors.find(m => m.id === root.monitor?.id)
++    property var windows: root.hold("windows", () => HyprlandData.windowList)
++    property var windowByAddress: root.hold("windowByAddress", () => HyprlandData.windowByAddress)
++    property var windowAddresses: root.hold("windowAddresses", () => HyprlandData.addresses)
++    readonly property var monitors: root.hold("monitors", () => HyprlandData.monitors)
++    property var monitorData: root.monitors.find(m => m.id === root.monitor?.id)
+ 
+     property real workspaceImplicitWidth: minWorkspaceWidth
+     property real workspaceImplicitHeight: (monitorData?.transform % 2 === 1) 
+@@ -214,7 +239,7 @@ Item {
+ 
+     // ── The current workspace: one cell that rounds out of the group ─────
+     readonly property int activeWorkspaceCellId: {
+-        const actId = monitor.activeWorkspace?.id;
++        const actId = root.activeWorkspaceId;
+         return (!actId || !root.isWorkspaceActiveInRange) ? root.workspaceOffset + 1 : actId;
+     }
+     readonly property bool activeWorkspaceOccupied: root.windows.some(w => w.workspace?.id === root.activeWorkspaceCellId)
+@@ -256,7 +281,7 @@ Item {
+     property Component windowComponent: OverviewWindow {}
+     property list<OverviewWindow> windowWidgets: []
+ 
+-    property var activeWindow: windows.find(w => w.focusHistoryID === 0 && w.workspace?.id === monitor.activeWorkspace?.id && w.monitor === monitor.id)
++    property var activeWindow: windows.find(w => w.focusHistoryID === 0 && w.workspace?.id === root.activeWorkspaceId && w.monitor === monitor.id)
+ 
+     property var activeWindowData
+ 
+@@ -490,6 +515,7 @@ Item {
+                             DropArea { // Workspace drop
+                                 anchors.fill: parent
+                                 onEntered: drag => {
++                                    root.used = true;
+                                     root.dragDropType = 0;
+                                     root.draggingTargetWorkspace = workspace.workspaceValue;
+                                     if (root.draggingFromWorkspace == root.draggingTargetWorkspace)
+@@ -519,7 +545,11 @@ Item {
+                 id: windowRepeater
+                 model: ScriptModel {
+                     values: {
+-                        return ToplevelManager.toplevels.values.filter(toplevel => {
++                        const open = ToplevelManager.toplevels.values;
++                        // Out of sight windows only leave: a closed one must not be read again.
++                        if (root.resting && root.held.toplevels)
++                            return root.held.toplevels = root.held.toplevels.filter(toplevel => open.includes(toplevel));
++                        return root.held.toplevels = open.filter(toplevel => {
+                             const address = `0x${toplevel.HyprlandToplevel?.address}`;
+                             const win = windowByAddress[address];
+                             if (!win)
+@@ -536,16 +566,18 @@ Item {
+                     required property int index
+                     required property var modelData
+                     property int monitorId: windowData?.monitor
+-                    property var windowMonitorData: HyprlandData.monitors.find(m => m.id == monitorId)
++                    property var windowMonitorData: root.monitors.find(m => m.id == monitorId)
+                     property var address: `0x${modelData.HyprlandToplevel.address}`
+                     toplevel: modelData
+                     monitorData: windowMonitorData
+                     scale: root.scale
+-                    widgetMonitor: HyprlandData.monitors.find(m => m.id == root.monitor.id)
++                    widgetMonitor: root.monitors.find(m => m.id == root.monitor.id)
+                     windowData: windowByAddress[address]
+                     hyprscrollingEnabled: root.hyprscrollingEnabled
++                    settled: root.settled
+                     onMenuOpenChanged: {
+                         if (window.menuOpen) {
++                            root.used = true;
+                             if (root.menuOwner && root.menuOwner !== window)
+                                 root.menuOwner.menuOpen = false;
+                             root.menuOwner = window;
+@@ -685,7 +717,7 @@ Item {
+                     bottomRightRadius: Math.max(root.cellRadius(workspaceRowIndex, workspaceColIndex, false, false) - distanceFromBottomRightCorner, minRadius)
+ 
+                     focusedWindow: window.isActiveWindow
+-                    onActiveWorkspace: window.wsId === root.monitor?.activeWorkspace?.id
++                    onActiveWorkspace: window.wsId === root.activeWorkspaceId
+                     interactionsSuppressed: root.windowDragging
+                     gridWidth: windowSpace.implicitWidth
+                     gridHeight: windowSpace.implicitHeight
+@@ -725,6 +757,7 @@ Item {
+                     DropArea { // Window drop
+                         anchors.fill: parent
+                         onEntered: drag => {
++                            root.used = true;
+                             parent.hovering = true;
+                             root.dragDropType = 1; // window
+                             root.draggingTargetWindowAdress = windowData?.address;
+@@ -781,6 +814,7 @@ Item {
+                                 mouse.accepted = false;
+                                 return;
+                             }
++                            root.used = true;
+                             root.draggingFromWorkspace = windowData?.workspace.id;
+                             root.draggingFromWindowAddress = windowData?.address;
+                             root.draggingWindowsFloating = windowData?.floating;
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+index 885e99fb2f70442710a2b2b8af8db376a97391ab..4c8aef00dcf6a8f203db8fc5422cef2a11976e55 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
+@@ -152,7 +152,9 @@ Item { // Window
+     // We have to disable animations in the first frame or else some strange animations shows up
+     property bool initialized: false
+     Component.onCompleted: Qt.callLater(() => root.initialized = true)
+-    readonly property bool animate: root.initialized && !root.animationsDisabled
++    readonly property bool animate: root.initialized && root.settled && !root.animationsDisabled
++    /** Off while the grid catches up with what happened out of sight. */
++    property bool settled: true
+ 
+     // Re-capture the frozen ScreencopyView whenever HyprlandData refetches
+     // client list and assigns a fresh windowData object (different reference
+@@ -176,10 +178,12 @@ Item { // Window
+     // Keep the last frame while search hides the grid, then refresh frozen
+     // previews on return. A hidden tile must not keep exporting live windows.
+     onVisibleChanged: {
+-        if (root.visible)
++        if (root.visible) {
++            windowPreview.refresh(); // a grid kept from the last opening has that one's picture
+             requestRecapture();
+-        else
++        } else {
+             recaptureDebounce.stop();
++        }
+     }
+ 
+     Timer {
+@@ -192,6 +196,16 @@ Item { // Window
+         }
+     }
+ 
++    // One picture refused by the compositor ends a view for good, and this tile is kept.
++    Timer {
++        interval: 500
++        running: root.visible && windowPreview.captureSource !== null && !windowPreview.hasContent
++        onTriggered: {
++            windowPreview.refused = true;
++            windowPreview.refused = false;
++        }
++    }
++
+     Behavior on x {
+         enabled: root.animate
+         animation: OverviewStyle.motionEnter.numberAnimation.createObject(this)
+@@ -341,7 +355,8 @@ Item { // Window
+         PacedScreencopy {
+             id: windowPreview
+             anchors.fill: parent
+-            captureSource: (root.toplevel && Config.options.overview.showWindowPreviews) ? root.toplevel : null
++            property bool refused: false
++            captureSource: (root.toplevel && Config.options.overview.showWindowPreviews && !refused) ? root.toplevel : null
+             // Respect the configured capture mode. The transition layer uses the
+             // same setting, so a live overview never silently becomes frozen just
+             // because the background animation is active.
+@@ -390,11 +405,11 @@ Item { // Window
+                     cache: false
+                     sourceSize: Qt.size(parent.iconSize + TaskbarApps.iconThemeRevision, parent.iconSize + TaskbarApps.iconThemeRevision)
+                     Behavior on width {
+-                        enabled: !root.animationsDisabled
++                        enabled: root.animate
+                         animation: OverviewStyle.motionEnter.numberAnimation.createObject(this)
+                     }
+                     Behavior on height {
+-                        enabled: !root.animationsDisabled
++                        enabled: root.animate
+                         animation: OverviewStyle.motionEnter.numberAnimation.createObject(this)
+                     }
+                 }

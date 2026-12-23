@@ -201,3 +201,4 @@ performance/the-dock-s-media-card-is-built-once.patch
 performance/wi-fi-details-are-read-without-a-scan-nobody-asked-for.patch
 performance/a-saved-setting-does-not-hold-up-a-frame.patch
 performance/a-tile-s-dialog-is-made-while-the-pointer-rests-on-it.patch
+performance/the-workspace-grid-is-kept-between-openings.patch
