@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:26:01 +0530
+Subject: [PATCH] performance: the clipboard and emoji panels are built ahead
+
+- both are made at rest, a few milliseconds per frame, and wait without decoding pictures
+---
+ .../ii/modules/common/widgets/KeyHintBar.qml  |  5 +++
+ .../ii/modules/ii/overview/ClipboardPanel.qml | 33 +++++++++++++-
+ .../modules/ii/overview/SearchPanelHost.qml   | 45 ++++++++++++++++---
+ .../ii/modules/ii/overview/SearchWidget.qml   |  4 +-
+ 4 files changed, 78 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml
+index 8635186e4b2e4506eb5aff6915400a4b79242c17..bc0eaafd3f31e56c77ba1fed039ef09b10ab189e 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/KeyHintBar.qml
+@@ -14,11 +14,15 @@ Item {
+     property color onSurface: Appearance.colors.colOnSurface
+ 
+     property real spacing: 8
++    // Built between frames, the hints arrive after their count was announced, and itemAt()
++    // notifies nothing: each arrival measures the row again.
++    property int _delegateRevision: 0
+     // A Flow retains the single-row appearance when there is space and wraps
+     // complete label/key pairs when a host becomes narrower. Its implicit
+     // height makes the enclosing layout reserve the resulting extra rows.
+     implicitHeight: hintFlow.implicitHeight
+     implicitWidth: {
++        root._delegateRevision;
+         let total = 0;
+         for (let index = 0; index < hintRepeater.count; index++) {
+             const hint = hintRepeater.itemAt(index);
+@@ -37,6 +41,7 @@ Item {
+         Repeater {
+             id: hintRepeater
+             model: root.hints
++            onItemAdded: root._delegateRevision++
+ 
+             delegate: RowLayout {
+                 required property var modelData
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..411bdb9de83f679f4596b711ee23342b5d3db6fb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+@@ -32,6 +32,21 @@ Item {
+     readonly property bool animationsDisabled: Config.options.overview.animationStyle === "none"
+     property string searchQuery: ""
+ 
++    /// Built ahead of its opening (SearchPanelHost): what runs or plays for someone waits.
++    property bool dormant: false
++    /// Woken while the launcher still grows, the list would scroll to keep the selected row in
++    /// its first, small height, and the highlight look for a row not made yet: both wait.
++    property bool placed: true
++    onDormantChanged: {
++        root.placed = false;
++        if (root.dormant)
++            return;
++        root.startDecoding(root.selectedEntry);
++        detailEntryAnim.restart();
++        entryListView.positionViewAtBeginning();
++        selectTimer.restart();
++    }
++
+     readonly property int panelWidth: Config.options.search.clipboard.panelWidth
+     readonly property real listColumnRatio: Config.options.search.clipboard.listColumnRatio
+ 
+@@ -212,7 +227,7 @@ Item {
+     // position it was painted at, then the offset glides to zero.
+     property real selectionSlideOffset: 0
+     property real selectionSlideHeightDelta: 0
+-    readonly property Item selectionIndicatorItem: entryListView.itemAtIndex(root.selectedIndex)
++    readonly property Item selectionIndicatorItem: root.placed ? entryListView.itemAtIndex(root.selectedIndex) : null
+     readonly property real selectionIndicatorY: selectionIndicatorItem
+         ? selectionIndicatorItem.y + selectionSlideOffset
+         : -100000
+@@ -299,6 +314,7 @@ Item {
+         }
+         let targetIndex = Math.min(firstRegularIndex, filteredEntries.length > 0 ? filteredEntries.length - 1 : 0);
+         root.snapSelection = true;
++        root.placed = !root.dormant;
+         if (selectedIndex !== targetIndex) {
+             selectedIndex = targetIndex;
+         }
+@@ -365,6 +381,8 @@ Item {
+ 
+         // Set fallback first line immediately to avoid blank flashes
+         root.selectedDecodedContent = StringUtils.cleanCliphistEntry(entry);
++        if (root.dormant)
++            return;
+ 
+         let cmd = "";
+         if (Cliphist.cliphistBinary.includes("cliphist")) {
+@@ -470,7 +488,16 @@ Item {
+         return c;
+     }
+ 
++    /// A key that comes before the first row is selected moves on from that row.
++    function settleSelection() {
++        if (!selectTimer.running)
++            return;
++        selectTimer.stop();
++        root.selectFirstRegular();
++    }
++
+     function navigateUp() {
++        root.settleSelection();
+         selectedActionIndex = -1;
+         if (selectedIndex > 0) {
+             selectedIndex--;
+@@ -479,6 +506,7 @@ Item {
+     }
+ 
+     function navigateDown() {
++        root.settleSelection();
+         selectedActionIndex = -1;
+         if (selectedIndex < filteredEntries.length - 1) {
+             selectedIndex++;
+@@ -700,7 +728,8 @@ Item {
+ 
+                     model: root.filteredEntries
+ 
+-                    currentIndex: root.selectedIndex
++                    currentIndex: root.placed ? root.selectedIndex : -1
++                    onHeightChanged: if (!root.placed && !root.dormant) selectTimer.restart()
+                     highlightMoveDuration: root.animationsDisabled ? 0 : 80
+ 
+                     // edge fade lives on the pane, anchored to this view
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
+index f7416095474a04981255288e5b7d80f991337868..2749145bcb23e3e651e3337c1b8bde1287a6c83d 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchPanelHost.qml
+@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Effects
+ import QtQuick.Layouts
++import qs
++import qs.services
+ import qs.modules.common
+ 
+ Item {
+@@ -27,6 +29,14 @@ Item {
+     property real settledWidth: 0
+     property var activePanel: SearchPanelRegistry.byId(activePanelId)
+     property Item activeItem: null
++    // Super+V and Super+. open these two: the next copy of each is built between frames while
++    // the shell is at rest, and opening only shows it.
++    readonly property var aheadIds: ["clipboard", "emojis"]
++    /// The active panel, set once it is known whether it takes over from another one.
++    property string shownPanelId: ""
++    property bool switching: false
++    /// Kept between openings: the first panel comes with its surface, and needs no entrance of its own.
++    property bool persistent: false
+     readonly property bool keepAlive: {
+         for (let index = 0; index < panelRepeater.count; index++) {
+             const loader = panelRepeater.itemAt(index);
+@@ -56,19 +66,21 @@ Item {
+             id: panelLoader
+             required property var modelData
+ 
+-            readonly property bool isActive: root.activePanelId === modelData.id
++            readonly property bool isActive: root.shownPanelId === modelData.id
+             readonly property bool keepAlive: item?.keepAlive === true
++            property bool ahead: false
+ 
+             anchors.top: parent.top
+             anchors.bottom: parent.bottom
+             anchors.horizontalCenter: parent.horizontalCenter
+             width: root.settledWidth > 0 ? root.settledWidth : parent.width
++            asynchronous: !isActive // above active and source, which start the load
+             // A hidden file operation must be allowed to finish after Search
+             // returns to its default level. Destroying the Loader here used to
+             // terminate an in-flight cross-filesystem move halfway through.
+-            active: isActive || opacity > 0.01 || keepAlive
++            active: isActive || opacity > 0.01 || keepAlive || ahead
+             visible: opacity > 0.01
+-            source: (isActive || opacity > 0.01 || keepAlive) ? modelData.source : ""
++            source: (isActive || opacity > 0.01 || keepAlive || ahead) ? modelData.source : ""
+             opacity: isActive ? 1.0 : 0.0
+ 
+             transform: Translate {
+@@ -83,7 +95,7 @@ Item {
+             }
+ 
+             Behavior on opacity {
+-                enabled: !root.inNotchMode && !root.animationsDisabled
++                enabled: root.switching && !root.inNotchMode && !root.animationsDisabled
+                 NumberAnimation {
+                     duration: Appearance.animation.elementMoveFast.duration
+                     easing.type: Appearance.animation.elementMoveFast.type
+@@ -91,21 +103,38 @@ Item {
+                 }
+             }
+ 
++            Timer {
++                interval: 3000
++                repeat: true
++                running: root.aheadIds.includes(panelLoader.modelData.id) && !panelLoader.active
++                onTriggered: panelLoader.ahead = !MemoryTrim.surfaceOpen
++            }
++
+             onLoaded: {
+                 if (isActive)
+                     root.activeItem = item;
+             }
+             onIsActiveChanged: {
+-                if (isActive && status === Loader.Ready)
++                if (!isActive)
++                    return;
++                ahead = false;
++                if (status === Loader.Ready)
+                     root.activeItem = item;
+             }
+ 
+             Binding {
+                 target: panelLoader.item
+                 property: modelData.queryProperty ?? "searchQuery"
+-                value: root.queryFor(modelData)
++                value: panelLoader.ahead ? "" : root.queryFor(modelData)
+                 when: panelLoader.status === Loader.Ready && String(modelData.queryProperty ?? "").length > 0
+             }
++
++            Binding {
++                target: panelLoader.item
++                property: "dormant"
++                value: panelLoader.ahead
++                when: panelLoader.item?.dormant !== undefined
++            }
+         }
+     }
+ 
+@@ -113,5 +142,9 @@ Item {
+         // Never route keys or geometry to the panel that just faded out while
+         // the next Loader is still incubating.
+         activeItem = null;
++        root.switching = root.activePanelId.length > 0 && (root.shownPanelId.length > 0 || !root.persistent);
++        root.shownPanelId = root.activePanelId;
+     }
++
++    Component.onCompleted: if (root.shownPanelId !== root.activePanelId) root.shownPanelId = root.activePanelId
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+index 147251af5027bfd5984de1ddbe5c430257ec569a..c0687d53b036bbd29bb9949a02d6656789979232 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+@@ -3772,7 +3772,8 @@ Item {
+                     id: registeredPanelHostLoader
+ 
+                     readonly property bool keepAlive: item?.keepAlive === true
+-                    active: (GlobalStates.overviewOpen && searchResultsSurface.registeredPanelActive) || keepAlive
++                    // Empty it costs nothing; between openings it builds the next panels ahead.
++                    active: true
+                     visible: GlobalStates.overviewOpen && searchResultsSurface.registeredPanelActive
+                     anchors.left: parent.left
+                     anchors.right: parent.right
+@@ -3783,6 +3784,7 @@ Item {
+ 
+                     sourceComponent: Component {
+                         SearchPanelHost {
++                            persistent: true
+                             activePanelId: GlobalStates.overviewOpen ? root.activePanelId : ""
+                             searchQuery: root.searchingText
+                             inNotchMode: root.inNotchMode
