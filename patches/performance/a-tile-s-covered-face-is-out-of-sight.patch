@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:12 +0530
+Subject: [PATCH] performance: a tile's covered face is out of sight
+
+- the face a tile does not show stood at opacity 0, its animations running: an open Wi-Fi
+  or Bluetooth dialog kept the sidebar at 60 frames a second
+---
+ .../quickToggles/androidStyle/AndroidQuickToggleButton.qml  | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
+index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f64068d72fee0 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
+@@ -324,9 +324,11 @@ Item {
+                 ? (root.isWide ? root.wide2x2OverrideComponent : root.tall1x2OverrideComponent) : null
+             readonly property real sliderReveal: root.threeWayProgress
+ 
++            // Hidden behind a tile's own face it must be out of sight, not only transparent:
++            // its icon played on there and kept the whole sidebar drawing.
+             QuickToggleMorphLayer {
+                 anchors.fill: parent
+-                visible: !root.expressive
++                visible: !root.expressive && opacity > 0.001
+                 reveal: parent.overrideComponent ? 0 : 1 - parent.sliderReveal
+                 directionX: root.resizeDirectionX
+                 directionY: root.resizeDirectionY
+@@ -342,7 +344,7 @@ Item {
+             }
+             QuickToggleMorphLayer {
+                 anchors.fill: parent
+-                visible: root.expressive
++                visible: root.expressive && opacity > 0.001
+                 reveal: 1 - parent.sliderReveal
+                 directionX: root.resizeDirectionX
+                 directionY: root.resizeDirectionY
