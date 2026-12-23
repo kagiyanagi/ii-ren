@@ -192,3 +192,4 @@ performance/the-wavy-loading-bar-is-drawn-by-a-shader.patch
 performance/a-device-search-rests-while-nobody-is-there.patch
 performance/a-tile-s-covered-face-is-out-of-sight.patch
 fixes/the-phone-s-monitor-stays-off-when-the-phone-is.patch
+fixes/the-tray-conflict-is-cleared-without-a-crash-dump.patch

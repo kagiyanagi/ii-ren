@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:13 +0530
+Subject: [PATCH] fixes: the tray conflict is cleared without a crash dump
+
+- asked to leave, kded6 crashes on its way out and a dump of its memory was written at
+  every start of the shell
+---
+ dots/.config/quickshell/ii/services/ConflictKiller.qml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/services/ConflictKiller.qml b/dots/.config/quickshell/ii/services/ConflictKiller.qml
+index 547a4d3e288c2c6d95d76138e1e2e8d3b36cd718..21297b7edbcf0eed0018471ba4cf45e2fa8b1519 100755
+--- a/dots/.config/quickshell/ii/services/ConflictKiller.qml
++++ b/dots/.config/quickshell/ii/services/ConflictKiller.qml
+@@ -33,7 +33,7 @@ Singleton {
+                 var openDialog = false;
+                 if (conflictingTrays) {
+                     if (!Config.options.conflictKiller.autoKillTrays) openDialog = true;
+-                    else Quickshell.execDetached(["killall", "kded6"])
++                    else Quickshell.execDetached(["killall", "-KILL", "kded6"]) // asked to leave, it crashes and dumps its core
+                 }
+                 if (conflictingNotifications) {
+                     if (!Config.options.conflictKiller.autoKillNotificationDaemons) openDialog = true;
