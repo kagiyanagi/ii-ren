@@ -162,3 +162,4 @@ fixes/the-file-browser-lists-what-a-prefixed-search-found.patch
 performance/typing-in-the-launcher-keeps-its-file-rows.patch
 performance/a-key-typed-in-the-launcher-reaches-the-field-at-once.patch
 performance/wi-fi-rows-build-the-password-pages-when-asked.patch
+performance/wallpaper-birth-times-take-one-stat-call.patch

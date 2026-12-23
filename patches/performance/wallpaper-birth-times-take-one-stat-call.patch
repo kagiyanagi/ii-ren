@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 08:22:58 +0530
+Subject: [PATCH] performance: wallpaper birth times take one stat call
+
+- one process per file ran each time the folder changed: 1000 wallpapers, 1000 starts
+- the per-file loop stays for a file that goes missing between listing and asking
+---
+ dots/.config/quickshell/ii/services/Wallpapers.qml | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/services/Wallpapers.qml b/dots/.config/quickshell/ii/services/Wallpapers.qml
+index 773530f3706041027798bbc8ab3a167a8fba28a2..6986a11affafbb150b8d98f7fda5dc468d593a10 100755
+--- a/dots/.config/quickshell/ii/services/Wallpapers.qml
++++ b/dots/.config/quickshell/ii/services/Wallpapers.qml
+@@ -178,7 +178,8 @@ Singleton {
+ 
+         creationTimesProc.command = [
+             "bash", "-c",
+-            "for path do stat -c '%W' -- \"$path\" 2>/dev/null || printf '0\\n'; done",
++            // One stat for the folder; one each only when a file went missing meanwhile.
++            "times=$(stat -c %W -- \"$@\" 2>/dev/null) && echo \"$times\" || for path do stat -c %W -- \"$path\" 2>/dev/null || echo 0; done",
+             "wallpaper-birth-times"
+         ].concat(paths);
+         creationTimesProc.running = true;
