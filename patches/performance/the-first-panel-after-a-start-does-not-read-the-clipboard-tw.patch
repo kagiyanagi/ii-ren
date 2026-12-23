@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 13:23:05 +0530
+Subject: [PATCH] performance: the first panel after a start does not read the
+ clipboard twice
+
+- until the watch had seen a copy, every panel still ran cliphist: the database might
+  have been somewhere else than guessed
+- cliphist says where it is, and one read after the watch began is enough
+---
+ .../quickshell/ii/services/Cliphist.qml       | 31 +++++++++++++++----
+ 1 file changed, 25 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/Cliphist.qml b/dots/.config/quickshell/ii/services/Cliphist.qml
+index c9a76ff725887c9a364c5af0fcceee578e515c6e..867c739e3be0a91327ad423b7b13002d19efe103 100755
+--- a/dots/.config/quickshell/ii/services/Cliphist.qml
++++ b/dots/.config/quickshell/ii/services/Cliphist.qml
+@@ -228,7 +228,7 @@ Singleton {
+         readProc.again = readProc.running;
+         if (readProc.running)
+             return;
+-        root.historyCurrent = root.databaseWatched;
++        root.historyCurrent = database.path !== "";
+         readProc.running = true;
+     }
+ 
+@@ -431,17 +431,35 @@ Singleton {
+ 
+     // The database says when there is something to read. The compositor offers the clipboard again
+     // to every panel that takes the keyboard, so an offer is rarely a copy and only counts while
+-    // the database changed since the last read. Until the watch has seen one change the database
+-    // may be somewhere else, so read then too.
+-    property bool databaseWatched: false
++    // the database changed since the last read, or while it is not known where the database is.
++    property string databasePath: ""
+     property bool historyCurrent: false
+ 
++    // cliphist says so itself: a setting or a variable can move it.
++    Process {
++        running: true
++        command: [root.cliphistBinary, "version"]
++        stderr: StdioCollector {
++            onStreamFinished: {
++                root.databasePath = text.match(/^db-path\t(.+)$/m)?.[1] ?? "";
++                root.watchDatabase();
++            }
++        }
++    }
++
++    // Entries prove there is a file to watch, and only a read that begins after this can be trusted.
++    function watchDatabase() {
++        if (database.path !== "" || root.databasePath === "" || root.entries.length === 0)
++            return;
++        database.path = root.databasePath;
++        root.refresh();
++    }
++
+     FileView {
+-        path: `${Directories.genericCache}/cliphist/db`
++        id: database
+         preload: false
+         watchChanges: true
+         onFileChanged: {
+-            root.databaseWatched = true;
+             root.historyCurrent = false;
+             databaseSettled.restart();
+         }
+@@ -494,6 +512,7 @@ Singleton {
+                 root.historyCurrent = false
+                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
+             }
++            root.watchDatabase()
+             if (readProc.again)
+                 root.refresh()
+         }
