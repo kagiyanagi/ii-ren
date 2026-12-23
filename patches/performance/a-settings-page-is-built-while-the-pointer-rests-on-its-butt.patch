@@ -1,0 +1,390 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:26:01 +0530
+Subject: [PATCH] performance: a settings page is built while the pointer rests
+ on its button
+
+- the click then only shows it; making the page stopped the window for up to 180 ms
+- rows keep their entrance for the moment the page appears
+- the wallpaper page is left out: its preview plays when it is made
+---
+ dots/.config/quickshell/ii/SettingsWindow.qml | 80 ++++++++++++++-----
+ .../common/widgets/ConfigSelectionArray.qml   | 13 +++
+ .../modules/common/widgets/ScrollAnimate.qml  |  7 ++
+ .../modules/ii/editMode/EditOptionChips.qml   |  4 +
+ .../ii/modules/settings/Sidebar.qml           |  9 +++
+ .../ii/modules/settings/SidebarNavButton.qml  |  1 +
+ .../settings/configs/HyprlandConfig.qml       | 11 ++-
+ 7 files changed, 104 insertions(+), 21 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc587bad5d 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -108,9 +108,9 @@ FloatingWindow {
+         if (host && host.navigationPath !== undefined)
+             return host.navigationPath.map(value => value.toString());
+ 
+-        if (!pageLoader.item || pageLoader.item.activeSubPage === undefined)
++        if (!root.page || root.page.activeSubPage === undefined)
+             return [];
+-        const url = pageLoader.item.activeSubPage.toString();
++        const url = root.page.activeSubPage.toString();
+         return url === "" ? [] : [url];
+     }
+ 
+@@ -119,7 +119,17 @@ FloatingWindow {
+         return path.length > 0 ? JSON.stringify(path) : "";
+     }
+ 
+-    readonly property var activeNavigationHost: root.findSubPageHost(pageLoader.item)
++    readonly property var activeNavigationHost: root.findSubPageHost(root.page)
++
++    // The page on screen: the one built while the pointer rested on its button, with the Loader
++    // that owns it, or what pageLoader made itself.
++    property Loader handedPage: null
++    readonly property Item page: root.handedPage ? root.handedPage.item : pageLoader.item
++    readonly property bool pageReady: root.handedPage !== null || pageLoader.status === Loader.Ready
++
++    function pageUrl(index): string {
++        return Qt.resolvedUrl(root.pages[index].component).toString();
++    }
+ 
+     function subPagePathFromState(state) {
+         if (!state || !state.subPage)
+@@ -154,8 +164,8 @@ FloatingWindow {
+         // A page with no nested pages may still take a deep link - a tab name,
+         // say. It reads the raw id: resolved, "store" would be a file that
+         // does not exist.
+-        if (path.length === 1 && pageLoader.item && typeof pageLoader.item.restoreSubPage === "function"
+-                && pageLoader.item.restoreSubPage(String(path[0])))
++        if (path.length === 1 && root.page && typeof root.page.restoreSubPage === "function"
++                && root.page.restoreSubPage(String(path[0])))
+             return true;
+         const resolved = path.map(entry => root.resolveSubPageEntry(entry));
+         const host = root.activeNavigationHost;
+@@ -164,8 +174,8 @@ FloatingWindow {
+             return true;
+         }
+ 
+-        if (pageLoader.item && pageLoader.item.activeSubPage !== undefined)
+-            pageLoader.item.activeSubPage = resolved.length > 0 ? resolved[0] : "";
++        if (root.page && root.page.activeSubPage !== undefined)
++            root.page.activeSubPage = resolved.length > 0 ? resolved[0] : "";
+         return false;
+     }
+ 
+@@ -236,8 +246,8 @@ FloatingWindow {
+         // A sub-page is part of the session too. Clear it when the window
+         // closes so reopening Settings always starts at the page itself and
+         // never inherits a stale overlay from the previous session.
+-        if (pageLoader.item && pageLoader.item.activeSubPage !== undefined)
+-            pageLoader.item.activeSubPage = "";
++        if (root.page && root.page.activeSubPage !== undefined)
++            root.page.activeSubPage = "";
+         root.navigationHistoryActive = false;
+         root.navigationHistory = [];
+         root.navigationForwardHistory = [];
+@@ -398,7 +408,7 @@ FloatingWindow {
+     function applyPendingSectionHighlight() {
+         if (root.pendingSectionHighlight === "")
+             return;
+-        if (pageLoader.status === Loader.Ready)
++        if (root.pageReady)
+             pendingHighlightTimer.restart();
+     }
+ 
+@@ -438,7 +448,7 @@ FloatingWindow {
+                 return;
+             }
+             attempts++;
+-            const target = root.findTextItem(pageLoader.item, wanted);
++            const target = root.findTextItem(root.page, wanted);
+             if (target === "claimed") {
+                 stop();
+                 return;
+@@ -551,7 +561,7 @@ FloatingWindow {
+             if (launcherIndex >= 0) {
+                 root.currentPage = launcherIndex;
+                 const targetSubPage = "ClipboardConfig.qml";
+-                if (pageLoader.status === Loader.Ready) {
++                if (root.pageReady) {
+                     Qt.callLater(() => root.restoreSubPagePath(targetSubPage));
+                 } else {
+                     root.pendingSubPage = targetSubPage;
+@@ -565,7 +575,7 @@ FloatingWindow {
+             const samePage = root.currentPage === directIndex;
+             root.currentPage = directIndex;
+             if (samePage && root.pendingSubPage !== ""
+-                    && pageLoader.status === Loader.Ready) {
++                    && root.pageReady) {
+                 const targetSubPage = root.pendingSubPage;
+                 root.pendingSubPage = "";
+                 Qt.callLater(() => root.restoreSubPagePath(targetSubPage));
+@@ -661,7 +671,7 @@ FloatingWindow {
+                 if (root.ahead) {
+                     root.ahead = false;
+                     // The waiting page arrives with the motion of one loaded just now.
+-                    if (pageLoader.status === Loader.Ready && !root.settingsPerformanceMode)
++                    if (root.pageReady && !root.settingsPerformanceMode)
+                         switchAnimIncoming.start();
+                 }
+                 root.navigationHistoryActive = false;
+@@ -708,6 +718,7 @@ FloatingWindow {
+ 
+     onVisibleChanged: {
+         if (!visible) {
++            pageAhead.drop();
+             root.pendingSearchText = "";
+             SearchRegistry.setSettingsActive(false);
+             if (!GlobalStates.settingsSuspendedForScreenshot)
+@@ -798,6 +809,15 @@ FloatingWindow {
+         root.currentPage = root.pageIndexById("search");
+     }
+ 
++    function releaseHandedPage() {
++        const left = root.handedPage;
++        if (!left)
++            return;
++        root.handedPage = null;
++        left.visible = false;
++        left.destroy();
++    }
++
+     function ensurePageReady() {
+         if (!root.pageWanted || !Config.ready)
+             return;
+@@ -805,8 +825,16 @@ FloatingWindow {
+             SearchRegistry.ensureIndexing();
+             return;
+         }
+-        if (pageLoader.status === Loader.Loading || pageLoader.status === Loader.Ready)
++        if (pageLoader.status === Loader.Loading || root.pageReady)
++            return;
++        const handed = pageAhead.take(root.pageUrl(root.currentPage));
++        if (handed) {
++            handed.parent = pageLoader;
++            root.handedPage = handed;
++            pageLoader._waitingForLoad = true;
++            pageLoader.arrived();
+             return;
++        }
+         pageLoader.beginGatedLoad(root.pages[root.currentPage].component);
+     }
+ 
+@@ -927,6 +955,12 @@ FloatingWindow {
+                 currentPage: root.currentPage
+                 groups: root.pageGroups
+ 
++                // Not the pages that play, scan, run helpers or go online as they are made: those want
++                // a viewer. And a search in force would scroll a page that has no size yet.
++                onPointedPageChanged: pageAhead.aim(pointedPage < 0 || pointedPage === root.currentPage
++                    || ["wallpaper", "network", "about", "power", "tasksAccounts", "startup", "soundAlerts"].includes(root.pages[pointedPage].id)
++                    || SearchRegistry.currentSearch !== "" ? "" : root.pageUrl(pointedPage))
++
+                 onPageSelected: idx => {
+                     if (root.guardLeave(() => root.currentPage = idx))
+                         return;
+@@ -970,7 +1004,7 @@ FloatingWindow {
+                     asynchronous: !root.visible || GlobalStates.sidebarLeaving
+                     // An incubating page is parented as soon as it exists and
+                     // would be drawn piece by piece. Show it once it is whole.
+-                    visible: status === Loader.Ready
++                    visible: root.pageReady
+ 
+                     property bool pageLoadArmed: false
+                     property bool _skeletonGateActive: false
+@@ -1022,7 +1056,9 @@ FloatingWindow {
+                         _waitingForLoad = false;
+                     }
+ 
+-                    onLoaded: {
++                    onLoaded: arrived()
++
++                    function arrived() {
+                         _skeletonGateActive = false;
+                         skeletonDelayTimer.stop();
+                         pageSkeleton.revealed = false;
+@@ -1113,6 +1149,7 @@ FloatingWindow {
+                             const leavingSearch = pageLoader.source.toString().endsWith("/SearchPage.qml");
+                             pageLoader.pageLoadArmed = false;
+                             pageLoader.source = "";
++                            root.releaseHandedPage();
+                             pageActivationTimer.stop();
+                             pendingHighlightTimer.stop();
+                             scrollTimer.stop();
+@@ -1138,8 +1175,8 @@ FloatingWindow {
+                         id: scrollTimer
+                         interval: 250
+                         onTriggered: {
+-                            if (pageLoader.item)
+-                                pageLoader.item.contentY = root.scrollPos;
++                            if (root.page)
++                                root.page.contentY = root.scrollPos;
+                             root.scrollPos = -1;
+                         }
+                     }
+@@ -1176,6 +1213,11 @@ FloatingWindow {
+ 
+                 } // closes Loader
+ 
++                SettingsPageAhead {
++                    id: pageAhead
++                    anchors.fill: parent
++                }
++
+                 SettingsPageSkeleton {
+                     id: pageSkeleton
+                     anchors.fill: parent
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml
+index 711153b6d7506083ff13e19ed777d59dc60b3438..140a84e95288135f2fda8015bf8aed37553cca8f 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml
+@@ -38,6 +38,18 @@ Flow {
+ 
+     Layout.preferredWidth: calculatedWidth
+ 
++    // Built between frames, a button gets its line before its neighbours have theirs.
++    function settleEnds() {
++        for (let i = 0; i < repeater.count; ++i) {
++            const button = repeater.itemAt(i);
++            if (!button) continue;
++            const before = repeater.itemAt(i - 1);
++            const after = repeater.itemAt(i + 1);
++            button.leftmost = !before || before.y !== button.y;
++            button.rightmost = !after || after.y !== button.y;
++        }
++    }
++
+     property color colBackground: Appearance.colors.colSecondaryContainer
+     property color colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+     property color colBackgroundActive: Appearance.colors.colSecondaryContainerActive
+@@ -89,6 +101,7 @@ Flow {
+                     colBackground)) : colBackground
+ 
+             onYChanged: {
++                Qt.callLater(root.settleEnds)
+                 if (index === 0) {
+                     paletteButton.leftmost = true
+                 } else {
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ScrollAnimate.qml b/dots/.config/quickshell/ii/modules/common/widgets/ScrollAnimate.qml
+index 65c0557c4fa18fd9d961e4468a7794521f01f5bf..4ba800953f49f5c267b1d40c794cf31b91c29fde 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ScrollAnimate.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ScrollAnimate.qml
+@@ -128,9 +128,16 @@ Item {
+                 }
+             }
+ 
++            // A page can be built before it is shown; its rows then arrive when it does.
++            property bool seen: false
++            readonly property bool onScreen: flickable ? flickable.visible : false
++            onOnScreenChanged: if (onScreen) seen = true
++
+             // Check visibility with a generous buffer to begin the animation
+             // before a delegate enters the viewport.
+             readonly property bool isVisible: {
++                if (flickable && !seen)
++                    return false;
+                 if (!flickable || !targetItem || flickable.height <= 0
+                         || flickable.contentHeight <= 0
+                         || targetItem.width <= 0 || targetItem.height <= 0)
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditOptionChips.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditOptionChips.qml
+index b6511ae5d4b4f7a1a1c83c4a035f8ad350435e10..5b05e61dbe0aaba7fd68ff9660cb27e892814daf 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditOptionChips.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditOptionChips.qml
+@@ -69,7 +69,10 @@ ColumnLayout {
+ 
+     // The widest name, measured in the chosen cut so a tile never grows when
+     // it is picked.
++    // Built between frames, the names come after their count, and itemAt() tells nobody.
++    property int _measuresRevision: 0
+     readonly property real widestName: {
++        root._measuresRevision;
+         let widest = 0;
+         for (let i = 0; i < measures.count; i++)
+             widest = Math.max(widest, measures.itemAt(i)?.implicitWidth ?? 0);
+@@ -105,6 +108,7 @@ ColumnLayout {
+     Repeater {
+         id: measures
+         model: root.options
++        onItemAdded: root._measuresRevision++
+         delegate: StyledText {
+             required property var modelData
+             visible: false
+diff --git a/dots/.config/quickshell/ii/modules/settings/Sidebar.qml b/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
+index 34dad862237db3b24f99cdf44cf594e1ec3cb502..95df5f0052f4d1857fba66e69f14001630affd85 100644
+--- a/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
++++ b/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
+@@ -45,6 +45,8 @@ Item {
+     property var groups: []
+     property int currentPage: 0
+     signal pageSelected(int pageIndex)
++    /// The page whose button the pointer rests on, or -1.
++    property int pointedPage: -1
+ 
+     // Groups whose page buttons all exist. The window builds asynchronously,
+     // and a group list replaced while a page is still incubating is rebuilt
+@@ -265,6 +267,13 @@ Item {
+                                     iconName:  modelData.icon
+                                     pageLabel: modelData.name
+ 
++                                    // The next button is entered before the last one is left.
++                                    onHoveredChanged: {
++                                        if (hovered)
++                                            sidebarRoot.pointedPage = modelData.pageIndex;
++                                        else if (sidebarRoot.pointedPage === modelData.pageIndex)
++                                            sidebarRoot.pointedPage = -1;
++                                    }
+                                     onClicked: sidebarRoot.pageSelected(modelData.pageIndex)
+                                 }
+                             }
+diff --git a/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml b/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml
+index cf954da069da8ea09f56d8feeffae272360fb8cb..dca8b92679afb80a8beca3b23d951389f2e9749a 100644
+--- a/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml
++++ b/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml
+@@ -36,6 +36,7 @@ Item {
+     property bool nextIsActive: false   // item immediately below is active
+ 
+     property bool isPressed: mouseArea.pressed
++    readonly property alias hovered: mouseArea.containsMouse
+     property bool prevIsPressed: false
+     property bool nextIsPressed: false
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
+index 102ac7854482807aaa6ab9343616dcb3faed71d8..f7ef98721350f85077dc3aee45bf8e01bb9e453d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
+@@ -90,6 +90,9 @@ Item {
+     // the placeholder has a frame and the managed values are available.
+     property bool tabLoadArmed: false
+     readonly property bool tabBarReady: tabBar.count === hubRoot.tabs.length
++    // Filled between frames, last tab first, a bar moves its index once more after it is
++    // full: it counts from when it has been put back.
++    property bool tabBarSettled: false
+     /// The tab this page is showing. The bar and the page load both read this one source of
+     /// truth; indexes emitted while the bar fills are the bar's, not the user's.
+     property int currentTab: 0
+@@ -104,9 +107,13 @@ Item {
+         if (!hubRoot.tabBarReady)
+             return;
+         tabBar.setCurrentIndex(hubRoot.currentTab);
++        hubRoot.tabBarSettled = true;
+     }
+ 
+-    onTabBarReadyChanged: hubRoot.syncTabBar()
++    onTabBarReadyChanged: {
++        hubRoot.tabBarSettled = false;
++        Qt.callLater(hubRoot.syncTabBar);
++    }
+ 
+     Timer {
+         id: tabActivation
+@@ -248,7 +255,7 @@ Item {
+             enabled: !subPageOverlay.isOpen
+ 
+             onCurrentIndexChanged: {
+-                if (!hubRoot.tabBarReady)
++                if (!hubRoot.tabBarSettled)
+                     return;
+                 hubRoot.selectTab(currentIndex);
+             }
