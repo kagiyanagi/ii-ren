@@ -153,3 +153,4 @@ performance/the-pointer-moves-on-the-display-s-cursor-plane.patch
 performance/popups-skip-the-blur-pass-while-blur-is-off.patch
 performance/still-windows-sit-out-other-windows-frames.patch
 performance/garbage-is-collected-once-the-shell-is-at-rest.patch
+fixes/colors-themes-keeps-the-previews-it-has.patch
