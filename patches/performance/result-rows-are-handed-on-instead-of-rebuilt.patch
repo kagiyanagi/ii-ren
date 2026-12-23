@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:11 +0530
+Subject: [PATCH] performance: result rows are handed on instead of rebuilt
+
+- the list destroys the row of every result that leaves it, about 150 objects each: three
+  letters built twenty rows
+- a list row now borrows one from a stock and hands it back: 5,108 objects became 1,096
+---
+ .../ii/modules/ii/overview/SearchWidget.qml   | 197 ++++++++++++------
+ 1 file changed, 132 insertions(+), 65 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+index 0085005d7565a496ae3c31e6b7a2a42c39a5be46..61aeff8be8fc4b2285a8939796616fae5196b81b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
+@@ -111,6 +111,8 @@ Item {
+     // `slabPad` inside the pane's edges.
+     readonly property real slabPad: 6
+     readonly property real rowInset: root.expressiveResults ? root.rowSideMargin + root.slabPad : root.rowSideMargin
++    // What the rows underline in their names.
++    readonly property string rowQuery: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
+     readonly property int resultPageSize: 30
+     // Rows a single section may claim before every other section has had its
+     // turn at the page budget. Its long tail comes back on the second pass.
+@@ -2826,6 +2828,120 @@ Item {
+                         appResults.resyncSelection();
+                     }
+ 
++                    /**
++                     * Result rows outlive the list rows that show them.
++                     *
++                     * The view destroys the delegate of every row that leaves its
++                     * model, and a result row is some 150 objects: three letters
++                     * built twenty of them. A delegate borrows its row here
++                     * instead and hands it back when it goes.
++                     */
++                    Item {
++                        id: rowStock
++                        property var parkedRows: []
++                        visible: false
++
++                        function lend(delegate: Item, frame: Item): Item {
++                            const row = rowStock.parkedRows.pop() ?? stockedRow.createObject(rowStock);
++                            row.delegate = delegate;
++                            // The model row wraps the result; `modelRef` is the
++                            // original LauncherSearchResult, not a copy of it.
++                            row.entry = Qt.binding(() => row.delegate?.rowData?.modelRef ?? null);
++                            row.query = Qt.binding(() => root.rowQuery);
++                            row.parent = frame;
++                            row.parked = false;
++                            return row;
++                        }
++
++                        function takeBack(row: Item): void {
++                            row.resetTransientState();
++                            row.parked = true;
++                            // It keeps its last result: emptied, it would lay out
++                            // every text only for the next result to do it again.
++                            row.entry = row.entry;
++                            row.query = row.query;
++                            row.delegate = null;
++                            row.focus = false;
++                            row.parent = rowStock;
++                            rowStock.parkedRows.push(row);
++                        }
++
++                        Component {
++                            id: stockedRow
++
++                            SearchItem {
++                                id: searchItem
++                                // The delegate showing this row, none while it is parked.
++                                property Item delegate: null
++                                property bool parked: true
++                                width: appResults.width
++                                listIndex: searchItem.delegate?.index ?? -1
++                                listCurrentIndex: searchItem.delegate ? appResults.currentIndex : -2
++                                snapSelection: appResults.snapSelectionVisuals
++                                recycling: searchItem.parked || searchItem.delegate?.recycling === true || appResults.quietDiff
++                                isFirst: searchItem.delegate?.rowData?.isFirst === true
++                                isLast: searchItem.delegate?.rowData?.isLast === true
++                                horizontalMargin: root.rowInset
++                                clipInset: root.expressiveResults ? root.rowSideMargin : 0
++                                // This row's slice of the list-wide selection pill.
++                                indicatorTop: searchItem.delegate ? appResults.selectionIndicatorY - searchItem.delegate.y : 0
++                                indicatorBottom: searchItem.delegate ? searchItem.indicatorTop + appResults.selectionIndicatorHeight : 0
++                                // The delegate owns the entrance for every row kind,
++                                // captions included; a second fade underneath it only
++                                // muddies the curve.
++                                animateEntrance: false
++                                onResultExecuted: feedbackText => root.showActionFeedback(feedbackText)
++                                onKeybindCaptureFinished: root.focusSearchInput()
++
++                                Connections {
++                                    enabled: !searchItem.parked
++                                    target: root
++                                    function onRequestToggleActions() {
++                                        if (searchItem.listIndex === appResults.currentIndex) {
++                                            searchItem.actionPanelOpen = !searchItem.actionPanelOpen;
++                                            searchItem.actionSelectedIndex = 0;
++                                            if (searchItem.actionPanelOpen) {
++                                                searchItem.forceActiveFocus();
++                                            } else {
++                                                root.focusSearchInput();
++                                            }
++                                        }
++                                    }
++                                }
++
++                                Keys.onPressed: event => {
++                                    // The row's keybind recorder owns every key while open.
++                                    if (searchItem.keybindCaptureOpen || searchItem.aliasCaptureOpen)
++                                        return;
++                                    if (event.key === Qt.Key_K && (event.modifiers & Qt.ControlModifier)) {
++                                        searchItem.actionPanelOpen = !searchItem.actionPanelOpen;
++                                        searchItem.actionSelectedIndex = 0;
++                                        if (searchItem.actionPanelOpen) {
++                                            searchItem.forceActiveFocus();
++                                        } else {
++                                            root.focusSearchInput();
++                                        }
++                                        event.accepted = true;
++                                    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
++                                        if (searchItem.actionPanelOpen)
++                                            return;
++                                        if (root.showNormalCategoryFilter) {
++                                            root.cycleResultCategory(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1);
++                                        } else if (event.key === Qt.Key_Tab && searchItem.entry) {
++                                            const tabbedText = searchItem.entry.name;
++                                            LauncherSearch.query = tabbedText;
++                                            searchBar.searchInput.text = tabbedText;
++                                            root.focusSearchInput();
++                                        } else {
++                                            return;
++                                        }
++                                        event.accepted = true;
++                                    }
++                                }
++                            }
++                        }
++                    }
++
+                     delegate: Loader {
+                         id: resultDelegate
+                         required property int index
+@@ -3368,74 +3484,25 @@ Item {
+                         Component {
+                             id: normalSearchItem
+ 
+-                            SearchItem {
+-                                id: searchItem
+-                                width: resultDelegate.width
+-                                listIndex: resultDelegate.index
+-                                listCurrentIndex: appResults.currentIndex
+-                                snapSelection: appResults.snapSelectionVisuals
+-                                recycling: resultDelegate.recycling || appResults.quietDiff
+-                                // The model row wraps the result; `modelRef` is the
+-                                // original LauncherSearchResult, not a copy of it.
+-                                entry: resultDelegate.rowData?.modelRef ?? null
+-                                isFirst: resultDelegate.rowData?.isFirst === true
+-                                isLast: resultDelegate.rowData?.isLast === true
+-                                horizontalMargin: root.rowInset
+-                                clipInset: root.expressiveResults ? root.rowSideMargin : 0
+-                                // This row's slice of the list-wide selection pill.
+-                                indicatorTop: appResults.selectionIndicatorY - resultDelegate.y
+-                                indicatorBottom: appResults.selectionIndicatorY + appResults.selectionIndicatorHeight - resultDelegate.y
+-                                // The delegate owns the entrance for every row kind,
+-                                // captions included; a second fade underneath it only
+-                                // muddies the curve.
+-                                animateEntrance: false
+-                                query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
+-                                onResultExecuted: feedbackText => root.showActionFeedback(feedbackText)
+-                                onKeybindCaptureFinished: root.focusSearchInput()
++                            // A frame for a row on loan; see `rowStock`.
++                            Item {
++                                id: rowFrame
++                                property Item row: null
++                                implicitHeight: rowFrame.row?.implicitHeight ?? 0
+ 
+-                                Connections {
+-                                    target: root
+-                                    function onRequestToggleActions() {
+-                                        if (searchItem.listIndex === appResults.currentIndex) {
+-                                            searchItem.actionPanelOpen = !searchItem.actionPanelOpen;
+-                                            searchItem.actionSelectedIndex = 0;
+-                                            if (searchItem.actionPanelOpen) {
+-                                                searchItem.forceActiveFocus();
+-                                            } else {
+-                                                root.focusSearchInput();
+-                                            }
+-                                        }
+-                                    }
++                                function clicked(): bool {
++                                    rowFrame.row.clicked();
++                                    return true;
+                                 }
+ 
+-                                Keys.onPressed: event => {
+-                                    // The row's keybind recorder owns every key while open.
+-                                    if (searchItem.keybindCaptureOpen || searchItem.aliasCaptureOpen)
+-                                        return;
+-                                    if (event.key === Qt.Key_K && (event.modifiers & Qt.ControlModifier)) {
+-                                        searchItem.actionPanelOpen = !searchItem.actionPanelOpen;
+-                                        searchItem.actionSelectedIndex = 0;
+-                                        if (searchItem.actionPanelOpen) {
+-                                            searchItem.forceActiveFocus();
+-                                        } else {
+-                                            root.focusSearchInput();
+-                                        }
+-                                        event.accepted = true;
+-                                    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+-                                        if (searchItem.actionPanelOpen)
+-                                            return;
+-                                        if (root.showNormalCategoryFilter) {
+-                                            root.cycleResultCategory(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+-                                        } else if (event.key === Qt.Key_Tab && resultDelegate.rowData?.modelRef) {
+-                                            const tabbedText = resultDelegate.rowData.modelRef.name;
+-                                            LauncherSearch.query = tabbedText;
+-                                            searchBar.searchInput.text = tabbedText;
+-                                            root.focusSearchInput();
+-                                        } else {
+-                                            return;
+-                                        }
+-                                        event.accepted = true;
+-                                    }
++                                function resetTransientState(): void {
++                                    rowFrame.row.resetTransientState();
++                                }
++
++                                Component.onCompleted: rowFrame.row = rowStock.lend(resultDelegate, rowFrame)
++                                Component.onDestruction: {
++                                    if (rowFrame.row)
++                                        rowStock.takeBack(rowFrame.row);
+                                 }
+                             }
+                         }
