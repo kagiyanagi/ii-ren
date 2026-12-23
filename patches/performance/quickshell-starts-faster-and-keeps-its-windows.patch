@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:58:41 +0530
+Subject: [PATCH] performance: Quickshell starts faster and keeps its windows
+
+- The import scanner compared every folder with every other, 8 s of a start on power-saver
+- Compiled QML is kept in ~/.cache/quickshell/qmlunits: the bar shows after 6 s instead of 19
+- A closed panel keeps its window and render thread (2 spares): the sidebar opens with half the CPU
+- The GBM device of the window previews outlives the last preview
+- QS_NO_WINDOW_REUSE=1 turns the window part off
+---
+ .../ii/scripts/quickshell-guard/qs-rebuild.sh |  2 +-
+ .../illogical-impulse-quickshell-git/PKGBUILD | 19 ++++++++++++++++---
+ 2 files changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh b/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
+index 72922d647bf4a9848cb862348ae3f0e98eeb55d2..c8967b0490bc7e55dda90c5554ef46223e7e8b2b 100755
+--- a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
++++ b/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
+@@ -152,7 +152,7 @@ work="${XDG_CACHE_HOME:-$HOME/.cache}/ii-p3drovfx/pkgbuild/$pkg"
+ 
+ if pacman -Qqm "$pkg" >/dev/null 2>&1 && [[ -f "$recipe/PKGBUILD" ]]; then
+     head_line "$pkg is built on this computer, from the installer's PKGBUILD"
+-    mkdir -p "$work" && cp -f "$recipe"/PKGBUILD "$recipe"/*.hook "$work"/ 2>/dev/null
++    mkdir -p "$work" && cp -f "$recipe"/PKGBUILD "$recipe"/*.{hook,patch} "$work"/ 2>/dev/null
+     [[ -f "$work/PKGBUILD" ]] || finish 1
+     run makepkg -D "$work" --syncdeps --install --force --cleanbuild
+ elif pacman -Qqm "$pkg" >/dev/null 2>&1; then
+diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
+index 95d50cdc880ff0414ff5c2423117ecee5d71c2c7..18a22880045352e3f5ab55dc50f6c07c19a0394d 100644
+--- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
++++ b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
+@@ -10,7 +10,7 @@ _prefix='illogical-impulse'
+ _pkgname=quickshell
+ pkgname="$_prefix-$_pkgname-git"
+ pkgver=0.1.0.r1
+-pkgrel=9
++pkgrel=10
+ pkgdesc="$_pkgname-git pinned commit and extra deps for $_prefix"
+ arch=(x86_64 aarch64)
+ url='https://git.outfoxxed.me/quickshell/quickshell'
+@@ -62,9 +62,22 @@ conflicts=("$_pkgname" "$_pkgname-git")
+ 
+ _pkgsrc="$_pkgname"
+ source=("$_pkgsrc::git+$url.git#commit=$_commit"
+-  quickshell-check.hook)
++  quickshell-check.hook
++  scan-folders-once.patch
++  keep-compiled-qml.patch
++  keep-windows.patch
++  keep-gbm-device.patch)
+ sha256sums=('SKIP'
+-  '8543e21aeaaa5441b73a679160e7601a957f16c433e8d6bd9257e80bd0e94083')
++  '8543e21aeaaa5441b73a679160e7601a957f16c433e8d6bd9257e80bd0e94083'
++  '8ee9bdca487ce0070853e5edf818047972f2a229db4445cdfd8fe8a0334483b9'
++  '768abd16b4830f22327e794b338fe1ffa08dd38679a077f96d5c30972c803322'
++  '3fc36014e971a1395dc50f77bff235e5b946c03846426df9dad56ae1fadf9054'
++  'e925dac7907291b36934b86aa8c25030f01ee874a6f3f4ca20e1bd9a0781fa36')
++
++prepare() {
++  cd "$_pkgname"
++  git apply ../{scan-folders-once,keep-compiled-qml,keep-windows,keep-gbm-device}.patch
++}
+ 
+ build() {
+   cd "$_pkgname"

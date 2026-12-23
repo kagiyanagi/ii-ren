@@ -1,0 +1,391 @@
+Keep the window of a closed panel.
+
+A layer window was deleted whenever it was hidden, and a new one started a new render thread
+with its own GL context, fonts, glyphs and shaders: more than half of what opening a panel
+cost. The QQuickWindow stays now, without a surface, and one whose component is destroyed
+waits for the next window of the same format (2 at most). QS_NO_WINDOW_REUSE=1 turns it off.
+
+diff --git a/src/wayland/background_effect/qml.cpp b/src/wayland/background_effect/qml.cpp
+index b54a847..482c16e 100644
+--- a/src/wayland/background_effect/qml.cpp
++++ b/src/wayland/background_effect/qml.cpp
+@@ -138,7 +138,8 @@ void BackgroundEffect::onWindowConnected() {
+ 	    this->mWindow,
+ 	    &QWindow::visibleChanged,
+ 	    this,
+-	    &BackgroundEffect::onWindowVisibleChanged
++	    &BackgroundEffect::onWindowVisibleChanged,
++	    Qt::UniqueConnection
+ 	);
+ 
+ 	this->onWindowVisibleChanged();
+diff --git a/src/wayland/hyprland/surface/qml.cpp b/src/wayland/hyprland/surface/qml.cpp
+index 4575842..271190b 100644
+--- a/src/wayland/hyprland/surface/qml.cpp
++++ b/src/wayland/hyprland/surface/qml.cpp
+@@ -143,7 +143,8 @@ void HyprlandWindow::onWindowConnected() {
+ 	    this->mWindow,
+ 	    &QWindow::visibleChanged,
+ 	    this,
+-	    &HyprlandWindow::onWindowVisibleChanged
++	    &HyprlandWindow::onWindowVisibleChanged,
++	    Qt::UniqueConnection
+ 	);
+ 
+ 	this->onWindowVisibleChanged();
+diff --git a/src/wayland/wlr_layershell/surface.cpp b/src/wayland/wlr_layershell/surface.cpp
+index 0b0e7d7..a03a809 100644
+--- a/src/wayland/wlr_layershell/surface.cpp
++++ b/src/wayland/wlr_layershell/surface.cpp
+@@ -95,7 +95,7 @@ LayerSurfaceBridge* LayerSurfaceBridge::init(QWindow* window, LayerSurfaceState
+ 	if (!bridge) {
+ 		bridge = new LayerSurfaceBridge(window);
+ 		window->setProperty("layershell_bridge", QVariant::fromValue(bridge));
+-	} else if (!bridge->state.isCompatible(state)) {
++	} else if (bridge->surface && !bridge->state.isCompatible(state)) {
+ 		return nullptr;
+ 	}
+ 
+diff --git a/src/wayland/wlr_layershell/wlr_layershell.cpp b/src/wayland/wlr_layershell/wlr_layershell.cpp
+index d675925..beb3ea6 100644
+--- a/src/wayland/wlr_layershell/wlr_layershell.cpp
++++ b/src/wayland/wlr_layershell/wlr_layershell.cpp
+@@ -5,6 +5,7 @@
+ #include <qobject.h>
+ #include <qqmllist.h>
+ #include <qquickitem.h>
++#include <qtenvironmentvariables.h>
+ #include <qtypes.h>
+ 
+ #include "../../core/qmlscreen.hpp"
+@@ -78,6 +79,11 @@ void WlrLayershell::connectWindow() {
+ 	    &WlrLayershell::updateAutoExclusion
+ 	);
+ 
++	// The graphics context of this window is gone, do not try it again.
++	QObject::connect(this->window, &QQuickWindow::sceneGraphError, this, [this] {
++		this->deleteWindow();
++	});
++
+ 	this->updateAutoExclusion();
+ }
+ 
+@@ -110,8 +116,49 @@ bool WlrLayershell::deleteOnInvisible() const {
+ 	// is subsequently called in the same frame.
+ 	// It will attach buffers to the wayland surface unconditionally before
+ 	// the surface receives a configure event, causing a protocol error.
+-	// To remedy this we forcibly disallow window reuse.
+-	return true;
++	// To remedy this we do not reuse the platform window. The QQuickWindow is kept, as its
++	// render thread holds the GL context, fonts, glyphs and shaders, which were most of the
++	// cost of the first frame every time a panel was opened.
++	static const auto noReuse = qEnvironmentVariableIsSet("QS_NO_WINDOW_REUSE");
++	return noReuse;
++}
++
++bool WlrLayershell::canReuseWindow() const {
++	const auto opaque =
++	    this->qsSurfaceFormat.opaqueModified ? this->qsSurfaceFormat.opaque : this->mColor.alpha() >= 255;
++
++	return opaque == (this->mSurfaceFormat.alphaBufferSize() == 0);
++}
++
++void WlrLayershell::setVisibleDirect(bool visible) {
++	if (visible) {
++		if (this->isVisibleDirect()) return;
++
++		if (this->window != nullptr) {
++			if (this->canReuseWindow()) this->recreatePlatformWindow();
++			else this->deleteWindow();
++		}
++	}
++
++	this->ProxyWindowBase::setVisibleDirect(visible);
++
++	if (!visible && this->window != nullptr) {
++		// Not right away, as this may run while the window is still being shown.
++		QMetaObject::invokeMethod(
++		    this->window,
++		    [window = this->window] {
++			    if (!window->isVisible()) window->destroy();
++		    },
++		    Qt::QueuedConnection
++		);
++	}
++}
++
++void WlrLayershell::recreatePlatformWindow() {
++	this->window->destroy();
++	// With the current state, which is not tracked while hidden.
++	this->connectBridge(LayerSurfaceBridge::init(this->window, this->computeState()));
++	emit this->windowConnected();
+ }
+ 
+ void WlrLayershell::onPolished() {
+diff --git a/src/wayland/wlr_layershell/wlr_layershell.hpp b/src/wayland/wlr_layershell/wlr_layershell.hpp
+index 0f5617f..be95802 100644
+--- a/src/wayland/wlr_layershell/wlr_layershell.hpp
++++ b/src/wayland/wlr_layershell/wlr_layershell.hpp
+@@ -125,6 +125,7 @@ public:
+ 	void connectWindow() override;
+ 	ProxiedWindow* disownWindow(bool keepItemOwnership = false) override;
+ 	[[nodiscard]] bool deleteOnInvisible() const override;
++	void setVisibleDirect(bool visible) override;
+ 
+ 	void onPolished() override;
+ 	void trySetWidth(qint32 implicitWidth) override;
+@@ -182,6 +183,9 @@ private slots:
+ private:
+ 	[[nodiscard]] LayerSurfaceState computeState() const;
+ 
++	[[nodiscard]] bool canReuseWindow() const;
++	void recreatePlatformWindow();
++
+ 	void connectBridge(LayerSurfaceBridge* bridge);
+ 	void onStateChanged();
+ 
+diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
+index bc0181c..6b63f7f 100644
+--- a/src/window/proxywindow.cpp
++++ b/src/window/proxywindow.cpp
+@@ -1,7 +1,10 @@
+ #include "proxywindow.hpp"
+ #include <functional>
++#include <utility>
+ 
+ #include <private/qquickwindow_p.h>
++#include <private/qsgcontext_p.h>
++#include <private/qsgrenderloop_p.h>
+ #include <qcontainerfwd.h>
+ #include <qcoreevent.h>
+ #include <qevent.h>
+@@ -18,14 +21,18 @@
+ #include <qquickitem.h>
+ #include <qquickwindow.h>
+ #include <qregion.h>
++#include <qsemaphore.h>
+ #include <qsurfaceformat.h>
+ #include <qtenvironmentvariables.h>
++#include <qtimer.h>
+ #include <qtmetamacros.h>
+ #include <qtypes.h>
+ #include <qvariant.h>
+ #include <qwindow.h>
++#include <rhi/qrhi.h>
+ 
+ #include "../core/generation.hpp"
++#include "../core/logcat.hpp"
+ #include "../core/qmlglobal.hpp"
+ #include "../core/qmlscreen.hpp"
+ #include "../core/region.hpp"
+@@ -105,7 +112,14 @@ void ProxyWindowBase::onReload(QObject* oldInstance) {
+ 
+ void ProxyWindowBase::postCompleteWindow() { this->setVisible(this->mVisible); }
+ 
+-ProxiedWindow* ProxyWindowBase::createQQuickWindow() { return new ProxiedWindow(this); }
++ProxiedWindow* ProxyWindowBase::createQQuickWindow() {
++	if (auto* window = ProxiedWindow::takeSpare(this->mSurfaceFormat)) {
++		window->setProxy(this);
++		return window;
++	}
++
++	return new ProxiedWindow(this);
++}
+ 
+ void ProxyWindowBase::ensureQWindow() {
+ 	auto format = QSurfaceFormat::defaultFormat();
+@@ -175,7 +189,7 @@ void ProxyWindowBase::createWindow() {
+ 
+ void ProxyWindowBase::deleteWindow(bool keepItemOwnership) {
+ 	if (this->window != nullptr) emit this->windowDestroyed();
+-	if (auto* window = this->disownWindow(keepItemOwnership)) window->deleteLater();
++	if (auto* window = this->disownWindow(keepItemOwnership)) window->retire();
+ }
+ 
+ ProxiedWindow* ProxyWindowBase::disownWindow(bool keepItemOwnership) {
+@@ -299,10 +313,9 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
+ 			if (visible == this->isVisibleDirect()) return;
+ 			this->createWindow();
+ 			this->polishItems();
+-			this->window->setVisible(true);
+-			this->bBackerVisibility = true;
++			this->setWindowVisible(true);
+ 		} else {
+-			if (this->window != nullptr) this->window->setVisible(false);
++			if (this->window != nullptr) this->setWindowVisible(false);
+ 			this->bBackerVisibility = false;
+ 			this->deleteWindow();
+ 		}
+@@ -313,12 +326,22 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
+ 
+ 		if (this->window != nullptr) {
+ 			if (visible) this->polishItems();
+-			this->window->setVisible(visible);
+-			this->bBackerVisibility = visible;
++			this->setWindowVisible(visible);
+ 		}
+ 	}
+ }
+ 
++void ProxyWindowBase::setWindowVisible(bool visible) {
++	// The render loop does not notice a window with disabled updates being shown or hidden.
++	// They are restored in onExposed().
++	if (visible != this->window->isVisible()) {
++		QQuickWindowPrivate::get(this->window)->updatesEnabled = true;
++	}
++
++	this->window->setVisible(visible);
++	this->bBackerVisibility = visible;
++}
++
+ void ProxyWindowBase::schedulePolish() {
+ 	if (this->isVisibleDirect()) {
+ 		this->mContentItem->polish();
+@@ -336,6 +359,7 @@ void ProxyWindowBase::polishItems() {
+ }
+ 
+ void ProxyWindowBase::onExposed() {
++	QQuickWindowPrivate::get(this->window)->updatesEnabled = this->mUpdatesEnabled;
+ 	this->onPolished();
+ 
+ 	if (!this->ranLints) {
+@@ -654,6 +678,105 @@ void ProxiedWindow::exposeEvent(QExposeEvent* event) {
+ 	emit this->exposed();
+ }
+ 
++namespace {
++QS_LOGGING_CATEGORY(logSpareWindows, "quickshell.window.spare", QtWarningMsg);
++
++constexpr qsizetype MAX_SPARE_WINDOWS = 2;
++QList<ProxiedWindow*> SPARE_WINDOWS; // NOLINT
++
++// Deletes what the last owner of a hidden window drew, in the render thread that drew it.
++void releaseNodes(QQuickWindow* window) {
++	auto* d = QQuickWindowPrivate::get(window);
++	QSemaphore done;
++
++	QMetaObject::invokeMethod(
++	    d->context,
++	    [d, &done] {
++		    d->rhi->makeThreadLocalNativeContextCurrent();
++		    d->cleanupNodes();
++		    d->context->endSync();
++
++		    // Their textures are deleted with the next frame.
++		    QRhiCommandBuffer* cb = nullptr;
++		    if (d->rhi->beginOffscreenFrame(&cb) == QRhi::FrameOpSuccess) d->rhi->endOffscreenFrame();
++		    done.release();
++	    },
++	    Qt::QueuedConnection
++	);
++
++	// The thread sleeps while its window is hidden, and only looks at the call once woken.
++	d->windowManager->releaseResources(window);
++	done.acquire();
++}
++} // namespace
++
++ProxiedWindow* ProxiedWindow::takeSpare(const QSurfaceFormat& format) {
++	for (auto i = SPARE_WINDOWS.size() - 1; i >= 0; i--) {
++		if (SPARE_WINDOWS.at(i)->requestedFormat() != format) continue;
++
++		auto* window = SPARE_WINDOWS.takeAt(i);
++		qCDebug(logSpareWindows) << "Reusing" << window;
++		window->setScreen(QGuiApplication::primaryScreen());
++		return window;
++	}
++
++	return nullptr;
++}
++
++void ProxiedWindow::retire() {
++	static const auto noReuse = qEnvironmentVariableIsSet("QS_NO_WINDOW_REUSE");
++
++	if (noReuse) this->deleteLater();
++	// The items of the last owner are usually destroyed right after it.
++	else QMetaObject::invokeMethod(this, &ProxiedWindow::makeSpare, Qt::QueuedConnection);
++}
++
++void ProxiedWindow::makeSpare() {
++	// Qt Quick Controls keeps one of these in every window that had a popup.
++	if (auto* overlay = this->property("_q_QQuickOverlay").value<QObject*>()) {
++		this->setProperty("_q_QQuickOverlay", {});
++		delete overlay;
++	}
++
++	auto* d = QQuickWindowPrivate::get(this);
++	const auto hasThread = d->context->thread() != this->thread();
++
++	if (!hasThread || !d->rhi || d->rhi->isDeviceLost() || QCoreApplication::closingDown()
++	    || !this->contentItem()->childItems().isEmpty())
++	{
++		qCDebug(logSpareWindows) << "Not keeping" << this << this->contentItem()->childItems();
++		this->deleteLater();
++		return;
++	}
++
++	d->updatesEnabled = true;
++	this->setVisible(false);
++	releaseNodes(this);
++	this->destroy();
++
++	this->mProxy = nullptr;
++	this->setFlags(Qt::Window);
++	this->setMask({});
++	this->setTitle({});
++	this->setMinimumSize({0, 0});
++	this->setMaximumSize({QWINDOWSIZE_MAX, QWINDOWSIZE_MAX});
++	this->setTransientParent(nullptr);
++	this->setWindowStates(Qt::WindowNoState);
++	this->unsetCursor();
++
++	// After the deferred deletes of whatever was attached to the platform window.
++	QTimer::singleShot(0, this, [this] {
++		static const auto cleanup =
++		    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
++			    qDeleteAll(std::exchange(SPARE_WINDOWS, {}));
++		    });
++
++		qCDebug(logSpareWindows) << "Keeping" << this;
++		SPARE_WINDOWS.append(this);
++		if (SPARE_WINDOWS.size() > MAX_SPARE_WINDOWS) SPARE_WINDOWS.takeFirst()->deleteLater();
++	});
++}
++
+ void ProxyWindowContentItem::updatePolish() { emit this->polished(); }
+ 
+ void ProxyWindowBase::onPolished() {
+diff --git a/src/window/proxywindow.hpp b/src/window/proxywindow.hpp
+index f03416c..abbcf50 100644
+--- a/src/window/proxywindow.hpp
++++ b/src/window/proxywindow.hpp
+@@ -228,6 +228,7 @@ protected:
+ 	);
+ 
+ private:
++	void setWindowVisible(bool visible);
+ 	void polishItems();
+ 	void updateMask();
+ };
+@@ -275,6 +276,12 @@ public:
+ 	[[nodiscard]] ProxyWindowBase* proxy() const { return this->mProxy; }
+ 	void setProxy(ProxyWindowBase* proxy) { this->mProxy = proxy; }
+ 
++	// A window that lost its owner is kept for the next one, as its render thread holds the
++	// GL context, fonts, glyphs and shaders that make up most of a new window's first frame.
++	static ProxiedWindow* takeSpare(const QSurfaceFormat& format);
++	// Use instead of deleteLater().
++	void retire();
++
+ signals:
+ 	void exposed();
+ 	void devicePixelRatioChanged();
+@@ -284,6 +291,8 @@ protected:
+ 	void exposeEvent(QExposeEvent* event) override;
+ 
+ private:
++	void makeSpare();
++
+ 	ProxyWindowBase* mProxy;
+ };
+ 

@@ -1,0 +1,30 @@
+Keep the GBM device window previews are allocated from.
+
+It went with the last preview, and creating it anew stopped the GUI thread for about 9 ms.
+
+diff --git a/src/wayland/buffer/dmabuf.cpp b/src/wayland/buffer/dmabuf.cpp
+index ada2874..efbb2df 100644
+--- a/src/wayland/buffer/dmabuf.cpp
++++ b/src/wayland/buffer/dmabuf.cpp
+@@ -727,6 +727,7 @@ WlBuffer* LinuxDmabufManager::createDmabuf(const WlBufferRequest& request) {
+ 			if (auto* buf =
+ 			        this->createDmabuf(gbmDevice, format, modifiers, request.width, request.height))
+ 			{
++				this->lastGbmDevice = gbmDevice;
+ 				return buf;
+ 			}
+ 		}
+diff --git a/src/wayland/buffer/dmabuf.hpp b/src/wayland/buffer/dmabuf.hpp
+index 9c14b84..0ad6daa 100644
+--- a/src/wayland/buffer/dmabuf.hpp
++++ b/src/wayland/buffer/dmabuf.hpp
+@@ -250,6 +250,9 @@ private:
+ 	std::string renderNode;
+ 	QList<LinuxDmabufTranche> tranches;
+ 	QList<std::weak_ptr<GbmDevice>> gbmDevices;
++	// Creating one takes several milliseconds, which every first window preview paid again as
++	// the device was released along with the last one.
++	std::shared_ptr<GbmDevice> lastGbmDevice;
+ 	WlBufferManagerPrivate* manager;
+ 
+ 	friend class LinuxDmabufFeedback;

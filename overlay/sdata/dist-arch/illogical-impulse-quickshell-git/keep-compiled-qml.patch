@@ -1,0 +1,455 @@
+Keep compiled QML between starts.
+
+Qt caches what it compiles for file:// urls only. A shell loads through qs://, so every start
+and every reload compiled all of its files again: 12 s of CPU for this one. Units are kept in
+~/.cache/quickshell/qmlunits, named after the MD5 of their source and tied to the build of Qt.
+
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 4824965..d0a7f4c 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -43,6 +43,7 @@ qt_add_library(quickshell-core STATIC
+ 	toolsupport.cpp
+ 	streamreader.cpp
+ 	debuginfo.cpp
++	unitcache.cpp
+ )
+ 
+ qt_add_qml_module(quickshell-core
+diff --git a/src/core/rootwrapper.cpp b/src/core/rootwrapper.cpp
+index 1e75819..d7e1897 100644
+--- a/src/core/rootwrapper.cpp
++++ b/src/core/rootwrapper.cpp
+@@ -10,6 +10,7 @@
+ #include <qqmlcomponent.h>
+ #include <qqmlengine.h>
+ #include <qquickitem.h>
++#include <qscopeguard.h>
+ #include <qtmetamacros.h>
+ #include <qurl.h>
+ 
+@@ -20,6 +21,7 @@
+ #include "qmlglobal.hpp"
+ #include "scan.hpp"
+ #include "toolsupport.hpp"
++#include "unitcache.hpp"
+ 
+ RootWrapper::RootWrapper(QString rootPath, QString shellId)
+     : QObject(nullptr)
+@@ -95,6 +97,9 @@ void RootWrapper::reloadGraph(bool hard) {
+ 		return;
+ 	}
+ 
++	qs::unitcache::beginLoad(rootPath, scanner);
++	const auto loadGuard = qScopeGuard([] { qs::unitcache::endLoad(); });
++
+ 	auto* generation = new EngineGeneration(rootPath, std::move(scanner));
+ 	generation->wrapper = this;
+ 
+diff --git a/src/core/unitcache.cpp b/src/core/unitcache.cpp
+new file mode 100644
+index 0000000..6367c31
+--- /dev/null
++++ b/src/core/unitcache.cpp
+@@ -0,0 +1,374 @@
++#include "unitcache.hpp"
++#include <atomic>
++#include <utility>
++
++#include <dlfcn.h>
++#include <fcntl.h>
++#include <private/qqmlirbuilder_p.h>
++#include <private/qv4compileddata_p.h>
++#include <private/qv4compilercontext_p.h>
++#include <qbytearray.h>
++#include <qbytearrayview.h>
++#include <qcoreapplication.h>
++#include <qcryptographichash.h>
++#include <qdatetime.h>
++#include <qdir.h>
++#include <qfile.h>
++#include <qfileinfo.h>
++#include <qhash.h>
++#include <qlogging.h>
++#include <qloggingcategory.h>
++#include <qmutex.h>
++#include <qqmlengine.h>
++#include <qqmlprivate.h>
++#include <qsavefile.h>
++#include <qset.h>
++#include <qstandardpaths.h>
++#include <qstring.h>
++#include <qthread.h>
++#include <qtimer.h>
++#include <qtypes.h>
++#include <qurl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "logcat.hpp"
++#include "scan.hpp"
++
++namespace {
++QS_LOGGING_CATEGORY(logUnitCache, "quickshell.unitcache", QtWarningMsg);
++
++using QV4::CompiledData::Unit;
++using CachedUnit = QQmlPrivate::CachedQmlUnit;
++
++constexpr qint64 CHECKSUM_SIZE = 16;
++// Long enough for everything that loads asynchronously after the configuration itself.
++constexpr int SETTLE_MS = 30000;
++constexpr int KEEP_UNUSED_DAYS = 14;
++
++QByteArray md5(QByteArrayView data) {
++	return QCryptographicHash::hash(data, QCryptographicHash::Md5);
++}
++
++// Bytecode belongs to the exact build of Qt that wrote it.
++QString qtBuild() {
++	auto hash = QCryptographicHash(QCryptographicHash::Md5);
++	Dl_info info {};
++	// NOLINTNEXTLINE
++	if (dladdr(QQmlEngine::staticMetaObject.d.data, &info) != 0 && info.dli_fname != nullptr) {
++		auto library = QFileInfo(QFile::decodeName(info.dli_fname));
++		hash.addData(QByteArray::number(library.lastModified().toMSecsSinceEpoch()));
++		hash.addData(QByteArray::number(library.size()));
++	}
++	return QString::fromLatin1(qVersion()) % '-' % QString::fromLatin1(hash.result().toHex().first(12));
++}
++
++struct Cache {
++	QMutex mutex;
++	QDir rootPath;
++	QDir dir;
++	bool enabled = false;
++	// Path to MD5 of the source, for the files of the configuration.
++	QHash<QString, QByteArray> sources;
++	// By MD5 of the source, null when there is none. Kept for the life of the process, since
++	// compiled types point into the mapped files.
++	QHash<QByteArray, const CachedUnit*> units;
++	QHash<QString, QByteArray> missing;
++
++	QTimer* settleTimer = nullptr;
++	QThread* worker = nullptr;
++	std::atomic<bool> stopWorker = false;
++
++	[[nodiscard]] QString unitPath(const QByteArray& source) const {
++		return this->dir.filePath(QString::fromLatin1(source.toHex()) % ".qmlc");
++	}
++
++	[[nodiscard]] QString marker() const {
++		return this->dir.filePath("loading-" % QString::number(QCoreApplication::applicationPid()));
++	}
++
++	[[nodiscard]] QString strikes() const { return this->dir.filePath("strikes"); }
++
++	void removeUnits() const {
++		for (const auto& name: this->dir.entryList({"*.qmlc"}, QDir::Files)) {
++			QFile::remove(this->dir.filePath(name));
++		}
++	}
++
++	void checkLastLoad();
++	void settled();
++	void clean(const QHash<QString, QByteArray>& used) const;
++};
++
++Cache& cache() {
++	// Never destroyed, the type loader's thread may still ask for a unit during exit.
++	static auto* cache = new Cache();
++	return *cache;
++}
++
++// The unit is followed by its MD5. Qt trusts every offset in it, so a file that was cut short
++// or damaged must not get that far.
++const CachedUnit* mapUnit(const QString& path) {
++	auto fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC); // NOLINT
++	if (fd == -1) return nullptr;
++
++	struct stat info {};
++	void* data = MAP_FAILED; // NOLINT
++	if (fstat(fd, &info) == 0 && info.st_size > static_cast<qint64>(sizeof(Unit)) + CHECKSUM_SIZE) {
++		data = mmap(nullptr, info.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
++	}
++	close(fd);
++	if (data == MAP_FAILED) return nullptr; // NOLINT
++
++	const auto size = info.st_size - CHECKSUM_SIZE;
++	const auto* bytes = static_cast<const char*>(data);
++	const auto* unit = static_cast<const Unit*>(data);
++
++	if (unit->unitSize != size
++	    || md5(QByteArrayView(bytes, size)) != QByteArrayView(bytes + size, CHECKSUM_SIZE)) // NOLINT
++	{
++		qCWarning(logUnitCache) << "Ignoring damaged unit" << path;
++		munmap(data, info.st_size);
++		return nullptr;
++	}
++
++	return new CachedUnit {.qmlData = unit, .aotCompiledFunctions = nullptr};
++}
++
++// Called by Qt for every type it loads, from any thread, with its type registry locked.
++const CachedUnit* lookupUnit(const QUrl& url) {
++	if (url.scheme() != "qs") return nullptr;
++	const auto urlPath = url.path();
++	if (!urlPath.startsWith("@/qs/") || !urlPath.endsWith(".qml")) return nullptr;
++
++	auto& cache = ::cache();
++	auto lock = QMutexLocker(&cache.mutex);
++	if (!cache.enabled) return nullptr;
++
++	const auto path = QDir::cleanPath(cache.rootPath.filePath(urlPath.sliced(5)));
++	const auto source = cache.sources.value(path);
++	if (source.isEmpty()) return nullptr;
++
++	auto unit = cache.units.constFind(source);
++	if (unit == cache.units.constEnd()) {
++		unit = cache.units.insert(source, mapUnit(cache.unitPath(source)));
++	}
++
++	if (*unit == nullptr) cache.missing.insert(path, source);
++	return *unit;
++}
++
++// What qmlcachegen --only-bytecode does. Returns nothing for a file that has to be compiled
++// at runtime.
++QByteArray compileUnit(const QString& path, const QString& source) {
++	auto document = QmlIR::Document(QString(), QString(), false);
++
++	auto builder = QmlIR::IRBuilder();
++	if (!builder.generateFromQml(source, path, &document)) return QByteArray();
++
++	auto codegen = QmlIR::JSCodeGen(&document);
++	for (auto* object: std::as_const(document.objects)) {
++		if (object->functionsAndExpressions->count == 0 && object->bindingCount() == 0) continue;
++		if (!codegen.generateRuntimeFunctions(object)) return QByteArray();
++
++		// `arguments` in a signal handler can mean a parameter of the signal, which is not known yet.
++		for (auto binding = object->bindingsBegin(); binding != object->bindingsEnd(); ++binding) {
++			if (binding->type() != QV4::CompiledData::Binding::Type_Script) continue;
++			const auto index = object->runtimeFunctionIndices.at(binding->value.compiledScriptIndex);
++			const auto* function = document.jsModule.functions.value(index);
++			if (function != nullptr
++			    && function->usesArgumentsObject == QV4::Compiler::Context::UsesArgumentsObject::Used)
++			{
++				return QByteArray();
++			}
++		}
++	}
++
++	document.javaScriptCompilationUnit = codegen.generateCompilationUnit(false);
++	QmlIR::QmlUnitGenerator().generate(document);
++
++	QByteArray unit;
++	QV4::CompiledData::SaveableUnitPointer(
++	    document.javaScriptCompilationUnit->unitData(),
++	    Unit::StaticData | Unit::PendingTypeCompilation
++	)
++	    .saveToDisk<char>([&](const char* data, quint32 size) {
++		    unit = QByteArray(data, size);
++		    return true;
++	    });
++
++	return unit;
++}
++
++void writeUnit(const QString& path, const QByteArray& source, const QString& unitPath) {
++	auto file = QFile(path);
++	if (!file.open(QFile::ReadOnly)) return;
++	const auto data = file.readAll();
++	if (md5(data) != source) return; // changed since, the reload will ask again
++
++	const auto unit = compileUnit(path, QString::fromUtf8(data));
++	if (unit.isEmpty()) {
++		qCDebug(logUnitCache) << "Not cacheable:" << path;
++		return;
++	}
++
++	auto out = QSaveFile(unitPath);
++	if (!out.open(QFile::WriteOnly) || out.write(unit) == -1 || out.write(md5(unit)) == -1
++	    || !out.commit())
++	{
++		qCWarning(logUnitCache) << "Could not write" << unitPath << out.errorString();
++	}
++}
++
++// A start that never settled may have died on a unit, though most were only stopped early.
++// After two in a row every unit is compiled anew, and if that happens twice within a day the
++// cache stays off for the next one.
++void Cache::checkLastLoad() {
++	auto processName = [](const QString& pid) {
++		auto file = QFile("/proc/" % pid % "/comm");
++		return file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
++	};
++
++	auto count = [](QFile& file) {
++		if (file.open(QFile::Append)) file.write("x");
++		file.close();
++	};
++
++	auto unfinished = false;
++	for (const auto& name: this->dir.entryList({"loading-*"}, QDir::Files)) {
++		const auto pid = name.sliced(8);
++		if (pid != QString::number(QCoreApplication::applicationPid())
++		    && processName(pid) == processName("self"))
++		{
++			continue; // another shell, loading at the same time
++		}
++		unfinished = true;
++		QFile::remove(this->dir.filePath(name));
++	}
++
++	auto strikes = QFile(this->strikes());
++	if (unfinished) count(strikes);
++
++	auto drops = QFile(this->dir.filePath("drops"));
++	const auto lastDrop = QFileInfo(drops).lastModified();
++	if (lastDrop.isValid() && lastDrop.daysTo(QDateTime::currentDateTime()) >= 1) drops.remove();
++
++	if (QFileInfo(strikes).size() >= 2) {
++		qCWarning(logUnitCache) << "Two starts in a row did not finish, dropping all compiled units.";
++		this->removeUnits();
++		strikes.remove();
++		count(drops);
++	}
++
++	this->enabled = QFileInfo(drops).size() < 2;
++}
++
++// Drops the units of other Qt builds, and those of sources nobody has loaded for a while.
++void Cache::clean(const QHash<QString, QByteArray>& used) const {
++	auto parent = QFileInfo(this->dir.path()).dir();
++	for (const auto& name: parent.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
++		if (name != this->dir.dirName()) QDir(parent.filePath(name)).removeRecursively();
++	}
++
++	QSet<QString> names;
++	for (const auto& source: used) names.insert(QFileInfo(this->unitPath(source)).fileName());
++
++	const auto now = QDateTime::currentDateTime();
++	for (const auto& info: this->dir.entryInfoList({"*.qmlc"}, QDir::Files)) {
++		const auto age = info.lastModified().daysTo(now);
++		if (!names.contains(info.fileName())) {
++			if (age >= KEEP_UNUSED_DAYS) QFile::remove(info.filePath());
++		} else if (age >= KEEP_UNUSED_DAYS / 2) {
++			auto file = QFile(info.filePath());
++			if (file.open(QFile::ReadWrite | QFile::ExistingOnly)) {
++				file.setFileTime(now, QFileDevice::FileModificationTime);
++			}
++		}
++	}
++}
++
++void Cache::settled() {
++	QFile::remove(this->marker());
++	QFile::remove(this->strikes());
++	if (!this->enabled || this->worker != nullptr) return;
++
++	auto lock = QMutexLocker(&this->mutex);
++	auto jobs = std::exchange(this->missing, {});
++	auto used = this->sources;
++	lock.unlock();
++
++	this->worker = QThread::create([this, jobs, used] {
++		for (const auto& [path, source]: jobs.asKeyValueRange()) {
++			if (this->stopWorker) return;
++			writeUnit(path, source, this->unitPath(source));
++		}
++		qCDebug(logUnitCache) << "Compiled" << jobs.size() << "units";
++		this->clean(used);
++	});
++
++	QObject::connect(this->worker, &QThread::finished, qApp, [this] {
++		this->worker->deleteLater();
++		this->worker = nullptr;
++	});
++
++	this->worker->start(QThread::IdlePriority);
++}
++} // namespace
++
++namespace qs::unitcache {
++
++void beginLoad(const QDir& rootPath, const QmlScanner& scanner) {
++	auto& cache = ::cache();
++
++	if (cache.settleTimer == nullptr) {
++		cache.dir = QDir(
++		    QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
++		    % "/quickshell/qmlunits/" % qtBuild()
++		);
++		if (!cache.dir.mkpath(".")) return;
++
++		cache.settleTimer = new QTimer(qApp);
++		cache.settleTimer->setSingleShot(true);
++		cache.settleTimer->setInterval(SETTLE_MS);
++		QObject::connect(cache.settleTimer, &QTimer::timeout, qApp, [&cache] { cache.settled(); });
++
++		QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [&cache] {
++			QFile::remove(cache.marker());
++			if (cache.worker == nullptr) return;
++			cache.stopWorker = true;
++			cache.worker->setPriority(QThread::NormalPriority);
++			cache.worker->wait();
++		});
++
++		cache.checkLastLoad();
++
++		auto hook = QQmlPrivate::RegisterQmlUnitCacheHook {
++		    .structVersion = 0,
++		    .lookupCachedQmlUnit = &lookupUnit,
++		};
++		QQmlPrivate::qmlregister(QQmlPrivate::QmlUnitCacheHookRegistration, &hook);
++	}
++
++	cache.settleTimer->stop();
++
++	auto marker = QFile(cache.marker());
++	if (!marker.open(QFile::WriteOnly)) cache.enabled = false;
++
++	auto lock = QMutexLocker(&cache.mutex);
++	cache.rootPath = rootPath;
++	cache.missing.clear();
++	cache.sources.clear();
++
++	for (const auto& [path, source]: scanner.fileHashes.asKeyValueRange()) {
++		// The engine gets something else than what is on disk for these.
++		if (!path.endsWith(".qml") || scanner.fileIntercepts.contains(path)) continue;
++		cache.sources.insert(QDir::cleanPath(path), source);
++	}
++}
++
++void endLoad() {
++	if (auto* timer = cache().settleTimer) timer->start();
++}
++
++} // namespace qs::unitcache
+diff --git a/src/core/unitcache.hpp b/src/core/unitcache.hpp
+new file mode 100644
+index 0000000..bb79e9a
+--- /dev/null
++++ b/src/core/unitcache.hpp
+@@ -0,0 +1,21 @@
++#pragma once
++
++#include <qdir.h>
++
++#include "scan.hpp"
++
++// Compiled QML kept on disk between starts.
++//
++// Qt only caches what it compiles for file:// urls. A shell is loaded through qs://, so every
++// start and every reload compiled all of its files again. This answers the lookup Qt makes for
++// modules compiled ahead of time: a unit holds the parsed objects and the bytecode of one file
++// and is named after the MD5 of its source. Types are still resolved on each load, so a unit
++// never goes stale because of another file.
++namespace qs::unitcache {
++
++// Call with the files of a configuration before the engine loads it, and endLoad() when the
++// load is over. Files that had no unit are compiled a while later, in the background.
++void beginLoad(const QDir& rootPath, const QmlScanner& scanner);
++void endLoad();
++
++} // namespace qs::unitcache
