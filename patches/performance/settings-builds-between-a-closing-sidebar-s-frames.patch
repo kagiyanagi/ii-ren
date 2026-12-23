@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:12:29 +0530
+Subject: [PATCH] performance: Settings builds between a closing sidebar's
+ frames
+
+- Opened from a sidebar, Settings was built in one go inside the slide: gaps of 77 and 167 ms,
+  five positions of the sidebar drawn in 450 ms
+- While a sidebar is still sliding out, the window and its first page build a few ms a frame:
+  the slide moves on every frame and the window appears with its page complete
+- Opened any other way it is built in one go, as before
+---
+ dots/.config/quickshell/ii/GlobalStates.qml   | 4 ++++
+ dots/.config/quickshell/ii/SettingsWindow.qml | 2 +-
+ dots/.config/quickshell/ii/shell.qml          | 7 +++----
+ 3 files changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index ff75fd40a2acb050be31b871cca547da4e4d4475..ae6390d0f32bc785083000f218c504f0d377cb54 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -2522,6 +2522,10 @@ Singleton {
+         }
+     }
+ 
++    /// A sidebar on its way out that still shows. What it opened builds between its frames.
++    readonly property bool sidebarLeaving: (!dashboardPanelOpen && dashboardSlideProgress > 0.04)
++        || (!policiesPanelOpen && policiesSlideProgress > 0.04)
++
+     // ── Sidebar parallax ────────────────────────────────────────────────────
+     // The wallpaper's own clock, started by the same flags as the slide but on a longer
+     // curve that is soft at both ends. Riding the slide progress made the wallpaper kick off
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index ae4e286a2db5addfe8bbcf8e4ed2626271198bf8..0131827595674370ddfaa0bdc5e5d405aec81dd3 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -958,7 +958,7 @@ FloatingWindow {
+                     // incubating asynchronously there gets a few ms per frame while
+                     // anything animates, which made a page take 3-4x longer to show.
+                     // Hidden (the first page, built while the window maps) stays async.
+-                    asynchronous: !root.visible
++                    asynchronous: !root.visible || GlobalStates.sidebarLeaving
+                     // An incubating page is parented as soon as it exists and
+                     // would be drawn piece by piece. Show it once it is whole.
+                     visible: status === Loader.Ready
+diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
+index 82a30fa29a7fe1fbd0bcdd20fdfaefabf2897094..3a88f2151f3384b53e1850a040d89c57f64fc74d 100755
+--- a/dots/.config/quickshell/ii/shell.qml
++++ b/dots/.config/quickshell/ii/shell.qml
+@@ -256,10 +256,9 @@ ShellRoot {
+         property bool keptAlive: false
+ 
+         active: GlobalStates.settingsOpen || GlobalStates.settingsSuspendedForScreenshot || keptAlive
+-        // Synchronous: the window itself builds in a few tens of ms once
+-        // compiled (see settingsWarmup), while an asynchronous build held the
+-        // window back for most of a second. Pages still load asynchronously.
+-        asynchronous: false
++        // In one go: an asynchronous build held the window back for most of a second.
++        // Only beside a sidebar that is still sliding out does it build between frames.
++        asynchronous: GlobalStates.sidebarLeaving
+         source: "SettingsWindow.qml"
+         onActiveChanged: {
+             if (!active)
