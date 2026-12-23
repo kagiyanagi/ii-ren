@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:16:39 +0530
+Subject: [PATCH] performance: phone checks rest while no device is attached
+
+- The scrcpy check scanned /proc every 10 s; scrcpy needs a device adb knows, so it waits for one
+- The adb probe asks once instead of four times when nothing is attached
+- Switching phone support off broke both timers' bindings, so they never came back on
+---
+ .../quickshell/ii/services/KdeConnectService.qml   | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/KdeConnectService.qml b/dots/.config/quickshell/ii/services/KdeConnectService.qml
+index 9dbe9c8d0a391cde3d7f43b1572a9a5283d72a7d..55543c81053c5cd63f4ffc734b220f2e1332876c 100644
+--- a/dots/.config/quickshell/ii/services/KdeConnectService.qml
++++ b/dots/.config/quickshell/ii/services/KdeConnectService.qml
+@@ -519,10 +519,7 @@ Singleton {
+             checkScrcpyRunningProc.running = false
+             checkScrcpyProc.running = false
+             adbProbeProc.running = false
+-            adbProber.running = false
+-            scrcpyStatusTimer.running = false
+             scrcpyLaunchFallbackTimer.running = false
+-            scrcpyElapsedTicker.running = false
+             // Reset user-facing state so UI doesn't show stale data.
+             root.scrcpyRunning = false
+             root.scrcpyLaunching = false
+@@ -1357,6 +1354,9 @@ Singleton {
+                 : "IP=''; "
+             return ["bash", "-c",
+                 "if ! command -v adb >/dev/null 2>&1; then exit 1; fi; " +
++                "D=$(adb devices | awk '$2==\"device\" {print $1}'); " +
++                // Nothing attached and no address to try: the rest has nothing to find.
++                (useWl ? "" : "if [ -z \"$D\" ]; then echo COUNT:0; exit 1; fi; ") +
+                 // With ADB_TCP_KEEPALIVE_INTERVAL=60 (hypr env.lua) the kernel
+                 // needs ~10 min to give up on a phone that dropped off Wi-Fi,
+                 // and until then `adb devices` keeps listing it and `adb
+@@ -1364,9 +1364,9 @@ Singleton {
+                 // per network device finds a dead link within a probe; at two
+                 // a minute it still costs a locked phone a fraction of the
+                 // ~30 wakes a minute the default 1 s keepalive did.
+-                "for S in $(adb devices | awk '$2==\"device\" && index($1, \":\") {print $1}'); do " +
+-                "  timeout 3 adb -s \"$S\" shell true >/dev/null 2>&1 || adb disconnect \"$S\" >/dev/null 2>&1; " +
+-                "done; " +
++                "for S in $D; do case \"$S\" in *:*) " +
++                "  timeout 3 adb -s \"$S\" shell true >/dev/null 2>&1 || adb disconnect \"$S\" >/dev/null 2>&1;; " +
++                "esac; done; " +
+                 resolveIp +
+                 "if [ -n \"$IP\" ]; then " +
+                 "  BASE=${IP%:*}; " +
+@@ -2625,7 +2625,9 @@ Singleton {
+     Timer {
+         id: scrcpyStatusTimer
+         interval: 10000
++        // scrcpy needs a device adb knows. Without one there is nothing to look for.
+         running: root.ready && root._enabled
++            && (root.adbDeviceCount > 0 || root.scrcpyLaunching || root.scrcpyRunning)
+         repeat: true
+         triggeredOnStart: true
+         onTriggered: {

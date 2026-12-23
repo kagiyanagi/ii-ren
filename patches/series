@@ -157,3 +157,4 @@ fixes/colors-themes-keeps-the-previews-it-has.patch
 performance/settings-builds-between-a-closing-sidebar-s-frames.patch
 performance/quickshell-starts-faster-and-keeps-its-windows.patch
 performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch
+performance/phone-checks-rest-while-no-device-is-attached.patch
