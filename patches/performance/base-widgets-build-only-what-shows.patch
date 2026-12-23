@@ -1,0 +1,953 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:26:00 +0530
+Subject: [PATCH] performance: base widgets build only what shows
+
+- a button's ripple and press film, a row's search highlight, a section's arrow, link and
+  info icon are made when first needed, not with every copy
+- building a button takes 26 % fewer instructions, a settings row 17 %, a section 53 %
+---
+ .../common/widgets/CachedShapeCanvas.qml      |   2 +-
+ .../modules/common/widgets/ConfigSlider.qml   |  30 ++-
+ .../modules/common/widgets/ConfigSpinBox.qml  |  30 ++-
+ .../modules/common/widgets/ContentSection.qml | 151 ++++++-----
+ .../common/widgets/ContentSubsection.qml      |  64 +++--
+ .../common/widgets/HighlightOverlay.qml       |  44 ++--
+ .../modules/common/widgets/MaterialShape.qml  |  46 +---
+ .../modules/common/widgets/RippleButton.qml   | 239 ++++++++++--------
+ .../common/widgets/RippleButtonWithIcon.qml   |   8 +-
+ .../modules/common/widgets/ShapeMorphCache.js |   9 +
+ .../modules/common/widgets/StyledSwitch.qml   |  41 ++-
+ 11 files changed, 364 insertions(+), 300 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml b/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml
+index c792e604dae6e74d41d76a9431b776d3fa33ce5d..083228560704b199c509aa8b8575bc39ec27d66d 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml
+@@ -26,7 +26,7 @@ Canvas {
+     property real yOffset: 0
+ 
+     // Internals: size
+-    property var bounds: root.roundedPolygon ? root.roundedPolygon.calculateBounds() : [0, 0, 0, 0]
++    property var bounds: ShapeMorphCache.bounds(root.roundedPolygon)
+     implicitWidth: bounds[2] - bounds[0]
+     implicitHeight: bounds[3] - bounds[1]
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSlider.qml
+index 187ac5e04de0198d652c19ca3630f3ce5dcc7174..0463fe63594f7bfa67cbd034af3ecbdb74222eef 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSlider.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSlider.qml
+@@ -158,20 +158,24 @@ Rectangle {
+                 elide: Text.ElideRight
+             }
+ 
+-            Rectangle {
+-                visible: root.badgeText.length > 0
++            Loader {
++                active: root.badgeText.length > 0
++                visible: active
+                 Layout.alignment: Qt.AlignVCenter
+-                implicitHeight: 22
+-                implicitWidth: badgeLabel.implicitWidth + 14
+-                radius: Appearance.rounding.full
+-                color: Appearance.colors.colSecondaryContainer
+-
+-                StyledText {
+-                    id: badgeLabel
+-                    anchors.centerIn: parent
+-                    text: root.badgeText
+-                    font.pixelSize: Appearance.font.pixelSize.smallest
+-                    color: Appearance.colors.colOnSecondaryContainer
++
++                sourceComponent: Rectangle {
++                    implicitHeight: 22
++                    implicitWidth: badgeLabel.implicitWidth + 14
++                    radius: Appearance.rounding.full
++                    color: Appearance.colors.colSecondaryContainer
++
++                    StyledText {
++                        id: badgeLabel
++                        anchors.centerIn: parent
++                        text: root.badgeText
++                        font.pixelSize: Appearance.font.pixelSize.smallest
++                        color: Appearance.colors.colOnSecondaryContainer
++                    }
+                 }
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSpinBox.qml
+index a1ab6cca75cedbd0d2b52bcbabce38fafd184556..56f10fd4c96844a6440490769c226e69f701839a 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSpinBox.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSpinBox.qml
+@@ -152,20 +152,24 @@ Rectangle {
+             opacity: root.enabled ? 1 : 0.4
+         }
+ 
+-        Rectangle {
+-            visible: root.badgeText.length > 0
++        Loader {
++            active: root.badgeText.length > 0
++            visible: active
+             Layout.alignment: Qt.AlignVCenter
+-            implicitHeight: 22
+-            implicitWidth: badgeLabel.implicitWidth + 14
+-            radius: Appearance.rounding.full
+-            color: Appearance.colors.colSecondaryContainer
+-
+-            StyledText {
+-                id: badgeLabel
+-                anchors.centerIn: parent
+-                text: root.badgeText
+-                font.pixelSize: Appearance.font.pixelSize.smallest
+-                color: Appearance.colors.colOnSecondaryContainer
++
++            sourceComponent: Rectangle {
++                implicitHeight: 22
++                implicitWidth: badgeLabel.implicitWidth + 14
++                radius: Appearance.rounding.full
++                color: Appearance.colors.colSecondaryContainer
++
++                StyledText {
++                    id: badgeLabel
++                    anchors.centerIn: parent
++                    text: root.badgeText
++                    font.pixelSize: Appearance.font.pixelSize.smallest
++                    color: Appearance.colors.colOnSecondaryContainer
++                }
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml b/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
+index 805afc033bad4e09175c30411d2d2eb61a46eac3..f03f1fcdea174a1b811f646cce74b18c3bd5c58f 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
+@@ -129,6 +129,8 @@ ColumnLayout {
+         });
+     }
+ 
++    property Animation bgPulseAnimation: null
++
+     function doScrollAndHighlight() {
+         var sectionRef = root;
+         Qt.callLater(() => {
+@@ -143,7 +145,9 @@ ColumnLayout {
+                 root.flickable.contentY = Math.max(0, Math.min(targetY, maxContentY));
+             }
+             highlightOverlay.startAnimation();
+-            bgPulseAnimation.restart();
++            if (!root.bgPulseAnimation)
++                root.bgPulseAnimation = bgPulseComponent.createObject(root);
++            root.bgPulseAnimation.restart();
+         });
+     }
+ 
+@@ -233,70 +237,84 @@ ColumnLayout {
+                         }
+                     }
+ 
+-                    MaterialSymbol {
+-                        visible: root.collapsible
+-                        text: "keyboard_arrow_down"
+-                        iconSize: Appearance.font.pixelSize.large
+-                        color: Appearance.colors.colOnLayer1
+-                        opacity: headerMouseArea.containsMouse ? 1.0 : 0.6
++                    // Few sections have any of these three; built hidden they were a third
++                    // of what a section costs.
++                    Loader {
++                        active: root.collapsible
++                        visible: active
+                         Layout.alignment: Qt.AlignVCenter
+-                        rotation: root.expanded ? 0 : -90
+ 
+-                        Behavior on opacity {
+-                            NumberAnimation {
+-                                duration: Appearance.animation.elementMoveFast.duration
++                        sourceComponent: MaterialSymbol {
++                            text: "keyboard_arrow_down"
++                            iconSize: Appearance.font.pixelSize.large
++                            color: Appearance.colors.colOnLayer1
++                            opacity: headerMouseArea.containsMouse ? 1.0 : 0.6
++                            rotation: root.expanded ? 0 : -90
++
++                            Behavior on opacity {
++                                NumberAnimation {
++                                    duration: Appearance.animation.elementMoveFast.duration
++                                }
+                             }
+-                        }
+ 
+-                        Behavior on rotation {
+-                            NumberAnimation {
+-                                duration: Appearance.animation.elementMove.duration
+-                                easing.type: Appearance.animation.elementMove.type
+-                                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                            Behavior on rotation {
++                                NumberAnimation {
++                                    duration: Appearance.animation.elementMove.duration
++                                    easing.type: Appearance.animation.elementMove.type
++                                    easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                                }
+                             }
+                         }
+                     }
+ 
+-                    RowLayout {
+-                        spacing: 4
+-                        visible: root.pageId !== "" && root.pageId.length > 0
++                    Loader {
++                        active: root.pageId !== "" && root.pageId.length > 0
++                        visible: active
+                         Layout.alignment: Qt.AlignVCenter
+-                        opacity: headerMouseArea.containsMouse ? 1.0 : 0.65
+ 
+-                        Behavior on opacity {
+-                            NumberAnimation { duration: 150 }
+-                        }
++                        sourceComponent: RowLayout {
++                            spacing: 4
++                            opacity: headerMouseArea.containsMouse ? 1.0 : 0.65
+ 
+-                        StyledText {
+-                            readonly property var pageObj: SettingsPageRegistry.pageById(root.pageId)
+-                            text: pageObj ? Translation.tr(pageObj.name) : ""
+-                            font.pixelSize: Appearance.font.pixelSize.small
+-                            color: headerMouseArea.containsMouse ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
+-                        }
++                            Behavior on opacity {
++                                NumberAnimation { duration: 150 }
++                            }
+ 
+-                        MaterialSymbol {
+-                            text: "arrow_forward"
+-                            iconSize: Appearance.font.pixelSize.normal
+-                            color: headerMouseArea.containsMouse ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
++                            StyledText {
++                                readonly property var pageObj: SettingsPageRegistry.pageById(root.pageId)
++                                text: pageObj ? Translation.tr(pageObj.name) : ""
++                                font.pixelSize: Appearance.font.pixelSize.small
++                                color: headerMouseArea.containsMouse ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
++                            }
++
++                            MaterialSymbol {
++                                text: "arrow_forward"
++                                iconSize: Appearance.font.pixelSize.normal
++                                color: headerMouseArea.containsMouse ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
++                            }
+                         }
+                     }
+ 
+-                    MaterialSymbol {
+-                        opacity: 1 - highlightOverlay.opacity
+-                        visible: root.tooltip && root.tooltip.length > 0
+-                        text: "info"
+-                        iconSize: Appearance.font.pixelSize.normal
+-                        color: Appearance.colors.colOnLayer1
+-
+-                        MouseArea {
+-                            id: infoMouseArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.WhatsThisCursor
+-                            StyledToolTip {
+-                                extraVisibleCondition: false
+-                                alternativeVisibleCondition: infoMouseArea.containsMouse
+-                                text: root.tooltip
++                    Loader {
++                        active: root.tooltip && root.tooltip.length > 0
++                        visible: active
++
++                        sourceComponent: MaterialSymbol {
++                            opacity: 1 - highlightOverlay.opacity
++                            text: "info"
++                            iconSize: Appearance.font.pixelSize.normal
++                            color: Appearance.colors.colOnLayer1
++
++                            MouseArea {
++                                id: infoMouseArea
++                                anchors.fill: parent
++                                hoverEnabled: true
++                                cursorShape: Qt.WhatsThisCursor
++                                StyledToolTip {
++                                    extraVisibleCondition: false
++                                    alternativeVisibleCondition: infoMouseArea.containsMouse
++                                    text: root.tooltip
++                                }
+                             }
+                         }
+                     }
+@@ -345,21 +363,24 @@ ColumnLayout {
+             visible: opacity > 0
+         }
+ 
+-        SequentialAnimation {
+-            id: bgPulseAnimation
+-            ColorAnimation {
+-                target: cardContainer
+-                property: "color"
+-                to: Appearance.colors.colPrimaryContainer
+-                duration: 350
+-                easing.type: Easing.InOutQuad
+-            }
+-            ColorAnimation {
+-                target: cardContainer
+-                property: "color"
+-                to: Appearance.colors.colLayer0
+-                duration: 500
+-                easing.type: Easing.InOutQuad
++        Component {
++            id: bgPulseComponent
++
++            SequentialAnimation {
++                ColorAnimation {
++                    target: cardContainer
++                    property: "color"
++                    to: Appearance.colors.colPrimaryContainer
++                    duration: 350
++                    easing.type: Easing.InOutQuad
++                }
++                ColorAnimation {
++                    target: cardContainer
++                    property: "color"
++                    to: Appearance.colors.colLayer0
++                    duration: 500
++                    easing.type: Easing.InOutQuad
++                }
+             }
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ContentSubsection.qml b/dots/.config/quickshell/ii/modules/common/widgets/ContentSubsection.qml
+index 27976958b817e573c9577f67cd27fbe58256019c..604c83b2c5dd86986ffb3880fc004bfad73a8fd8 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ContentSubsection.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ContentSubsection.qml
+@@ -141,42 +141,50 @@ Rectangle {
+ 
+             // Accordion chevron: fixed at right edge, visible when collapsible
+             // Points down when expanded (default), rotates to right when collapsed
+-            MaterialSymbol {
+-                visible: root.collapsible
+-                text: "keyboard_arrow_down"
+-                iconSize: Appearance.font.pixelSize.large
+-                color: Appearance.colors.colOnLayer2
+-                opacity: headerMouseArea.containsMouse ? 1.0 : 0.6
++            Loader {
++                active: root.collapsible
++                visible: active
+                 Layout.alignment: Qt.AlignVCenter
+ 
+-                Behavior on opacity {
+-                    NumberAnimation { duration: 100 }
+-                }
++                sourceComponent: MaterialSymbol {
++                    text: "keyboard_arrow_down"
++                    iconSize: Appearance.font.pixelSize.large
++                    color: Appearance.colors.colOnLayer2
++                    opacity: headerMouseArea.containsMouse ? 1.0 : 0.6
+ 
+-                // Down (0°) when expanded → right (90°) when collapsed
+-                rotation: root.expanded ? 0 : -90
+-                Behavior on rotation {
+-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++                    Behavior on opacity {
++                        NumberAnimation { duration: 100 }
++                    }
++
++                    // Down (0°) when expanded → right (90°) when collapsed
++                    rotation: root.expanded ? 0 : -90
++                    Behavior on rotation {
++                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++                    }
+                 }
+             }
+ 
+-            MaterialSymbol {
+-                opacity: 1 - highlightOverlay.opacity
+-                visible: root.tooltip && root.tooltip.length > 0
+-                text: "info"
+-                iconSize: Appearance.font.pixelSize.large
++            Loader {
++                active: root.tooltip && root.tooltip.length > 0
++                visible: active
+                 Layout.alignment: Qt.AlignVCenter
+ 
+-                color: Appearance.colors.colSubtext
+-                MouseArea {
+-                    id: infoMouseArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.WhatsThisCursor
+-                    StyledToolTip {
+-                        extraVisibleCondition: false
+-                        alternativeVisibleCondition: infoMouseArea.containsMouse
+-                        text: root.tooltip
++                sourceComponent: MaterialSymbol {
++                    opacity: 1 - highlightOverlay.opacity
++                    text: "info"
++                    iconSize: Appearance.font.pixelSize.large
++
++                    color: Appearance.colors.colSubtext
++                    MouseArea {
++                        id: infoMouseArea
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.WhatsThisCursor
++                        StyledToolTip {
++                            extraVisibleCondition: false
++                            alternativeVisibleCondition: infoMouseArea.containsMouse
++                            text: root.tooltip
++                        }
+                     }
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/HighlightOverlay.qml b/dots/.config/quickshell/ii/modules/common/widgets/HighlightOverlay.qml
+index 6fbd6be8756f969e030a6d44c6f74d0d4f2071f5..3162d713daa29f913097ad415e73dc7d84844179 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/HighlightOverlay.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/HighlightOverlay.qml
+@@ -9,26 +9,34 @@ Rectangle {
+     opacity: 0
+     z: -1
+ 
++    // Every settings row holds one of these and a search lights one: made for the first blink.
++    property Animation blinkAnimation: null
++
+     function startAnimation() {
+-        blinkAnimation.start()
++        if (!highlightOverlay.blinkAnimation)
++            highlightOverlay.blinkAnimation = blinkComponent.createObject(highlightOverlay);
++        highlightOverlay.blinkAnimation.start()
+     }
+-    
+-    SequentialAnimation {
+-        id: blinkAnimation
+-        loops: 3
+-        
+-        NumberAnimation {
+-            target: highlightOverlay
+-            property: "opacity"
+-            to: 0.8
+-            duration: 150
+-        }
+-        
+-        NumberAnimation {
+-            target: highlightOverlay
+-            property: "opacity"
+-            to: 0
+-            duration: 150
++
++    Component {
++        id: blinkComponent
++
++        SequentialAnimation {
++            loops: 3
++
++            NumberAnimation {
++                target: highlightOverlay
++                property: "opacity"
++                to: 0.8
++                duration: 150
++            }
++
++            NumberAnimation {
++                target: highlightOverlay
++                property: "opacity"
++                to: 0
++                duration: 150
++            }
+         }
+     }
+     
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/MaterialShape.qml b/dots/.config/quickshell/ii/modules/common/widgets/MaterialShape.qml
+index 2caedc0f76fa597158dbd1cc63b02bf284d16dc3..d4254c83b0aee3b778fe12afdb3828eb1907c708 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/MaterialShape.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/MaterialShape.qml
+@@ -42,51 +42,11 @@ CachedShapeCanvas {
+         Heart
+     }
+ 
+-    readonly property var shapeMap: ({
+-        "Circle": MaterialShape.Shape.Circle,
+-        "Square": MaterialShape.Shape.Square,
+-        "Slanted": MaterialShape.Shape.Slanted,
+-        "Circle": MaterialShape.Shape.Circle,
+-        "Square": MaterialShape.Shape.Square,
+-        "Slanted": MaterialShape.Shape.Slanted,
+-        "Arch": MaterialShape.Shape.Arch,
+-        "Fan": MaterialShape.Shape.Fan,
+-        "Arrow": MaterialShape.Shape.Arrow,
+-        "SemiCircle": MaterialShape.Shape.SemiCircle,
+-        "Oval": MaterialShape.Shape.Oval,
+-        "Pill": MaterialShape.Shape.Pill,
+-        "Triangle": MaterialShape.Shape.Triangle,
+-        "Diamond": MaterialShape.Shape.Diamond,
+-        "ClamShell": MaterialShape.Shape.ClamShell,
+-        "Pentagon": MaterialShape.Shape.Pentagon,
+-        "Gem": MaterialShape.Shape.Gem,
+-        "Sunny": MaterialShape.Shape.Sunny,
+-        "VerySunny": MaterialShape.Shape.VerySunny,
+-        "Cookie4Sided": MaterialShape.Shape.Cookie4Sided,
+-        "Cookie6Sided": MaterialShape.Shape.Cookie6Sided,
+-        "Cookie7Sided": MaterialShape.Shape.Cookie7Sided,
+-        "Cookie9Sided": MaterialShape.Shape.Cookie9Sided,
+-        "Cookie12Sided": MaterialShape.Shape.Cookie12Sided,
+-        "Ghostish": MaterialShape.Shape.Ghostish,
+-        "Clover4Leaf": MaterialShape.Shape.Clover4Leaf,
+-        "Clover8Leaf": MaterialShape.Shape.Clover8Leaf,
+-        "Burst": MaterialShape.Shape.Burst,
+-        "SoftBurst": MaterialShape.Shape.SoftBurst,
+-        "Boom": MaterialShape.Shape.Boom,
+-        "SoftBoom": MaterialShape.Shape.SoftBoom,
+-        "Flower": MaterialShape.Shape.Flower,
+-        "Puffy": MaterialShape.Shape.Puffy,
+-        "PuffyDiamond": MaterialShape.Shape.PuffyDiamond,
+-        "PixelCircle": MaterialShape.Shape.PixelCircle,
+-        "PixelTriangle": MaterialShape.Shape.PixelTriangle,
+-        "Bun": MaterialShape.Shape.Bun,
+-        "Heart": MaterialShape.Shape.Heart
+-    })
++    /// The enum itself answers by name, so no shape carries a table of its own.
++    readonly property var shapeMap: MaterialShape.Shape
+ 
+     function getShape(str) {
+-        return shapeMap[str] !== undefined
+-            ? shapeMap[str]
+-            : MaterialShape.Shape.Circle // fallback
++        return shapeMap[str] ?? MaterialShape.Shape.Circle // fallback
+     }
+ 
+     property string shapeString
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
+index f49b6157674ad7ef51b447771c7c8e045f4ce43c..00846c1007f8cb565d6ccbe8d7a61bec23ae601b 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
+@@ -169,20 +169,30 @@ Button {
+         animation: Appearance.animation.clickBounce.numberAnimation.createObject(this)
+     }
+ 
+-    property bool rippleEverStarted: false
++    // Built on the first press or focus instead of with the button: a settings page holds
++    // hundreds of these and most are never touched.
++    property Item rippleItem: null
++    property Item stateFilm: null
++    readonly property bool filmWanted: root.visualFocus || (root.down && !root.ownPressColor)
++    onFilmWantedChanged: {
++        if (root.filmWanted && !root.stateFilm && buttonBackground)
++            root.stateFilm = filmComponent.createObject(buttonBackground);
++    }
+ 
+     function startRipple(x, y) {
+-        if (!root.animationsEnabled)
++        if (!root.animationsEnabled || !buttonBackground)
+             return;
+-        root.rippleEverStarted = true;
++        if (!root.rippleItem)
++            root.rippleItem = rippleComponent.createObject(buttonBackground);
+         const stateY = buttonBackground.y;
+-        rippleAnim.x = x;
+-        rippleAnim.y = y - stateY;
+         const dist = (ox, oy) => ox * ox + oy * oy;
+         const stateEndY = stateY + buttonBackground.height;
+-        rippleAnim.radius = Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(width, stateY), dist(width, stateEndY)));
+-        rippleFadeAnim.complete();
+-        rippleAnim.restart();
++        root.rippleItem.start(x, y - stateY, Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(width, stateY), dist(width, stateEndY))));
++    }
++
++    function fadeRipple() {
++        if (root.rippleItem)
++            root.rippleItem.fade();
+     }
+ 
+     component RippleAnim: NumberAnimation {
+@@ -256,7 +266,7 @@ Button {
+                 if (root.altAction)
+                     root.altAction();
+                 if (root.rippleEnabled && root.animationsEnabled)
+-                    rippleFadeAnim.restart();
++                    root.fadeRipple();
+                 return;
+             }
+             if (root.releaseAction)
+@@ -264,7 +274,7 @@ Button {
+             root.click();
+             if (!root.rippleEnabled || !root.animationsEnabled)
+                 return;
+-            rippleFadeAnim.restart();
++            root.fadeRipple();
+         }
+         // A finger has no right button. Everywhere the desktop shell says "right-click to
+         // configure" — a quick toggle's settings dialog, most of all — a touch-first family
+@@ -300,82 +310,13 @@ Button {
+                 root.canceledAction(event);
+             if (!root.rippleEnabled)
+                 return;
+-            rippleFadeAnim.restart();
++            root.fadeRipple();
+         }
+     }
+ 
+-    RippleAnim {
+-        id: rippleFadeAnim
+-        duration: 150 // Compose RippleAnimation.FadeOutDuration
+-        easing.type: Easing.Linear
+-        target: ripple
+-        property: "opacity"
+-        to: 0
+-    }
+-
+-    SequentialAnimation {
+-        id: rippleAnim
+-        property real x
+-        property real y
+-        property real radius
+-        PropertyAction {
+-            target: ripple
+-            property: "x"
+-            value: rippleAnim.x
+-        }
+-        PropertyAction {
+-            target: ripple
+-            property: "y"
+-            value: rippleAnim.y
+-        }
+-        PropertyAction {
+-            target: ripple
+-            property: "opacity"
+-            value: 1
+-        }
+-        ParallelAnimation {
+-            RippleAnim {
+-                target: ripple
+-                properties: "implicitWidth,implicitHeight"
+-                from: rippleAnim.radius * 2 * 0.6
+-                to: rippleAnim.radius * 2
+-            }
+-        }
+-    }
++    Component {
++        id: rippleComponent
+ 
+-    background: Rectangle {
+-        id: buttonBackground
+-        topLeftRadius: root.topLeftRadius
+-        topRightRadius: root.topRightRadius
+-        bottomLeftRadius: root.bottomLeftRadius
+-        bottomRightRadius: root.bottomRightRadius
+-        implicitHeight: 30
+-        color: root.buttonColor
+-        // The layer below no longer runs permanently, so the corners are drawn
+-        // by the rectangle itself most of the time.
+-        antialiasing: true
+-        border.width: root.borderWidth
+-        border.color: root.borderColor
+-        Behavior on color {
+-            enabled: root.animationsEnabled
+-            animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
+-        }
+-        // The mask exists only to clip the ripple to the rounded corners, so
+-        // the layer is worth its cost only while a ripple is actually painted.
+-        layer.enabled: root.animationsEnabled && root.rippleEnabled && ripple.rippling
+-        layer.samples: 8
+-        layer.smooth: true
+-        layer.effect: OpacityMask {
+-            maskSource: Rectangle {
+-                width: buttonBackground.width
+-                height: buttonBackground.height
+-                topLeftRadius: root.topLeftRadius
+-                topRightRadius: root.topRightRadius
+-                bottomLeftRadius: root.bottomLeftRadius
+-                bottomRightRadius: root.bottomRightRadius
+-                antialiasing: true
+-            }
+-        }
+         Item {
+             id: ripple
+             width: ripple.implicitWidth
+@@ -385,6 +326,19 @@ Button {
+             readonly property bool rippling: opacity > 0 && width > 0 && height > 0
+             property real implicitWidth: 0
+             property real implicitHeight: 0
++
++            function start(x, y, radius) {
++                rippleAnim.x = x;
++                rippleAnim.y = y;
++                rippleAnim.radius = radius;
++                rippleFadeAnim.complete();
++                rippleAnim.restart();
++            }
++
++            function fade() {
++                rippleFadeAnim.restart();
++            }
++
+             Behavior on opacity {
+                 enabled: root.animationsEnabled
+                 NumberAnimation {
+@@ -392,25 +346,60 @@ Button {
+                     easing.type: Easing.Linear
+                 }
+             }
+-            // Built on the first press instead of with the button: a settings
+-            // page holds hundreds of these and most are never clicked.
+-            Loader {
++
++            RippleAnim {
++                id: rippleFadeAnim
++                duration: 150 // Compose RippleAnimation.FadeOutDuration
++                easing.type: Easing.Linear
++                target: ripple
++                property: "opacity"
++                to: 0
++            }
++
++            SequentialAnimation {
++                id: rippleAnim
++                property real x
++                property real y
++                property real radius
++                PropertyAction {
++                    target: ripple
++                    property: "x"
++                    value: rippleAnim.x
++                }
++                PropertyAction {
++                    target: ripple
++                    property: "y"
++                    value: rippleAnim.y
++                }
++                PropertyAction {
++                    target: ripple
++                    property: "opacity"
++                    value: 1
++                }
++                ParallelAnimation {
++                    RippleAnim {
++                        target: ripple
++                        properties: "implicitWidth,implicitHeight"
++                        from: rippleAnim.radius * 2 * 0.6
++                        to: rippleAnim.radius * 2
++                    }
++                }
++            }
++
++            RadialGradient {
+                 anchors.fill: parent
+-                active: root.rippleEverStarted
+-                sourceComponent: RadialGradient {
+-                    gradient: Gradient {
+-                        GradientStop {
+-                            position: 0.0
+-                            color: root.rippleColor
+-                        }
+-                        GradientStop {
+-                            position: 0.3
+-                            color: root.rippleColor
+-                        }
+-                        GradientStop {
+-                            position: 0.5
+-                            color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0)
+-                        }
++                gradient: Gradient {
++                    GradientStop {
++                        position: 0.0
++                        color: root.rippleColor
++                    }
++                    GradientStop {
++                        position: 0.3
++                        color: root.rippleColor
++                    }
++                    GradientStop {
++                        position: 0.5
++                        color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0)
+                     }
+                 }
+             }
+@@ -419,17 +408,26 @@ Button {
+                 y: -ripple.height / 2
+             }
+         }
++    }
++
++    // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
++    // press lands here when the caller left its colour to the tokens. One film at a time.
++    Component {
++        id: filmComponent
+ 
+-        // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
+-        // press lands here when the caller left its colour to the tokens. One film at a time.
+         Rectangle {
++            // Over the ripple, whichever was built first.
++            z: 1
+             anchors.fill: parent
+             topLeftRadius: root.topLeftRadius
+             topRightRadius: root.topRightRadius
+             bottomLeftRadius: root.bottomLeftRadius
+             bottomRightRadius: root.bottomRightRadius
+             color: root.colStateLayer
+-            opacity: (root.visualFocus || (root.down && !root.ownPressColor)) ? 0.1 : 0
++            // Clear at first, so that the film that built it fades in as well.
++            property bool built: false
++            Component.onCompleted: built = true
++            opacity: built && root.filmWanted ? 0.1 : 0
+             visible: opacity > 0
+             Behavior on opacity {
+                 enabled: root.animationsEnabled
+@@ -438,6 +436,41 @@ Button {
+         }
+     }
+ 
++    background: Rectangle {
++        id: buttonBackground
++        topLeftRadius: root.topLeftRadius
++        topRightRadius: root.topRightRadius
++        bottomLeftRadius: root.bottomLeftRadius
++        bottomRightRadius: root.bottomRightRadius
++        implicitHeight: 30
++        color: root.buttonColor
++        // The layer below no longer runs permanently, so the corners are drawn
++        // by the rectangle itself most of the time.
++        antialiasing: true
++        border.width: root.borderWidth
++        border.color: root.borderColor
++        Behavior on color {
++            enabled: root.animationsEnabled
++            animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
++        }
++        // The mask exists only to clip the ripple to the rounded corners, so
++        // the layer is worth its cost only while a ripple is actually painted.
++        layer.enabled: root.animationsEnabled && root.rippleEnabled && (root.rippleItem?.rippling ?? false)
++        layer.samples: 8
++        layer.smooth: true
++        layer.effect: OpacityMask {
++            maskSource: Rectangle {
++                width: buttonBackground.width
++                height: buttonBackground.height
++                topLeftRadius: root.topLeftRadius
++                topRightRadius: root.topRightRadius
++                bottomLeftRadius: root.bottomLeftRadius
++                bottomRightRadius: root.bottomRightRadius
++                antialiasing: true
++            }
++        }
++    }
++
+     contentItem: StyledText {
+         text: root.buttonText
+         horizontalAlignment: Text.AlignHCenter
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml
+index b4e2c56a0e96f222aa116edc4d822fb1362a7333..a13cf9d27996699375d538f6ee2bad3b70e291c7 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml
+@@ -59,7 +59,7 @@ RippleButton {
+                 Loader {
+                     id: materialIconLoader
+                     anchors.centerIn: parent
+-                    active: !buttonWithIconRoot.nerdIcon
++                    active: !buttonWithIconRoot.iconOnRight && !buttonWithIconRoot.nerdIcon
+                     sourceComponent: MaterialSymbol {
+                         text: buttonWithIconRoot.materialIcon
+                         iconSize: buttonWithIconRoot.iconPixelSize
+@@ -70,7 +70,7 @@ RippleButton {
+                 Loader {
+                     id: nerdIconLoader
+                     anchors.centerIn: parent
+-                    active: !!buttonWithIconRoot.nerdIcon
++                    active: !buttonWithIconRoot.iconOnRight && !!buttonWithIconRoot.nerdIcon
+                     sourceComponent: StyledText {
+                         text: buttonWithIconRoot.nerdIcon
+                         font.pixelSize: buttonWithIconRoot.iconPixelSize
+@@ -112,7 +112,7 @@ RippleButton {
+                 Loader {
+                     id: trailingMaterialIconLoader
+                     anchors.centerIn: parent
+-                    active: !buttonWithIconRoot.nerdIcon && !parent.animatedIconEnabled
++                    active: buttonWithIconRoot.iconOnRight && !buttonWithIconRoot.nerdIcon && !parent.animatedIconEnabled
+                     sourceComponent: MaterialSymbol {
+                         text: buttonWithIconRoot.materialIcon
+                         iconSize: buttonWithIconRoot.iconPixelSize
+@@ -155,7 +155,7 @@ RippleButton {
+                 Loader {
+                     id: trailingNerdIconLoader
+                     anchors.centerIn: parent
+-                    active: !!buttonWithIconRoot.nerdIcon
++                    active: buttonWithIconRoot.iconOnRight && !!buttonWithIconRoot.nerdIcon
+                     sourceComponent: StyledText {
+                         text: buttonWithIconRoot.nerdIcon
+                         font.pixelSize: buttonWithIconRoot.iconPixelSize
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ShapeMorphCache.js b/dots/.config/quickshell/ii/modules/common/widgets/ShapeMorphCache.js
+index 68a5e490790270f6975d10bc8c79c2ceb112af67..a22ebb797cf64ac6275c6048861197ba64d35aa0 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ShapeMorphCache.js
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ShapeMorphCache.js
+@@ -43,6 +43,15 @@ function entry(start, end) {
+     return found;
+ }
+ 
++/// Worked out once per outline: 0.3 million instructions, and only a bare canvas asks for its size.
++function bounds(polygon) {
++    if (!polygon)
++        return [0, 0, 0, 0];
++    if (polygon.__bounds === undefined)
++        polygon.__bounds = polygon.calculateBounds();
++    return polygon.__bounds;
++}
++
+ /// The finished shape, which is what nearly every paint draws.
+ function settledCubics(found) {
+     if (!found)
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+index 3cbafa9c94af9e797c275fdabfe4bc1148bdadfc..24c02bac50a434e4e45c9fb5953ebb1d242acf50 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSwitch.qml
+@@ -28,6 +28,35 @@ Switch {
+ 
+     PointingHandInteraction {}
+ 
++    // The handle's 40dp state layer, behind it: hover, keyboard focus, press (M3 switch).
++    // Built when first wanted: in a settings row the switch only draws the row's state.
++    property Item stateFilm: null
++    readonly property bool filmWanted: root.enabled && (root.hovered || root.visualFocus || root.isPressed)
++    onFilmWantedChanged: {
++        if (root.filmWanted && !root.stateFilm && root.indicator)
++            root.stateFilm = filmComponent.createObject(root.indicator);
++    }
++
++    Component {
++        id: filmComponent
++
++        StateOverlay {
++            id: film
++            // Clear at first, so that the film that built it fades in as well.
++            property bool built: false
++            Component.onCompleted: film.built = true
++            z: -1
++            anchors.centerIn: parent
++            width: 40 * root.sizeScale
++            height: 40 * root.sizeScale
++            radius: Appearance.rounding.full
++            contentColor: root.checked ? root.activeColor : Appearance.colors.colOnLayer1
++            hover: film.built && root.enabled && root.hovered
++            focused: film.built && root.enabled && root.visualFocus
++            press: film.built && root.enabled && root.isPressed
++        }
++    }
++
+     // Custom track styling
+     background: Rectangle {
+         width: parent.width
+@@ -74,18 +103,6 @@ Switch {
+         Behavior on color {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+-        // The handle's 40dp state layer, behind it: hover, keyboard focus, press (M3 switch).
+-        StateOverlay {
+-            z: -1
+-            anchors.centerIn: parent
+-            width: 40 * root.sizeScale
+-            height: 40 * root.sizeScale
+-            radius: Appearance.rounding.full
+-            contentColor: root.checked ? root.activeColor : Appearance.colors.colOnLayer1
+-            hover: root.enabled && root.hovered
+-            focused: root.enabled && root.visualFocus
+-            press: root.enabled && root.isPressed
+-        }
+ 
+         MaterialSymbol {
+             width: 18 * root.sizeScale
