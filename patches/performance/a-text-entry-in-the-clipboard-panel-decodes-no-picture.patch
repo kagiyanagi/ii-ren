@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:38:57 +0530
+Subject: [PATCH] performance: a text entry in the clipboard panel decodes no
+ picture
+
+- every row carried a hidden thumbnail, which started bash, mkdir, cliphist and mv for a
+  text entry too, failed to load the text as a picture, and tried again on every opening
+- it also left the text of those entries in files under /tmp
+---
+ .../ii/modules/ii/overview/ClipboardPanel.qml        | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+index 2531e4c620694888079b1671a9f50e571c4e06b0..19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
+@@ -884,11 +884,15 @@ Item {
+                                     color: Appearance.colors.colSurfaceContainerHighest
+                                     clip: true
+ 
+-                                    CliphistImage {
+-                                        entry: entryRow.rawEntry
+-                                        maxWidth: 36
+-                                        maxHeight: 36
++                                    // Only for a picture: a text row's would be decoded too.
++                                    Loader {
+                                         anchors.centerIn: parent
++                                        active: entryRow.isImage
++                                        sourceComponent: CliphistImage {
++                                            entry: entryRow.rawEntry
++                                            maxWidth: 36
++                                            maxHeight: 36
++                                        }
+                                     }
+                                 }
+ 
