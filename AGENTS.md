@@ -20,6 +20,7 @@ are ported from, never merged back.
 | `build/` | gitignored: p3 at the pin, one `ren: overlay` commit, then one commit per patch |
 | `ren` | the tool. `tools/check-ren.py` is its gate |
 | `.github/DESIGN.md`, `TASTE.md`, `M3.md` | the design spec every patch follows |
+| `.github/PERFORMANCE.md`, `PERFORMANCE-LAB.md` | what keeps the shell light; how to measure it |
 
 ## Commands
 
@@ -36,6 +37,7 @@ are ported from, never merged back.
   `setup-ii-p3drovfx.sh update --local build` (`install` with `--fresh`). It replaces the
   running shell: run it only when the owner asks
 - `python3 tools/check-ren.py`: after any change to `ren`. A toy p3, no network
+- `python3 tools/probe-load.py [seconds]`: what the running shell costs. It only watches
 
 ## Changing a patch
 
@@ -72,6 +74,14 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   the go.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
+
+## Performance: only for code the shell runs
+
+**Before adding, redesigning, changing or removing anything the shell runs** (QML, a service, a
+helper program, a key bind), read `.github/PERFORMANCE.md`: §1, then only the sections its table
+names for the job. Skip it for questions, docs, wording, colours, `ren` itself and bumps that
+apply cleanly. `.github/PERFORMANCE-LAB.md` is for hunting a lag, measuring, or changing
+Quickshell, nothing else.
 
 ## Prose budget
 
