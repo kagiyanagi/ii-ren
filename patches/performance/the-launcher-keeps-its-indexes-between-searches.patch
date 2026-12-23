@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:01:11 +0530
+Subject: [PATCH] performance: the launcher keeps its indexes between searches
+
+- closed for five minutes it threw them away, and the next first letter waited for a dozen
+  programs and 90 ms of work: they now stay, unread between searches
+- the process list is asked for by the first letter, not by every opening
+---
+ .../quickshell/ii/services/LauncherSearch.qml | 56 ++++++-------------
+ .../ii/services/QuickToggleRegistry.qml       | 12 +---
+ .../quickshell/ii/services/ResourceUsage.qml  | 19 ++++---
+ 3 files changed, 32 insertions(+), 55 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..03659241de8389427f61ad3672fa60bf6b5993a5 100755
+--- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
++++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
+@@ -86,7 +86,6 @@ Singleton {
+         function onOverviewOpenChanged() {
+             if (GlobalStates.overviewOpen) {
+                 closeTeardownTimer.stop();
+-                coldPurgeTimer.stop();
+                 // `query` is commonly already empty, so opening Search does not
+                 // emit onQueryChanged. Refresh the idle result set explicitly;
+                 // otherwise it can retain the empty result computed at boot.
+@@ -117,43 +116,10 @@ Singleton {
+             root.query = "";
+             root.selectedResult = null;
+             root.clearResults();
+-            coldPurgeTimer.restart();
++            QuickToggleRegistry.rest();
+         }
+     }
+ 
+-    /**
+-     * The indexes behind the results stay warm between sessions.
+-     *
+-     * Unloading the Settings index, the quick-toggle models and the fuzzy
+-     * caches on every close made the first keystroke of every reopen rebuild
+-     * them — a ~90ms freeze on the first letter, exactly when someone who
+-     * types fast is already three letters further. They are released only
+-     * once Search has been left alone for a while.
+-     */
+-    Timer {
+-        id: coldPurgeTimer
+-        interval: 5 * 60 * 1000
+-        repeat: false
+-        onTriggered: {
+-            if (root.hasResultConsumer)
+-                return;
+-            root.purgeWarmCaches();
+-        }
+-    }
+-
+-    function purgeWarmCaches(): void {
+-        root.appResultCache = ({});
+-        root._publishedByKey = ({});
+-        root.watchSettingsIndex = false;
+-        root.watchQuickToggleRevision = false;
+-        AiSettingsIntegration.unload();
+-        QuickToggleRegistry.purge();
+-        // Fuzzy's caches are not purged: they only hold prepared query
+-        // strings (a few KB after a long session), and the targets it
+-        // matches against stay prepared in AppSearch regardless.
+-        Qt.callLater(root.collectReleasedResults);
+-    }
+-
+     function clearResults() {
+         // Invalidate callbacks before stopping processes: termination can emit
+         // their final output. Nothing from the old query may repopulate caches.
+@@ -181,7 +147,8 @@ Singleton {
+         root.selectedResult = null;
+         root.processConfirmKey = "";
+         root.confirmKey = "";
+-        // The warm indexes are released by `coldPurgeTimer`, not here.
++        // The indexes behind the results are kept: rebuilt for the next search they froze its
++        // first letter and started a dozen programs.
+         AiSettingsIntegration.purge();
+         // Other close handlers still hold the ListModel and rowRefs during
+         // this signal. Collect only after those handlers and deferred deletes.
+@@ -1704,6 +1671,8 @@ Singleton {
+         root.selectedResult = null;
+         WebSuggest.request(root._webSuggestText());
+         root.processConfirmKey = "";
++        if (root.query.length > 0)
++            ResourceUsage.freshenProcesses();
+         root._fileSearchGeneration++;
+         nonAppResultsTimer.stop();
+         contentPublishTimer.stop();
+@@ -2947,7 +2916,6 @@ Singleton {
+ 
+         root._resultsUpdateQueued = true;
+         Qt.callLater(function () {
+-            root._resultsUpdateQueued = false;
+             if (root.hasResultConsumer) {
+                 if (Config.options?.search?.modules?.quickToggles?.enable ?? false)
+                     QuickToggleRegistry.ensureLoaded();
+@@ -2956,8 +2924,11 @@ Singleton {
+                 // registry (and its models) must exist.
+                 if (!root.watchQuickToggleRevision && (Config.options?.search?.modules?.quickToggles?.enable ?? false))
+                     root.watchQuickToggleRevision = true;
+-                root.results = root._reuseUnchangedResults(root._computeResults());
+             }
++            // Not before: the revision that just woke asks for the very pass that follows.
++            root._resultsUpdateQueued = false;
++            if (root.hasResultConsumer)
++                root.results = root._reuseUnchangedResults(root._computeResults());
+         });
+     }
+ 
+@@ -3036,6 +3007,15 @@ Singleton {
+     onContentResultsChanged: _scheduleResultsUpdate()
+     onMprisTriggerChanged: _scheduleResultsUpdate()
+ 
++    Connections {
++        target: ResourceUsage
++        // Asked for by the first letter, so the list can arrive after the rows were built.
++        function onTopProcessesChanged() {
++            if (root.processMatches(root.query).length > 0)
++                root._scheduleResultsUpdate();
++        }
++    }
++
+     /**
+      * The idle Search home screen: a Raycast-style root view, built out of
+      * exactly the same result shapes and section ids a typed query uses.
+diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+index b6274d1818586c75652c7810c328ae81d4024c48..b740f84608959575de818cc337fc3ecb81eb75af 100644
+--- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
++++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
+@@ -32,17 +32,9 @@ Singleton {
+         return null;
+     }
+ 
+-    function purge(): void {
+-        // Disable the reactive entries binding before clearing its model map;
+-        // otherwise evaluating entry.model creates every model again on purge.
++    // Between searches nobody reads `entries` or `revision`; the models stay for the next one.
++    function rest(): void {
+         root.suspended = true;
+-        for (const id in root._instantiatedModels) {
+-            const m = root._instantiatedModels[id];
+-            if (m && typeof m.destroy === "function") {
+-                m.destroy();
+-            }
+-        }
+-        root._instantiatedModels = ({});
+     }
+ 
+     readonly property var _modelComponentMap: ({
+diff --git a/dots/.config/quickshell/ii/services/ResourceUsage.qml b/dots/.config/quickshell/ii/services/ResourceUsage.qml
+index 0f00797d0cb00212e6d7644509b39ab50612874e..2470782c48efdb1fefd249bc357a234fd7bf2656 100755
+--- a/dots/.config/quickshell/ii/services/ResourceUsage.qml
++++ b/dots/.config/quickshell/ii/services/ResourceUsage.qml
+@@ -1,7 +1,6 @@
+ pragma Singleton
+ pragma ComponentBehavior: Bound
+ 
+-import qs
+ import qs.modules.common
+ import QtQuick
+ import Quickshell
+@@ -376,19 +375,25 @@ Singleton {
+             topProcessesProc.running = true;
+     }
+ 
++    // A search asks with its first letter, and again once the list has aged.
++    property real processesSampledAt: 0
++    function freshenProcesses(): void {
++        const now = Date.now();
++        if (now - root.processesSampledAt < topProcessesTimer.interval)
++            return;
++        root.processesSampledAt = now;
++        root.sampleProcesses();
++    }
++
+     Timer {
+         id: topProcessesTimer
+-        // The first sample waits out the opening animation of the launcher.
+-        property bool first: true
+-        interval: topProcessesTimer.first ? 500 : 15000
++        interval: 15000
+         repeat: true
+         // Process enumeration is not part of the bar metrics. Keep it
+         // demand-driven so a background shell does not fork `ps` forever.
+         running: root.resourcePopupMonitoringEnabled
+-            || (root.processSearchEnabled && GlobalStates.launcherOpen)
+-        onRunningChanged: topProcessesTimer.first = true
++        triggeredOnStart: true
+         onTriggered: {
+-            topProcessesTimer.first = false;
+             if (!topProcessesProc.running)
+                 topProcessesProc.running = true;
+         }
