@@ -1,7 +1,7 @@
 # PERFORMANCE-LAB.md: finding a lag, measuring, Quickshell itself
 
 Only for that work. To write or change code, [PERFORMANCE.md](PERFORMANCE.md) is enough. This is
-what the optimisation of 22-23 December 2026 left behind. It took 24 hours; the next one should
+what the optimisation of 22-24 December 2026 left behind. It took 28 hours; the next one should
 not.
 
 | You want to | Read |
@@ -9,7 +9,7 @@ not.
 | find out why something lags | §1, §2 |
 | measure a change | §3, §4 |
 | a desktop to test in, out of the owner's way | §5 |
-| try an idea | §6 (tried and dropped), §7 (measured, waiting) |
+| try an idea | §6 (tried and dropped), §7 (what is left) |
 | change, build or roll back Quickshell | §8 |
 | know what is normal | §9 |
 | check whether a fault or a trade-off is known | §10 |
@@ -27,7 +27,7 @@ One section: `sed -n '/^## 4\./,/^## 5\./p' .github/PERFORMANCE-LAB.md`.
 5. Stop when the owner no longer feels it. What turned up on the way is a list for them, not
    more work.
 
-Where the 24 hours went: milliseconds measured beside a running game, all useless (§4). Building
+Where the hours went: milliseconds measured beside a running game, all useless (§4). Building
 a test desktop (§5 has it now). One big batch held back for a quiet moment, instead of
 small releases. Bugs of "made ahead" found late, by comparing pictures (PERFORMANCE.md §9 lists
 them). Ideas after the goal was met (§6).
@@ -42,6 +42,7 @@ them). Ideas after the goal was met (§6).
 | motion nobody sees | a tile's covered face at `opacity: 0` kept the open sidebar at 60 fps |
 | one animation wakes every window | eleven windows drawn for one hover, until `WindowRest` |
 | building on the click | Settings: 130 without a picture; a settings page up to 180; a tile's dialog 40-140; a bar popup 28-100, for a pointer that only crossed it |
+| the first picture of a window | its render thread loads fonts, glyphs and shaders while the interface waits: Settings 160, the cheat sheet 115, sidebars and launcher 200 |
 | one long block | `gc()` during a closing motion 50; the settings search index 75; a text with terminal icons 250; the clipboard list read again at every panel 22; a saved setting 8-17; one list copied out of the config ten times per key 12 |
 | GPU | a blur pass while blur was off, 2.9 → 1.4 a frame; a software cursor, 12x; five passes for the clock popup, now one shader; a loading bar painted by the CPU |
 
@@ -54,6 +55,11 @@ them). Ideas after the goal was met (§6).
 | `wf-recorder -r 60`, then the difference between frames | what reached the screen: stalls, jumps | the screen |
 | `insn.py`, `insnfirst.py`, `insnhover.py` | instructions per action, true even beside a game | §5 |
 | `bench.py` | first frame, lost frames, CPU and GPU per action | §5, `perf` and root for the frames |
+| `gearsum.py`, `firstframe.py` | from a click to the first picture of the new window, the longest standstill, lost frames | §5, `perf` and root |
+| `stretch.py`, `allfirst.sh` | every long stretch of the interface thread, first and second opening of everything | §5, `perf` |
+| `firstprof.py`, then `firstrt.py` | what a window's render thread does for its first picture | §5, `perf` |
+| `jsword.sh`, then `jsline.py`, `jsshow.py` | which JavaScript a typed word runs | §5, `perf` |
+| `launchstills.py`, `setstills.py` | the same pictures of two versions, to compare | §5 |
 | `livestall.py`, `execlog.py` | hours of the live shell: every long stretch with its stack, every program | `perf` |
 | `suite.sh`, `smokes.sh` | p3's own tests, one line per file | nothing |
 
@@ -70,6 +76,11 @@ the rest. `perf` was removed again after the job (`pacman -S perf`, `kernel.perf
   made in that time.
 - The first opening after a start and the second are two different numbers.
 - A pause between two actions and a blinking caret count as lost frames in a list of gaps.
+- Everything stands still and the interface thread is idle: it waits for the render thread of a
+  new window. Profile that one.
+- The QML profiler's own time of a `Component.onCompleted` is nonsense. `perf` knows the names with
+  `QV4_PROFILE_WRITE_PERF_MAP=1 QV4_JIT_CALL_THRESHOLD=0` in the environment.
+- `wf-recorder` without compression halves the frame rate of the test desktop.
 - `perf record` starts about 1.5 s late, and with `-p` it follows started programs too.
 - In a profile of Settings opening, `JSON.parse` and the garbage collection are the search
   index that comes in 1.2 s later.
@@ -111,7 +122,6 @@ of kdeconnectd and changed the owner's cursor theme.
 | a depth buffer | GPU +22 % |
 | `GALLIUM_THREAD=0` | no difference |
 | keeping settings pages once visited | their timers run on, and every saved setting updates them |
-| keeping the settings search index | makes every collection longer; it comes in 2 ms at a time anyway |
 | a collection in small steps | only through Qt's private C++; `gc()` is always one piece |
 | thinner base widgets than now, lighter tooltips | a button is already 26 % cheaper, a section 53 %; the rest is text |
 | the window title's motion in the bar | 57 titles in two hours |
@@ -120,32 +130,29 @@ of kdeconnectd and changed the owner's cursor theme.
 | the stopwatch's 10 ms tick (`services/TimerService.qml`) | 22 ms/s while one runs, but many readers for a rare thing |
 | not reading back the settings the shell itself saved | 12 ms a save, but every place that changes a list in place has to be checked first |
 | icon names looked up ahead, an icon cache in the home | one miss per new app, ~5 ms; such a cache goes stale |
-| `FirstDrawAhead` for the wallpaper selector | its shadow would show; §7 is the better way |
+| another allocator setting (`MALLOC_CONF=narenas:8`, no decay) | CPU -4 %, but +150 MB and growth that trips the memory warning at 1500 MB |
+| an opaque wallpaper window | no difference: 132.7 against 130.5 ms of GPU per workspace switch |
+| keeping the Settings window instead of building the next | search, place, menus and sub-pages would all have to be put back by hand |
+| asking less often for Fast Pair devices | 0.75 ms/s |
 
-## 7. Measured, waiting for the owner's word
+## 7. What is left
 
-**Lay out hidden windows at rest.** Qt does it at the first showing, all at once. The largest
-step left. First opening, in M instructions of the interface thread, its longest stretch,
-and ms to the first frame:
+Longest standstill in ms at full speed; one frame is 16.7. Nobody has noticed these yet.
 
-| | now | with it |
-|---|---|---|
-| launcher | 164, 82, 55 | 44, 15, 4 |
-| cheat sheet | 225, 161, 70 | 78, 19, 4 |
-| region selector | 37, 27, 41 | 47, 26, 4 |
-
-It is `ProxyWindowBase::layOutHidden()` in our Quickshell (`lay-out-hidden.patch` in the lab folder),
-called once at rest as `window.layOutHidden?.()`, so that a stock Quickshell still runs the shell.
-`cheatsheet.keepLastTabLoaded` is worth switching on only together with it.
-
-**The allocator.** `MALLOC_CONF=narenas:8,dirty_decay_ms:-1,muzzy_decay_ms:-1` instead of p3's
-`narenas:1`: CPU -4 %, page faults -11 %, memory +153 MB, in one comparison. It wants a second
-one and a look at the start, then a change in every file that sets it
-(`grep -rln MALLOC_CONF build/dots build/setup-ii-p3drovfx.sh`).
+| | ms |
+|---|---|
+| Settings in the first 3 s after a start, while its files are still being compiled | 3 s without a page |
+| Settings again at once after closing it; the next one is built 10 s later | 49, 21, 75 |
+| Settings from the sidebar, first time after a start; later | 39; 25 |
+| the first volume or brightness display | 39 |
+| the resources popup | 36 |
+| the wallpaper selector again within 15 s | 105 to its first picture |
+| a new window, first; later; one of a new app in the dock | 19; 9.5; 16 |
+| a dialog of a sidebar tile | 14-22 |
 
 ## 8. Our Quickshell
 
-The package `illogical-impulse-quickshell-git` 0.1.0.r1-14: v0.3.2 with seven patches, in
+The package `illogical-impulse-quickshell-git` 0.1.0.r1-16: v0.3.2 with nine patches, in
 `build/sdata/dist-arch/illogical-impulse-quickshell-git/`.
 
 | Patch | Does |
@@ -153,14 +160,16 @@ The package `illogical-impulse-quickshell-git` 0.1.0.r1-14: v0.3.2 with seven pa
 | `scan-folders-once` | the import scan compares each folder once: 8 s of a start |
 | `keep-compiled-qml` | compiled QML stays in `~/.cache/quickshell/qmlunits`: the bar after 6 s, not 19. Deleting the folder is safe |
 | `keep-windows` | a closed panel keeps its window and render thread. `QS_NO_WINDOW_REUSE=1` turns it off |
+| `lay-out-hidden`, `draw-hidden` | `layOutHidden()` and `drawHidden()` of a window: laid out, and drawn once off screen, before it is shown. Drawing needs a render thread: the window's own, or that of a window that is gone. `LayOutAhead` sees to all of it |
 | `keep-gbm-device` | the previews' GPU device outlives the last preview |
 | `cheap-fonts`, `cheap-settings`, `cheap-icons` | fewer font look-ups; a saved setting wakes only the readers of what changed; a missing icon costs half |
 
 - **`./ren install --fresh` replaces it with the AUR's `quickshell-git`.** p3 is written for that one,
   so the shell runs, only slower. Install ours again afterwards.
 - Build: copy the folder to a place on the disk, change it, raise `pkgrel`, `updpkgsums`,
-  `makepkg -s`. Install it with `pacman -U` before the QML that needs it.
-- Back: `sudo pacman -U` with r1-13 or r1-9 from
+  `makepkg -s`: 8 minutes. With the new patch applied by hand in an existing `src/`, `makepkg -ef`
+  takes 1.5. Install it with `pacman -U` before the QML that needs it.
+- Back: `sudo pacman -U` with r1-15, r1-14 or r1-9 from
   `~/.cache/ii-p3drovfx/pkgbuild/illogical-impulse-quickshell-git/`, then restart the shell.
 - After a Qt update it has to be rebuilt: `scripts/quickshell-guard/qs-rebuild.sh` offers it.
 - `~/.config/fontconfig/fonts.conf` holds a rule for the shell alone (terminal icons without the
@@ -188,8 +197,18 @@ Opening and closing once, everything involved, before and after the job:
 | a new window | 534 → 347 | 257 → 192 |
 | a workspace switch and back | 408 → 317 | 370 → 262 |
 
-The first frame comes after 24 ms in Settings, 4 in the right sidebar, 2-32 elsewhere. The longest
-stretch seen in real use since: 97 ms, clicking through the settings pages.
+What 24 December added, in ms at full speed:
+
+| | before | after |
+|---|---|---|
+| Settings from the sidebar, first time after a start: to its first picture; standstill | 233; 163 | 89; 39 |
+| the same later on | 89; 27 | 74; 25 |
+| clipboard, first opening: longest standstill | 450 | 19 |
+| launcher, first opening: longest standstill | 219 | none |
+| cheat sheet, wallpaper selector: to the first picture | 115, 70 | 19, 17 |
+| a word typed in the launcher, M instructions | 280-384 | 182 |
+
+The first frame comes after 12 ms in Settings by its key, 4 in the right sidebar, 2-32 elsewhere.
 
 ## 10. Known already
 

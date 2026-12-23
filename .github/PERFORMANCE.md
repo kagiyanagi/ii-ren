@@ -79,7 +79,8 @@ caches, and Qt redraws all of them when an animation starts in one.
 | settings page | nothing to do: it is made while the pointer rests on its button. If making it scans, plays, runs a helper or goes online, add its id to the exceptions at `pageAhead.aim` | `SettingsWindow.qml` |
 | something reopened within minutes | `RetainedLoader`: kept 2 min, then let go | `modules/ii/cheatsheet/Cheatsheet.qml` |
 | a big overlay | a `Loader` with `ahead`, made at rest | `modules/ii/wallpaperSelector/WallpaperSelector.qml` |
-| a window whose first picture is slow | `FirstDrawAhead` | `modules/ii/sidebarDashboard/SidebarDashboard.qml` |
+| a window that waits hidden | `LayOutAhead`: laid out at rest; with `draw: true` its first picture is drawn too, off screen | `modules/ii/cheatsheet/Cheatsheet.qml` |
+| the same for one that needs its real size, a sidebar | `FirstDrawAhead` | `modules/ii/sidebarDashboard/SidebarDashboard.qml` |
 | an always-visible window that stands still | `WindowRest`; `watch` names all that changes its picture | `modules/ii/bar/core/BarWindow.qml` |
 | a live window preview | `PacedScreencopy`, never `ScreencopyView { live: true }` | `modules/ii/overview/OverviewWindow.qml` |
 | anything small or rare | a `Loader` bound to the open flag | |
@@ -93,7 +94,7 @@ A big tree that is let go calls `MemoryTrim.request()`. Anything made ahead or k
    something moves, or a comment about milliseconds, frames or "at rest". Lost guards are how
    a redesign gets slow.
 2. A surface that grows gets its final size at once and is uncovered by a clip or a transform
-   (`settledWidth` in `modules/ii/overview/SearchPanelHost.qml`).
+   (`widthLimit`, `heightLimit` in `modules/ii/overview/SearchPanelHost.qml`).
 3. A big panel moves as one picture: `layer.enabled: root.sliding`, off at rest
    (`SidebarDashboardContent.qml`).
 4. Endless motion redraws its window for as long as it is on. Tie it to `visible`, draw it in a
@@ -162,7 +163,11 @@ A big tree that is let go calls `MemoryTrim.request()`. Anything made ahead or k
 - `ListView`/`StyledListView` for anything that can grow; a `Repeater` makes every row at once.
 - Rows that come and go while typing are handed on, not rebuilt: `rowStock` in
   `modules/ii/overview/SearchWidget.qml`, or `ScriptModel` with an `objectProp`.
+- While letters come, a list makes only the rows that show: its final width from the start and
+  a small `cacheBuffer` until the typing stops (`rowsSettled` there).
 - Rank and build only what is shown; cap the rest (a `,` search lists the best 500).
+- What every key compares is prepared once, with the data, not per key: names in lower case,
+  joined texts (`keybindEntries()` in `services/LauncherSearch.qml`).
 - **Reading a list out of `Config.options` copies it.** Read it once into a property, not in a
   loop or a key handler: that was 12 ms of every key press.
 - Big JSON: a helper prepares it line by line and the shell takes 2 ms at a time
@@ -188,8 +193,12 @@ Each of these was a real bug, and most were found only by comparing pictures.
   (`SettingsPageAhead.letGo()`).
 
 **While it is hidden**
-- Qt lays out a hidden window only when it is first shown, all in one go. A hidden `ListView`
-  makes its rows then too: `forceLayout()` at rest (`widgets/NotificationListView.qml`).
+- Qt lays out a hidden window only when it is first shown, all in one go: `LayOutAhead`. A
+  hidden `ListView` makes its rows then too: `forceLayout()` at rest
+  (`widgets/NotificationListView.qml`).
+- Drawn ahead is only what stands as it will first show. A page waits in the pose its motion
+  starts from, and does not play that motion unseen: a scaled `MaterialSymbol` is another glyph
+  (`posed` in `SettingsWindow.qml`).
 - `itemAtIndex()` read while hidden stays null. A list woken while its surface still grows
   scrolls to the wrong place.
 - Items in a hidden window still read `visible: true`. Bind to the open flag.
@@ -199,8 +208,9 @@ Each of these was a real bug, and most were found only by comparing pictures.
   stays awake on purpose, as Qt runs all animations off a lone window's frames.
 
 **When it comes back**
-- It remembers its scroll position, text, selection and open menu. Reset them on closing, or
-  build it anew after use (`PopupLoader`, `DialogHostLoader.wasShown`).
+- It remembers its scroll position, text, selection and open menu. Reset them on closing
+  (`putBack()` in `modules/ii/overview/ClipboardPanel.qml`), or build it anew after use
+  (`PopupLoader`, `DialogHostLoader.wasShown`).
 - "Now" and "5 min ago" made ahead are stale: read `visible` in that binding.
 - Making it must start nothing, and `Component.onDestruction` gives back only what was taken.
 - A window replaced under a `HyprlandFocusGrab` ends the grab, and the popup closes at once.
@@ -209,6 +219,8 @@ Each of these was a real bug, and most were found only by comparing pictures.
 **QML that bites anywhere**
 - `PropertyAction` takes its value when the animation starts; for a later one use `ScriptAction`.
 - Two handlers for one signal in the same object: the file does not load.
+- A `Process` started again while its last run still prints mixes both answers: empty the buffer
+  and note what was asked in `onStarted` (`decodeProc` in `ClipboardPanel.qml`).
 - QML's JavaScript has no `flat`, `flatMap`, `at`, `replaceAll`, `Object.fromEntries`,
   `structuredClone` or `async`.
 - An `IdleMonitor` is not switched off inside its own `onIsIdleChanged`; use `Qt.callLater`.
