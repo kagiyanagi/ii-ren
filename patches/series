@@ -212,3 +212,4 @@ performance/the-launcher-s-first-opening-finds-its-window-drawn.patch
 performance/typing-makes-only-the-result-rows-that-show.patch
 performance/settings-keeps-its-search-index.patch
 fixes/a-clipboard-entry-s-preview-is-its-own.patch
+performance/settings-finds-its-first-picture-drawn.patch

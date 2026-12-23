@@ -1,0 +1,170 @@
+Draw a hidden window once.
+
+The first picture of a window loads the fonts, glyphs, textures and shaders of its content, and
+the interface waits for it: 0.16 s for a settings window. drawHidden() has it drawn off screen
+while the shell is at rest, in the render thread the window already has or takes over.
+
+diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
+index 4435bd1..50a8132 100644
+--- a/src/window/proxywindow.cpp
++++ b/src/window/proxywindow.cpp
+@@ -1,5 +1,6 @@
+ #include "proxywindow.hpp"
+ #include <functional>
++#include <memory>
+ #include <utility>
+ 
+ #include <private/qquickwindow_p.h>
+@@ -22,6 +23,7 @@
+ #include <qquickwindow.h>
+ #include <qregion.h>
+ #include <qsemaphore.h>
++#include <qsize.h>
+ #include <qsurfaceformat.h>
+ #include <qtenvironmentvariables.h>
+ #include <qtimer.h>
+@@ -365,6 +367,15 @@ void ProxyWindowBase::layOutHidden() {
+ 	this->polishItems();
+ }
+ 
++bool ProxyWindowBase::drawHidden() {
++	if (!this->reloadComplete || this->isVisibleDirect()) return false;
++	// A window that was never shown has no thread to draw in, a spare one brings it.
++	if (this->window == nullptr && !ProxiedWindow::hasSpare()) return false;
++
++	this->layOutHidden();
++	return this->window->drawOffscreen();
++}
++
+ void ProxyWindowBase::onExposed() {
+ 	QQuickWindowPrivate::get(this->window)->updatesEnabled = this->mUpdatesEnabled;
+ 	this->onPolished();
+@@ -717,6 +728,72 @@ void releaseNodes(QQuickWindow* window) {
+ }
+ } // namespace
+ 
++bool ProxiedWindow::drawOffscreen() {
++	auto* d = QQuickWindowPrivate::get(this);
++	const auto hasThread = d->context->thread() != this->thread();
++	const auto size = (QSizeF(this->size()) * this->effectiveDevicePixelRatio()).toSize();
++
++	if (!hasThread || !d->rhi || !d->renderer || d->rhi->isDeviceLost() || size.isEmpty()) {
++		qCDebug(logSpareWindows) << "Not drawing" << this << "off screen";
++		return false;
++	}
++
++	auto synced = std::make_shared<QSemaphore>();
++
++	QMetaObject::invokeMethod(
++	    d->context,
++	    [d, size, synced] {
++		    auto* rhi = d->rhi;
++		    rhi->makeThreadLocalNativeContextCurrent();
++
++		    // Declared in the order they depend on each other, deleted in reverse.
++		    std::unique_ptr<QRhiTexture> color(
++		        rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget)
++		    );
++		    std::unique_ptr<QRhiRenderBuffer> depth(
++		        rhi->newRenderBuffer(QRhiRenderBuffer::DepthStencil, size)
++		    );
++		    color->create();
++		    depth->create();
++
++		    QRhiTextureRenderTargetDescription desc(QRhiColorAttachment(color.get()));
++		    desc.setDepthStencilBuffer(depth.get());
++		    std::unique_ptr<QRhiRenderPassDescriptor> pass;
++		    std::unique_ptr<QRhiTextureRenderTarget> target(rhi->newTextureRenderTarget(desc));
++		    pass.reset(target->newCompatibleRenderPassDescriptor());
++		    target->setRenderPassDescriptor(pass.get());
++
++		    QRhiCommandBuffer* cb = nullptr;
++		    if (!target->create() || rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) {
++			    synced->release();
++			    return;
++		    }
++
++		    auto& redirect = d->redirect;
++		    redirect.commandBuffer = cb;
++		    redirect.rt.rt.renderTarget = target.get();
++
++		    d->syncSceneGraph();
++		    d->context->endSync();
++		    synced->release();
++
++		    d->renderSceneGraph();
++		    redirect.rt.rt.renderTarget = nullptr;
++		    redirect.commandBuffer = nullptr;
++		    rhi->endOffscreenFrame();
++	    },
++	    Qt::QueuedConnection
++	);
++
++	// See releaseNodes().
++	d->windowManager->releaseResources(this);
++	synced->acquire();
++	qCDebug(logSpareWindows) << "Drew" << this << "off screen";
++	return true;
++}
++
++bool ProxiedWindow::hasSpare() { return !SPARE_WINDOWS.isEmpty(); }
++
+ ProxiedWindow* ProxiedWindow::takeSpare(const QSurfaceFormat& format) {
+ 	for (auto i = SPARE_WINDOWS.size() - 1; i >= 0; i--) {
+ 		if (SPARE_WINDOWS.at(i)->requestedFormat() != format) continue;
+diff --git a/src/window/proxywindow.hpp b/src/window/proxywindow.hpp
+index 1f35364..925e13e 100644
+--- a/src/window/proxywindow.hpp
++++ b/src/window/proxywindow.hpp
+@@ -83,6 +83,7 @@ public:
+ 	Q_INVOKABLE [[nodiscard]] QRectF
+ 	mapFromItem(QQuickItem* item, qreal x, qreal y, qreal width, qreal height) const;
+ 	Q_INVOKABLE void layOutHidden();
++	Q_INVOKABLE bool drawHidden();
+ 
+ 	void onReload(QObject* oldInstance) override;
+ 	void ensureQWindow();
+@@ -280,9 +281,13 @@ public:
+ 	// A window that lost its owner is kept for the next one, as its render thread holds the
+ 	// GL context, fonts, glyphs and shaders that make up most of a new window's first frame.
+ 	static ProxiedWindow* takeSpare(const QSurfaceFormat& format);
++	static bool hasSpare();
+ 	// Use instead of deleteLater().
+ 	void retire();
+ 
++	// Draws the content of a hidden window once, unseen, in its render thread.
++	bool drawOffscreen();
++
+ signals:
+ 	void exposed();
+ 	void devicePixelRatioChanged();
+diff --git a/src/window/windowinterface.cpp b/src/window/windowinterface.cpp
+index 2632510..925036e 100644
+--- a/src/window/windowinterface.cpp
++++ b/src/window/windowinterface.cpp
+@@ -36,6 +36,7 @@ WindowInterface::mapFromItem(QQuickItem* item, qreal x, qreal y, qreal width, qr
+ }
+ 
+ void WindowInterface::layOutHidden() const { this->proxyWindow()->layOutHidden(); }
++bool WindowInterface::drawHidden() const { return this->proxyWindow()->drawHidden(); }
+ 
+ QsWindowAttached::QsWindowAttached(QQuickItem* parent): QObject(parent) {
+ 	QObject::connect(parent, &QQuickItem::windowChanged, this, &QsWindowAttached::updateWindow);
+diff --git a/src/window/windowinterface.hpp b/src/window/windowinterface.hpp
+index 6cac041..4e15ab6 100644
+--- a/src/window/windowinterface.hpp
++++ b/src/window/windowinterface.hpp
+@@ -211,6 +211,13 @@ public:
+ 	/// Does nothing if the window is visible.
+ 	Q_INVOKABLE void layOutHidden() const;
+ 
++	/// Lays out a hidden window and draws it once, unseen, so that its first picture is ready:
++	/// that one loads the fonts, glyphs, textures and shaders of the content.
++	///
++	/// Returns false if the window is visible, or has nothing to draw with: it needs to have been
++	/// shown before, or another window to have been destroyed whose render thread it can take over.
++	Q_INVOKABLE bool drawHidden() const;
++
+ 	[[nodiscard]] virtual ProxyWindowBase* proxyWindow() const = 0;
+ 	[[nodiscard]] QQuickItem* contentItem() const;
+ 
