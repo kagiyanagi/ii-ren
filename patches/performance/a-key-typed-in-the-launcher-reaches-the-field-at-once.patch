@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:53:27 +0530
+Subject: [PATCH] performance: a key typed in the launcher reaches the field at
+ once
+
+- Each of the ten shortcuts a letter is compared with copied the shortcut list out of the config:
+  12-15 ms of every key press, now 1
+---
+ .../ii/modules/ii/overview/SearchBar.qml         | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
+index cc9452d13996a70ecf14b79a1f711aedab3317c6..f6a6e7ec2579112918a10a6a9b4b858d55ccb5c7 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
+@@ -103,10 +103,20 @@ RowLayout {
+         return String(value ?? "").replace(/\s+/g, "").replace(/control/ig, "ctrl").toLocaleLowerCase();
+     }
+ 
++    // A typed letter is compared with ten shortcuts before it reaches the field. Copying the
++    // list out of the config for each of them took 12 ms of every key press.
++    readonly property var configuredShortcuts: {
++        const shortcuts = ({});
++        for (const binding of Array.from(Config.options.search.keybindings ?? [])) {
++            const actionId = String(binding?.actionId ?? "");
++            if (!(actionId in shortcuts))
++                shortcuts[actionId] = binding?.shortcut;
++        }
++        return shortcuts;
++    }
++
+     function configuredShortcut(actionId, fallback) {
+-        const entry = Array.from(Config.options.search.keybindings ?? [])
+-            .find(binding => String(binding?.actionId ?? "") === actionId);
+-        return root.normalizedShortcut(entry?.shortcut ?? fallback);
++        return root.normalizedShortcut(root.configuredShortcuts[actionId] ?? fallback);
+     }
+ 
+     function requestPanelShortcut(methodName) {

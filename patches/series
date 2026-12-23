@@ -160,3 +160,4 @@ performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch
 performance/phone-checks-rest-while-no-device-is-attached.patch
 fixes/the-file-browser-lists-what-a-prefixed-search-found.patch
 performance/typing-in-the-launcher-keeps-its-file-rows.patch
+performance/a-key-typed-in-the-launcher-reaches-the-field-at-once.patch
