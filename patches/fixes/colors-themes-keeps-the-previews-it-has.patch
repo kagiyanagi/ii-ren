@@ -7,9 +7,35 @@ Subject: [PATCH] fixes: Colors & Themes keeps the previews it has
   every visit generated all previews again, 1.4 s of CPU
 - A request waits until the files have answered; a missing or outdated file is generated as before
 ---
+ .../common/widgets/ColorPreviewButton.qml     | 11 +++--
  .../ii/services/ThemePreviewCache.qml         | 40 +++++++++++++++++--
- 1 file changed, 36 insertions(+), 4 deletions(-)
+ 2 files changed, 41 insertions(+), 10 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+index c6a889cd6a1d40808d289b44a042a3b9b4221eb6..884cf53c08cd400b95c88ca6ce1b7b3723bdef4a 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+@@ -253,15 +253,14 @@ RippleButton {
+             root.applySwatch(root.presetSwatch);
+     }
+ 
++    // So do the wallpaper's: a button made between frames asks before its Connections listen.
++    readonly property var wallpaperSwatch: root._cacheHeld && !root.customTheme && !root.builtInTheme
++        ? ThemePreviewCache.wallpaperPreview(root.colorScheme) : null
++    onWallpaperSwatchChanged: root.applySwatch(root.wallpaperSwatch)
++
+     Connections {
+         target: root._cacheHeld ? ThemePreviewCache : null
+ 
+-        function onWallpaperPreviewsChanged() {
+-            if (root.customTheme || root.builtInTheme)
+-                return;
+-            root.applySwatch(ThemePreviewCache.wallpaperPreview(root.colorScheme));
+-        }
+-
+         function onWallpaperPreviewsGenerationFailed() {
+             if (root.customTheme || root.builtInTheme)
+                 return;
 diff --git a/dots/.config/quickshell/ii/services/ThemePreviewCache.qml b/dots/.config/quickshell/ii/services/ThemePreviewCache.qml
 index af034051b822804551b9ae2c69a91cd8a72f9de0..5a79b1f1c1e4f5f40f15b3d992b8c1aa25cc3199 100644
 --- a/dots/.config/quickshell/ii/services/ThemePreviewCache.qml

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:36:26 +0530
+Subject: [PATCH] fixes: kded6 is left alone unless it holds the tray
+
+- it was stopped at every start of the shell and crashed on its way out, writing a dump
+- the prompts for Wi-Fi passwords and the disk warnings went with it
+---
+ dots/.config/quickshell/ii/services/ConflictKiller.qml | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/ConflictKiller.qml b/dots/.config/quickshell/ii/services/ConflictKiller.qml
+index 547a4d3e288c2c6d95d76138e1e2e8d3b36cd718..1e058fae993311db41f1a676f98c5b000e697b59 100755
+--- a/dots/.config/quickshell/ii/services/ConflictKiller.qml
++++ b/dots/.config/quickshell/ii/services/ConflictKiller.qml
+@@ -24,7 +24,11 @@ Singleton {
+ 
+     Process {
+         id: checkConflictsProc
+-        command: ["bash", "-c", `echo "$(pidof kded6);$(pidof mako dunst)"`]
++        // kded6 is in the way only while it holds the tray. It crashes when it is asked to leave,
++        // and it does more than the tray: Wi-Fi passwords, disk warnings.
++        command: ["bash", "-c", 'kded=$(pidof kded6)
++            [ -n "$kded" ] && tray=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.kde.StatusNotifierWatcher) && [[ " $kded " != *" ${tray#u } "* ]] && kded=
++            echo "$kded;$(pidof mako dunst)"']
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 const output = this.text;
+@@ -33,7 +37,7 @@ Singleton {
+                 var openDialog = false;
+                 if (conflictingTrays) {
+                     if (!Config.options.conflictKiller.autoKillTrays) openDialog = true;
+-                    else Quickshell.execDetached(["killall", "kded6"])
++                    else Quickshell.execDetached(["killall", "-KILL", "kded6"])
+                 }
+                 if (conflictingNotifications) {
+                     if (!Config.options.conflictKiller.autoKillNotificationDaemons) openDialog = true;

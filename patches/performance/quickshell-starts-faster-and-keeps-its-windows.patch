@@ -44,7 +44,7 @@ index 72922d647bf4a9848cb862348ae3f0e98eeb55d2..c8967b0490bc7e55dda90c5554ef4622
      run makepkg -D "$work" --syncdeps --install --force --cleanbuild
  elif pacman -Qqm "$pkg" >/dev/null 2>&1; then
 diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
-index 95d50cdc880ff0414ff5c2423117ecee5d71c2c7..57abea5fb3c0baac459b76745183b75c8c73ff57 100644
+index 95d50cdc880ff0414ff5c2423117ecee5d71c2c7..f70d9af45fbf15c40dca76b677a12cdf601f7387 100644
 --- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
 +++ b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
 @@ -10,7 +10,7 @@ _prefix='illogical-impulse'
@@ -52,7 +52,7 @@ index 95d50cdc880ff0414ff5c2423117ecee5d71c2c7..57abea5fb3c0baac459b76745183b75c
  pkgname="$_prefix-$_pkgname-git"
  pkgver=0.1.0.r1
 -pkgrel=9
-+pkgrel=12
++pkgrel=13
  pkgdesc="$_pkgname-git pinned commit and extra deps for $_prefix"
  arch=(x86_64 aarch64)
  url='https://git.outfoxxed.me/quickshell/quickshell'
@@ -71,7 +71,7 @@ index 95d50cdc880ff0414ff5c2423117ecee5d71c2c7..57abea5fb3c0baac459b76745183b75c
 +  '8543e21aeaaa5441b73a679160e7601a957f16c433e8d6bd9257e80bd0e94083'
 +  '8ee9bdca487ce0070853e5edf818047972f2a229db4445cdfd8fe8a0334483b9'
 +  'abe1f1aadc3ac90307f571f1c87e429682ef0be7f8c275616571bb0f6e5c4f70'
-+  '492082597da8e3a830a5816731d510159b10ece7251e0fd0ef18b5dd8e67630a'
++  'b31721a6b214fcb841bc6b2840c7c651507169c81f320cb5a3602919d4e70bc1'
 +  'e925dac7907291b36934b86aa8c25030f01ee874a6f3f4ca20e1bd9a0781fa36')
 +
 +prepare() {
