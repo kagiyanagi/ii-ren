@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:55:01 +0530
+Subject: [PATCH] performance: new notification cards are made before the
+ sidebar opens
+
+- A hidden list builds its new cards when it is next drawn: all on the sidebar's way in
+- Three new apps cost that opening 46 M instructions in one stretch, 12 M without them
+- They are now built 2.5 s after they come, one app at a time as a rule
+---
+ .../modules/common/widgets/LiveNotificationCard.qml  |  2 +-
+ .../ii/modules/common/widgets/NotificationGroup.qml  |  2 +-
+ .../modules/common/widgets/NotificationListView.qml  | 12 +++++++++++-
+ 3 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
+index c11655ab3d8741607fbb510fad2ebc8e2d3077ed..5efbdf5b0e01003bda67b08508676dc32a6f09d6 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
+@@ -126,7 +126,7 @@ ColumnLayout {
+ 
+             StyledText {
+                 Layout.fillWidth: true
+-                text: NotificationUtils.getFriendlyNotifTimeString(root.notificationObject?.time)
++                text: (root.visible, NotificationUtils.getFriendlyNotifTimeString(root.notificationObject?.time)) // made ahead, it is read anew when shown
+                 font.pixelSize: Appearance.font.pixelSize.smaller * root.zoom
+                 color: ColorUtils.transparentize(root.colFg, 0.3)
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+index 30c8ec16d453bdb82d9995a4648d2d84200f3c93..95675bc97edba5f33e9cd2ad5f7f6581d731dd37 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+@@ -447,7 +447,7 @@ MouseArea { // Notification group area
+                 }
+                 StyledText {
+                     id: timeText
+-                    text: NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time)
++                    text: (root.visible, NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time)) // made ahead, it is read anew when shown
+                     font.pixelSize: topRow.fontSize
+                     color: Appearance.colors.colSubtext
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
+index cde3ad8886e2bd7a810ae20d914b1714de1ef6c9..8c45633e56d106d7235e2ece159b491456a4da85 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
+@@ -35,8 +35,18 @@ StyledListView { // Scrollable window
+     // Separate cards, 8 apart on the 4dp grid.
+     spacing: 8
+ 
++    // Out of sight, a list builds its new cards when it is next drawn: all of them on the
++    // sidebar's way in. They are made a little after they come instead.
++    readonly property var appNames: root.popup ? Notifications.popupAppNameList : Notifications.appNameList
++    onAppNamesChanged: if (!root.popup && !root.visible) layoutAhead.restart()
++    Timer {
++        id: layoutAhead
++        interval: 2500 // the popup has settled by then
++        onTriggered: if (!root.visible) root.forceLayout()
++    }
++
+     model: ScriptModel {
+-        values: root.popup ? Notifications.popupAppNameList : Notifications.appNameList
++        values: root.appNames
+     }
+     delegate: NotificationGroup {
+         required property int index

@@ -204,3 +204,4 @@ performance/a-tile-s-dialog-is-made-while-the-pointer-rests-on-it.patch
 performance/the-workspace-grid-is-kept-between-openings.patch
 performance/the-region-selector-is-made-at-rest.patch
 performance/a-dock-icon-makes-its-menu-on-the-first-right-click.patch
+performance/new-notification-cards-are-made-before-the-sidebar-opens.patch
