@@ -166,3 +166,4 @@ performance/wallpaper-birth-times-take-one-stat-call.patch
 performance/the-smart-device-check-rests-while-there-are-none.patch
 performance/a-terminal-icon-no-longer-stops-the-shell-for-a-frame.patch
 performance/window-and-workspace-data-comes-without-a-program-start.patch
+performance/opening-a-panel-does-not-re-read-the-clipboard-history.patch

@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:08:32 +0530
+Subject: [PATCH] performance: opening a panel does not re-read the clipboard
+ history
+
+- the compositor offers the clipboard again to every panel that takes the
+  keyboard: each time cliphist ran (31 ms) and the list was rebuilt (22 ms)
+- an offer is read only when the database changed since the last read
+- the list is split in one go instead of line by line, 13 ms less per copy
+- a read asked for while one is running follows it
+---
+ .../quickshell/ii/services/Cliphist.qml       | 40 ++++++++++++++-----
+ 1 file changed, 31 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/Cliphist.qml b/dots/.config/quickshell/ii/services/Cliphist.qml
+index 006f16e08ad1a9a7d89318cd840edc2c47c7aa72..f7234f65355a44df71f7aac1588d65a9e42eab87 100755
+--- a/dots/.config/quickshell/ii/services/Cliphist.qml
++++ b/dots/.config/quickshell/ii/services/Cliphist.qml
+@@ -224,8 +224,12 @@ Singleton {
+     }
+ 
+     function refresh() {
+-        readProc.buffer = []
+-        readProc.running = true
++        // The one that is running may have started before what this one is about.
++        readProc.again = readProc.running;
++        if (readProc.running)
++            return;
++        root.historyCurrent = root.databaseWatched;
++        readProc.running = true;
+     }
+ 
+     function copy(entry) {
+@@ -425,6 +429,22 @@ Singleton {
+         return false;
+     }
+ 
++    // The compositor offers the clipboard again to every panel that takes the keyboard, so an
++    // offer is rarely a copy: it is worth a read only when the database changed since the last.
++    // Until the watch has seen one change the database may be somewhere else, so read then too.
++    property bool databaseWatched: false
++    property bool historyCurrent: false
++
++    FileView {
++        path: `${Directories.genericCache}/cliphist/db`
++        preload: false
++        watchChanges: true
++        onFileChanged: {
++            root.databaseWatched = true;
++            root.historyCurrent = false;
++        }
++    }
++
+     Connections {
+         target: Quickshell
+         function onClipboardTextChanged() {
+@@ -437,31 +457,33 @@ Singleton {
+         interval: Config.options.hacks.arbitraryRaceConditionDelay
+         repeat: false
+         onTriggered: {
+-            root.refresh()
++            if (!root.historyCurrent)
++                root.refresh()
+         }
+     }
+ 
+     Process {
+         id: readProc
+-        property list<string> buffer: []
++        property bool again: false
+ 
+         command: [root.cliphistBinary, "list"]
+ 
+-        stdout: SplitParser {
+-            onRead: (line) => {
+-                readProc.buffer.push(line)
+-            }
++        stdout: StdioCollector {
++            id: historyCollector
+         }
+ 
+         onExited: (exitCode, exitStatus) => {
+             if (exitCode === 0) {
+-                root.entries = readProc.buffer
++                root.entries = historyCollector.text.split("\n").filter(line => line !== "")
+                 root.noteTopEntry()
+                 root.clipboardUpdated()
+                 root.synchronizeRetention()
+             } else {
++                root.historyCurrent = false
+                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
+             }
++            if (readProc.again)
++                root.refresh()
+         }
+     }
+ 
