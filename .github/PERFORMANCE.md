@@ -204,6 +204,9 @@ Each of these was a real bug, and most were found only by comparing pictures.
 - Items in a hidden window still read `visible: true`. Bind to the open flag.
 - A closed panel keeps its window, so its content must go `visible: false` itself. Otherwise
   entrances do not play again and timers run on.
+- An Overlay-layer window left mapped, even a clear 1x1 one, keeps a fullscreen game from going
+  straight to the display: hide it while `GameMode.clears(screen.name)`. What is in the way:
+  `solitaryBlockedBy` in `hyprctl monitors -j`.
 - `WindowRest`: a change that `watch` does not name stays off the screen. The last such window
   stays awake on purpose, as Qt runs all animations off a lone window's frames.
 

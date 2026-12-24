@@ -213,3 +213,4 @@ performance/typing-makes-only-the-result-rows-that-show.patch
 performance/settings-keeps-its-search-index.patch
 fixes/a-clipboard-entry-s-preview-is-its-own.patch
 performance/settings-finds-its-first-picture-drawn.patch
+features/game-mode-has-its-own-menu-and-puts-the-game-first.patch
