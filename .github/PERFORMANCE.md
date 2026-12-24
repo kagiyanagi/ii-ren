@@ -207,6 +207,9 @@ Each of these was a real bug, and most were found only by comparing pictures.
 - An Overlay-layer window left mapped, even a clear 1x1 one, keeps a fullscreen game from going
   straight to the display: hide it while `GameMode.clears(screen.name)`. What is in the way:
   `solitaryBlockedBy` in `hyprctl monitors -j`.
+- Uncovered like that, a window with an `immediate` rule tears, and this laptop's driver refuses
+  each torn frame: the picture freezes (`PAGE_FLIP_ASYNC` in `hyprland.log`). `allow_tearing` is
+  off while game mode is on. No virtual display shows it; test on the real one.
 - `WindowRest`: a change that `watch` does not name stays off the screen. The last such window
   stays awake on purpose, as Qt runs all animations off a lone window's frames.
 

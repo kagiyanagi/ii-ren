@@ -226,14 +226,6 @@ WindowDialog {
                         on: root.options.directToScreen
                         onFlipped: on => root.options.directToScreen = on
                     }
-
-                    Option {
-                        buttonIcon: "bolt"
-                        text: Translation.tr("Allow tearing")
-                        description: Translation.tr("Less input delay, with a torn frame now and then")
-                        on: root.options.tearing
-                        onFlipped: on => root.options.tearing = on
-                    }
                 }
 
                 Note {

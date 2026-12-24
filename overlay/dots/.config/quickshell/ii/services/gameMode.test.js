@@ -3,12 +3,14 @@ const assert = require("assert");
 const { hyprland, change, frameLimit, withFrameLimit } = require("./gameMode.js");
 
 const all = { effectsOff: ["animations", "blur", "shadows", "gaps", "rounding", "transparency"],
-    directToScreen: true, tearing: true, keepAwake: true };
+    directToScreen: true, keepAwake: true };
 const off = hyprland(null);
 const on = hyprland(all);
 assert.strictEqual(on.options["render:direct_scanout"], 1);
 assert.strictEqual(on.options["animations:enabled"], 0);
-assert.strictEqual(on.rules.length, 4);
+assert.strictEqual(on.options["general:allow_tearing"], 0, "a torn frame is refused and freezes the game");
+assert.ok(!on.rules.some(r => r.includes("immediate")));
+assert.strictEqual(on.rules.length, 3);
 assert.ok(on.rules.every(r => r.includes('name="shell:game-mode-')), "off finds every rule by the marker");
 
 // Off takes out exactly what on put in, in one write.

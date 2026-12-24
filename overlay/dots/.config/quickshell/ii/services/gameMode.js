@@ -33,12 +33,11 @@ function hyprland(settings) {
     if (settings.directToScreen) {
         // 1: any fullscreen window, not only those a rule marks as a game.
         options["render:direct_scanout"] = 1;
+        // Nothing covers the game now, so any rule asking for tearing gets it, and Intel's
+        // driver refuses every such frame: the picture freezes.
+        options["general:allow_tearing"] = 0;
         // A window that is not opaque is never handed to the screen.
         rules.push(rule("direct", 'fullscreen=true', OPAQUE));
-    }
-    if (settings.tearing) {
-        options["general:allow_tearing"] = 1;
-        rules.push(rule("tearing", 'fullscreen=true', 'immediate=true'));
     }
     if (settings.keepAwake)
         rules.push(rule("awake", 'class=".*"', 'idle_inhibit="fullscreen"'));

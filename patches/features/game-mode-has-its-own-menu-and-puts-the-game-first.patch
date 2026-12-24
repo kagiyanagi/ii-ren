@@ -4,12 +4,12 @@ Date: Thu, 24 Dec 2026 09:59:34 +0530
 Subject: [PATCH] features: game mode has its own menu and puts the game first
 
 - Right-click the tile: what turns off, the processor, the frame limit, interruptions, on with a game
-- The dock, corners and idle window leave a fullscreen game's screen: over it, they kept Hyprland from direct scanout and tearing
+- The dock, corners and idle window leave a fullscreen game's screen: over it, they kept Hyprland from direct scanout. Tearing is off then: Intel's driver refuses it and the game froze
 - Other apps' cgroups go idle while the game has focus (8 busy threads: 47 fps with 30 at the 1% low, now 60 and 57)
 - One service holds the state; Modes, full game mode and the bar icon read it, not animations:enabled
 - Flarial's launcher is no game, and gets a tenth of a core once the game has run a minute
 ---
- .../quickshell/ii/modules/common/Config.qml   | 14 +++++
+ .../quickshell/ii/modules/common/Config.qml   | 13 +++++
  .../ii/modules/common/Persistent.qml          |  7 +++
  .../models/quickToggles/GameModeToggle.qml    | 53 ++-----------------
  .../quickToggles/AbstractQuickPanel.qml       |  1 +
@@ -29,20 +29,19 @@ Subject: [PATCH] features: game mode has its own menu and puts the game first
  dots/.config/quickshell/ii/services/Idle.qml  |  3 ++
  .../ii/services/modes/ModeActions.qml         | 17 ++----
  .../ii/services/modes/ModeSchema.js           | 23 ++------
- 20 files changed, 95 insertions(+), 129 deletions(-)
+ 20 files changed, 94 insertions(+), 129 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index f57e936ab90966ff4af748d2e21bff31ffd3c773..a5c25193b74eae7c91d4cf686296161a5589ae4b 100644
+index f57e936ab90966ff4af748d2e21bff31ffd3c773..d5ce71c3ddb670f6a110435429ecad258480b06f 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6333,6 +6333,20 @@ Singleton {
+@@ -6333,6 +6333,19 @@ Singleton {
                  property bool advancedSettings: false
              }
  
 +            property JsonObject gameMode: JsonObject {
 +                property bool autoStart: false // On with a game, off when it ends
 +                property bool directToScreen: true // Nothing of the shell over a fullscreen game
-+                property bool tearing: true
 +                // Hyprland's looks to turn off: the keys of EFFECTS in services/gameMode.js
 +                property list<string> effectsOff: ["animations", "blur", "shadows", "gaps", "rounding", "transparency"]
 +                property bool gameFirst: true // Other apps get the CPU time the game leaves

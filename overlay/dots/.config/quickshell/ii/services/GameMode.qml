@@ -69,7 +69,6 @@ Singleton {
     readonly property var wanted: Logic.hyprland(root.on ? {
         effectsOff: Array.from(root.options.effectsOff),
         directToScreen: root.options.directToScreen,
-        tearing: root.options.tearing,
         keepAwake: root.options.keepAwake
     } : null)
     readonly property bool quiet: root.on && root.options.dnd
