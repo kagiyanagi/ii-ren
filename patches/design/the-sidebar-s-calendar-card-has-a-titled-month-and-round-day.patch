@@ -11,8 +11,8 @@ Subject: [PATCH] design: the sidebar's calendar card has a titled month and
 ---
  .../calendar/CalendarDayButton.qml            |  26 +--
  .../calendar/CalendarWidget.qml               | 162 ++++++++++++------
- .../ii/sidebarDashboard/BottomWidgetGroup.qml |  75 ++++----
- 3 files changed, 157 insertions(+), 106 deletions(-)
+ .../ii/sidebarDashboard/BottomWidgetGroup.qml |  73 ++++----
+ 3 files changed, 155 insertions(+), 106 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
 index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e63576183ba6 100644
@@ -305,7 +305,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
                                  keyboardSelected: root.keyboardEnabled && selected
                                      && (root.activeFocus || activeFocus || root.hintVisible)
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
-index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c9967f2e2e7 100755
+index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449fb787839f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 @@ -19,7 +19,12 @@ Rectangle {
@@ -377,7 +377,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c99
              Layout.leftMargin: 0
              // text: `${DateTime.collapsedCalendarFormat}   •   ${remainingTasks} task${remainingTasks > 1 ? "s" : ""}`
              text: Translation.tr("%1   •   %2 tasks").arg(DateTime.collapsedCalendarFormat).arg(String(remainingTasks))
-@@ -311,22 +312,24 @@ Rectangle {
+@@ -311,22 +312,23 @@ Rectangle {
          visible: opacity > 0
  
          anchors.fill: parent
@@ -406,16 +406,10 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c99
 +                y: firstY + Math.max(0, Math.round((room - implicitHeight) / 2))
 +                width: parent.width
 +                height: implicitHeight
-+                spacing: 16
                  currentIndex: root.selectedTab
                  Repeater {
                      model: root.tabs
-@@ -343,14 +346,12 @@ Rectangle {
-                         colBackgroundToggledActive: Appearance.colors.colSecondaryContainerActive
-                         colRipple: Appearance.colors.colLayer2Active
-                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
-+                        textPixelSize: Appearance.font.pixelSize.smaller
-                         toggled: root.selectedTab == index
+@@ -347,10 +349,7 @@ Rectangle {
                          buttonText: modelData.name
                          buttonIcon: modelData.icon
                          showShortcutBadge: root.hintVisible
@@ -427,7 +421,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c99
  
                          property real _navBtnScale: 1
                          property real _navBtnOpacity: 1
-@@ -421,32 +422,27 @@ Rectangle {
+@@ -421,32 +420,27 @@ Rectangle {
              // Collapse button
              CalendarHeaderButton {
                  id: collapseButton
@@ -466,7 +460,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c99
                          from: -180
                          to: 0
                          animationSpec: Appearance.animation.elementMove
-@@ -460,9 +456,6 @@ Rectangle {
+@@ -460,9 +454,6 @@ Rectangle {
              Layout.fillWidth: true
              Layout.fillHeight: true
              // implicitHeight: tabStack.implicitHeight
