@@ -111,6 +111,17 @@ def main():
         assert "patches/design/tweak-a.patch: a.txt" in ren("which", "a.txt")
         assert "overlay/dir/new.txt" in ren("which", "new.txt")
 
+        # Installing replaces the shell, so never behind a locked screen, which it draws.
+        put(build / "setup-ii-p3drovfx.sh", "echo installed\n")
+        hyprctl = tmp / "bin/hyprctl"
+        os.environ["PATH"] = f"{hyprctl.parent}:{os.environ['PATH']}"
+        for answer, locked in (('{"locked": true}', True), ('{"locked": false}', False), ("no such request", False)):
+            put(hyprctl, f"#!/bin/sh\necho '{answer}'\n")
+            hyprctl.chmod(0o755)
+            out = ren("install", ok=not locked)
+            assert ("screen is locked" in out) == locked and ("installed" in out.splitlines()) != locked, out
+        (build / "setup-ii-p3drovfx.sh").unlink()
+
         # p3 starting to ship a path the overlay has stops the build by name.
         put(p3 / "dir/new.txt", "theirs\n")
         git("add", "-A")

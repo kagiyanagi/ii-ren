@@ -35,7 +35,8 @@ are ported from, never merged back.
 - `./ren which <path>`: the patches and overlay files that touch a path, directory or file name
 - `./ren install [--fresh] [-- args]`: deploy build/ with p3's own installer,
   `setup-ii-p3drovfx.sh update --local build` (`install` with `--fresh`). It replaces the
-  running shell: run it only when the owner asks
+  running shell: run it only when the owner asks. It refuses while the screen is locked, as
+  the shell draws the lock screen
 - `python3 tools/check-ren.py`: after any change to `ren`. A toy p3, no network
 - `python3 tools/probe-load.py [seconds]`: what the running shell costs. It only watches
 

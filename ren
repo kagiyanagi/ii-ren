@@ -10,6 +10,7 @@ You edit in build/ and `./ren export` writes the commits back; see AGENTS.md.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -343,6 +344,15 @@ def cmd_which(args):
     print("\n".join(hits) if hits else f"nothing of ours touches {target}")
 
 
+def screen_locked():
+    """The shell draws the lock screen: replaced behind it, Hyprland shows its crash page."""
+    try:
+        r = subprocess.run(["hyprctl", "locked", "-j"], capture_output=True, text=True, timeout=5)
+        return json.loads(r.stdout)["locked"] is True
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        return False  # no Hyprland to ask, so none that is locked
+
+
 def cmd_install(args):
     if not has_build():
         raise Fail("there is no build/ yet: run ./ren build")
@@ -351,6 +361,8 @@ def cmd_install(args):
     script = BUILD / INSTALLER
     if not script.exists():
         raise Fail(f"p3 no longer ships {INSTALLER}; look at build/ for its installer")
+    if screen_locked():
+        raise Fail("the screen is locked, and the shell draws the lock screen; unlock it, then install")
     rest = args.rest[1:] if args.rest[:1] == ["--"] else args.rest
     cmd = ["bash", str(script), "install" if args.fresh else "update", "--local", str(BUILD), *rest]
     print("+ " + " ".join(cmd), flush=True)
