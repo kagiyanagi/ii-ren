@@ -1,0 +1,431 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:29:36 +0530
+Subject: [PATCH] design: the timer is one readout with Start where Pomodoro
+ has it
+
+- the three dials share a card; leading zeros step back
+- presets fill the row evenly and the one that matches is marked
+- Start keeps its place when running timers replace the presets
+- the empty hint is gone: the dials show their arrows on hover
+---
+ .../dashboardWidgets/timer/CountdownTimer.qml | 281 ++++++++++--------
+ .../dashboardWidgets/timer/DurationDial.qml   |  15 +-
+ 2 files changed, 165 insertions(+), 131 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/CountdownTimer.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/CountdownTimer.qml
+index bd5cc2e0c2b6ba7f63ddf9d02d7189319875827f..c81c3ec9df1eb30c22e78eadf77f69d130ba8947 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/CountdownTimer.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/CountdownTimer.qml
+@@ -38,6 +38,12 @@ Item {
+     readonly property int displayTick: TimerService.countdownTick
+     readonly property bool dialFocused: hoursDial.activeFocus || minutesDial.activeFocus || secondsDial.activeFocus
+ 
++    // Dials, presets and Start; once a timer runs, its row takes the presets' place.
++    readonly property bool idle: root.countdowns.length === 0
++    readonly property real buttonHeight: root.isCompact ? 26 : (root.dense ? 40 : 35)
++    readonly property real pickerHeight: !root.idle ? 72
++        : Math.max(64, Math.min(128, root.height - presetFlow.implicitHeight - root.buttonHeight - standardLayout.spacing * 3 - 8))
++
+     function setDraft(hours, minutes, seconds) {
+         if (!root.draft)
+             return;
+@@ -415,88 +421,108 @@ Item {
+         visible: !root.isWide
+         anchors {
+             fill: parent
+-            topMargin: root.isCompact ? 4 : (root.dense ? 4 : 2)
++            topMargin: root.isCompact ? 4 : 0
+             leftMargin: root.isCompact ? 6 : (root.dense ? 6 : 16)
+             rightMargin: root.isCompact ? 6 : (root.dense ? 6 : 16)
+-            bottomMargin: root.isCompact ? 4 : 6
++            bottomMargin: root.isCompact ? 4 : 8 // Pomodoro's buttons end here too
+         }
+-        spacing: root.isCompact ? 3 : (root.compact ? 6 : 10)
++        spacing: root.isCompact ? 3 : (root.compact ? 8 : 12)
+         transform: Translate { id: contentTranslate; y: 0 }
+ 
+         Item {
+-            visible: root.isCompact && root.countdowns.length === 0
++            visible: root.isCompact && root.idle
+             Layout.fillHeight: true
+         }
+ 
+-        RowLayout { // Duration picker
+-            id: pickerRow
+-            visible: !root.isCompact || root.countdowns.length === 0
++        Rectangle { // Duration picker: one readout, each unit a dial
++            id: picker
++            visible: !root.isCompact || root.idle
+             Layout.alignment: Qt.AlignHCenter
+-            spacing: root.isCompact ? 2 : 4
+-
+-            DurationDial {
+-                id: hoursDial
+-                shortcut: "H"
+-                showShortcutHints: root.showShortcutHints
+-                unitLabel: Translation.tr("hours")
+-                value: root.draft && root.draft.hours !== undefined && root.draft.hours !== null
+-                    ? root.draft.hours : 0
+-                maxValue: 23
+-                implicitWidth: root.isCompact ? 34 : (root.dense ? 48 : 62)
+-                implicitHeight: root.isCompact ? 34 : (root.compact ? 50 : 66)
+-                numberSize: root.isCompact ? 16 : (root.dense ? 22 : (root.compact ? 26 : 32))
+-                onValueRequested: newValue => {
+-                    if (root.draft)
+-                        root.draft.hours = newValue;
+-                }
+-            }
+-            StyledText {
+-                text: ":"
+-                font.pixelSize: root.isCompact ? 14 : (root.compact ? 20 : 24)
+-                color: Appearance.colors.colSubtext
++            Layout.fillWidth: !root.isCompact
++            Layout.preferredHeight: root.isCompact ? pickerRow.implicitHeight : root.pickerHeight
++            implicitWidth: pickerRow.implicitWidth
++            radius: Appearance.rounding.normal
++            color: root.isCompact ? "transparent" : Appearance.colors.colLayer2
++
++            Behavior on Layout.preferredHeight {
++                enabled: root.visible && !root.isCompact
++                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+             }
+-            DurationDial {
+-                id: minutesDial
+-                shortcut: "M"
+-                showShortcutHints: root.showShortcutHints
+-                unitLabel: Translation.tr("min")
+-                value: root.draft && root.draft.minutes !== undefined && root.draft.minutes !== null
+-                    ? root.draft.minutes : 0
+-                maxValue: 59
+-                implicitWidth: root.isCompact ? 34 : (root.dense ? 48 : 62)
+-                implicitHeight: root.isCompact ? 34 : (root.compact ? 50 : 66)
+-                numberSize: root.isCompact ? 16 : (root.dense ? 22 : (root.compact ? 26 : 32))
+-                onValueRequested: newValue => {
+-                    if (root.draft)
+-                        root.draft.minutes = newValue;
++
++            RowLayout {
++                id: pickerRow
++                // DESIGN.md 7's display large and small, which have no token in this tree.
++                readonly property real numberSize: root.isCompact ? 16 : root.dense ? Appearance.font.pixelSize.hugeass
++                    : root.pickerHeight < 96 ? 36 : 57
++                anchors.fill: parent
++                anchors.margins: root.isCompact ? 0 : 4
++                spacing: root.isCompact ? 2 : 0
++
++                DurationDial {
++                    id: hoursDial
++                    shortcut: "H"
++                    showShortcutHints: root.showShortcutHints
++                    unitLabel: Translation.tr("hours")
++                    value: root.draft?.hours ?? 0
++                    maxValue: 23
++                    plain: !root.isCompact
++                    dimmed: value === 0
++                    Layout.fillWidth: !root.isCompact
++                    Layout.fillHeight: !root.isCompact
++                    implicitWidth: root.isCompact ? 34 : 48
++                    implicitHeight: root.isCompact ? 34 : 56
++                    numberSize: pickerRow.numberSize
++                    onValueRequested: newValue => {
++                        if (root.draft)
++                            root.draft.hours = newValue;
++                    }
+                 }
+-            }
+-            StyledText {
+-                text: ":"
+-                font.pixelSize: root.isCompact ? 14 : (root.compact ? 20 : 24)
+-                color: Appearance.colors.colSubtext
+-            }
+-            DurationDial {
+-                id: secondsDial
+-                shortcut: "S"
+-                showShortcutHints: root.showShortcutHints
+-                unitLabel: Translation.tr("sec")
+-                value: root.draft && root.draft.seconds !== undefined && root.draft.seconds !== null
+-                    ? root.draft.seconds : 0
+-                maxValue: 59
+-                implicitWidth: root.isCompact ? 34 : (root.dense ? 48 : 62)
+-                implicitHeight: root.isCompact ? 34 : (root.compact ? 50 : 66)
+-                numberSize: root.isCompact ? 16 : (root.dense ? 22 : (root.compact ? 26 : 32))
+-                onValueRequested: newValue => {
+-                    if (root.draft)
+-                        root.draft.seconds = newValue;
++                PickerColon {}
++                DurationDial {
++                    id: minutesDial
++                    shortcut: "M"
++                    showShortcutHints: root.showShortcutHints
++                    unitLabel: Translation.tr("min")
++                    value: root.draft?.minutes ?? 0
++                    maxValue: 59
++                    plain: !root.isCompact
++                    dimmed: value === 0 && hoursDial.value === 0
++                    Layout.fillWidth: !root.isCompact
++                    Layout.fillHeight: !root.isCompact
++                    implicitWidth: root.isCompact ? 34 : 48
++                    implicitHeight: root.isCompact ? 34 : 56
++                    numberSize: pickerRow.numberSize
++                    onValueRequested: newValue => {
++                        if (root.draft)
++                            root.draft.minutes = newValue;
++                    }
++                }
++                PickerColon {}
++                DurationDial {
++                    id: secondsDial
++                    shortcut: "S"
++                    showShortcutHints: root.showShortcutHints
++                    unitLabel: Translation.tr("sec")
++                    value: root.draft?.seconds ?? 0
++                    maxValue: 59
++                    plain: !root.isCompact
++                    dimmed: root.draftSeconds === 0
++                    Layout.fillWidth: !root.isCompact
++                    Layout.fillHeight: !root.isCompact
++                    implicitWidth: root.isCompact ? 34 : 48
++                    implicitHeight: root.isCompact ? 34 : 56
++                    numberSize: pickerRow.numberSize
++                    onValueRequested: newValue => {
++                        if (root.draft)
++                            root.draft.seconds = newValue;
++                    }
+                 }
+             }
+         }
+ 
+         RowLayout { // Compact quick presets row for 2x2
+             id: compactPresetsRow
+-            visible: root.isCompact && root.countdowns.length === 0
++            visible: root.isCompact && root.idle
+             Layout.alignment: Qt.AlignHCenter
+             spacing: 4
+ 
+@@ -525,30 +551,41 @@ Item {
+ 
+         Flow { // Duration presets, wrapping instead of overflowing
+             id: presetFlow
+-            visible: !root.isCompact && root.countdowns.length === 0
++            visible: !root.isCompact && root.idle
+             Layout.fillWidth: true
+             spacing: 4
++            // Equal cells, so the row ends where the card above it does.
++            readonly property int perRow: Math.max(1, Math.min(presetRepeater.count, Math.floor((width + spacing) / (42 + spacing))))
++            readonly property real cellWidth: Math.floor((width - (perRow - 1) * spacing) / perRow)
+ 
+             Repeater {
++                id: presetRepeater
+                 model: Config.options.search.modules.timers.quickPresets
+                 delegate: RippleButton {
+                     required property var modelData
+                     required property int index
+-                    implicitHeight: 26
+-                    implicitWidth: Math.max(42, presetLabel.implicitWidth + 16)
++                    implicitHeight: 32
++                    implicitWidth: presetFlow.cellWidth
++                    padding: 0
++                    toggled: root.draftSeconds === Number(modelData) * 60
+                     buttonRadius: Appearance.rounding.full
+                     colBackground: Appearance.colors.colLayer2
+                     colBackgroundHover: Appearance.colors.colLayer2Hover
+                     colRipple: Appearance.colors.colLayer2Active
++                    colBackgroundToggled: Appearance.colors.colSecondaryContainer
++                    colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
++                    colRippleToggled: Appearance.colors.colSecondaryContainerActive
++                    colStateLayer: presetLabel.color
+                     onClicked: root.setDraft(Math.floor(Number(modelData) / 60), Number(modelData) % 60, 0)
+ 
+                     contentItem: TaskShortcutContent {
+                         id: presetLabel
+                         labelText: Translation.tr("%1m").arg(String(modelData))
+-                        labelPixelSize: Appearance.font.pixelSize.smaller
++                        labelPixelSize: Appearance.font.pixelSize.smallie
++                        labelFontWeight: parent.toggled ? Font.DemiBold : Font.Normal
+                         shortcut: index < 12 ? "F" + (index + 1) : ""
+                         showHint: root.showShortcutHints
+-                        color: Appearance.colors.colOnLayer2
++                        color: parent.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
+                     }
+ 
+                     StyledToolTip {
+@@ -558,13 +595,45 @@ Item {
+             }
+         }
+ 
++        Item { // Running timers
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            visible: !root.idle || !(root.isCompact || root.isTall)
++
++            StyledListView {
++                id: countdownList
++                anchors.fill: parent
++                spacing: root.isCompact ? 2 : 4
++                clip: true
++                popin: true
++                currentIndex: -1
++                keyNavigationEnabled: false
++
++                model: ScriptModel {
++                    values: root.countdowns
++                }
++
++                delegate: countdownItemDelegate
++            }
++        }
++
++        StyledText {
++            Layout.alignment: Qt.AlignHCenter
++            text: "↑ / ↓ · Home / End · Enter · Del"
++            font.pixelSize: Appearance.font.pixelSize.smallest
++            opacity: root.showShortcutHints && !root.idle && !root.dialFocused ? 1 : 0
++            visible: opacity > 0 && !root.isCompact
++            Behavior on opacity {
++                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++            }
++        }
++
+         RippleButton { // Start
+             id: startBtn
+-            visible: !root.isCompact || root.countdowns.length === 0
++            visible: !root.isCompact || root.idle
+             Layout.alignment: Qt.AlignHCenter
+-            Layout.preferredWidth: root.isCompact ? 104 : -1
+-            Layout.fillWidth: !root.isCompact
+-            implicitHeight: root.isCompact ? 26 : (root.dense ? 40 : 35)
++            implicitWidth: root.isCompact ? 104 : 84
++            implicitHeight: root.buttonHeight
+             buttonRadius: Appearance.rounding.full
+             enabled: root.draftSeconds > 0
+             font.pixelSize: Appearance.font.pixelSize.larger
+@@ -575,7 +644,8 @@ Item {
+             colRipple: Appearance.colors.colPrimaryActive
+ 
+             contentItem: TaskShortcutContent {
+-                labelText: Translation.tr("Start %1").arg(TimerService.formatCountdownDuration(root.draftSeconds))
++                // The dials right above already say how long.
++                labelText: root.isCompact ? Translation.tr("Start %1").arg(TimerService.formatCountdownDuration(root.draftSeconds)) : Translation.tr("Start")
+                 shortcut: "Ctrl + ↵"
+                 showHint: root.showShortcutHints
+                 labelPixelSize: root.isCompact ? Appearance.font.pixelSize.smallest : (root.dense ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.larger)
+@@ -584,64 +654,17 @@ Item {
+         }
+ 
+         Item {
+-            visible: root.isCompact && root.countdowns.length === 0
++            visible: (root.isCompact || root.isTall) && root.idle
+             Layout.fillHeight: true
+         }
++    }
+ 
+-        StyledText {
+-            Layout.alignment: Qt.AlignHCenter
+-            text: "↑ / ↓ · Home / End · Enter · Del"
+-            font.pixelSize: Appearance.font.pixelSize.smallest
+-            opacity: root.showShortcutHints && !root.dialFocused ? 1 : 0
+-            visible: opacity > 0 && !root.isCompact
+-            Behavior on opacity {
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-            }
+-        }
+-
+-        Item { // Running timers
+-            Layout.fillWidth: true
+-            Layout.fillHeight: true
+-            visible: root.countdowns.length > 0 || !root.isCompact
+-
+-            StyledListView {
+-                id: countdownList
+-                anchors.fill: parent
+-                spacing: root.isCompact ? 2 : 4
+-                clip: true
+-                popin: true
+-                currentIndex: -1
+-                keyNavigationEnabled: false
+-
+-                model: ScriptModel {
+-                    values: root.countdowns
+-                }
+-
+-                delegate: countdownItemDelegate
+-            }
+-
+-            ColumnLayout {
+-                anchors.centerIn: parent
+-                // The dials and presets already explain the empty state in a
+-                // square host; this desktop placeholder otherwise collides
+-                // with the full-width Start button.
+-                visible: root.countdowns.length === 0 && !root.dense
+-                spacing: 0
+-
+-                MaterialSymbol {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: "hourglass_disabled"
+-                    iconSize: Appearance.font.pixelSize.huge
+-                    color: Appearance.colors.colSubtext
+-                }
+-                StyledText {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: Translation.tr("Drag a dial to set a duration")
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colSubtext
+-                }
+-            }
+-        }
++    component PickerColon: StyledText {
++        // Level with the digits, not with digits and unit together.
++        Layout.bottomMargin: root.isCompact ? 0 : Appearance.font.pixelSize.smaller
++        text: ":"
++        font.pixelSize: root.isCompact ? 14 : Appearance.font.pixelSize.hugeass
++        color: Appearance.colors.colSubtext
+     }
+ 
+     component CountdownActionButton: RippleButton {
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/DurationDial.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/DurationDial.qml
+index 101d1c5ad384bf680d28813cd5bed1d11e7268f6..66db5f722fa41b15acbf507331c2d6a83a3b73d5 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/DurationDial.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/timer/DurationDial.qml
+@@ -1,4 +1,5 @@
+ import qs.modules.common
++import qs.modules.common.functions
+ import qs.modules.common.widgets
+ import QtQuick
+ 
+@@ -18,6 +19,10 @@ Item {
+     property real tapSlop: 4
+     property real numberSize: 32
+     property bool interactive: true
++    // On a card shared with its siblings: no plate of its own until the pointer is here.
++    property bool plain: false
++    // A leading zero, which steps back.
++    property bool dimmed: false
+     property string shortcut: ""
+     property bool showShortcutHints: false
+     activeFocusOnTab: dial.interactive
+@@ -47,7 +52,7 @@ Item {
+     Rectangle {
+         anchors.fill: parent
+         radius: Appearance.rounding.small
+-        color: dial.active ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
++        color: dial.active ? Appearance.colors.colLayer2Hover : dial.plain ? ColorUtils.transparentize(Appearance.colors.colLayer2Hover, 1) : Appearance.colors.colLayer2
+ 
+         Behavior on color {
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+@@ -61,8 +66,14 @@ Item {
+         StyledText {
+             anchors.horizontalCenter: parent.horizontalCenter
+             text: String(dial.value).padStart(2, '0')
++            font.family: Appearance.font.family.title
++            font.variableAxes: Appearance.font.variableAxes.title
++            font.features: ({ "tnum": 1 })
+             font.pixelSize: dial.numberSize
+-            color: Appearance.m3colors.m3onSurface
++            color: dial.dimmed ? Appearance.colors.colSubtext : Appearance.m3colors.m3onSurface
++            Behavior on color {
++                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++            }
+         }
+         TaskShortcutContent {
+             anchors.horizontalCenter: parent.horizontalCenter
