@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:08:00 +0530
+Subject: [PATCH] fixes: a new terminal does not open maximized
+
+---
+ dots/.config/kitty/kitty.conf | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/dots/.config/kitty/kitty.conf b/dots/.config/kitty/kitty.conf
+index f0c8e9874d6f9e6b9528f5a3bf89831c2318e55d..858cf236254cf5c949856f4df4a861bd3ee8ca95 100644
+--- a/dots/.config/kitty/kitty.conf
++++ b/dots/.config/kitty/kitty.conf
+@@ -15,6 +15,9 @@ window_margin_width 21.75
+ # No stupid close confirmation
+ confirm_os_window_close 0
+ 
++# Closing a maximized (Super+D) terminal must not make the next one open maximized
++remember_window_size no
++
+ # Use fish shell
+ shell fish
+ 
