@@ -214,5 +214,5 @@ performance/settings-keeps-its-search-index.patch
 fixes/a-clipboard-entry-s-preview-is-its-own.patch
 performance/settings-finds-its-first-picture-drawn.patch
 features/game-mode-has-its-own-menu-and-puts-the-game-first.patch
-design/the-sidebar-s-calendar-card-has-a-full-height-rail-and-round.patch
+design/the-sidebar-s-calendar-card-has-a-titled-month-and-round-day.patch
 fixes/the-calendar-moves-on-to-the-new-day-at-midnight.patch

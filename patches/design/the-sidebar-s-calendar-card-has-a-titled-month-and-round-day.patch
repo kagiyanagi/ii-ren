@@ -1,18 +1,18 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 10:21:29 +0530
-Subject: [PATCH] design: the sidebar's calendar card has a full-height rail
- and round days
+Subject: [PATCH] design: the sidebar's calendar card has a titled month and
+ round days
 
-- the tabs are one connected group; the collapse button heads it in both states
+- the rail is lined up under the collapse button, which stays put when folded
 - the month is a title, and Today shows only while another month is up
 - weeks share the height, with no row of only next month's days
 - a tonal band marks this week; event dots sit under the number
 ---
  .../calendar/CalendarDayButton.qml            |  26 +--
  .../calendar/CalendarWidget.qml               | 162 ++++++++++++------
- .../ii/sidebarDashboard/BottomWidgetGroup.qml | 138 +++++++++------
- 3 files changed, 208 insertions(+), 118 deletions(-)
+ .../ii/sidebarDashboard/BottomWidgetGroup.qml |  75 ++++----
+ 3 files changed, 157 insertions(+), 106 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
 index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e63576183ba6 100644
@@ -305,7 +305,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
                                  keyboardSelected: root.keyboardEnabled && selected
                                      && (root.activeFocus || activeFocus || root.hintVisible)
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
-index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf11c78fa1 100755
+index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..1f269f395783f4869df031310b760c9967f2e2e7 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 @@ -19,7 +19,12 @@ Rectangle {
@@ -315,14 +315,14 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
 -    // The expanded group keeps the calendar's natural 38px-cell height. Space
 +    // The collapse button heads the rail and stays put when the card folds to one line.
 +    readonly property real contentInset: 12
-+    readonly property real railWidth: 64
++    readonly property real railWidth: 56
 +    readonly property real headerHeight: 32
 +
 +    // The expanded group keeps the calendar's natural height. Space
      // pressure is handled by the notification/bottom arbiter, not by shrinking
      // the selected widget when the sidebar banner is enabled.
      readonly property real naturalExpandedHeight: 350
-@@ -255,36 +260,31 @@ Rectangle {
+@@ -255,36 +260,32 @@ Rectangle {
          opacity: 0
          visible: opacity > 0
  
@@ -332,10 +332,11 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
          CalendarHeaderButton {
              id: expandButton
 -            Layout.margins: 10
+-            Layout.rightMargin: 0
 +            Layout.margins: root.contentInset
-             Layout.rightMargin: 0
--            forceCircle: true
-+            implicitWidth: root.railWidth
++            Layout.leftMargin: root.contentInset + (root.railWidth - implicitWidth) / 2
++            Layout.rightMargin: Layout.leftMargin - root.contentInset
+             forceCircle: true
 +            implicitHeight: root.headerHeight
              onClicked: () => {
                  root.setCollapsed(false);
@@ -367,7 +368,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
                      from: 180
                      to: 0
                      animationSpec: Appearance.animation.elementMove
-@@ -294,7 +294,7 @@ Rectangle {
+@@ -294,7 +295,7 @@ Rectangle {
  
          StyledText {
              property int remainingTasks: Todo.list.filter(task => !task.done).length
@@ -376,7 +377,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
              Layout.leftMargin: 0
              // text: `${DateTime.collapsedCalendarFormat}   •   ${remainingTasks} task${remainingTasks > 1 ? "s" : ""}`
              text: Translation.tr("%1   •   %2 tasks").arg(DateTime.collapsedCalendarFormat).arg(String(remainingTasks))
-@@ -311,51 +311,91 @@ Rectangle {
+@@ -311,22 +312,24 @@ Rectangle {
          visible: opacity > 0
  
          anchors.fill: parent
@@ -393,111 +394,47 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
 -            Layout.topMargin: 10
 -            implicitWidth: tabBar.implicitWidth
 -            // Navigation rail buttons
--            NavigationRailTabArray {
--                id: tabBar
++            implicitWidth: root.railWidth
++            // Centred under the collapse button; a card stretched tall keeps them near it.
+             NavigationRailTabArray {
+                 id: tabBar
 -                anchors.verticalCenter: parent.verticalCenter
 -                anchors.left: parent.left
 -                anchors.leftMargin: 5
--                currentIndex: root.selectedTab
-+            implicitWidth: root.railWidth
-+            // One connected group down the card's height, as Material's button groups run.
-+            ColumnLayout {
-+                anchors {
-+                    top: collapseButton.bottom
-+                    topMargin: root.contentInset
-+                    left: parent.left
-+                    right: parent.right
-+                }
-+                height: Math.min(parent.height - y, root.tabs.length * 96)
-+                spacing: 2
++                readonly property real firstY: root.headerHeight + root.contentInset
++                readonly property real room: Math.min(parent.height, root.naturalExpandedHeight - root.contentInset * 2) - firstY
++                y: firstY + Math.max(0, Math.round((room - implicitHeight) / 2))
++                width: parent.width
++                height: implicitHeight
++                spacing: 16
+                 currentIndex: root.selectedTab
                  Repeater {
                      model: root.tabs
--                    NavigationRailButton {
-+                    RippleButton {
-                         id: navButton
-                         required property int index
-                         required property var modelData
--                        // Tabs sit on Layer1: an unselected hover needs the
--                        // elevated Layer2 state, while the selected tab is a
--                        // secondary container with its own hover/press tokens.
--                        showToggledHighlight: true
-+                        Layout.fillWidth: true
-+                        Layout.fillHeight: true
-+                        padding: 0
-+                        toggled: root.selectedTab == index
-+                        Accessible.name: modelData.name
-+                        onClicked: root.selectTab(index)
-+
-+                        colBackground: Appearance.colors.colLayer2
-                         colBackgroundHover: Appearance.colors.colLayer2Hover
-                         colBackgroundActive: Appearance.colors.colLayer2Active
-+                        colBackgroundToggled: Appearance.colors.colSecondaryContainer
-+                        colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
+@@ -343,14 +346,12 @@ Rectangle {
                          colBackgroundToggledActive: Appearance.colors.colSecondaryContainerActive
                          colRipple: Appearance.colors.colLayer2Active
                          colRippleToggled: Appearance.colors.colSecondaryContainerActive
--                        toggled: root.selectedTab == index
--                        buttonText: modelData.name
--                        buttonIcon: modelData.icon
--                        showShortcutBadge: root.hintVisible
++                        textPixelSize: Appearance.font.pixelSize.smaller
+                         toggled: root.selectedTab == index
+                         buttonText: modelData.name
+                         buttonIcon: modelData.icon
+                         showShortcutBadge: root.hintVisible
 -                        onPressed: {
 -                            root.selectedTab = index;
 -                            Persistent.states.sidebar.bottomGroup.tab = index;
-+                        readonly property color colContent: toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
-+                        colStateLayer: colContent
-+
-+                        // The ends follow the card's corner; the chosen or pressed tab rounds off.
-+                        useDynamicRadius: true
-+                        readonly property bool rounded: toggled || isPressed
-+                        readonly property real topRadius: rounded ? rFull : index === 0 ? Appearance.rounding.normal : Appearance.rounding.unsharpenmore
-+                        readonly property real bottomRadius: rounded ? rFull : index === root.tabs.length - 1 ? Appearance.rounding.normal : Appearance.rounding.unsharpenmore
-+                        topLeftRadius: topRadius
-+                        topRightRadius: topRadius
-+                        bottomLeftRadius: bottomRadius
-+                        bottomRightRadius: bottomRadius
-+
-+                        contentItem: Item {
-+                            Column {
-+                                anchors.centerIn: parent
-+                                spacing: 4
-+
-+                                TaskShortcutContent {
-+                                    anchors.horizontalCenter: parent.horizontalCenter
-+                                    width: navButton.width
-+                                    symbol: navButton.modelData.icon
-+                                    shortcut: "Ctrl + ⇥"
-+                                    showHint: root.hintVisible
-+                                    iconSize: 24
-+                                    fill: navButton.toggled ? 1 : 0
-+                                    color: navButton.colContent
-+                                }
-+                                StyledText {
-+                                    anchors.horizontalCenter: parent.horizontalCenter
-+                                    width: Math.min(implicitWidth, navButton.width - 8)
-+                                    elide: Text.ElideRight
-+                                    text: navButton.modelData.name
-+                                    font.pixelSize: Appearance.font.pixelSize.smaller
-+                                    font.variableAxes: navButton.toggled ? Appearance.font.variableAxes.title : Appearance.font.variableAxes.main
-+                                    color: navButton.colContent
-+                                }
-+                            }
-                         }
+-                        }
++                        onPressed: root.selectTab(index)
  
                          property real _navBtnScale: 1
                          property real _navBtnOpacity: 1
-                         property bool _navBtnDone: true
--                        scale: _navBtnDone ? 1 : _navBtnScale
-+                        opacityBehaviorEnabled: _navBtnDone
-+                        visualScale: _navBtnDone ? 1 : _navBtnScale
-                         opacity: _navBtnDone ? 1 : _navBtnOpacity
- 
-                         function finishEntrance() {
-@@ -423,30 +463,25 @@ Rectangle {
+@@ -421,32 +422,27 @@ Rectangle {
+             // Collapse button
+             CalendarHeaderButton {
                  id: collapseButton
-                 anchors.left: parent.left
+-                anchors.left: parent.left
++                anchors.horizontalCenter: parent.horizontalCenter
                  anchors.top: parent.top
--                forceCircle: true
-+                implicitWidth: root.railWidth
+                 forceCircle: true
 +                implicitHeight: root.headerHeight
                  onClicked: () => {
                      root.setCollapsed(true);
@@ -529,7 +466,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf
                          from: -180
                          to: 0
                          animationSpec: Appearance.animation.elementMove
-@@ -460,9 +495,6 @@ Rectangle {
+@@ -460,9 +456,6 @@ Rectangle {
              Layout.fillWidth: true
              Layout.fillHeight: true
              // implicitHeight: tabStack.implicitHeight
