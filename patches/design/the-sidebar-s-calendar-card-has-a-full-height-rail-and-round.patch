@@ -1,0 +1,541 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:21:29 +0530
+Subject: [PATCH] design: the sidebar's calendar card has a full-height rail
+ and round days
+
+- the tabs are one connected group; the collapse button heads it in both states
+- the month is a title, and Today shows only while another month is up
+- weeks share the height, with no row of only next month's days
+- a tonal band marks this week; event dots sit under the number
+---
+ .../calendar/CalendarDayButton.qml            |  26 +--
+ .../calendar/CalendarWidget.qml               | 162 ++++++++++++------
+ .../ii/sidebarDashboard/BottomWidgetGroup.qml | 138 +++++++++------
+ 3 files changed, 208 insertions(+), 118 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
+index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e63576183ba6 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
+@@ -30,11 +30,17 @@ RippleButton {
+         button.showPopup = button.popupPinned;
+     }
+ 
+-    colBackground: button.keyboardSelected ? Appearance.colors.colLayer2Hover : "transparent"
++    // The week's band is a layer up, so its days answer the pointer from there.
++    property bool inCurrentWeek: false
++    colBackground: button.keyboardSelected ? Appearance.colors.colSecondaryContainer : "transparent"
++    colBackgroundHover: button.keyboardSelected ? Appearance.colors.colSecondaryContainerHover
++        : button.inCurrentWeek ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer1Hover
++    colRipple: button.inCurrentWeek ? Appearance.colors.colLayer2Active : Appearance.colors.colLayer1Active
+     onIsTodayChanged: button.closePopup()
+     onDayChanged: button.closePopup()
+     onTaskListChanged: { if (!button.taskList?.length) button.closePopup(); }
+-    readonly property bool compactCell: button.cellSize < 28
++    // Below this the event dot would sit on the digits of a full-size day.
++    readonly property bool compactCell: button.cellSize < 36
+     property int gridRow: -1
+     property int gridCol: -1
+     property int entranceKey: 0
+@@ -124,18 +130,18 @@ RippleButton {
+     implicitWidth: cellSize
+     implicitHeight: cellSize
+     toggled: (isToday == 1)
+-    buttonRadius: Appearance.rounding.small
+-    
++    buttonRadius: Appearance.rounding.full
++
+     Rectangle {
+         id: taskDot
+-        width: button.compactCell ? 4 : 8
++        width: button.compactCell ? 4 : 6
+         height: width
+         radius: Appearance.rounding.full
+         scale: button._taskDotScale
+         visible: taskList.length > 0 && isToday !== -1 && !bold
+         color: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary
+-        x: button.compactCell ? Math.round((button.width - width) / 2) : 4
+-        y: button.compactCell ? button.height - height - 1 : 4
++        x: Math.round((button.width - width) / 2)
++        y: button.height - height - (button.compactCell ? 1 : 4)
+     }
+ 
+     LazyLoader {
+@@ -208,8 +214,8 @@ RippleButton {
+         font.pixelSize: button.cellSize < 14
+             ? Math.max(7, Math.round(button.cellSize * 0.6))
+             : (button.compactCell ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.normal)
+-        font.weight: button.bold ? Font.DemiBold : Font.Normal
+-        color: (isToday == 1) ? Appearance.m3colors.m3onPrimary : (isToday == 0) ? Appearance.colors.colOnLayer1 : Appearance.colors.colOutlineVariant
++        font.weight: button.bold || button.isToday === 1 ? Font.DemiBold : Font.Normal
++        color: (isToday == 1) ? Appearance.m3colors.m3onPrimary : button.keyboardSelected ? Appearance.colors.colOnSecondaryContainer : (isToday == 0) ? Appearance.colors.colOnLayer1 : Appearance.colors.colOnLayer1Inactive
+         opacity: 1 - dayHint.hintProgress
+         transform: Translate { y: -dayHint.hintProgress * dayHint.iconSize / 3 }
+     }
+@@ -219,6 +225,6 @@ RippleButton {
+         anchors.fill: parent
+         shortcut: "↵"
+         showHint: button.showShortcutHint
+-        color: button.isToday === 1 ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer1
++        color: button.isToday === 1 ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnSecondaryContainer
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
+index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf13672616032f6cf 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
+@@ -205,24 +205,22 @@ Item {
+         + root.calendarSpacing
+         + navigationHint.implicitHeight
+ 
+-    // A month is a fixed 6 week rows plus the weekday header, so the only way to
+-    // fit a shorter box is a smaller cell. Whoever hosts the widget sizes it;
+-    // this reads that size back and never grows past the natural 38px.
+-    readonly property real headerHeight: (root.isCompact || root.isWide) ? 22 : (root.compact ? 24 : 30)
+-    readonly property real calendarSpacing: root.isCompact ? 2 : (root.isWide ? 1 : (root.compact ? 1 : 5))
++    // Whoever hosts the widget sizes it. The weeks that hold a day of this month share the
++    // height, so a five-week month leaves no row of someone else's days.
++    readonly property int weekCount: root.calendarLayout.filter(week => week.some(day => day.today !== -1)).length
++    readonly property int currentWeek: root.calendarLayout.findIndex(week => week.some(day => day.today === 1))
++    readonly property real headerHeight: (root.isCompact || root.isWide) ? 22 : (root.compact ? 24 : 32)
++    readonly property real calendarSpacing: root.isCompact ? 2 : (root.isWide ? 1 : (root.compact ? 2 : 8))
++    readonly property real weekdayHeight: root.compact ? 16 : 24
+     readonly property real availableGridWidth: root.isWide ? Math.min(200, Math.round(root.width * 0.48)) : root.width
+     readonly property real availableGridHeight: root.isTall
+         ? Math.round(root.height * 0.65)
+-        : (root.height - root.headerHeight - root.calendarSpacing * 2 - ((!root.isCompact && navigationHint.visible) ? navigationHint.implicitHeight : 0))
+-
+-    readonly property real cellSize: {
+-        if (root.height <= 0)
+-            return 38;
+-        const forRows = root.availableGridHeight - root.calendarSpacing * 6;
+-        const heightBound = forRows / 7;
+-        const widthBound = (root.availableGridWidth - root.calendarSpacing * 6) / 7;
+-        return Math.max(14, Math.min(38, heightBound, widthBound));
+-    }
++        : (root.height - root.headerHeight - root.calendarSpacing - ((!root.isCompact && navigationHint.visible) ? navigationHint.implicitHeight : 0))
++
++    readonly property real columnPitch: root.width > 0 ? Math.min(64, Math.floor(root.availableGridWidth / 7)) : 44
++    readonly property real rowPitch: root.height > 0
++        ? Math.max(14, Math.min(root.columnPitch + 8, Math.floor((root.availableGridHeight - root.weekdayHeight) / root.weekCount))) : 44
++    readonly property real cellSize: Math.max(14, Math.min(40, root.columnPitch, root.rowPitch))
+     Keys.onPressed: event => { event.accepted = root.handleKey(event); }
+     Keys.onReleased: event => root.releaseKey(event)
+ 
+@@ -271,32 +269,66 @@ Item {
+             anchors.left: parent.left
+             anchors.right: parent.right
+             anchors.top: parent.top
+-            spacing: root.calendarSpacing
++            spacing: root.compact ? 2 : 4
+ 
+-            CalendarHeaderButton {
+-                clip: true
+-                id: todayButton
+-                Accessible.name: Translation.tr("Today")
+-                implicitHeight: root.headerHeight
+-                buttonText: `${monthShift != 0 ? "• " : ""}${root.isCompact ? viewingDate.toLocaleDateString(Qt.locale(), "MMM yyyy") : viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")}`
+-                tooltipText: Translation.tr("Today") + " (Ctrl+Home)"
+-                onClicked: root.selectDate(new Date())
+-                contentItem: TaskShortcutContent {
+-                    labelText: todayButton.buttonText
+-                    shortcut: "Ctrl + Home"
+-                    showHint: root.hintVisible
+-                    labelPixelSize: root.isCompact ? Appearance.font.pixelSize.small : (root.compact ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.larger)
+-                    color: Appearance.colors.colOnLayer1
+-                    opacity: root._monthTextOpacity
+-                    transform: Translate {
+-                        x: root._monthTextTranslateX
+-                    }
++            StyledText {
++                id: monthTitle
++                Layout.fillWidth: true
++                Layout.leftMargin: root.compact ? 4 : 12
++                text: root.viewingDate.toLocaleDateString(Qt.locale(), root.isCompact ? "MMM yyyy" : "MMMM yyyy")
++                elide: Text.ElideRight
++                font.family: Appearance.font.family.title
++                font.variableAxes: Appearance.font.variableAxes.title
++                font.pixelSize: root.compact ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.huge
++                color: Appearance.colors.colOnLayer1
++                opacity: root._monthTextOpacity
++                transform: Translate {
++                    x: root._monthTextTranslateX
+                 }
+             }
+ 
++            // Only there while it has somewhere to go back from.
+             Item {
+-                Layout.fillWidth: true
+-                Layout.fillHeight: false
++                id: todaySlot
++                readonly property bool shown: root.monthShift !== 0
++                property QtObject fadeSpec: Appearance.animation.elementMoveFast
++                implicitWidth: todayButton.implicitWidth
++                implicitHeight: root.headerHeight
++                visible: opacity > 0
++                opacity: {
++                    todaySlot.fadeSpec = todaySlot.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++                    return todaySlot.shown ? 1 : 0;
++                }
++                Behavior on opacity {
++                    NumberAnimation {
++                        duration: todaySlot.fadeSpec.duration
++                        easing.type: Easing.BezierSpline
++                        easing.bezierCurve: Appearance.animationCurves.expressiveEffects
++                    }
++                }
++
++                CalendarHeaderButton {
++                    id: todayButton
++                    anchors.fill: parent
++                    enabled: todaySlot.shown
++                    opacity: 1
++                    Accessible.name: Translation.tr("Today")
++                    tooltipText: Translation.tr("Today") + " (Ctrl+Home)"
++                    forceCircle: true
++                    implicitHeight: root.headerHeight
++                    colBackground: Appearance.colors.colSecondaryContainer
++                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
++                    colRipple: Appearance.colors.colSecondaryContainerActive
++                    colStateLayer: Appearance.colors.colOnSecondaryContainer
++                    onClicked: root.selectDate(new Date())
++                    contentItem: TaskShortcutContent {
++                        symbol: "today"
++                        shortcut: "Ctrl\nHome"
++                        showHint: root.hintVisible
++                        iconSize: root.compact ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.larger
++                        color: Appearance.colors.colOnSecondaryContainer
++                    }
++                }
+             }
+ 
+             CalendarHeaderButton {
+@@ -340,35 +372,51 @@ Item {
+             anchors.right: parent.right
+             anchors.top: calendarHeader.bottom
+             anchors.bottom: parent.bottom
+-            anchors.topMargin: root.isCompact ? 4 : root.calendarSpacing
+-            anchors.bottomMargin: (root.hintVisible ? 16 : 0) + root.calendarSpacing
++            anchors.topMargin: root.calendarSpacing
++
++            // This week, as one tonal band behind its days.
++            Rectangle {
++                visible: root.currentWeek >= 0
++                x: calendarGridColumn.x
++                y: root.weekdayHeight + calendarGridColumn.spacing + root.currentWeek * root.rowPitch
++                width: calendarGridColumn.width
++                height: root.cellSize
++                radius: Appearance.rounding.full
++                color: Appearance.colors.colLayer2
++                opacity: calendarGridColumn.opacity
++                transform: Translate { x: gridSlide.x }
++            }
+ 
+             ColumnLayout {
+                 id: calendarGridColumn
+                 anchors.top: parent.top
+-                anchors.topMargin: 2
+                 anchors.horizontalCenter: parent.horizontalCenter
+-                spacing: root.calendarSpacing
++                spacing: root.rowPitch - root.cellSize
++                // The days turn with the month's name, unless they make their own entrance.
++                opacity: root.entranceAnimationsEnabled ? 1 : root._monthTextOpacity
++                transform: Translate {
++                    id: gridSlide
++                    x: root.entranceAnimationsEnabled ? 0 : root._monthTextTranslateX
++                }
+ 
+                 RowLayout {
+                     id: weekDaysRow
+                     Layout.alignment: Qt.AlignHCenter
+                     Layout.fillHeight: false
+-                    spacing: root.calendarSpacing
++                    spacing: root.columnPitch - root.cellSize
+ 
+                     Repeater {
+-                        id: buttonRepeater
+-                        model: CalendarLayout.weekDays.map((_, i) => {
+-                            return CalendarLayout.weekDays[(i + Config.options.time.firstDayOfWeek) % 7];
+-                        })
+-
+-                        delegate: CalendarDayButton {
+-                            day: Translation.tr(modelData.day)
+-                            isToday: modelData.today
+-                            bold: true
+-                            enabled: false
+-                            taskList: []
+-                            cellSize: root.cellSize
++                        model: 7
++
++                        delegate: StyledText {
++                            required property int index
++                            Layout.preferredWidth: root.cellSize
++                            Layout.preferredHeight: root.weekdayHeight
++                            horizontalAlignment: Text.AlignHCenter
++                            verticalAlignment: Text.AlignVCenter
++                            text: Translation.tr(CalendarLayout.weekDays[(index + Config.options.time.firstDayOfWeek) % 7].day)
++                            font.pixelSize: root.compact ? Appearance.font.pixelSize.smallest : Appearance.font.pixelSize.smallie
++                            color: Appearance.colors.colOnSurfaceVariant
+                         }
+                     }
+                 }
+@@ -378,17 +426,21 @@ Item {
+                     model: 6
+ 
+                     delegate: RowLayout {
++                        id: weekRow
++                        required property int modelData
++                        visible: modelData < root.weekCount
+                         Layout.alignment: Qt.AlignHCenter
+                         property alias days: daysRepeater
+                         Layout.fillHeight: false
+-                        spacing: root.calendarSpacing
++                        spacing: root.columnPitch - root.cellSize
+ 
+                         Repeater {
+                             id: daysRepeater
+-                            model: Array(7).fill(modelData)
++                            model: Array(7).fill(weekRow.modelData)
+ 
+                             delegate: CalendarDayButton {
+                                 id: dayButton
++                                inCurrentWeek: weekRow.modelData === root.currentWeek
+                                 readonly property bool selected: isToday !== -1 && Number(day) === root.selectedDate.getDate()
+                                 keyboardSelected: root.keyboardEnabled && selected
+                                     && (root.activeFocus || activeFocus || root.hintVisible)
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
+index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..18bd1540e0bea3b0121b1634d104b9cf11c78fa1 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
+@@ -19,7 +19,12 @@ Rectangle {
+     color: Appearance.colors.colLayer1
+     clip: true
+ 
+-    // The expanded group keeps the calendar's natural 38px-cell height. Space
++    // The collapse button heads the rail and stays put when the card folds to one line.
++    readonly property real contentInset: 12
++    readonly property real railWidth: 64
++    readonly property real headerHeight: 32
++
++    // The expanded group keeps the calendar's natural height. Space
+     // pressure is handled by the notification/bottom arbiter, not by shrinking
+     // the selected widget when the sidebar banner is enabled.
+     readonly property real naturalExpandedHeight: 350
+@@ -255,36 +260,31 @@ Rectangle {
+         opacity: 0
+         visible: opacity > 0
+ 
+-        spacing: 15
++        spacing: root.contentInset
+ 
+         CalendarHeaderButton {
+             id: expandButton
+-            Layout.margins: 10
++            Layout.margins: root.contentInset
+             Layout.rightMargin: 0
+-            forceCircle: true
++            implicitWidth: root.railWidth
++            implicitHeight: root.headerHeight
+             onClicked: () => {
+                 root.setCollapsed(false);
+             }
+             Accessible.name: Translation.tr("Expand widgets")
+             tooltipText: Translation.tr("Expand widgets") + " (Ctrl+Shift+B)"
+             contentItem: TaskShortcutContent {
++                id: expandChevron
+                 symbol: "keyboard_arrow_up"
+                 shortcut: "Ctrl\n⇧B"
+                 showHint: root.chromeHintsVisible
+                 iconSize: Appearance.font.pixelSize.larger
+-                color: Appearance.colors.colOnLayer1
+-
+-                transform: Rotation {
+-                    id: chevronUpRotation
+-                    origin.x: expandButton.width / 2
+-                    origin.y: expandButton.height / 2
+-                    angle: 0
+-                }
++                color: Appearance.colors.colOnLayer2
+ 
+                 SidebarGroupAnimation {
+                     id: chevronUpAnim
+-                    target: chevronUpRotation
+-                    property: "angle"
++                    target: expandChevron
++                    property: "rotation"
+                     from: 180
+                     to: 0
+                     animationSpec: Appearance.animation.elementMove
+@@ -294,7 +294,7 @@ Rectangle {
+ 
+         StyledText {
+             property int remainingTasks: Todo.list.filter(task => !task.done).length
+-            Layout.margins: 10
++            Layout.margins: root.contentInset
+             Layout.leftMargin: 0
+             // text: `${DateTime.collapsedCalendarFormat}   •   ${remainingTasks} task${remainingTasks > 1 ? "s" : ""}`
+             text: Translation.tr("%1   •   %2 tasks").arg(DateTime.collapsedCalendarFormat).arg(String(remainingTasks))
+@@ -311,51 +311,91 @@ Rectangle {
+         visible: opacity > 0
+ 
+         anchors.fill: parent
++        anchors.margins: root.contentInset
+         // implicitHeight: tabStack.implicitHeight
+-        spacing: 20
++        spacing: root.contentInset
+ 
+         // Navigation rail
+         Item {
+             Layout.fillHeight: true
+             Layout.fillWidth: false
+-            Layout.leftMargin: 10
+-            Layout.topMargin: 10
+-            implicitWidth: tabBar.implicitWidth
+-            // Navigation rail buttons
+-            NavigationRailTabArray {
+-                id: tabBar
+-                anchors.verticalCenter: parent.verticalCenter
+-                anchors.left: parent.left
+-                anchors.leftMargin: 5
+-                currentIndex: root.selectedTab
++            implicitWidth: root.railWidth
++            // One connected group down the card's height, as Material's button groups run.
++            ColumnLayout {
++                anchors {
++                    top: collapseButton.bottom
++                    topMargin: root.contentInset
++                    left: parent.left
++                    right: parent.right
++                }
++                height: Math.min(parent.height - y, root.tabs.length * 96)
++                spacing: 2
+                 Repeater {
+                     model: root.tabs
+-                    NavigationRailButton {
++                    RippleButton {
+                         id: navButton
+                         required property int index
+                         required property var modelData
+-                        // Tabs sit on Layer1: an unselected hover needs the
+-                        // elevated Layer2 state, while the selected tab is a
+-                        // secondary container with its own hover/press tokens.
+-                        showToggledHighlight: true
++                        Layout.fillWidth: true
++                        Layout.fillHeight: true
++                        padding: 0
++                        toggled: root.selectedTab == index
++                        Accessible.name: modelData.name
++                        onClicked: root.selectTab(index)
++
++                        colBackground: Appearance.colors.colLayer2
+                         colBackgroundHover: Appearance.colors.colLayer2Hover
+                         colBackgroundActive: Appearance.colors.colLayer2Active
++                        colBackgroundToggled: Appearance.colors.colSecondaryContainer
++                        colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
+                         colBackgroundToggledActive: Appearance.colors.colSecondaryContainerActive
+                         colRipple: Appearance.colors.colLayer2Active
+                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
+-                        toggled: root.selectedTab == index
+-                        buttonText: modelData.name
+-                        buttonIcon: modelData.icon
+-                        showShortcutBadge: root.hintVisible
+-                        onPressed: {
+-                            root.selectedTab = index;
+-                            Persistent.states.sidebar.bottomGroup.tab = index;
++                        readonly property color colContent: toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
++                        colStateLayer: colContent
++
++                        // The ends follow the card's corner; the chosen or pressed tab rounds off.
++                        useDynamicRadius: true
++                        readonly property bool rounded: toggled || isPressed
++                        readonly property real topRadius: rounded ? rFull : index === 0 ? Appearance.rounding.normal : Appearance.rounding.unsharpenmore
++                        readonly property real bottomRadius: rounded ? rFull : index === root.tabs.length - 1 ? Appearance.rounding.normal : Appearance.rounding.unsharpenmore
++                        topLeftRadius: topRadius
++                        topRightRadius: topRadius
++                        bottomLeftRadius: bottomRadius
++                        bottomRightRadius: bottomRadius
++
++                        contentItem: Item {
++                            Column {
++                                anchors.centerIn: parent
++                                spacing: 4
++
++                                TaskShortcutContent {
++                                    anchors.horizontalCenter: parent.horizontalCenter
++                                    width: navButton.width
++                                    symbol: navButton.modelData.icon
++                                    shortcut: "Ctrl + ⇥"
++                                    showHint: root.hintVisible
++                                    iconSize: 24
++                                    fill: navButton.toggled ? 1 : 0
++                                    color: navButton.colContent
++                                }
++                                StyledText {
++                                    anchors.horizontalCenter: parent.horizontalCenter
++                                    width: Math.min(implicitWidth, navButton.width - 8)
++                                    elide: Text.ElideRight
++                                    text: navButton.modelData.name
++                                    font.pixelSize: Appearance.font.pixelSize.smaller
++                                    font.variableAxes: navButton.toggled ? Appearance.font.variableAxes.title : Appearance.font.variableAxes.main
++                                    color: navButton.colContent
++                                }
++                            }
+                         }
+ 
+                         property real _navBtnScale: 1
+                         property real _navBtnOpacity: 1
+                         property bool _navBtnDone: true
+-                        scale: _navBtnDone ? 1 : _navBtnScale
++                        opacityBehaviorEnabled: _navBtnDone
++                        visualScale: _navBtnDone ? 1 : _navBtnScale
+                         opacity: _navBtnDone ? 1 : _navBtnOpacity
+ 
+                         function finishEntrance() {
+@@ -423,30 +463,25 @@ Rectangle {
+                 id: collapseButton
+                 anchors.left: parent.left
+                 anchors.top: parent.top
+-                forceCircle: true
++                implicitWidth: root.railWidth
++                implicitHeight: root.headerHeight
+                 onClicked: () => {
+                     root.setCollapsed(true);
+                 }
+                 Accessible.name: Translation.tr("Collapse widgets")
+                 tooltipText: Translation.tr("Collapse widgets") + " (Ctrl+Shift+B)"
+                 contentItem: TaskShortcutContent {
++                    id: collapseChevron
+                     symbol: "keyboard_arrow_down"
+                     shortcut: "Ctrl\n⇧B"
+                     showHint: root.chromeHintsVisible
+                     iconSize: Appearance.font.pixelSize.larger
+-                    color: Appearance.colors.colOnLayer1
+-
+-                    transform: Rotation {
+-                        id: chevronDownRotation
+-                        origin.x: collapseButton.width / 2
+-                        origin.y: collapseButton.height / 2
+-                        angle: 0
+-                    }
++                    color: Appearance.colors.colOnLayer2
+ 
+                     SidebarGroupAnimation {
+                         id: chevronDownAnim
+-                        target: chevronDownRotation
+-                        property: "angle"
++                        target: collapseChevron
++                        property: "rotation"
+                         from: -180
+                         to: 0
+                         animationSpec: Appearance.animation.elementMove
+@@ -460,9 +495,6 @@ Rectangle {
+             Layout.fillWidth: true
+             Layout.fillHeight: true
+             // implicitHeight: tabStack.implicitHeight
+-            Layout.topMargin: root.radius / 2
+-            Layout.bottomMargin: root.radius / 2
+-            Layout.rightMargin: root.radius / 2
+ 
+             Loader {
+                 id: tabStack

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:21:29 +0530
+Subject: [PATCH] fixes: the calendar moves on to the new day at midnight
+
+- a sidebar kept loaded went on marking the day it was built on
+---
+ .../common/dashboardWidgets/calendar/CalendarWidget.qml  | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
+index 1f42257c5b92649f6d1436adf13672616032f6cf..a7af8c624902c3c7babdef5a92cbd40298f47737 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
+@@ -114,7 +114,14 @@ Item {
+     property int _entranceKey: 0
+     readonly property bool entranceAnimationsEnabled: Config.options.sidebar.dashboardEntranceAnimations
+ 
+-    property var viewingDate: CalendarLayout.getDateInXMonthsTime(monthShift)
++    // The clock's own date: its tick can land a moment before midnight, when new Date() is
++    // still yesterday. A sidebar kept loaded moves on with it.
++    property date today: new Date()
++    Connections {
++        target: DateTime
++        function onDayNumberChanged() { root.today = DateTime.clock.date; }
++    }
++    property var viewingDate: root.monthShift === 0 ? root.today : CalendarLayout.getDateInXMonthsTime(root.monthShift)
+     property var calendarLayout: CalendarLayout.getCalendarLayout(viewingDate, monthShift === 0, Config.options.time.firstDayOfWeek)
+ 
+     // CalendarService already owns the shared per-day index. Reusing it avoids
