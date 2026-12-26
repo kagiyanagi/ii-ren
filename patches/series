@@ -218,3 +218,4 @@ design/the-sidebar-s-calendar-card-has-a-titled-month-and-round-day.patch
 fixes/the-calendar-moves-on-to-the-new-day-at-midnight.patch
 design/the-timer-is-one-readout-with-start-where-pomodoro-has-it.patch
 fixes/a-new-terminal-does-not-open-maximized.patch
+performance/privacy-and-screen-share-indicators-react-at-once.patch

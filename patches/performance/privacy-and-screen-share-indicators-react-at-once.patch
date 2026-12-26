@@ -1,0 +1,773 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:00:56 +0530
+Subject: [PATCH] performance: privacy and screen-share indicators react at
+ once
+
+- A mic or share is told with PipeWire's first complete event, not 250 ms later; a dropped share ends at once, not after 3 s
+- A camera is told once the kernel keeps its sensor powered; one opened over 0.4 s before streaming was missed for up to 30 s
+- The backup scan no longer powers the webcam up twice a minute, and a camera in use is not re-walked every 1.2 s
+- The share chip no longer rebuilds the bar's section; the pill opens on the chips' fast spatial spec
+---
+ .../indicators/ScreenShareIndicator.qml       |   5 +-
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    |  20 +-
+ .../quickshell/ii/scripts/privacy_probe.py    | 340 +++++++++++++-----
+ .../ii/scripts/tests/test_privacy_probe.py    | 120 +++++++
+ 4 files changed, 374 insertions(+), 111 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+index 88bcbefd2ea7d1518aab26935d7807d56696b845..5b6ad1c251e3c34dcb30f7b5b866c140d8348aa0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+@@ -13,10 +13,11 @@ MouseArea {
+ 
+     property bool vertical: false
+     readonly property bool activelyScreenSharing: indicator.apps.length > 0
+-    onActivelyScreenSharingChanged: rootItem.toggleVisible(indicator.activelyScreenSharing)
++    // The chip shows and hides by its own `visible`. `toggleVisible` would store the flag
++    // in the layout, and that rebuilds every widget of the section before the chip is drawn.
+     Component.onCompleted: {
+         Privacy.shareWatchers += 1;
+-        rootItem.toggleVisible(indicator.activelyScreenSharing);
++        rootItem.widgetSelfVisible = true;
+     }
+     Component.onDestruction: Privacy.shareWatchers -= 1
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+index cf0fee972278587871abaebd0fe30d71241dc960..ce802b1c5e3e309190de602c433d9f0e9c0ea90b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+@@ -45,13 +45,13 @@ MouseArea {
+         return kind === "location" ? Appearance.colors.colOnPrivacyLocationChip : Appearance.colors.colOnPrivacyChip;
+     }
+ 
+-    // Enter on the spatial enter spec, exit accelerating at the effects duration (DESIGN
+-    // 2.5); each spec is assigned inside the binding it drives (DESIGN 2.9).
+-    property real openDuration: Appearance.animation.elementMoveEnter.duration
+-    property var openCurve: Appearance.animation.elementMoveEnter.bezierCurve
++    // Enter on the chips' fast spatial spec, exit accelerating at the effects duration
++    // (DESIGN 2.5); each spec is assigned inside the binding it drives (DESIGN 2.9).
++    property real openDuration: Appearance.animation.elementMoveSmall.duration
++    property var openCurve: Appearance.animation.elementMoveSmall.bezierCurve
+     property real openness: {
+-        root.openDuration = root.shown ? Appearance.animation.elementMoveEnter.duration : Appearance.animation.elementMoveFast.duration;
+-        root.openCurve = root.shown ? Appearance.animation.elementMoveEnter.bezierCurve : Appearance.animationCurves.emphasizedAccel;
++        root.openDuration = root.shown ? Appearance.animation.elementMoveSmall.duration : Appearance.animation.elementMoveFast.duration;
++        root.openCurve = root.shown ? Appearance.animation.elementMoveSmall.bezierCurve : Appearance.animationCurves.emphasizedAccel;
+         return root.shown ? 1 : 0;
+     }
+     Behavior on openness {
+@@ -188,13 +188,13 @@ MouseArea {
+                     radius: Appearance.rounding.full
+                     color: root.chipColor(String(chip.modelData))
+ 
+-                    // Each sensor pops in on its own, so one joining an open pill still
+-                    // reads as an event.
+-                    property bool grown: false
++                    // A sensor joining an open pill pops in on its own, so it still reads
++                    // as an event. The first ones grow with the pill, not once more in it.
++                    property bool grown: root.openness < 1
+                     Component.onCompleted: chip.grown = true
+                     scale: chip.grown ? 1 : 0
+                     Behavior on scale {
+-                        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(chip)
++                        animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(chip)
+                     }
+ 
+                     MaterialSymbol {
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index d3ce7b33095be1a005e8781d214672c016561359..48e2b23c80172ecfc8d8d947fa997b7b32e54127 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -9,8 +9,10 @@ whenever the picture changes, and nothing at all while it doesn't.
+ It is event-driven and sleeps while nothing happens. PipeWire is followed
+ through one long-lived `pw-dump --monitor` instead of a full graph dump per
+ tick (~600 KB of JSON to parse every second), and the /proc fd walk for the
+-camera only runs when inotify sees a capture node opened or closed. Only
+-location, and the camera while something holds it, still poll at --interval.
++camera only runs when inotify saw a capture node opened and the kernel has
++powered the camera up. An access that begins is told at once; only one that
++ends, or that PipeWire has not fully described yet, waits for SETTLE. Location,
++and a camera in use, still poll at --interval.
+ 
+ Sources, per kind:
+   camera      /proc/<pid>/fd symlinks pointing at a V4L2 capture node. Apps
+@@ -31,6 +33,7 @@ from __future__ import annotations
+ import argparse
+ import ctypes
+ import fcntl
++import functools
+ import json
+ import os
+ from pathlib import Path
+@@ -105,6 +108,17 @@ def query_v4l2_caps(dev_path: str) -> tuple[str, str, int]:
+         return "", "", 0
+ 
+ 
++def plugged_nodes() -> set[tuple[str, int, bool]]:
++    """What `video_capture_nodes` depends on, without its cost: that one asks every
++    device what it is, and the question alone powers a webcam up."""
++    try:
++        return {
++            (entry.name, entry.stat().st_ino, os.access(f"/dev/{entry.name}", os.R_OK)) for entry in SYS_V4L.iterdir()
++        }
++    except OSError:
++        return set()
++
++
+ def video_capture_nodes() -> dict[str, str]:
+     """Map /dev/videoN -> human label, for nodes that can actually capture."""
+     nodes: dict[str, str] = {}
+@@ -166,20 +180,31 @@ def is_write_only_fd(pid: str, fd_name: str) -> bool:
+     return False
+ 
+ 
+-def is_node_suspended(node_path: str) -> bool:
+-    """Return True if device runtime PM explicitly reports the sensor is suspended."""
+-    dev_name = os.path.basename(node_path)
+-    base = SYS_V4L / dev_name / "device"
++@functools.lru_cache(maxsize=None)
++def power_status_path(node_path: str) -> str:
++    """Where runtime PM reports on the device behind a node; "" if it does not."""
+     try:
+-        curr = base.resolve()
++        curr = (SYS_V4L / os.path.basename(node_path) / "device").resolve()
+         for _ in range(4):
+             rt = curr / "power" / "runtime_status"
+             if rt.exists():
+-                return read_text(rt).strip() == "suspended"
++                return str(rt)
+             curr = curr.parent
+     except OSError:
+         pass
+-    return False
++    return ""
++
++
++def is_node_suspended(node_path: str) -> bool:
++    """Return True while runtime PM reports the sensor off, or still powering up."""
++    path = power_status_path(node_path)
++    if not path:
++        return False
++    try:
++        with open(path, "rb") as status:
++            return status.read().strip() in (b"suspended", b"resuming")
++    except OSError:
++        return False
+ 
+ 
+ def all_closed(nodes: dict[str, str]) -> bool:
+@@ -192,10 +217,22 @@ def all_closed(nodes: dict[str, str]) -> bool:
+ 
+ 
+ def camera_users(nodes: dict[str, str]) -> list[dict[str, Any]]:
++    return awake_users(camera_holders(nodes))
++
++
++def awake_users(holders: list[tuple[str, str, dict[str, Any]]]) -> list[dict[str, Any]]:
++    """The holders whose camera is powered, each once. Holding a node whose
++    device runtime PM keeps suspended is not using it."""
++    users = {(item["pid"], node): item for node, _handle, item in holders if not is_node_suspended(node)}
++    return list(users.values())
++
++
++def camera_holders(nodes: dict[str, str]) -> list[tuple[str, str, dict[str, Any]]]:
++    """(node, its /proc fd link, item) for every open capture node."""
+     if not nodes:
+         return []
+ 
+-    found: dict[tuple[int, str], dict[str, Any]] = {}
++    found: list[tuple[str, str, dict[str, Any]]] = []
+     # Plain strings: this is one readlink for every open file on the system, and
+     # a Path for each costs as much again.
+     for pid in os.listdir(PROC):
+@@ -220,17 +257,9 @@ def camera_users(nodes: dict[str, str]) -> list[dict[str, Any]]:
+             # Check if fd is write-only (producer writing to sink, not capturing)
+             if is_write_only_fd(pid, handle):
+                 continue
+-            # Check if the device is explicitly suspended by runtime PM
+-            if is_node_suspended(target):
+-                continue
+-            key = (int(pid), target)
+-            found[key] = {
+-                "kind": "camera",
+-                "app": name,
+-                "pid": int(pid),
+-                "detail": nodes[target],
+-            }
+-    return list(found.values())
++            item = {"kind": "camera", "app": name, "pid": int(pid), "detail": nodes[target]}
++            found.append((target, fd_dir + handle, item))
++    return found
+ 
+ 
+ def pipewire_streams() -> list[dict[str, Any]]:
+@@ -415,7 +444,8 @@ def shares_from_objects(objects: Any) -> list[dict[str, Any]]:
+             pid = int(props.get("application.process.id") or 0)
+         except (TypeError, ValueError):
+             pid = 0
+-        shares.setdefault(str(name), {"name": str(name), "pid": pid, "serial": props.get("object.serial")})
++        shares.setdefault(str(name), {"name": str(name), "pid": pid, "serial": props.get("object.serial"),
++                                      "source": props.get("node.driver-id")})
+     return [shares[name] for name in sorted(shares)]
+ 
+ 
+@@ -428,6 +458,8 @@ class ShareClock:
+     """
+ 
+     # A stream that drops out this briefly (its window resized, say) is one share.
++    # The chip stays up for that long only while the stream is merely paused: once it
++    # or its source is gone from PipeWire the share is over, and just the timer waits.
+     HOLD = 3.0
+     NONE: dict[str, Any] = {"since": 0, "apps": []}
+ 
+@@ -436,6 +468,7 @@ class ShareClock:
+         self.since = 0
+         self.shares: list[dict[str, Any]] = []
+         self.gone_at: float | None = None
++        self._ended: tuple[float, int, set[str]] = (float("-inf"), 0, set())
+         try:
+             self._saved = json.loads(Path(path).read_text()) if path else {}
+         except (OSError, ValueError):
+@@ -445,21 +478,32 @@ class ShareClock:
+     def _keys(shares: Any) -> set[tuple[Any, ...]]:
+         return {(s.get("serial"), s.get("name"), s.get("pid")) for s in shares or [] if s.get("serial")}
+ 
+-    def update(self, shares: list[dict[str, Any]], now: float) -> dict[str, Any]:
++    def over(self, nodes: dict[int, dict[str, Any]]) -> bool:
++        """True when none of the shares shown can resume: PipeWire dropped them."""
++        serials = {((obj.get("info") or {}).get("props") or {}).get("object.serial") for obj in nodes.values()}
++        return bool(self.shares) and not any(
++            s.get("serial") in serials | {None} and s.get("source") in nodes.keys() | {None} for s in self.shares
++        )
++
++    def update(self, shares: list[dict[str, Any]], now: float, over: bool = False) -> dict[str, Any]:
+         """Take the streams running now; returns what the chip should show."""
+         if not shares and self.shares:
+             self.gone_at = now if self.gone_at is None else self.gone_at
+-            if now - self.gone_at < self.HOLD:
++            if not over and now - self.gone_at < self.HOLD:
+                 shares = self.shares
+         else:
+             self.gone_at = None
+         if shares != self.shares:
+             if not shares:
++                self._ended = (self.gone_at, self.since, {s["name"] for s in self.shares})
+                 self.since = 0
+                 self.gone_at = None
+             elif not self.shares:
+                 known = self._keys(self._saved.get("apps")) & self._keys(shares)
+                 self.since = int(self._saved.get("since") or 0) if known else 0
++                ended_at, since, names = self._ended
++                if now - ended_at < self.HOLD and names & {s["name"] for s in shares}:
++                    self.since = since
+                 self.since = self.since or int(time.time())
+             self.shares = shares
+             self._saved = {}
+@@ -667,18 +711,42 @@ class PipewireMonitor:
+                 continue
+             obj_id = obj["id"]
+             if "type" not in obj and obj.get("info") is None:
+-                changed |= self.nodes.pop(obj_id, None) is not None
++                changed |= self._counts(self.nodes.pop(obj_id, None))
+                 self.clients.pop(obj_id, None)
+             elif obj.get("type") == "PipeWire:Interface:Node":
++                changed |= self._counts(obj) or self._counts(self.nodes.get(obj_id))
+                 self.nodes[obj_id] = obj
+-                changed = True
+             elif obj.get("type") == "PipeWire:Interface:Client":
+                 self.clients[obj_id] = obj
+         return changed
+ 
++    @staticmethod
++    def _counts(obj: dict[str, Any] | None) -> bool:
++        """Whether a node can matter here. Playback, by far the busiest, cannot."""
++        props = ((obj or {}).get("info") or {}).get("props") or {}
++        media_class = str(props.get("media.class") or "")
++        return media_class.startswith(("Stream/Input/", "Video/")) or props.get("media.role") == "Screen"
++
+     def streams(self) -> list[dict[str, Any]]:
+         return streams_from_objects(self.nodes.values(), self.clients)
+ 
++    def described(self) -> bool:
++        """False while a running stream still lacks what names and sorts it: the
++        client that owns it or, for video, the source that feeds it."""
++        for obj in self.nodes.values():
++            info = obj.get("info") or {}
++            props = info.get("props") or {}
++            media_class = str(props.get("media.class") or "")
++            if info.get("state") != "running" or not media_class.startswith("Stream/Input/"):
++                continue
++            if not props.get("application.name") and props.get("client.id") not in self.clients.keys() | {None}:
++                return False
++            if media_class == "Stream/Input/Video":
++                source = self.nodes.get(props.get("node.driver-id")) or {}
++                if ((source.get("info") or {}).get("props") or {}).get("media.class") != "Video/Source":
++                    return False
++        return True
++
+ 
+ class NodeWatch:
+     """inotify on the capture nodes: an open or a close is the only moment
+@@ -691,6 +759,8 @@ class NodeWatch:
+     what it was at the last walk when someone kept a node open or let one go.
+     """
+ 
++    IN_ATTRIB = 0x04
++    IN_CREATE = 0x100
+     IN_CLOSE_WRITE = 0x08
+     IN_CLOSE_NOWRITE = 0x10
+     IN_OPEN = 0x20
+@@ -701,6 +771,9 @@ class NodeWatch:
+         self.fd: int | None = None
+         self.complete = False
+         self.net: dict[int, int] = {}
++        self.names: dict[int, str] = {}
++        self._dev_wd = -1
++        self.plugged = False
+         self._baseline: dict[int, int] = {}
+         self._overflowed = False
+         try:
+@@ -710,6 +783,8 @@ class NodeWatch:
+             return
+         if fd >= 0:
+             self.fd = fd
++            # A camera plugged in later is found when its node appears or gets its rights.
++            self._dev_wd = self._libc.inotify_add_watch(fd, b"/dev", self.IN_CREATE | self.IN_ATTRIB)
+ 
+     def watch(self, nodes: dict[str, str]) -> None:
+         """(Re)watch every node. `complete` is False when any node could not
+@@ -721,8 +796,11 @@ class NodeWatch:
+         ok = True
+         # Re-adding a watched inode just returns its existing watch.
+         for node in nodes:
+-            if self._libc.inotify_add_watch(self.fd, node.encode(), mask) < 0:
++            wd = self._libc.inotify_add_watch(self.fd, node.encode(), mask)
++            if wd < 0:
+                 ok = False
++            else:
++                self.names[wd] = node
+         self.complete = ok
+ 
+     def drain(self) -> bool:
+@@ -744,8 +822,11 @@ class NodeWatch:
+         offset = 0
+         while offset + self.EVENT.size <= len(data):
+             wd, mask, _cookie, name_len = self.EVENT.unpack_from(data, offset)
++            name = data[offset + self.EVENT.size:offset + self.EVENT.size + name_len]
+             offset += self.EVENT.size + name_len
+-            if mask & self.IN_Q_OVERFLOW:
++            if wd == self._dev_wd and wd >= 0:
++                self.plugged |= name.startswith(b"video")
++            elif mask & self.IN_Q_OVERFLOW:
+                 self._overflowed = True
+             elif mask & self.IN_OPEN:
+                 self.net[wd] = self.net.get(wd, 0) + 1
+@@ -759,11 +840,90 @@ class NodeWatch:
+             return True
+         return any(count != self._baseline.get(wd, 0) for wd, count in self.net.items())
+ 
++    def opened(self) -> list[str] | None:
++        """The nodes held by more files than at the last walk. None when a walk
++        is due whatever they do: one was let go of, or events were lost."""
++        nodes = []
++        for wd, count in self.net.items():
++            baseline = self._baseline.get(wd, 0)
++            if count < baseline:
++                return None
++            if count > baseline:
++                nodes.append(self.names.get(wd, ""))
++        return None if self._overflowed else nodes
++
+     def mark_walked(self) -> None:
+         self._overflowed = False
+         self._baseline = dict(self.net)
+ 
+ 
++class CameraWatch:
++    """Who uses a camera, told while it is still starting.
++
++    Opening a node says little: apps open one to list cameras, or long before they
++    stream. The kernel powers the sensor up for the stream itself, some 200 ms ahead
++    of the first picture, but sends no event for it. So while a node is newly held,
++    and only then, its power state (one small sysfs read) is looked at often, and
++    the walk that names the holder runs once the sensor has stayed on.
++    """
++
++    # Listing a camera keeps it powered for 2-11 ms after it woke, a stream for good.
++    CONFIRM = 0.08
++    # (held for less than, look every): an app that never streams soon costs nothing.
++    PACE = ((10.0, 0.03), (60.0, 0.15), (float("inf"), 0.25))
++
++    def __init__(self, nodes: dict[str, str], interval: float, now: float) -> None:
++        self.nodes = nodes
++        self.interval = interval
++        self.events = NodeWatch()
++        self.events.watch(nodes)
++        self.holders: list[tuple[str, str, dict[str, Any]]] = []
++        self.users: list[dict[str, Any]] = []
++        self.look_at: float | None = None
++        self._on_since: float | None = None
++        self.waiting_since: float | None = None
++        self.look(now, walk=True)
++
++    def replug(self, nodes: dict[str, str]) -> None:
++        power_status_path.cache_clear()
++        self.nodes = nodes
++        self.events.watch(nodes)
++
++    def _still_held(self) -> bool:
++        """A holder can die and leave its file to a child without any event."""
++        try:
++            return all(os.readlink(handle) == node for node, handle, _item in self.holders)
++        except OSError:
++            return False
++
++    def look(self, now: float, walk: bool = False) -> bool:
++        """Bring `users` up to date; returns True when they changed."""
++        self.events.drain()
++        walk = walk or not self.events.complete or not self._still_held()
++        opened = self.events.opened()
++        if opened is None:
++            walk = True
++        elif any(not is_node_suspended(node) for node in opened):
++            self._on_since = now if self._on_since is None else self._on_since
++            walk = walk or now - self._on_since >= self.CONFIRM
++        else:
++            self._on_since = None
++        if walk:
++            self._on_since = None
++            self.events.mark_walked()
++            self.holders = camera_holders(self.nodes)
++        before, self.users = self.users, awake_users(self.holders)
++
++        if (opened and not walk) or any(is_node_suspended(node) for node, _handle, _item in self.holders):
++            self.waiting_since = now if self.waiting_since is None else self.waiting_since
++            waited = now - self.waiting_since
++            self.look_at = now + next(pace for limit, pace in self.PACE if waited < limit)
++        else:
++            self.waiting_since = None
++            self.look_at = now + self.interval if self.users or not self.events.complete else None
++        return self.users != before
++
++
+ def collect(
+     kinds: set[str],
+     nodes: dict[str, str],
+@@ -822,57 +982,46 @@ def emit(items: list[dict[str, Any]], last: str | None, share: dict[str, Any] |
+ 
+ 
+ # A burst of graph changes (a stream linking up is ~15 arrays over ~100 ms)
+-# is read as one: the picture is taken once it settles, so a stream that is
+-# running for a blink doesn't flash the pill any more than polling did.
++# is read as one. An access that begins does not wait for it.
+ SETTLE = 0.25
+-# Once a node event arrives the inotify fd is left alone this long, so a
+-# burst (a camera app opening several nodes, Discord sweeping all of them)
+-# queues up in the kernel and is read in one wake instead of dozens.
+-CAMERA_SETTLE = 0.4
+ RESCAN_EVERY = 30.0
+ 
+ 
++def stream_keys(streams: list[dict[str, Any]], shares: list[dict[str, Any]]) -> set[tuple[str, str, int]]:
++    return {(s["kind"], s["app"], s["pid"]) for s in streams} | {("share", s["name"], s["pid"]) for s in shares}
++
++
+ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: str | None = None) -> int:
+     watch_pw = bool({"camera", "microphone", "screen", "share"} & kinds)
+-    watch_camera = "camera" in kinds
+     poll_location = "location" in kinds
+ 
++    now = time.monotonic()
+     monitor = PipewireMonitor() if watch_pw else None
+     share_clock = ShareClock(share_state) if "share" in kinds else None
+-    node_watch = NodeWatch() if watch_camera else None
+-    if node_watch:
+-        node_watch.watch(nodes)
+-
+-    now = time.monotonic()
+     if monitor:
+         monitor.start(now)
+-    cameras = camera_users(nodes) if watch_camera else []
+-    camera_due: float | None = None
+-    camera_forced = False
+-    if node_watch:
+-        node_watch.mark_walked()
++    plugged = plugged_nodes()
++    camera = CameraWatch(nodes, interval, now) if "camera" in kinds else None
+     rescan_at = now + RESCAN_EVERY
+     poll_at = now + interval
+     # Held back until the first dump is read, but always sent: QML expects a
+     # first payload even when PipeWire is missing.
+     emit_at: float | None = now
+     last: str | None = None
++    told: set[tuple[str, str, int]] = set()
+ 
+     while True:
+         now = time.monotonic()
+-        # Polling survives only where no event exists: location (GeoClue's
+-        # flag), a camera held right now (a holder can fork or hand its fd
+-        # over without an open), and nodes inotify could not watch.
+-        camera_poll = watch_camera and (bool(cameras) or not (node_watch and node_watch.complete))
+-        polling = poll_location or camera_poll
+-
+-        deadlines = [rescan_at]
+-        if polling:
++        deadlines = []
++        if camera:
++            deadlines.append(rescan_at)
++            if camera.look_at is not None:
++                deadlines.append(camera.look_at)
++        # GeoClue's flag has no event to wait for.
++        if poll_location:
+             deadlines.append(poll_at)
+         if emit_at is not None:
+             deadlines.append(emit_at)
+-        if camera_due is not None:
+-            deadlines.append(camera_due)
+         if share_clock and (share_due := share_clock.due()) is not None:
+             deadlines.append(share_due)
+         if monitor and (respawn := monitor.respawn_due(now)) is not None:
+@@ -881,9 +1030,11 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+         fds = []
+         if monitor and monitor.fileno() is not None:
+             fds.append(monitor.fileno())
+-        if node_watch and node_watch.fd is not None and camera_due is None:
+-            fds.append(node_watch.fd)
+-        timeout = max(0.0, min(deadlines) - now)
++        # While a look is close the events queue up in the kernel, and a burst
++        # (Discord sweeping every node twice a second) is read in one wake.
++        if camera and camera.events.fd is not None and camera.waiting_since is None:
++            fds.append(camera.events.fd)
++        timeout = max(0.0, min(deadlines) - now) if deadlines else None
+         try:
+             ready, _, _ = select.select(fds, [], [], timeout)
+         except InterruptedError:
+@@ -891,48 +1042,34 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+         now = time.monotonic()
+ 
+         if monitor:
+-            if monitor.fileno() in ready and monitor.read(now) and emit_at is None:
+-                emit_at = now + SETTLE
++            if monitor.fileno() in ready and monitor.read(now):
++                shares = shares_from_objects(monitor.nodes.values()) if share_clock else []
++                begun = stream_keys(monitor.streams(), shares) - told
++                if (begun and monitor.described()) or (share_clock and share_clock.over(monitor.nodes)):
++                    emit_at = now
++                elif emit_at is None:
++                    emit_at = now + SETTLE
+             if monitor.proc is None:
+                 monitor.start(now)
+-        if node_watch and node_watch.fd in ready and node_watch.drain():
+-            camera_due = now + CAMERA_SETTLE
+-
+-        if now >= rescan_at:
+-            # A webcam can be plugged in while the shell runs; the walk also
+-            # backs up inotify for anything it cannot see.
+-            nodes = video_capture_nodes()
+-            if node_watch:
+-                node_watch.watch(nodes)
+-            if watch_camera and (cameras or not all_closed(nodes)):
+-                camera_forced = True
+-                camera_due = now
+-            rescan_at = now + RESCAN_EVERY
+-
+-        if polling and now >= poll_at:
+-            if camera_poll:
+-                camera_forced = True
+-                camera_due = now
++
++        if camera:
++            rescan = now >= rescan_at
++            fired = camera.events.fd in ready and camera.events.drain()
++            if rescan or camera.events.plugged:
++                # The walk also backs up inotify for anything it cannot see.
++                camera.events.plugged = False
++                rescan_at = now + RESCAN_EVERY
++                if (found := plugged_nodes()) != plugged:
++                    plugged = found
++                    camera.replug(video_capture_nodes())
++            walk = rescan and (bool(camera.holders) or not all_closed(camera.nodes))
++            if walk or fired or (camera.look_at is not None and now >= camera.look_at):
++                if camera.look(now, walk):
++                    emit_at = now
++
++        if poll_location and now >= poll_at:
+             poll_at = now + interval
+-            if emit_at is None:
+-                emit_at = now
+-
+-        if camera_due is not None and now >= camera_due:
+-            camera_due = None
+-            if node_watch:
+-                node_watch.drain()
+-            # Mere enumeration (open then close) leaves every count where it
+-            # was, and needs no walk.
+-            if camera_forced or (node_watch and node_watch.moved()):
+-                camera_forced = False
+-                if node_watch:
+-                    node_watch.mark_walked()
+-                fresh = camera_users(nodes)
+-                if fresh != cameras:
+-                    cameras = fresh
+-                    emit_at = now if emit_at is None else emit_at
+-                if cameras and poll_at < now:
+-                    poll_at = now + interval
++            emit_at = now if emit_at is None else emit_at
+ 
+         if share_clock and emit_at is None and (share_due := share_clock.due()) is not None and now >= share_due:
+             emit_at = now
+@@ -944,8 +1081,13 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+                 emit_at = now + SETTLE
+                 continue
+             streams = monitor.streams() if monitor else []
+-            share = share_clock.update(shares_from_objects(monitor.nodes.values()), now) if share_clock else None
+-            last = emit(collect(kinds, nodes, streams, cameras), last, share)
++            share = None
++            shares = []
++            if share_clock:
++                shares = shares_from_objects(monitor.nodes.values())
++                share = share_clock.update(shares, now, share_clock.over(monitor.nodes))
++            told = stream_keys(streams, shares)
++            last = emit(collect(kinds, nodes, streams, camera.users if camera else []), last, share)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+index 3c0434da250348e2d5810780e9760f8168b24885..01ad5d0983e553934ddc3673f14f825a5ce5e180 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+@@ -362,6 +362,106 @@ class NodeWatchTests(unittest.TestCase):
+         self.assertFalse(self.watch.moved())
+ 
+ 
++    def test_a_replaced_holder_is_a_walk_and_an_opener_is_named(self):
++        handle = os.open(self.node, os.O_RDONLY)
++        self.watch.drain()
++        self.assertEqual(self.watch.opened(), [self.node])
++        self.watch.mark_walked()
++        self.assertEqual(self.watch.opened(), [])
++        os.close(handle)
++        self.watch.drain()
++        self.assertIsNone(self.watch.opened())
++
++
++class CameraWatchTests(unittest.TestCase):
++    """The power state is set by hand; opening and walking are the real thing."""
++
++    def setUp(self):
++        handle, self.node = tempfile.mkstemp(prefix="privacy-probe-node-")
++        os.close(handle)
++        self.addCleanup(os.unlink, self.node)
++        self.asleep = True
++        for name, value in (("is_node_suspended", lambda _node: self.asleep), ("IGNORED_PROCESSES", set())):
++            patch = mock.patch.object(privacy_probe, name, value)
++            patch.start()
++            self.addCleanup(patch.stop)
++        self.camera = privacy_probe.CameraWatch({self.node: "Fake webcam"}, 1.2, 0.0)
++        if self.camera.events.fd is None:
++            self.skipTest("inotify unavailable")
++        self.addCleanup(os.close, self.camera.events.fd)
++
++    def open(self):
++        return os.open(self.node, os.O_RDONLY)
++
++    def test_nothing_is_looked_at_while_nobody_holds_a_camera(self):
++        self.assertIsNone(self.camera.look_at)
++        self.assertEqual(self.camera.users, [])
++
++    def test_a_stream_long_after_the_open_is_told_once_the_sensor_stays_on(self):
++        handle = self.open()
++        self.assertFalse(self.camera.look(1.0))
++        self.assertAlmostEqual(self.camera.look_at, 1.03)
++        self.assertFalse(self.camera.look(30.0))
++        self.assertAlmostEqual(self.camera.look_at, 30.15)
++        self.asleep = False
++        self.assertFalse(self.camera.look(30.2))
++        self.assertTrue(self.camera.look(30.3))
++        self.assertEqual([item["pid"] for item in self.camera.users], [os.getpid()])
++        self.assertAlmostEqual(self.camera.look_at, 31.5)
++        os.close(handle)
++        self.assertTrue(self.camera.look(31.0))
++        self.assertEqual(self.camera.users, [])
++        self.assertIsNone(self.camera.look_at)
++
++    def test_listing_the_camera_is_not_use_and_never_walks(self):
++        self.asleep = False
++        with mock.patch.object(privacy_probe, "camera_holders") as walk:
++            handle = self.open()
++            self.camera.look(1.0)
++            os.close(handle)
++            self.assertFalse(self.camera.look(1.03))
++        walk.assert_not_called()
++        self.assertIsNone(self.camera.look_at)
++
++    def test_a_stream_that_stops_on_a_held_camera_ends_and_can_resume(self):
++        self.asleep = False
++        handle = self.open()
++        self.addCleanup(os.close, handle)
++        self.camera.look(1.0)
++        self.assertTrue(self.camera.look(1.1))
++        self.asleep = True
++        self.assertTrue(self.camera.look(2.3))
++        self.assertEqual(self.camera.users, [])
++        self.asleep = False
++        self.assertTrue(self.camera.look(2.33))
++
++
++class DescribedTests(unittest.TestCase):
++    """What may be told at once, and what waits for the burst to settle."""
++
++    def described(self, *nodes, clients=()):
++        monitor = privacy_probe.PipewireMonitor()
++        monitor.nodes = {node["id"]: node for node in nodes}
++        monitor.clients = {client: {} for client in clients}
++        return monitor.described()
++
++    def test_video_waits_for_its_source_and_a_nameless_stream_for_its_client(self):
++        node = PipewireMonitorTests.node
++        source = node(9, "Video/Source")
++        video = {"application.name": "Firefox"}
++        self.assertFalse(self.described(node(5, "Stream/Input/Video", **video)))
++        self.assertFalse(self.described(node(5, "Stream/Input/Video", **video, **{"node.driver-id": 9})))
++        self.assertTrue(self.described(source, node(5, "Stream/Input/Video", **video, **{"node.driver-id": 9})))
++        self.assertFalse(self.described(node(5, "Stream/Input/Audio", **{"client.id": 3})))
++        self.assertTrue(self.described(node(5, "Stream/Input/Audio", **{"client.id": 3}), clients=[3]))
++
++    def test_playback_wakes_nobody(self):
++        monitor = privacy_probe.PipewireMonitor()
++        monitor._feed(PipewireMonitorTests.dump([]))
++        self.assertFalse(monitor._feed(PipewireMonitorTests.dump(
++            [PipewireMonitorTests.node(5, "Stream/Output/Audio", **{"application.name": "mpv"})])))
++
++
+ class OutputTests(unittest.TestCase):
+     def test_once_emits_a_single_payload(self):
+         output = io.StringIO()
+@@ -498,6 +598,26 @@ class ScreenShareTests(unittest.TestCase):
+             self.assertIsNone(clock.due())
+             self.assertEqual(clock.update(self.share(serial=9), 10)["since"], 2000)
+ 
++    def test_a_share_pipewire_dropped_ends_at_once_and_a_quick_return_keeps_its_timer(self):
++        clock = privacy_probe.ShareClock(None)
++        paused = {5: pw_node("Stream/Input/Video", state="paused", **{"object.serial": 7})}
++        with mock.patch.object(privacy_probe.time, "time", return_value=1000):
++            clock.update(self.share(), 0)
++        self.assertFalse(clock.over(paused))
++        self.assertTrue(clock.over({}))
++        self.assertEqual(clock.update([], 1, over=True), clock.NONE)
++        with mock.patch.object(privacy_probe.time, "time", return_value=2000):
++            self.assertEqual(clock.update(self.share(serial=8), 2)["since"], 1000)
++            clock.update([], 3, over=True)
++            self.assertEqual(clock.update(self.share(serial=9), 7)["since"], 2000)
++
++    def test_a_share_whose_source_is_gone_is_over(self):
++        clock = privacy_probe.ShareClock(None)
++        clock.update([{**self.share()[0], "source": 9}], 0)
++        stream = pw_node("Stream/Input/Video", state="paused", **{"object.serial": 7})
++        self.assertFalse(clock.over({5: stream, 9: pw_node("Video/Source")}))
++        self.assertTrue(clock.over({5: stream}))
++
+     def test_a_restart_keeps_the_timer_of_its_own_share_only(self):
+         with tempfile.TemporaryDirectory() as tmp:
+             path = os.path.join(tmp, "new", "share.json")

@@ -150,6 +150,10 @@ A big tree that is let go calls `MemoryTrim.request()`. Anything made ahead or k
 | to know whether anything is open, before work at rest | `MemoryTrim.surfaceOpen` |
 
 - `running:` of a timer names who is looking. Without a device, an account or a viewer it rests.
+- Asking a webcam anything, even what it is (`VIDIOC_QUERYCAP`), powers it up for 2 s: ask once
+  per plugged device. Its `power/runtime_status` costs 20 us and tells a stream 200 ms ahead.
+- A burst is waited out only for an end. A beginning is told with the first event that is complete
+  (`described()` in `scripts/privacy_probe.py`).
 - Radio searches go in rounds with pauses, and stop after two minutes without input
   (`IdleMonitor` in `services/Network.qml`).
 - Data that keeps coming: one helper that sleeps and prints a line when something changed, not
