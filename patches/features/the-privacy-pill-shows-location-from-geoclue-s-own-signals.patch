@@ -1,0 +1,367 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:14:09 +0530
+Subject: [PATCH] features: the privacy pill shows location, from GeoClue's own
+ signals
+
+- Location was off by default: it polled busctl every 1.2 s and never knew the app; GeoClue announces both
+- One dbus-monitor that sleeps until an app asks, and does not start GeoClue as gdbus monitor does
+- The shell's own weather fix is left out, and no longer hides an app without a geoclue library
+---
+ .../quickshell/ii/modules/common/Config.qml   |   5 +-
+ .../ii/bar/popups/privacy/PrivacyPopup.qml    |   2 +-
+ .../configs/widgets/PrivacyPillConfig.qml     |   4 +-
+ .../quickshell/ii/scripts/privacy_probe.py    | 149 ++++++++++++++++--
+ .../ii/scripts/tests/test_privacy_probe.py    |  50 +++++-
+ .../quickshell/ii/services/Privacy.qml        |   2 +-
+ 6 files changed, 190 insertions(+), 22 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index d5ce71c3ddb670f6a110435429ecad258480b06f..689e26b078e6ba3be4f5fc6503a3915e4a8706db 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5616,10 +5616,7 @@ Singleton {
+                     // Android keeps screen sharing out of the privacy dot: it has its own
+                     // red chip (ScreenShareIndicator).
+                     property bool watchScreen: false
+-                    // GeoClue keeps its client latched while anything holds a
+-                    // position source — including this shell's own weather GPS —
+-                    // so watching it would pin the pill on. Opt-in.
+-                    property bool watchLocation: false
++                    property bool watchLocation: true
+                     property int pollInterval: 1200
+                     // How long the pill stays expanded before collapsing to the dot.
+                     property int expandDuration: 4000
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+index 2831f717612624f218669c36fa432649829a342e..5d4afa329d8080bd808417aa8ddd2643ba9e2e79 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
+@@ -95,7 +95,7 @@ StyledPopup {
+                 headerExtraText: !kindCard.modelData.inUse
+                     ? Translation.tr("Recently used")
+                     : (kindCard.modelData.kind === "screen" ? Translation.tr("Sharing") : Translation.tr("In use"))
+-                // An app that reaches GeoClue over raw D-Bus never names itself.
++                // An app may ask GeoClue without giving its name.
+                 subtitle: kindCard.modelData.apps.length > 0 || !root.showAppNames
+                     ? ""
+                     : Translation.tr("An unidentified app %1").arg(kindCard.modelData.inUse
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/PrivacyPillConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/PrivacyPillConfig.qml
+index be0bc84d74b2aa760f598d9ba9d21ded02dedb62..8a3c8173ecc7ecd964c8d60d8fb62d15cc0bc8f6 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/PrivacyPillConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/PrivacyPillConfig.qml
+@@ -118,8 +118,8 @@ ContentPage {
+ 
+         NoticeBox {
+             Layout.fillWidth: true
+-            materialIcon: "warning"
+-            text: Translation.tr("Location is off by default. GeoClue reports only whether a position is in use, never which app asked, and it stays latched while the weather widget's GPS is enabled — so the pill would never go away.")
++            materialIcon: "info"
++            text: Translation.tr("Location shows apps that ask the system (GeoClue) for a position. An app that looks it up online by itself, as many websites do from your IP address, cannot be seen.")
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index 48e2b23c80172ecfc8d8d947fa997b7b32e54127..15479401f3c8c6684c60ef432f222132dd806c4a 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -11,8 +11,8 @@ through one long-lived `pw-dump --monitor` instead of a full graph dump per
+ tick (~600 KB of JSON to parse every second), and the /proc fd walk for the
+ camera only runs when inotify saw a capture node opened and the kernel has
+ powered the camera up. An access that begins is told at once; only one that
+-ends, or that PipeWire has not fully described yet, waits for SETTLE. Location,
+-and a camera in use, still poll at --interval.
++ends, or that PipeWire has not fully described yet, waits for SETTLE. Only a
++camera in use still polls, at --interval.
+ 
+ Sources, per kind:
+   camera      /proc/<pid>/fd symlinks pointing at a V4L2 capture node. Apps
+@@ -24,8 +24,9 @@ Sources, per kind:
+               camera; when the source is unknown, the portal's role and names.
+   share       the same nodes as the bar's screen-share chip counts them, sent
+               beside `items` with the time the share began (ShareClock).
+-  location    GeoClue2's Manager.InUse property, asked only while GeoClue is
+-              already running. Clients are named by who maps a geoclue library.
++  location    GeoClue2's own signals: Manager.InUse, and each client's Active
++              and DesktopId (LocationWatch). --once, and an access already under
++              way at the start, name clients by who maps a geoclue library.
+ """
+ 
+ from __future__ import annotations
+@@ -590,6 +591,113 @@ def location_in_use() -> list[dict[str, Any]]:
+     return [{"kind": "location", "app": "", "pid": 0, "detail": ""}]
+ 
+ 
++class LocationWatch:
++    """Who uses GeoClue, from the signals it sends, read off one `dbus-monitor`.
++
++    It costs nothing while nobody asks for a position, and unlike `gdbus monitor
++    --dest` it does not start GeoClue. The shell's own weather fix is not reported,
++    but does not hide an app that asks at the same time either.
++    """
++
++    RULES = (
++        "type='signal',path_namespace='/org/freedesktop/GeoClue2',"
++        "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
++        "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.GeoClue2'",
++    )
++    # A killed client says nothing. Alone it ends InUse; beside others it is looked for.
++    VERIFY = 5.0
++
++    def __init__(self) -> None:
++        self.proc: subprocess.Popen[bytes] | None = None
++        self.in_use = False
++        self.names: dict[str, str] = {}
++        self.active: set[str] = set()
++        self._early: list[dict[str, Any]] = []
++        self._partial = b""
++        self._path = self._key = ""
++        self._owner: list[str] | None = None
++
++    def start(self) -> None:
++        try:
++            self.proc = subprocess.Popen(
++                ["dbus-monitor", "--system", *self.RULES],
++                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                preexec_fn=_die_with_parent,
++            )
++        except OSError:
++            return
++        os.set_blocking(self.proc.stdout.fileno(), False)
++        self._early = location_in_use()
++        self.in_use = bool(self._early)
++
++    def fileno(self) -> int | None:
++        return self.proc.stdout.fileno() if self.proc and self.proc.stdout else None
++
++    def read(self) -> None:
++        while self.proc and self.proc.stdout:
++            try:
++                chunk = os.read(self.proc.stdout.fileno(), 65536)
++            except BlockingIOError:
++                return
++            if not chunk:
++                self.proc.wait()
++                self.proc = None
++                self._ended()
++                return
++            *lines, self._partial = (self._partial + chunk).split(b"\n")
++            for line in lines:
++                self.feed(line.decode(errors="replace").strip())
++
++    def _ended(self) -> None:
++        self.in_use = False
++        self.active.clear()
++        self._early = []
++
++    def feed(self, line: str) -> None:
++        if line.startswith("signal "):
++            self._path = line.partition(" path=")[2].partition(";")[0]
++            self._key = ""
++            self._owner = [] if line.endswith("member=NameOwnerChanged") else None
++        elif line.startswith("string "):
++            self._key = line[7:].strip('"')
++            if self._owner is not None:
++                self._owner.append(self._key)
++                if len(self._owner) == 3:
++                    # Another GeoClue, or none: its clients count from one again.
++                    self._ended()
++                    self.names.clear()
++        elif line.startswith("variant"):
++            value = line[7:].strip()
++            if self._key == "InUse":
++                self.in_use = value == "boolean true"
++                if not self.in_use:
++                    self._ended()
++            elif self._key == "DesktopId":
++                self.names[self._path] = value.removeprefix("string ").strip('"')
++            elif self._key == "Active" and value == "boolean true":
++                self.active.add(self._path)
++            elif self._key == "Active":
++                self.active.discard(self._path)
++
++    def verify(self) -> None:
++        """Forget the clients that left GeoClue without a word."""
++        paths = busctl_system(["tree", "--list", "org.freedesktop.GeoClue2"]).split()
++        if paths:
++            self.active &= set(paths)
++
++    def users(self) -> list[dict[str, Any]]:
++        if not self.in_use:
++            return []
++        if not self.active:
++            return self._early
++        apps = {self.names.get(path, "") for path in self.active}
++        return [
++            {"kind": "location", "app": app, "pid": 0, "detail": ""}
++            for app in sorted(apps)
++            if app.rpartition(".")[2].lower() not in IGNORED_PROCESSES
++        ]
++
++
+ PR_SET_PDEATHSIG = 1
+ 
+ 
+@@ -929,6 +1037,7 @@ def collect(
+     nodes: dict[str, str],
+     streams: list[dict[str, Any]] | None = None,
+     cameras: list[dict[str, Any]] | None = None,
++    locations: list[dict[str, Any]] | None = None,
+ ) -> list[dict[str, Any]]:
+     items: list[dict[str, Any]] = []
+     if {"camera", "microphone", "screen"} & kinds:
+@@ -936,7 +1045,7 @@ def collect(
+     if "camera" in kinds:
+         items.extend(camera_users(nodes) if cameras is None else cameras)
+     if "location" in kinds:
+-        items.extend(location_in_use())
++        items.extend(location_in_use() if locations is None else locations)
+ 
+     deduped: dict[tuple[str, str, int], dict[str, Any]] = {}
+     for item in items:
+@@ -993,7 +1102,10 @@ def stream_keys(streams: list[dict[str, Any]], shares: list[dict[str, Any]]) ->
+ 
+ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: str | None = None) -> int:
+     watch_pw = bool({"camera", "microphone", "screen", "share"} & kinds)
+-    poll_location = "location" in kinds
++    location = LocationWatch() if "location" in kinds else None
++    if location:
++        location.start()
++    places = location.users() if location else []
+ 
+     now = time.monotonic()
+     monitor = PipewireMonitor() if watch_pw else None
+@@ -1017,8 +1129,8 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+             deadlines.append(rescan_at)
+             if camera.look_at is not None:
+                 deadlines.append(camera.look_at)
+-        # GeoClue's flag has no event to wait for.
+-        if poll_location:
++        # Without dbus-monitor GeoClue has to be asked.
++        if location and (location.proc is None or len(location.active) > 1):
+             deadlines.append(poll_at)
+         if emit_at is not None:
+             deadlines.append(emit_at)
+@@ -1030,6 +1142,8 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+         fds = []
+         if monitor and monitor.fileno() is not None:
+             fds.append(monitor.fileno())
++        if location and location.fileno() is not None:
++            fds.append(location.fileno())
+         # While a look is close the events queue up in the kernel, and a burst
+         # (Discord sweeping every node twice a second) is read in one wake.
+         if camera and camera.events.fd is not None and camera.waiting_since is None:
+@@ -1067,9 +1181,20 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+                 if camera.look(now, walk):
+                     emit_at = now
+ 
+-        if poll_location and now >= poll_at:
+-            poll_at = now + interval
+-            emit_at = now if emit_at is None else emit_at
++        if location:
++            if location.fileno() in ready:
++                location.read()
++            fresh = places if location.proc is None else location.users()
++            if now >= poll_at and location.proc is None:
++                poll_at = now + interval
++                fresh = location_in_use()
++            elif now >= poll_at and len(location.active) > 1:
++                poll_at = now + location.VERIFY
++                location.verify()
++                fresh = location.users()
++            if fresh != places:
++                places = fresh
++                emit_at = now
+ 
+         if share_clock and emit_at is None and (share_due := share_clock.due()) is not None and now >= share_due:
+             emit_at = now
+@@ -1087,7 +1212,7 @@ def run(kinds: set[str], nodes: dict[str, str], interval: float, share_state: st
+                 shares = shares_from_objects(monitor.nodes.values())
+                 share = share_clock.update(shares, now, share_clock.over(monitor.nodes))
+             told = stream_keys(streams, shares)
+-            last = emit(collect(kinds, nodes, streams, camera.users if camera else []), last, share)
++            last = emit(collect(kinds, nodes, streams, camera.users if camera else [], places), last, share)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+index 01ad5d0983e553934ddc3673f14f825a5ce5e180..f72504559c1b31d794e379967be8b3440f650bb3 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_privacy_probe.py
+@@ -235,6 +235,52 @@ class LocationTests(unittest.TestCase):
+             self.assertEqual(privacy_probe.location_in_use(), [])
+ 
+ 
++class LocationWatchTests(unittest.TestCase):
++    """GeoClue's signals as dbus-monitor prints them, fed by hand."""
++
++    def setUp(self):
++        self.watch = privacy_probe.LocationWatch()
++
++    def changed(self, path, key, value):
++        for line in (
++            f"signal time=1.0 sender=:1.9 -> destination=(null destination) serial=5 "
++            f"path=/org/freedesktop/GeoClue2/{path}; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged",
++            'string "org.freedesktop.GeoClue2"', "array [", "dict entry(", f'string "{key}"',
++            f"variant             {value}", ")", "]", "array [", "]",
++        ):
++            self.watch.feed(line)
++
++    def ask(self, number, name):
++        self.changed(f"Client/{number}", "DesktopId", f'string "{name}"')
++        self.changed(f"Client/{number}", "Active", "boolean true")
++        self.changed("Manager", "InUse", "boolean true")
++
++    def names(self):
++        return [item["app"] for item in self.watch.users()]
++
++    def test_an_app_is_named_while_it_asks(self):
++        self.ask(1, "org.gnome.Maps")
++        self.assertEqual(self.names(), ["org.gnome.Maps"])
++        self.changed("Manager", "InUse", "boolean false")
++        self.assertEqual(self.names(), [])
++
++    def test_the_shells_weather_is_not_reported_and_hides_nobody(self):
++        self.ask(1, "org.quickshell")
++        self.assertEqual(self.names(), [])
++        self.ask(2, "firefox")
++        self.assertEqual(self.names(), ["firefox"])
++        with mock.patch.object(privacy_probe, "busctl_system", return_value="/\n/org/freedesktop/GeoClue2/Client/1"):
++            self.watch.verify()
++        self.assertEqual(self.names(), [])
++
++    def test_geoclue_going_away_ends_every_access(self):
++        self.ask(1, "firefox")
++        for line in ("signal time=1.0 sender=org.freedesktop.DBus path=/org/freedesktop/DBus; member=NameOwnerChanged",
++                     'string "org.freedesktop.GeoClue2"', 'string ":1.9"', 'string ""'):
++            self.watch.feed(line)
++        self.assertEqual(self.names(), [])
++
++
+ class CollectTests(unittest.TestCase):
+     def test_unwatched_kinds_never_reach_the_output(self):
+         with mock.patch.object(privacy_probe, "pipewire_streams", return_value=[
+@@ -539,9 +585,9 @@ class QmlIntegrationContractTests(unittest.TestCase):
+                        "expandDuration", "collapseToDot", "ignoreApps", "pollInterval"):
+             self.assertIn(f"privacyPill.{option}", page)
+ 
+-    def test_location_stays_opt_in(self):
++    def test_location_is_watched_by_default(self):
+         config = (REPO_ROOT / "modules/common/Config.qml").read_text()
+-        self.assertIn("property bool watchLocation: false", config)
++        self.assertIn("property bool watchLocation: true", config)
+ 
+     def test_privacy_service_runs_probe_only_when_needed(self):
+         service = (REPO_ROOT / "services/Privacy.qml").read_text()
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 92035777a1e0fc91a06e88f0cebf11ce860eece3..75a0b7f93f548c308c70a3376e31e991221b79fc 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -70,7 +70,7 @@ Singleton {
+             kinds.push("microphone");
+         if (cfg?.watchScreen ?? false)
+             kinds.push("screen");
+-        if (cfg?.watchLocation ?? false)
++        if (cfg?.watchLocation ?? true)
+             kinds.push("location");
+         return kinds;
+     }

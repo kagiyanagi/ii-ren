@@ -154,6 +154,8 @@ A big tree that is let go calls `MemoryTrim.request()`. Anything made ahead or k
   per plugged device. Its `power/runtime_status` costs 20 us and tells a stream 200 ms ahead.
 - A burst is waited out only for an end. A beginning is told with the first event that is complete
   (`described()` in `scripts/privacy_probe.py`).
+- `gdbus monitor --dest NAME` starts the service it listens to; `dbus-monitor` with match rules
+  does not (`LocationWatch` in `scripts/privacy_probe.py`).
 - Radio searches go in rounds with pauses, and stop after two minutes without input
   (`IdleMonitor` in `services/Network.qml`).
 - Data that keeps coming: one helper that sleeps and prints a line when something changed, not
