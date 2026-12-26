@@ -9,17 +9,17 @@ Subject: [PATCH] performance: privacy and screen-share indicators react at
 - The backup scan no longer powers the webcam up twice a minute, and a camera in use is not re-walked every 1.2 s
 - The share chip no longer rebuilds the bar's section; the pill opens on the chips' fast spatial spec
 ---
- .../indicators/ScreenShareIndicator.qml       |   5 +-
- .../ii/bar/widgets/privacy/PrivacyPill.qml    |  20 +-
+ .../indicators/ScreenShareIndicator.qml       |  35 +-
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    |  26 +-
  .../quickshell/ii/scripts/privacy_probe.py    | 340 +++++++++++++-----
  .../ii/scripts/tests/test_privacy_probe.py    | 120 +++++++
- 4 files changed, 374 insertions(+), 111 deletions(-)
+ 4 files changed, 406 insertions(+), 115 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
-index 88bcbefd2ea7d1518aab26935d7807d56696b845..5b6ad1c251e3c34dcb30f7b5b866c140d8348aa0 100755
+index 88bcbefd2ea7d1518aab26935d7807d56696b845..5a1ea9eb50653527aa4dbe8d24e97ee3aeffbe6a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
-@@ -13,10 +13,11 @@ MouseArea {
+@@ -13,10 +13,12 @@ MouseArea {
  
      property bool vertical: false
      readonly property bool activelyScreenSharing: indicator.apps.length > 0
@@ -29,12 +29,63 @@ index 88bcbefd2ea7d1518aab26935d7807d56696b845..5b6ad1c251e3c34dcb30f7b5b866c140
      Component.onCompleted: {
          Privacy.shareWatchers += 1;
 -        rootItem.toggleVisible(indicator.activelyScreenSharing);
++        indicator.since = indicator.liveSince;
 +        rootItem.widgetSelfVisible = true;
      }
      Component.onDestruction: Privacy.shareWatchers -= 1
  
+@@ -29,7 +31,10 @@ MouseArea {
+ 
+     // Who is sharing and since when, from the privacy probe.
+     readonly property var apps: Privacy.share.apps ?? []
+-    readonly property real since: Privacy.share.since ?? 0
++    readonly property real liveSince: Privacy.share.since ?? 0
++    // Kept while the chip closes, so its clock does not fall back to zero on the way out.
++    property real since: 0
++    onLiveSinceChanged: if (indicator.liveSince > 0) indicator.since = indicator.liveSince
+     property real now: Date.now() / 1000
+     readonly property int elapsedSeconds: indicator.since > 0 ? Math.max(0, Math.floor(indicator.now - indicator.since)) : 0
+     readonly property string timeText: {
+@@ -56,9 +61,26 @@ MouseArea {
+         animation: Appearance.animation.barResize.numberAnimation.createObject(indicator)
+     }
+ 
+-    visible: shown
+-    implicitWidth: shown ? (vertical ? Appearance.sizes.verticalBarWidth : indicator.animatedLength) : 0
+-    implicitHeight: shown ? (vertical ? indicator.animatedLength : Appearance.sizes.baseBarHeight) : 0
++    // Opens and closes as the privacy pill beside it does (DESIGN 2.5, 2.9).
++    property real openDuration: Appearance.animation.elementMoveSmall.duration
++    property var openCurve: Appearance.animation.elementMoveSmall.bezierCurve
++    property real openness: {
++        indicator.openDuration = indicator.shown ? Appearance.animation.elementMoveSmall.duration : Appearance.animation.elementMoveFast.duration;
++        indicator.openCurve = indicator.shown ? Appearance.animation.elementMoveSmall.bezierCurve : Appearance.animationCurves.emphasizedAccel;
++        return indicator.shown ? 1 : 0;
++    }
++    Behavior on openness {
++        NumberAnimation {
++            duration: indicator.openDuration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: indicator.openCurve
++        }
++    }
++    onOpennessChanged: if (indicator.openness === 0 && !indicator.shown) indicator.since = 0
++
++    visible: indicator.shown || indicator.openness > 0
++    implicitWidth: indicator.vertical ? Appearance.sizes.verticalBarWidth : indicator.animatedLength * indicator.openness
++    implicitHeight: indicator.vertical ? indicator.animatedLength * indicator.openness : Appearance.sizes.baseBarHeight
+     hoverEnabled: true
+     cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
+ 
+@@ -66,6 +88,7 @@ MouseArea {
+     AndroidRecordIndicator {
+         id: chip
+         anchors.centerIn: parent
++        scale: indicator.openness
+         vertical: indicator.vertical
+         thickness: indicator.vertical ? Appearance.sizes.verticalBarWidth - 8 : Appearance.sizes.baseBarHeight - 8
+         hovering: indicator.containsMouse && !BarInteraction.clickToShow
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-index cf0fee972278587871abaebd0fe30d71241dc960..ce802b1c5e3e309190de602c433d9f0e9c0ea90b 100644
+index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd25d3ec32 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 @@ -45,13 +45,13 @@ MouseArea {
@@ -57,7 +108,42 @@ index cf0fee972278587871abaebd0fe30d71241dc960..ce802b1c5e3e309190de602c433d9f0e
          return root.shown ? 1 : 0;
      }
      Behavior on openness {
-@@ -188,13 +188,13 @@ MouseArea {
+@@ -71,7 +71,9 @@ MouseArea {
+         root.progressCurve = root.expanded ? Appearance.animation.elementMoveEnter.bezierCurve : Appearance.animationCurves.emphasizedAccel;
+         return root.expanded ? 1 : 0;
+     }
++    // A pill that is still shut opens straight into its chips, not by way of the dot.
+     Behavior on progress {
++        enabled: root.openness > 0
+         NumberAnimation {
+             duration: root.progressDuration
+             easing.type: Easing.BezierSpline
+@@ -149,6 +151,7 @@ MouseArea {
+             return root.containsMouse ? Appearance.colors.colPrivacyChipHover : Appearance.colors.colPrivacyChip;
+         }
+         Behavior on color {
++            enabled: root.openness > 0
+             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+         }
+ 
+@@ -156,6 +159,8 @@ MouseArea {
+             id: contentLayout
+ 
+             anchors.centerIn: parent
++            // With the pill, whose clip is square and would cut a full-size chip.
++            scale: root.openness
+             flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+             rows: root.vertical ? root.kinds.length + 1 : 1
+             columns: root.vertical ? 1 : root.kinds.length + 1
+@@ -168,6 +173,7 @@ MouseArea {
+                 return root.expanded ? 1 : 0;
+             }
+             Behavior on opacity {
++                enabled: root.openness > 0
+                 NumberAnimation {
+                     duration: contentLayout.fadeDuration
+                     easing.type: Easing.BezierSpline
+@@ -188,13 +194,13 @@ MouseArea {
                      radius: Appearance.rounding.full
                      color: root.chipColor(String(chip.modelData))
  
