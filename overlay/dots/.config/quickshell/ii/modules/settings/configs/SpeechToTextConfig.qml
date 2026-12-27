@@ -45,6 +45,17 @@ ContentPage {
             manage: true
             onPicked: id => page.options.mode = id
         }
+
+        AppToggleRow {
+            readonly property bool fast: SpeechToText.current.live === true
+            enabled: fast
+            symbol: "edit_note"
+            title: Translation.tr("Write while I speak")
+            description: fast ? Translation.tr("The text appears at your cursor as you talk. Off, it comes when you stop")
+                : Translation.tr("Only Parakeet and Whisper Base are fast enough for this")
+            checked: fast && page.options.live
+            onToggled: value => page.options.live = value
+        }
     }
 
     ContentSection {

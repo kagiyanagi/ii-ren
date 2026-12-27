@@ -8,7 +8,7 @@ import qs.modules.ii.clock.components
 /**
  * The recorder at the bottom of the tab: the level tape, the microphone button, and one line
  * that says what is going on. Beside the button are the two choices, which microphone and
- * which mode; while it records, "discard" and the time take their places.
+ * which mode; while it records, "discard" and "pause" take their places.
  */
 Rectangle {
     id: root
@@ -21,6 +21,7 @@ Rectangle {
 
     readonly property bool active: SpeechToText.busy
     readonly property bool recording: SpeechToText.state === "recording"
+    readonly property bool paused: SpeechToText.state === "paused"
     readonly property color colContent: root.active ? ClockStyle.colOnSecondaryContainer : ClockStyle.colOnSurface
 
     function clock(seconds: int): string {
@@ -31,7 +32,8 @@ Rectangle {
     readonly property string status: {
         switch (SpeechToText.state) {
         case "starting": return Translation.tr("Getting the microphone…");
-        case "recording": return Translation.tr("Listening. Press again when you're done");
+        case "recording": return SpeechToText.live ? Translation.tr("Writing where your cursor is") : Translation.tr("Listening. Press again when you're done");
+        case "paused": return Translation.tr("Paused. The microphone is off");
         case "transcribing": return SpeechToText.current.online ? Translation.tr("Groq is writing it down…") : Translation.tr("Writing it down…");
         }
         return SpeechToText.problem.length > 0 ? Translation.tr("One thing to set up first") : Translation.tr("Press and start talking");
@@ -44,14 +46,7 @@ Rectangle {
         animation: ClockStyle.motionFast.colorAnimation.createObject(this)
     }
 
-    onRecordingChanged: if (root.recording) tape.rest()
-    Connections {
-        target: SpeechToText
-        function onBusyChanged(): void {
-            if (!SpeechToText.busy)
-                tape.rest();
-        }
-    }
+    onActiveChanged: tape.rest()
 
     ColumnLayout {
         id: column
@@ -69,9 +64,20 @@ Rectangle {
             live: root.recording && root.shown
             color: root.colContent
             colBehind: root.color
-            opacity: SpeechToText.state === "transcribing" ? 0.4 : 1
-            Behavior on opacity {
-                animation: ClockStyle.motionFast.numberAnimation.createObject(this)
+            inset: root.active ? time.width + ClockStyle.gapSmall : 0
+
+            StyledText {
+                id: time
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.clock(SpeechToText.seconds)
+                font.family: ClockStyle.fontNumbers
+                font.variableAxes: ClockStyle.axesDigits
+                font.pixelSize: ClockStyle.textTitle
+                color: root.colContent
+                opacity: root.active ? 1 : 0
+                Behavior on opacity {
+                    animation: ClockStyle.motionFast.numberAnimation.createObject(this)
+                }
             }
         }
 
@@ -112,27 +118,12 @@ Rectangle {
                     anchors.centerIn: parent
                     width: Math.min(parent.width - ClockStyle.gapSmall, implicitWidth)
                     colContent: root.colContent
-                    symbol: SpeechToText.current.online ? "cloud" : "computer"
-                    label: SpeechToText.current.name
-                    tip: Translation.tr("Choose how it is transcribed")
-                    enabled: !root.active
-                    visible: opacity > 0
-                    opacity: root.active ? 0 : 1
-                    onClicked: root.modeRequested()
-                }
-
-                StyledText {
-                    id: time
-                    anchors.centerIn: parent
-                    text: root.clock(SpeechToText.seconds)
-                    font.family: ClockStyle.fontNumbers
-                    font.variableAxes: ClockStyle.axesDigits
-                    font.pixelSize: ClockStyle.textTitle
-                    color: root.colContent
-                    opacity: root.active ? 1 : 0
-                    Behavior on opacity {
-                        animation: ClockStyle.motionFast.numberAnimation.createObject(this)
-                    }
+                    symbol: root.paused ? "mic" : root.active ? "pause" : SpeechToText.current.online ? "cloud" : "computer"
+                    label: root.paused ? Translation.tr("Resume") : root.active ? Translation.tr("Pause") : SpeechToText.current.name
+                    tip: root.paused ? Translation.tr("Go on recording") : root.active ? Translation.tr("Turn the microphone off for now")
+                        : Translation.tr("Choose how it is transcribed")
+                    enabled: SpeechToText.state !== "transcribing"
+                    onClicked: root.active ? SpeechToText.togglePause() : root.modeRequested()
                 }
             }
         }

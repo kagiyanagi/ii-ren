@@ -8,10 +8,12 @@ import Quickshell.Services.Pipewire
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
+import "../modules/ii/sidebarPolicies/transcribe/dictation.js" as Dictation
 
 /**
- * Speech to text for the sidebar's Transcribe tab: idle → starting → recording →
- * transcribing → idle, or failed, where the recording is kept for another try.
+ * Speech to text for the sidebar's Transcribe tab: idle → starting → recording (→ paused) →
+ * transcribing → idle, or failed, where the recording is kept for another try. The text goes
+ * in at the cursor, while it is spoken in the modes that are fast enough.
  *
  * One helper (scripts/speechToText/session.py) runs per recording and holds the audio in its
  * memory; between recordings nothing runs. The models are models.py's.
@@ -26,9 +28,9 @@ Singleton {
 
     // ── Modes ─────────────────────────────────────────────────────────────
     readonly property var modes: [
-        { id: "parakeet-v3", online: false, whisper: false, size: Translation.tr("%1 MB").arg(672), name: "Parakeet v3",
+        { id: "parakeet-v3", live: true, online: false, whisper: false, size: Translation.tr("%1 MB").arg(672), name: "Parakeet v3",
           summary: Translation.tr("Fast and accurate. English and 24 more European languages") },
-        { id: "whisper-base", online: false, whisper: true, size: Translation.tr("%1 MB").arg(60), name: "Whisper Base",
+        { id: "whisper-base", live: true, online: false, whisper: true, size: Translation.tr("%1 MB").arg(60), name: "Whisper Base",
           summary: Translation.tr("Small, 99 languages. Mishears more") },
         { id: "whisper-small", online: false, whisper: true, size: Translation.tr("%1 MB").arg(190), name: "Whisper Small",
           summary: Translation.tr("99 languages, more careful. About as slow as you speak") },
@@ -208,23 +210,22 @@ Singleton {
     property int _levels: 0
     property bool _discarding: false
     property bool _startAgain: false
-    property bool _paragraph: false
-    /** The text without and with what the attempt under way has added. */
-    property string _before: ""
-    property string _after: ""
+    /** This recording is written along while it runs. */
+    property bool live: false
 
-    function _request(mode: string): string {
+    function _request(): string {
         return JSON.stringify({
-            mode: mode,
+            mode: root.mode,
             language: root.options.language,
             vocabulary: root.options.vocabulary,
             microphone: root.chosenMicrophone?.name ?? "",
+            live: root.live,
             limit: 3600
         });
     }
 
     function toggle(): void {
-        if (root.state === "recording")
+        if (root.state === "recording" || root.state === "paused")
             root.stop();
         else if (root.state === "starting")
             root.cancel();
@@ -238,8 +239,10 @@ Singleton {
         root._forget();
         root._levels = 0;
         root.seconds = 0;
-        root._after = "";
-        root._paragraph = true;
+        root._settle();
+        root._cuts = 0;
+        root._original = root.text;
+        root._typed = false;
         root.state = "starting";
         if (session.running) { // a failed one, still holding its recording
             root._startAgain = true;
@@ -247,19 +250,34 @@ Singleton {
             session.running = false;
             return;
         }
-        session.command = ["python3", "-B", `${root.scripts}/session.py`, root._request(root.mode)];
+        root.live = root.options.live && root.current.live === true;
+        session.command = ["python3", "-B", `${root.scripts}/session.py`, root._request()];
         session.running = true;
     }
 
     function stop(): void {
-        if (root.state === "recording")
+        if (root.state === "recording" || root.state === "paused")
             session.write("stop\n");
     }
 
-    /** Throws the recording away, whatever is happening to it. */
+    /** The microphone is closed while paused; the state follows once it really is. */
+    function togglePause(): void {
+        if (root.state === "recording")
+            session.write("pause\n");
+        else if (root.state === "paused")
+            session.write("resume\n");
+    }
+
+    /** Throws the recording away, and what it wrote unless the text was worked on since. */
     function cancel(): void {
+        const recorded = root.busy;
         root._startAgain = false;
+        root._waiting = [];
         root._forget();
+        if (recorded && !root._typed)
+            root._replace(0, root.text.length, root._original, root._original.length);
+        root._from = -1;
+        root._shown = "";
         root.state = "idle";
         if (session.running) {
             root._discarding = true;
@@ -272,14 +290,12 @@ Singleton {
         if (root.state !== "failed" || !root.recordingKept || root.problem.length > 0)
             return;
         root._forget();
-        // It is all transcribed again: take back the part that arrived before it failed.
-        if (root._after.length > 0 && root.text === root._after)
-            root.text = root._before;
-        root._before = root.text;
-        root._after = "";
-        root._paragraph = true;
+        // It all comes again: take back the part that arrived before it failed.
+        if (root._from >= 0)
+            root._write("", true);
+        root.live = false;
         root.state = "transcribing";
-        session.write(`retry ${root._request(root.mode)}\n`);
+        session.write(`retry ${root._request()}\n`);
     }
 
     function _forget(): void {
@@ -289,6 +305,7 @@ Singleton {
     }
 
     function _fail(code: string, detail: string, kept: bool): void {
+        root._flush();
         root.errorCode = code;
         root.errorDetail = detail;
         root.recordingKept = kept;
@@ -326,15 +343,27 @@ Singleton {
             root.level(event.value);
             break;
         case "recording":
-            root.state = "recording";
+        case "paused":
+            root.state = event.event;
+            break;
+        case "live":
+        case "text":
+            // What was heard before the helper knew that the cursor moved comes again.
+            if (root._cuts > 0)
+                break;
+            root._waiting.push(event);
+            if (!typing.running)
+                root._flush();
+            break;
+        case "cut":
+            root._cuts -= 1;
             break;
         case "transcribing":
             root.state = "transcribing";
             break;
-        case "text":
-            root._append(event.text);
-            break;
         case "done":
+            root._flush();
+            root._settle();
             root.state = "idle";
             break;
         case "error":
@@ -368,24 +397,107 @@ Singleton {
     property string text: ""
     /** What clear() took, until there is text again. */
     property string cleared: ""
+    /** Where the next words go: the editor's selection, or its cursor when both are the same. */
+    property int cursor: 0
+    property int selectionEnd: 0
+    /** The change under way is the speech's own, not the user's. */
+    property bool writing: false
 
-    function _append(piece: string): void {
-        if (root._after.length === 0)
-            root._before = root.text;
-        const before = root._paragraph ? root.text.replace(/\s+$/, "") : root.text;
-        root.text = before + (root._paragraph && before.length > 0 ? "\n\n" : "") + piece;
-        root._after = root.text;
-        root._paragraph = false;
+    /** For the editor, which makes the same change in place and keeps its undo history. */
+    signal replaced(int start, int end, string piece)
+
+    // The phrase that may still change: where it is, as it stands, and its event's number.
+    property int _from: -1
+    property string _shown: ""
+    property string _raw: "" // as heard, without the spaces around it
+    property int _seq: 0
+    /** Cuts the helper has not answered yet. */
+    property int _cuts: 0
+    property var _waiting: []
+    /** The text when the recording began, and whether the user has changed it since. */
+    property string _original: ""
+    property bool _typed: false
+
+    /** The user moved the cursor or typed: what is said from here on goes where they are now. */
+    function touched(start: int, end: int, typed: bool): void {
+        root.cursor = start;
+        root.selectionEnd = end;
+        root._typed = root._typed || typed;
+        root._settle();
+        if (root.busy)
+            typing.restart();
+    }
+
+    function _settle(): void {
+        if (root._from >= 0 && root._shown.length > 0 && root.live && root.busy) {
+            session.write(`cut ${root._seq}\n`);
+            root._cuts += 1;
+            root._waiting = [];
+        }
+        root._from = -1;
+        root._shown = "";
+    }
+
+    // Words that arrive between two keystrokes would land inside the word being typed.
+    Timer {
+        id: typing
+        interval: 700
+        onTriggered: root._flush()
+    }
+
+    function _flush(): void {
+        typing.stop();
+        const events = root._waiting;
+        root._waiting = [];
+        for (const event of events) {
+            root._seq = event.seq ?? 0;
+            if (event.event === "live")
+                root._write(event.text, event.final);
+            else
+                root._write(root._from < 0 ? event.text.replace(/^\s+/, "") : root._raw + event.text, false);
+        }
+    }
+
+    function _write(heard: string, final: bool): void {
+        if (root._from < 0) {
+            if (heard.length > 0) {
+                if (root.selectionEnd > root.cursor)
+                    root._replace(root.cursor, root.selectionEnd, "", root.cursor);
+                root._from = root.cursor;
+                root._shown = "";
+            } else {
+                return;
+            }
+        }
+        const end = root._from + root._shown.length;
+        const fitted = Dictation.fit(heard, root.text.slice(0, root._from), root.text.slice(end));
+        root._replace(root._from, end, fitted.text, root._from + fitted.length);
+        root._shown = final ? "" : fitted.text;
+        root._raw = final ? "" : heard;
+        if (final)
+            root._from = -1;
+    }
+
+    function _replace(start: int, end: int, piece: string, cursor: int): void {
+        const change = Dictation.change(root.text.slice(start, end), piece);
+        root.cursor = cursor;
+        root.selectionEnd = cursor;
+        root.writing = true;
+        root.replaced(start + change.start, start + change.end, change.text);
+        root.text = root.text.slice(0, start) + piece + root.text.slice(end);
+        root.writing = false;
     }
 
     function clear(): void {
         const text = root.text;
-        root.text = "";
+        root.touched(0, 0, true);
+        root._replace(0, text.length, "", 0);
         root.cleared = text;
     }
 
     function restore(): void {
-        root.text = root.cleared;
+        root._typed = true;
+        root._replace(0, root.text.length, root.cleared, root.cleared.length);
     }
 
     onTextChanged: {
@@ -407,8 +519,9 @@ Singleton {
         path: FileUtils.trimFileProtocol(`${Directories.state}/user/speech_to_text.txt`)
         printErrors: false
         onLoaded: {
+            const text = textFile.text();
             if (!textFile.asked && root.text.length === 0)
-                root.text = textFile.text();
+                root._replace(0, 0, text, text.length);
             textFile.asked = true;
         }
         onLoadFailed: textFile.asked = true

@@ -9,15 +9,15 @@ Subject: [PATCH] features: speech to text has a tab in the left sidebar
 - Audio is held in memory only, and kept for another try when a mode fails
 - A settings page picks the mode, microphone, language and vocabulary
 ---
- .../quickshell/ii/modules/common/Config.qml        | 11 +++++++++++
+ .../quickshell/ii/modules/common/Config.qml        | 12 ++++++++++++
  .../ii/modules/common/SettingsPageRegistry.qml     | 10 +++++++++-
  .../ii/sidebarPolicies/SidebarPoliciesContent.qml  | 11 +++++++++++
  .../configs/sections/SidebarsOptionsSection.qml    | 14 ++++++++++++++
  .../configs/sidebars/SidebarsPolicyGrid.qml        |  8 ++++++++
- 5 files changed, 53 insertions(+), 1 deletion(-)
+ 5 files changed, 54 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..d70e17d9540a0d7a404cc39431ef9e2ae816d02f 100644
+index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..46960102cb9d97a8034b82c097b318a024d0b19a 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
 @@ -1979,6 +1979,8 @@ Singleton {
@@ -37,7 +37,7 @@ index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..d70e17d9540a0d7a404cc39431ef9e2a
              }
  
              property JsonObject phone: JsonObject {
-@@ -6130,6 +6133,14 @@ Singleton {
+@@ -6130,6 +6133,15 @@ Singleton {
                  property bool showInIsland: true
              }
  
@@ -47,6 +47,7 @@ index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..d70e17d9540a0d7a404cc39431ef9e2a
 +                property string microphone: "" // a PipeWire node name; empty: the system's default
 +                property string language: "auto" // or an ISO 639-1 code; Parakeet detects it itself
 +                property string vocabulary: "" // words Whisper should spell this way
++                property bool live: true // write while speaking, in the modes fast enough for it
 +            }
 +
              property JsonObject dock: JsonObject {

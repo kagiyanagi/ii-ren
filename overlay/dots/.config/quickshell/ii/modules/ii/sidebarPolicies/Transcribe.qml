@@ -10,8 +10,8 @@ import qs.modules.ii.clock.components
 import qs.modules.ii.sidebarPolicies.transcribe
 
 /**
- * Transcribe tab: press the microphone, talk, press again, and the text is there to correct
- * and copy. SpeechToText does the work, and goes on with it while the sidebar is closed.
+ * Transcribe tab: press the microphone and talk, and the text goes in where the cursor is, to
+ * correct and copy at any time. SpeechToText does the work, and goes on with it while the sidebar is closed.
  */
 Item {
     id: root
@@ -28,10 +28,22 @@ Item {
     // A key saved or a model removed elsewhere shows when the tab is looked at again.
     onShownChanged: if (root.shown) SpeechToText.refresh()
 
+    // From the text Esc only leaves the text: there it must not throw a recording away.
     Keys.onEscapePressed: event => {
         event.accepted = SpeechToText.busy;
-        if (SpeechToText.busy)
+        if (!SpeechToText.busy)
+            return;
+        if (transcript.textArea.activeFocus)
+            dock.button.forceActiveFocus();
+        else
             SpeechToText.cancel();
+    }
+
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_Space || !(event.modifiers & Qt.ControlModifier))
+            return;
+        SpeechToText.toggle();
+        event.accepted = true;
     }
 
     ColumnLayout {

@@ -10,8 +10,8 @@ import qs.modules.ii.clock.components
 import qs.modules.ii.usage.limits
 
 /**
- * What was said, as text that can be corrected in place. Each recording is added under the
- * one before; Clear can be undone until there is new text.
+ * What was said, as text that can be worked on at any time, also while it is being spoken:
+ * the words go in at the cursor. Clear can be undone until there is new text.
  */
 Rectangle {
     id: root
@@ -39,11 +39,13 @@ Rectangle {
 
     Connections {
         target: SpeechToText
-        function onTextChanged(): void {
-            if (area.text === SpeechToText.text)
-                return;
-            area.text = SpeechToText.text;
-            area.cursorPosition = area.length;
+        // Changed in place: the scroll position and the undo history survive it.
+        function onReplaced(start: int, end: int, piece: string): void {
+            if (end > start)
+                area.remove(start, end);
+            if (piece.length > 0)
+                area.insert(start, piece);
+            area.cursorPosition = SpeechToText.cursor;
         }
     }
 
@@ -113,14 +115,53 @@ Rectangle {
                 leftPadding: 0 // the style sets the sides on their own
                 rightPadding: 0
                 text: ""
-                placeholderText: Translation.tr("What you say appears here")
+                placeholderText: Translation.tr("What you say appears here, where the cursor is")
                 placeholderTextColor: ColorUtils.applyAlpha(ClockStyle.colOnSurface, 0.45)
                 wrapMode: TextEdit.Wrap
                 font.pixelSize: ClockStyle.textLarge
                 color: ClockStyle.colOnSurface
                 background: null
-                Component.onCompleted: area.text = SpeechToText.text
-                onTextChanged: if (area.text !== SpeechToText.text) SpeechToText.text = area.text
+
+                property bool ready: false
+                Component.onCompleted: {
+                    area.text = SpeechToText.text;
+                    area.cursorPosition = SpeechToText.cursor;
+                    area.ready = true;
+                }
+                function tell(typed: bool): void {
+                    if (area.ready && !SpeechToText.writing)
+                        SpeechToText.touched(area.selectionStart, area.selectionEnd, typed);
+                }
+                onTextChanged: {
+                    if (!area.ready || SpeechToText.writing)
+                        return;
+                    SpeechToText.text = area.text;
+                    area.tell(true);
+                }
+                onSelectionStartChanged: area.tell(false)
+                onSelectionEndChanged: area.tell(false)
+                onCursorPositionChanged: area.tell(false)
+
+                // Before the editor takes it for a space. The other controls let it through to the tab.
+                Keys.priority: Keys.BeforeItem
+                Keys.onPressed: event => {
+                    if (event.key !== Qt.Key_Space || !(event.modifiers & Qt.ControlModifier))
+                        return;
+                    SpeechToText.toggle();
+                    event.accepted = true;
+                }
+
+                // Where the next words go, while the editor itself shows no cursor.
+                Rectangle {
+                    visible: SpeechToText.busy && !area.activeFocus
+                    x: area.cursorRectangle.x
+                    y: area.cursorRectangle.y
+                    width: ClockStyle.gapTiny / 2
+                    height: area.cursorRectangle.height
+                    radius: width / 2
+                    color: ClockStyle.colPrimary
+                }
+
                 onCursorRectangleChanged: {
                     const caret = area.cursorRectangle;
                     if (caret.y < flick.contentY)

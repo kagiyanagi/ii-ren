@@ -11,7 +11,7 @@ import qs.modules.ii.clock.components
 RippleButton {
     id: root
 
-    readonly property bool recording: SpeechToText.state === "recording" || SpeechToText.state === "starting"
+    readonly property bool recording: ["starting", "recording", "paused"].includes(SpeechToText.state)
     readonly property bool working: SpeechToText.state === "transcribing"
 
     implicitWidth: ClockStyle.fabSizeLarge
@@ -58,6 +58,6 @@ RippleButton {
 
     StyledToolTip {
         text: root.working ? Translation.tr("Turning speech into text")
-            : root.recording ? Translation.tr("Stop and transcribe (Space)") : Translation.tr("Record (Space)")
+            : root.recording ? Translation.tr("Stop (Ctrl+Space)") : Translation.tr("Record (Ctrl+Space)")
     }
 }

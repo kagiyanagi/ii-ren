@@ -234,7 +234,7 @@ Each of these was a real bug, and most were found only by comparing pictures.
 - A `Process` started again while its last run still prints mixes both answers: empty the buffer
   and note what was asked in `onStarted` (`decodeProc` in `ClipboardPanel.qml`).
 - QML's JavaScript has no `flat`, `flatMap`, `at`, `replaceAll`, `Object.fromEntries`,
-  `structuredClone` or `async`.
+  `structuredClone`, `trimStart`, `\p{L}` in a regex (matches nothing, no error) or `async`.
 - An `IdleMonitor` is not switched off inside its own `onIsIdleChanged`; use `Qt.callLater`.
 - Next to one of p3's hand-written `qmldir` files, a new type has to be listed there.
 

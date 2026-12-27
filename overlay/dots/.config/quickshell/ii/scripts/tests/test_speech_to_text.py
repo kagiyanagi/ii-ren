@@ -69,5 +69,43 @@ class Text(unittest.TestCase):
         self.assertEqual(failed.exception.code, "silence")
 
 
+class Phrases(unittest.TestCase):
+    """What Live asks to have transcribed. No thread runs: next() is called by hand."""
+    def live(self, *parts):
+        with mock.patch.object(session.threading.Thread, "start"):
+            live = session.Live(None)
+        for level, blocks in parts:
+            live.levels += [level] * blocks
+        return live
+
+    def next(self, live):
+        with mock.patch.object(session, "say") as say:
+            return live.next(), [call.kwargs for call in say.call_args_list]
+
+    def test_silence_and_a_click_are_never_transcribed(self):
+        self.assertIsNone(self.next(self.live((-70, 100)))[0])
+        self.assertIsNone(self.next(self.live((-70, 40), (-20, 2), (-70, 40)))[0])
+
+    def test_a_breath_shows_the_phrase_and_a_silence_ends_it(self):
+        live = self.live((-70, 40), (-20, 15), (-70, 7))
+        self.assertEqual(self.next(live)[0], (34, 62, False))
+        live.levels += [-70] * 20
+        self.assertEqual(self.next(live)[0], (34, 82, True))
+
+    def test_what_is_shown_already_is_ended_without_the_engine(self):
+        live = self.live((-20, 20), (-70, 30))
+        live.shown, live.seen = "Hello.", 28
+        job, said = self.next(live)
+        self.assertIsNone(job)
+        self.assertEqual(said, [{"seq": 1, "text": "Hello.", "final": True}])
+
+    def test_a_cut_starts_again_at_the_quiet_near_what_was_shown(self):
+        live = self.live((-20, 20), (-70, 3), (-20, 20))
+        live.ends[1] = 24
+        with mock.patch.object(session, "say"):
+            live.cut(1)
+        self.assertEqual(live.start, 20)
+
+
 if __name__ == "__main__":
     unittest.main()

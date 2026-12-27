@@ -18,6 +18,8 @@ Item {
     /** Bars arrive and the tape runs. */
     property bool live: false
     property color color: ClockStyle.colOnSecondaryContainer
+    /** Kept clear at the left end, for the time. */
+    property int inset: 0
     /** What the left end fades into. */
     property color colBehind: ClockStyle.colSecondaryContainer
 
@@ -108,11 +110,12 @@ Item {
     }
 
     Rectangle {
-        width: ClockStyle.gapHuge * 2
+        width: root.inset + ClockStyle.gapHuge * 2
         height: root.height
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: root.colBehind }
+            GradientStop { position: root.inset / (root.inset + ClockStyle.gapHuge * 2); color: root.colBehind }
             GradientStop { position: 1; color: Qt.alpha(root.colBehind, 0) }
         }
     }

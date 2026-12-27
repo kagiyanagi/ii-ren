@@ -3,9 +3,12 @@
 
   session.py '{"mode": ..., "language": ..., "microphone": ..., "vocabulary": ..., "limit": seconds}'
 
-stdin   "stop" ends the recording and transcribes it. After an error "retry {...}", with the
-        same keys, transcribes it again. End of input, or SIGTERM, throws all of it away.
-stdout  JSON lines: recording | level | transcribing | text | done | error
+With "live": true the text comes while it records, see Live.
+
+stdin   "stop" ends the recording and transcribes it; "pause", "resume", "cut N" (see Live).
+        After an error "retry {...}", with the same keys, transcribes it again. End of input,
+        or SIGTERM, throws all of it away.
+stdout  JSON lines: recording | paused | level | live | cut | transcribing | text | done | error
 
 The audio lives in this process and nowhere else: no file is written, and it is gone with
 the process. It leaves the computer only in the Groq modes.
@@ -119,35 +122,59 @@ class Commands:
         return [line.decode("utf-8", "replace").strip() for line in lines]
 
 
-def record(ask: dict, commands: Commands) -> bytes:
+def open_microphone(ask: dict) -> subprocess.Popen:
     command = ["pw-record", "--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16",
                "--latency", "50ms", "--media-category", "Capture", "--media-role", "Communication",
                "-P", '{ application.name = "Speech to text" node.name = "speech-to-text" }']
     if ask.get("microphone"):
         command += ["--target", ask["microphone"]]
-    recorder = spawn([*command, "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    pipe = recorder.stdout.fileno()
-    pcm, told, loudest = bytearray(), 0, -120.0
+    return spawn([*command, "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def record(ask: dict, commands: Commands, live: "Live | None") -> bytes:
+    pcm = live.pcm if live else bytearray()
     longest = int(ask.get("limit", 3600)) * RATE * 2
-    started = time.monotonic()
-    stopping = False
-    while not stopping and len(pcm) < longest:
-        waiting, _, _ = select.select([pipe, 0], [], [], 1)
-        if 0 in waiting:
-            stopping = "stop" in commands.read()
-        if pipe in waiting:
+    told, loudest = 0, -120.0
+    recorder, opened, heard = open_microphone(ask), time.monotonic(), False
+    paused = stopping = False
+    while not stopping and len(pcm) < longest and not (live and live.failure):
+        pipe = recorder.stdout.fileno()
+        waiting, _, _ = select.select([0] if paused else [pipe, 0], [], [], 1)
+        for line in commands.read() if 0 in waiting else []:
+            if line == "stop":
+                stopping = True
+            elif line.startswith("cut ") and live:
+                live.cut(int(line[4:]))
+            elif line == "pause" and not paused:
+                paused = True
+                recorder.kill()  # the microphone is off, not ignored
+                pcm += bytes(-len(pcm) % BLOCK)
+                if live:
+                    live.rest(True)
+                say("paused")
+            elif line == "resume" and paused:
+                paused, heard = False, False
+                recorder, opened = open_microphone(ask), time.monotonic()
+                if live:
+                    live.rest(False)
+        if paused or stopping:
+            continue
+        if pipe in waiting and recorder.stdout.fileno() == pipe:
             data = os.read(pipe, 65536)
             if not data:
                 break  # the microphone went away: keep what was said
-            if not pcm:
+            if not heard:
+                heard = True
                 say("recording")
             pcm += data
-        elif not pcm and time.monotonic() - started > 4:
+        elif not heard and time.monotonic() - opened > 4:
             break
         while len(pcm) - told >= BLOCK:
             level = decibels(pcm[told:told + BLOCK])
             loudest = max(loudest, level)
             told += BLOCK
+            if live:
+                live.feed(level)
             # -60 to -6 dB, bent so that a voice moves the bars more than the room does.
             say("level", value=round(min(1, max(0, (level + 60) / 54)) ** 1.5, 3))
     recorder.kill()
@@ -161,27 +188,152 @@ def record(ask: dict, commands: Commands) -> bytes:
     return bytes(pcm[:len(pcm) // 2 * 2])
 
 
+class Live:
+    """Writes along while the recording runs.
+
+    The phrase being spoken is transcribed again and again from its start, so that its words
+    and punctuation settle as it grows; a longer silence, or 20 seconds, ends it. Each `live`
+    event replaces the one before it until one is `final`. `cut N` (the user moved the cursor)
+    leaves the text of event N as it is and starts a new phrase from the sound after it.
+
+    All positions are counted in blocks of 50 ms.
+    """
+    LEAD = 6          # kept in front of the first sound
+    BREATH = 7        # quiet for this long: worth a look at once
+    ENDED = 24        # quiet for this long: the phrase is over
+    LONGEST = 400
+
+    def __init__(self, engine):
+        self.engine = engine          # bytes -> text
+        self.pcm, self.levels = bytearray(), []
+        self.start = self.seen = 0    # of the phrase; how far its last event heard
+        self.seq, self.ends = 0, {}
+        self.shown = ""
+        self.heard = False
+        self.turn = 0                 # moves with every cut: a result from before it is void
+        self.resting = self.closing = False
+        self.not_before = 0.0
+        self.failure: Failed | None = None
+        self.lock = threading.Condition()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def feed(self, level: float) -> None:
+        with self.lock:
+            self.levels.append(level)
+            self.lock.notify()
+
+    def rest(self, resting: bool) -> None:
+        with self.lock:
+            self.resting = resting
+            self.lock.notify()
+
+    def close(self) -> None:
+        with self.lock:
+            self.closing = True
+            self.lock.notify()
+        self.thread.join()
+
+    def cut(self, seq: int) -> None:
+        with self.lock:
+            end = self.ends.get(seq, self.start)
+            near = range(max(0, end - self.LEAD), min(len(self.levels), end + self.LEAD))
+            self.start = self.seen = min(near, key=lambda at: self.levels[at], default=end)
+            self.shown = ""
+            self.turn += 1
+            say("cut")
+            self.lock.notify()
+
+    def loud(self) -> float:
+        """What counts as voice: well above the room, wherever the room is."""
+        recent = sorted(self.levels[-200:])
+        return max(SILENCE_DB, min(-35, recent[len(recent) // 10] + 10)) if recent else 0
+
+    def next(self) -> tuple[int, int, bool] | None:
+        """What to transcribe now, as (from, to, final)."""
+        count, loud = len(self.levels), self.loud()
+        voiced = [at for at in range(self.start, count) if self.levels[at] > loud]
+        over = self.resting or self.closing
+        if len(voiced) < 4 and not self.shown:  # a click is not a word
+            if not over:
+                self.start = max(self.start, (voiced[0] if voiced else count) - self.LEAD)
+            return None
+        if not self.shown:
+            self.start = max(self.start, voiced[0] - self.LEAD)
+        quiet = count - 1 - (voiced[-1] if voiced else self.start)
+        fresh = bool(voiced) and voiced[-1] >= self.seen
+        if over or quiet >= self.ENDED:
+            if fresh:
+                return self.start, count, True
+            self.publish(self.shown, count, True)
+            return None
+        if count - self.start >= self.LONGEST:
+            return self.start, count, False
+        if fresh and (quiet >= self.BREATH
+                      or count - max(self.seen, voiced[0]) >= 20 and time.monotonic() >= self.not_before):
+            return self.start, count, False
+        return None
+
+    def publish(self, text: str, end: int, final: bool) -> None:
+        if text or self.shown:
+            self.seq += 1
+            self.ends[self.seq] = end
+            self.heard = self.heard or bool(text)
+            say("live", seq=self.seq, text=text, final=final)
+        self.shown, self.seen = text, end
+        if final:
+            self.start, self.shown = end, ""
+
+    def hear(self, start: int, end: int) -> str:
+        return NOTE.sub(" ", self.engine(bytes(self.pcm[start * BLOCK:end * BLOCK]))).strip()
+
+    def run(self) -> None:
+        try:
+            while True:
+                with self.lock:
+                    while not (job := self.next()):
+                        if self.closing:
+                            return
+                        self.lock.wait()
+                    start, end, final = job
+                    turn = self.turn
+                began = time.monotonic()
+                middle = 0
+                if end - start >= self.LONGEST:
+                    middle = min(range(end - self.LONGEST // 2, end - 20), key=lambda at: self.levels[at])
+                texts = [self.hear(start, middle), self.hear(middle, end)] if middle else [self.hear(start, end)]
+                # At most a quarter of the time is spent on phrases that are still growing.
+                self.not_before = time.monotonic() + 3 * (time.monotonic() - began)
+                with self.lock:
+                    if turn != self.turn:
+                        continue
+                    if middle:
+                        self.publish(texts[0], middle, True)
+                    self.publish(texts[-1], end, final)
+        except Failed as failure:
+            self.failure = failure
+
+
 def load_parakeet() -> subprocess.Popen:
     return spawn([models.runtime_python(), os.path.join(os.path.dirname(os.path.abspath(__file__)), "parakeet.py"),
                   models.path_of("parakeet-v3"), threads()],
                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
-def by_parakeet(pcm: bytes, engine: subprocess.Popen):
+def ask_parakeet(engine: subprocess.Popen, piece: bytes) -> str:
     try:
-        for piece in split(pcm, 40, 15):
-            engine.stdin.write(len(piece).to_bytes(4, "little") + piece)
-            engine.stdin.flush()
-            answer = engine.stdout.readline()
-            if not answer:
-                break
-            yield " " + json.loads(answer).strip()
-        else:
-            engine.stdin.close()
-            return
+        engine.stdin.write(len(piece).to_bytes(4, "little") + piece)
+        engine.stdin.flush()
+        if answer := engine.stdout.readline():
+            return json.loads(answer).strip()
     except BrokenPipeError:
         pass
     raise Failed("engine", engine.stderr.read().decode("utf-8", "replace").strip()[-300:])
+
+
+def by_parakeet(pcm: bytes, engine: subprocess.Popen):
+    for piece in split(pcm, 40, 15):
+        yield " " + ask_parakeet(engine, piece)
 
 
 def by_whisper(pcm: bytes, ask: dict):
@@ -274,8 +426,12 @@ def main() -> None:
     signal.signal(signal.SIGINT, leave)
     commands = Commands()
     parakeet = load_parakeet() if ask["mode"] == "parakeet-v3" else None
+    live = None
+    if ask.get("live"):
+        live = Live((lambda pcm: ask_parakeet(parakeet, pcm)) if parakeet
+                    else lambda pcm: "".join(by_whisper(pcm, ask)))
     try:
-        pcm = record(ask, commands)
+        pcm = record(ask, commands, live)
     except Failed as failure:
         say("error", code=failure.code, detail=failure.detail, kept=False)
         leave()
@@ -286,7 +442,9 @@ def main() -> None:
     def listen() -> None:  # the engines block, and the shell may throw it all away meanwhile
         while True:
             for line in commands.read():
-                if line.startswith("retry "):
+                if line.startswith("cut ") and live:
+                    live.cut(int(line[4:]))
+                elif line.startswith("retry "):
                     retries.append(json.loads(line[6:]))
                     asked.release()
 
@@ -294,14 +452,22 @@ def main() -> None:
     while True:
         say("transcribing", seconds=round(len(pcm) / RATE / 2, 1))
         try:
-            transcribe(pcm, ask, parakeet)
+            if live:
+                live.close()
+                if live.failure:
+                    pcm = pcm[live.start * BLOCK:]  # the rest is written already
+                    raise live.failure
+                if not live.heard:
+                    raise Failed("silence")
+            else:
+                transcribe(pcm, ask, parakeet)
             say("done")
             leave()
         except Failed as failure:
             say("error", code=failure.code, detail=failure.detail, kept=failure.code != "silence")
             if failure.code == "silence":
                 leave()
-        parakeet = None
+        parakeet = live = None
         asked.acquire()
         ask = retries.pop(0)
 
