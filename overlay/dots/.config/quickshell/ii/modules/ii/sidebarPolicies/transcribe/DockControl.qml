@@ -7,7 +7,8 @@ import qs.modules.ii.clock.components
 
 /**
  * A quiet control beside the microphone button: an icon in a pill over its name, as a
- * navigation bar's item. The name is the current choice, so nothing else has to show it.
+ * navigation bar's item: the pill alone answers the pointer. The name is the current
+ * choice, so nothing else has to show it.
  */
 RippleButton {
     id: root
@@ -18,13 +19,12 @@ RippleButton {
     property color colContent: ClockStyle.colOnSurface
 
     padding: 0
+    implicitWidth: Math.max(pill.implicitWidth, name.implicitWidth) + ClockStyle.gapSmall * 2
     implicitHeight: column.implicitHeight + ClockStyle.gapSmall * 2
-    buttonRadius: ClockStyle.radiusNormal
-    buttonRadiusPressed: ClockStyle.radiusSmall
-    colBackground: ColorUtils.applyAlpha(root.colContent, 0)
-    colBackgroundHover: ColorUtils.applyAlpha(root.colContent, 0.08)
-    colRipple: ColorUtils.applyAlpha(root.colContent, 0.1)
-    colStateLayer: root.colContent
+    rippleEnabled: false
+    colBackground: "transparent"
+    colBackgroundHover: "transparent"
+    colStateLayer: "transparent"
 
     contentItem: Item {
         ColumnLayout {
@@ -39,11 +39,20 @@ RippleButton {
             spacing: ClockStyle.gapTiny
 
             Rectangle {
+                id: pill
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: ClockStyle.buttonHeight + ClockStyle.gap
                 implicitHeight: ClockStyle.chipHeight
-                radius: ClockStyle.pill(implicitHeight)
-                color: ColorUtils.applyAlpha(root.colContent, 0.1)
+                radius: root.down ? ClockStyle.radiusSmall : ClockStyle.pill(implicitHeight)
+                // The resting tint with the state's film on it: hover 0.08, focus and press 0.10.
+                color: ColorUtils.applyAlpha(root.colContent, 0.1 + (root.down || root.visualFocus ? 0.1 : root.hovered ? 0.08 : 0))
+                Behavior on color {
+                    animation: ClockStyle.motionFast.colorAnimation.createObject(this)
+                }
+                Behavior on radius {
+                    enabled: !ClockStyle.reducedMotion
+                    animation: ClockStyle.motionSpatial.numberAnimation.createObject(this)
+                }
 
                 MaterialSymbol {
                     anchors.centerIn: parent

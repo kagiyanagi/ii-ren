@@ -15,7 +15,6 @@ Rectangle {
 
     property alias button: micButton
     property bool shown: true
-    readonly property int controlWidth: 136
 
     signal microphoneRequested()
     signal modeRequested()
@@ -88,7 +87,7 @@ Rectangle {
                 DockControl {
                     id: left
                     anchors.centerIn: parent
-                    width: Math.min(parent.width - ClockStyle.gapSmall, root.controlWidth)
+                    width: Math.min(parent.width - ClockStyle.gapSmall, implicitWidth)
                     colContent: root.colContent
                     symbol: root.active ? "delete" : "settings_voice"
                     label: root.active ? Translation.tr("Discard")
@@ -111,7 +110,7 @@ Rectangle {
                 DockControl {
                     id: mode
                     anchors.centerIn: parent
-                    width: Math.min(parent.width - ClockStyle.gapSmall, root.controlWidth)
+                    width: Math.min(parent.width - ClockStyle.gapSmall, implicitWidth)
                     colContent: root.colContent
                     symbol: SpeechToText.current.online ? "cloud" : "computer"
                     label: SpeechToText.current.name
