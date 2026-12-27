@@ -220,3 +220,6 @@ design/the-timer-is-one-readout-with-start-where-pomodoro-has-it.patch
 fixes/a-new-terminal-does-not-open-maximized.patch
 performance/privacy-and-screen-share-indicators-react-at-once.patch
 features/the-privacy-pill-shows-location-from-geoclue-s-own-signals.patch
+features/the-unlock-ripple-is-legacy-ii-ren-s-sparkle-ring.patch
+features/a-charging-ripple-as-legacy-s-with-its-switch-and-side-in-se.patch
+features/the-lock-screen-is-a-clock-and-field-beside-the-shell-s-own.patch

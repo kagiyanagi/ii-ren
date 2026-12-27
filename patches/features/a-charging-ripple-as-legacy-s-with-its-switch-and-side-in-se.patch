@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:38:01 +0530
+Subject: [PATCH] features: a charging ripple as legacy's, with its switch and
+ side in settings
+
+- plays as the cable goes in, on the desktop and on the lock screen
+- battery.chargingRipple: enable, and the side the port is on
+- the Power & Battery tile previews what it sets
+---
+ dots/.config/hypr/hyprland/rules.lua          |  3 +-
+ .../quickshell/ii/modules/common/Config.qml   |  5 +++
+ .../modules/common/SettingsPageRegistry.qml   |  2 +-
+ .../modules/common/panels/lock/LockScreen.qml | 11 ++++++
+ .../modules/settings/configs/PowerConfig.qml  | 34 ++++++++++++++++++-
+ .../ii/modules/settings/configs/power/qmldir  |  1 +
+ 6 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
+index c824692bd2cc46dda8cc0dc8dfb431dade43a21c..2e02861d31dc6ec521190add012a7b91a1d37d95 100644
+--- a/dots/.config/hypr/hyprland/rules.lua
++++ b/dots/.config/hypr/hyprland/rules.lua
+@@ -201,8 +201,9 @@ hl.layer_rule({ match = { namespace = "quickshell:notes" }, animation = "slide b
+ hl.layer_rule({ match = { namespace = "quickshell:dock" }, animation = "slide bottom"})
+ hl.layer_rule({ match = { namespace = "quickshell:screenCorners" }, animation = "popin 120%", order = 10})
+ hl.layer_rule({ match = { namespace = "quickshell:lockWindowPusher" }, no_anim = true})
+--- The ripple is its own animation; the layer's fade would only dim its first frames.
++-- The ripples are their own animation; the layer's fade would only dim their first frames.
+ hl.layer_rule({ match = { namespace = "quickshell:unlockRipple" }, no_anim = true, blur = false})
++hl.layer_rule({ match = { namespace = "quickshell:chargingRipple" }, no_anim = true, blur = false})
+ -- Lower order is drawn on top: keeps the popup over the dock, bar and corner surfaces during its slide.
+ hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, animation = "fade", order = -2})
+ hl.layer_rule({ match = { namespace = "quickshell:idleDim" }, above_lock = 1, no_anim = true, blur = false})
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 689e26b078e6ba3be4f5fc6503a3915e4a8706db..ebf331bf67a0ac4d09acf2960ee7026ad4fd1532 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5943,6 +5943,11 @@ Singleton {
+                 // Opt-in: at 100 % on AC (or UPower's fully charged), show the default battery look
+                 // instead of the charging bolt and green fill.
+                 property bool defaultStateWhenFull: false
++                // ChargingRipple.qml. from: center | bottomLeft | bottomRight, the charger port's side
++                property JsonObject chargingRipple: JsonObject {
++                    property bool enable: true
++                    property string from: "bottomLeft"
++                }
+                 // Grace period between the low-battery warning and the suspend itself; 0 suspends
+                 // immediately.
+                 property int suspendWarningSeconds: 30
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index 3da9839967746c2fc5ade5d1040e55d28a96c334..e3664b6eb4267da6b097bf3365efce31a4abd3e9 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -409,7 +409,7 @@ Singleton {
+                 "Thermals", "Turbo boost", "TCC offset", "Throttling", "Power mode", "Power profile",
+                 "Power saver", "Performance", "Keep awake", "Battery history", "Battery usage by app",
+                 "Keyboard backlight", "Low battery", "Critical battery", "Battery warning", "Automatic suspend",
+-                "Charge limit", "Charge threshold", "Battery full notification", "Battery health"]
++                "Charge limit", "Charge threshold", "Battery full notification", "Battery health", "Charging ripple"]
+         },
+         {
+             "id": "usageStats",
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+index b615a23eac862715d8e3c47a14d620051a13a22d..f49ea4b0b7ccde03a6f654006314ba3bb9fccc55 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+@@ -63,6 +63,13 @@ Scope {
+             }
+         }
+ 
++        // The lock hides ChargingRipple's own overlay, so it plays here.
++        Loader {
++            anchors.fill: parent
++            active: chargingRipple.running
++            sourceComponent: chargingRipple.effect
++        }
++
+         // Privacy shade: opaque cover shown *instantly* when locking for sleep, so the last
+         // frame presented before suspend never shows the desktop mid-transition. Hidden again
+         // (with a fade) on wake via the `lockFocus` hook, or on unlock as a fallback.
+@@ -232,6 +239,10 @@ Scope {
+         context: lockContext
+     }
+ 
++    ChargingRipple {
++        id: chargingRipple
++    }
++
+     WlSessionLock {
+         id: lock
+         locked: GlobalStates.screenLocked
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+index 935217874db8565f605561839302cf58cd52bf8c..7b6da4b0cefcda47917506d91ff1c26ae4bd6f65 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+@@ -100,7 +100,7 @@ Item {
+                 id: tiles
+                 Layout.fillWidth: true
+                 readonly property int tileHeight: 200
+-                readonly property int count: (Battery.available ? 2 : 0) + 1 + (KeyboardBacklight.available ? 1 : 0)
++                readonly property int count: (Battery.available ? 3 : 0) + 1 + (KeyboardBacklight.available ? 1 : 0)
+                 readonly property int maxCols: Math.max(1, Math.floor((width + spacing) / (300 + spacing)))
+                 columns: tiles.maxCols >= tiles.count ? tiles.count : (tiles.maxCols >= 2 ? 2 : 1)
+                 spacing: 12
+@@ -154,6 +154,38 @@ Item {
+                     onToggled: value => Config.options.battery.notifyCharged = value
+                 }
+ 
++                ColorsFeatureTile {
++                    id: rippleTile
++                    readonly property var conf: Config.options.battery.chargingRipple
++                    visible: Battery.available
++                    width: tiles.tileWidth
++                    height: tiles.tileHeight
++                    symbol: "bolt"
++                    shapeOn: MaterialShape.Shape.Cookie7Sided
++                    title: Translation.tr("Charging ripple")
++                    checked: rippleTile.conf.enable
++                    summary: checked ? Translation.tr("Plays when you plug in. Pick the side your charger port is on.")
++                                     : Translation.tr("Off. Plugging in plays nothing.")
++                    function preview() {
++                        Quickshell.execDetached(["qs", "-c", "ii", "ipc", "call", "chargingRipple", "play", rippleTile.conf.from]);
++                    }
++                    onToggled: value => {
++                        rippleTile.conf.enable = value;
++                        if (value)
++                            rippleTile.preview();
++                    }
++
++                    RippleOriginPicker {
++                        enabled: rippleTile.checked
++                        colContent: rippleTile.colContent
++                        currentValue: rippleTile.conf.from
++                        onSelected: value => {
++                            rippleTile.conf.from = value;
++                            rippleTile.preview();
++                        }
++                    }
++                }
++
+                 ColorsFeatureTile {
+                     id: kbdTile
+                     visible: KeyboardBacklight.available
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/power/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/power/qmldir
+index 74811455c6f8a282916269bdc3b4c059e60c5a46..d5bdaad1397ac47aa150f659b247a0a1710010ab 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/power/qmldir
++++ b/dots/.config/quickshell/ii/modules/settings/configs/power/qmldir
+@@ -10,3 +10,4 @@ BatteryTodayCard 1.0 BatteryTodayCard.qml
+ BatteryUsageConfig 1.0 BatteryUsageConfig.qml
+ KeepAwakeConfig 1.0 KeepAwakeConfig.qml
+ PowerModePane 1.0 PowerModePane.qml
++RippleOriginPicker 1.0 RippleOriginPicker.qml

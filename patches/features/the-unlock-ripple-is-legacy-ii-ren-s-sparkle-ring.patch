@@ -1,0 +1,284 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:37:33 +0530
+Subject: [PATCH] features: the unlock ripple is legacy ii-ren's sparkle ring
+
+- it bursts out of the password field over the desktop coming back
+- p3's centre ripple and its click ripple are unhooked
+- the lock surface fades out before the lock lets go
+- lock.rippleEffect turns it on or off
+---
+ dots/.config/hypr/hyprland/rules.lua          |  2 +
+ dots/.config/quickshell/ii/GlobalStates.qml   |  5 +--
+ .../common/panels/lock/LockContext.qml        |  2 +
+ .../modules/common/panels/lock/LockScreen.qml | 38 ++++++++++++++++++-
+ .../modules/ii/background/BackgroundRoot.qml  |  8 ----
+ .../lockscreen/LockAnimController.qml         | 27 -------------
+ .../ii/modules/ii/lock/LockSurface.qml        | 10 ++---
+ .../settings/configs/LockScreenConfig.qml     |  4 +-
+ 8 files changed, 49 insertions(+), 47 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
+index 33854da7ed018353241729e753ffee2c52ccee03..c824692bd2cc46dda8cc0dc8dfb431dade43a21c 100644
+--- a/dots/.config/hypr/hyprland/rules.lua
++++ b/dots/.config/hypr/hyprland/rules.lua
+@@ -201,6 +201,8 @@ hl.layer_rule({ match = { namespace = "quickshell:notes" }, animation = "slide b
+ hl.layer_rule({ match = { namespace = "quickshell:dock" }, animation = "slide bottom"})
+ hl.layer_rule({ match = { namespace = "quickshell:screenCorners" }, animation = "popin 120%", order = 10})
+ hl.layer_rule({ match = { namespace = "quickshell:lockWindowPusher" }, no_anim = true})
++-- The ripple is its own animation; the layer's fade would only dim its first frames.
++hl.layer_rule({ match = { namespace = "quickshell:unlockRipple" }, no_anim = true, blur = false})
+ -- Lower order is drawn on top: keeps the popup over the dock, bar and corner surfaces during its slide.
+ hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, animation = "fade", order = -2})
+ hl.layer_rule({ match = { namespace = "quickshell:idleDim" }, above_lock = 1, no_anim = true, blur = false})
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index 1188da55bb769f8f4ef7713c0e45604d44da2935..d09971040a0519893f8bc5f9b404970ed5466c87 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -480,9 +480,8 @@ Singleton {
+     property bool screenLockContainsCharacters: false
+     property bool screenUnlockFailed: false
+     property bool screenTranslatorOpen: false
+-    // Ripple signal: emitted by LockSurface on click, received by Background.qml
+-    // (WlSessionLock and WlrLayershell panels can't directly share children)
+-    signal lockScreenRipple(x: real, y: real)
++    // The password was right and the lock surface is fading out; `screenLocked` follows it.
++    property bool screenLockExiting: false
+     // Asked for by the AI composer's screenshot button, answered by the region
+     // selector. The composer has no way of reaching it otherwise: it is a
+     // Scope in the shell tree, not a singleton.
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
+index 6215fb79047bd4b550faad242d09a8dddf60633b..47f0ca533dc463c7214dd5b103b35f50904417cf 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
+@@ -43,6 +43,8 @@ Scope {
+     readonly property int fingerMaxRetries: 5
+     property var targetAction: LockContext.ActionEnum.Unlock
+     property bool alsoInhibitIdle: false
++    // UnlockRipple's starting point on each screen, by screen name
++    property var unlockOrigins: ({})
+ 
+     function resetTargetAction() {
+         root.targetAction = LockContext.ActionEnum.Unlock;
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+index 8d2447ea7078f730dd375394794b1954ef434cd3..b615a23eac862715d8e3c47a14d620051a13a22d 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+@@ -36,9 +36,10 @@ Scope {
+             }
+             visible: GlobalStates.screenLocked || opacity > 0.01
+             anchors.fill: parent
+-            opacity: GlobalStates.screenLocked ? 1 : 0
++            // The exit runs while the session is still locked: the surface goes with the lock
++            opacity: GlobalStates.screenLocked && !GlobalStates.screenLockExiting ? 1 : 0
+             Behavior on opacity {
+-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                animation: Appearance.animation.elementMoveExit.numberAnimation.createObject(this)
+             }
+             sourceComponent: root.lockSurface
+ 
+@@ -51,6 +52,17 @@ Scope {
+             }
+         }
+ 
++        // Only this surface knows its screen: QsWindow does not attach to a lock surface.
++        Connections {
++            target: GlobalStates
++            function onScreenLockExitingChanged() {
++                const origin = lockSurfaceLoader.item?.unlockOrigin?.();
++                if (!GlobalStates.screenLockExiting || !origin || !sessionLockSurface.screen)
++                    return;
++                lockContext.unlockOrigins = Object.assign({}, lockContext.unlockOrigins, { [sessionLockSurface.screen.name]: origin });
++            }
++        }
++
+         // Privacy shade: opaque cover shown *instantly* when locking for sleep, so the last
+         // frame presented before suspend never shows the desktop mid-transition. Hidden again
+         // (with a fade) on wake via the `lockFocus` hook, or on unlock as a fallback.
+@@ -186,12 +198,23 @@ Scope {
+             if (Config.options.lock.security.unlockKeyring)
+                 root.unlockKeyring(); // Async
+ 
++            GlobalStates.screenLockExiting = true;
++            unlockExitTimer.restart();
++        }
++    }
++
++    // Dead time between a right password and the desktop: the surface's exit, nothing more.
++    Timer {
++        id: unlockExitTimer
++        interval: Appearance.animation.elementMoveExit.duration
++        onTriggered: {
+             // Unlock the screen before exiting, or the compositor will display a
+             // fallback lock you can't interact with.
+             // Suppress workspace numbers before screenLocked changes so the
+             // temporary lock workspace ID cannot flash during unlock.
+             GlobalStates.workspaceRestoreInProgress = true;
+             GlobalStates.screenLocked = false;
++            GlobalStates.screenLockExiting = false;
+             root.clearSleepShade("unlock");
+ 
+             // Reset
+@@ -205,6 +228,10 @@ Scope {
+         }
+     }
+ 
++    UnlockRipple {
++        context: lockContext
++    }
++
+     WlSessionLock {
+         id: lock
+         locked: GlobalStates.screenLocked
+@@ -216,6 +243,13 @@ Scope {
+             Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
+             return;
+         }
++        // Asked to lock during an unlock's fade (the lid closing): the lock wins.
++        if (GlobalStates.screenLockExiting) {
++            unlockExitTimer.stop();
++            GlobalStates.screenLockExiting = false;
++            lockContext.reset();
++            lockContext.tryFingerUnlock();
++        }
+         GlobalStates.screenLocked = true;
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+index 6df290438b17c02bec472157746a7ee66f2c1c19..dcc76990bf97deeb7d130e62112cf63faa326fea 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+@@ -143,9 +143,6 @@ PanelWindow {
+         baseScale: bgRoot.baseWallpaperScale
+         hasWindowsInActiveWorkspace: bgRoot.hasWindowsInActiveWorkspace
+         effectDriven: bgRoot.lockEffectStyle !== "default"
+-        onRequestRipple: function(x, y) {
+-            lockScreenRippleEffect.startRipple(x, y);
+-        }
+     }
+ 
+     ParallaxController {
+@@ -230,7 +227,6 @@ PanelWindow {
+     // Expose properties from controllers for internal bindings
+     readonly property bool lockAnimationActive: lockAnim.lockAnimationActive
+     readonly property bool parallaxFrozen: lockAnim.parallaxFrozen
+-    readonly property bool rippleActive: lockAnim.rippleActive
+     readonly property real effectiveWallpaperScale: lockAnim.effectiveWallpaperScale
+     readonly property real overviewCoverScale: overviewController.overviewCoverScale
+ 
+@@ -745,10 +741,6 @@ PanelWindow {
+         DepthEffect.unregisterPlane(bgRoot.screen ? bgRoot.screen.name : "", wallpaperImage);
+     }
+ 
+-    LockRippleEffect {
+-        id: lockScreenRippleEffect
+-    }
+-
+     // A full-screen repaint, and the whole screen composed again, for every animation that
+     // starts anywhere in the shell. The minute is a net under the list: a repaint that rides
+     // on the bar clock's own.
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml b/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
+index 8f43c08022de157f25cbe9bda5513f8d3379e421..314270045fd9773e929ae5292b3c2f7e63fbdc79 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
+@@ -18,7 +18,6 @@ Item {
+     // Outputs
+     property bool lockAnimationActive: false
+     property bool parallaxFrozen: false
+-    property bool rippleActive: false
+     property real effectiveWallpaperScale: baseScale
+     property bool wallpaperCentered: false
+     property bool hasWindowsInActiveWorkspace: false
+@@ -31,9 +30,6 @@ Item {
+         GlobalStates.lockAnimationActive = lockAnimationActive;
+     }
+ 
+-    // Signals
+-    signal requestRipple(real x, real y)
+-
+     // The lock state below is only ever picked up from a transition, so a controller that
+     // comes into existence while the screen is *already* locked would leave every background
+     // widget in its desktop state for the whole lock. That is not hypothetical: with
+@@ -111,10 +107,6 @@ Item {
+                 if (!GlobalStates.workspaceRestoreInProgress) {
+                     lockAnimResetTimer.restart();
+                 }
+-                // Ripple on unlock — brief delay so the layer is already visible
+-                if (Config.options.lock.rippleEffect ?? true) {
+-                    rippleOnUnlockTimer.restart();
+-                }
+             }
+         }
+         function onWorkspaceRestoreInProgressChanged() {
+@@ -124,25 +116,6 @@ Item {
+         }
+     }
+ 
+-    // Delayed ripple trigger on unlock to prevent collision with layer switches
+-    Timer {
+-        id: rippleOnUnlockTimer
+-        interval: Math.round(80 * Appearance.animMultiplier)
+-        repeat: false
+-        onTriggered: {
+-            controller.rippleActive = true;
+-            controller.requestRipple(0, 0);
+-            rippleLayerResetTimer.restart();
+-        }
+-    }
+-
+-    Timer {
+-        id: rippleLayerResetTimer
+-        interval: Math.round(1800 * Appearance.animMultiplier)
+-        repeat: false
+-        onTriggered: controller.rippleActive = false
+-    }
+-
+     Timer {
+         id: lockAnimResetTimer
+         interval: Math.round(650 * Appearance.animMultiplier)
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index 823b42f2ca31b2b3755180f8b0c87fede6f47345..1ab442c01ce29e030b707421a1e69f2948110ae5 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -134,6 +134,11 @@ MouseArea {
+     onLeftOrderChanged: root.applyIslandOrder("left")
+     onRightOrderChanged: root.applyIslandOrder("right")
+ 
++    // Where UnlockRipple bursts from: the password field.
++    function unlockOrigin() {
++        return passwordBox.mapToItem(root, passwordBox.width / 2, passwordBox.height / 2);
++    }
++
+     // Force focus on entry
+     function forceFieldFocus() {
+         if (!root.interactive)
+@@ -153,11 +158,6 @@ MouseArea {
+         forceFieldFocus();
+         layoutDialog.close();
+         lockContextMenu.close();
+-        if (Config.options.lock.rippleEffect ?? true) {
+-            // Emit via GlobalStates so Background.qml (WlrLayer.Top) renders the ripple
+-            // — the WlSessionLock surface renders under the background panel when locked.
+-            GlobalStates.lockScreenRipple(mouse.x, mouse.y);
+-        }
+     }
+     onPositionChanged: mouse => {
+         forceFieldFocus();
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index db80ed4f84d34313beade0aa44a3ccff5fcfb37b..e2fe3c43048bfc29771663b0149faf4bb9ef3a77 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -144,11 +144,11 @@ Item {
+                 }
+                 ConfigSwitch {
+                     buttonIcon: "waves"
+-                    text: Translation.tr("Ripple effect on touch")
++                    text: Translation.tr("Unlock ripple")
+                     checked: Config.options.lock.rippleEffect ?? true
+                     onCheckedChanged: Config.options.lock.rippleEffect = checked
+                     StyledToolTip {
+-                        text: Translation.tr("Send a ripple across the wallpaper where the lock screen is touched or clicked.")
++                        text: Translation.tr("A ring of sparkles spreads out of the password field as the screen unlocks.")
+                     }
+                 }
+             }

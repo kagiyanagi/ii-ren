@@ -1,0 +1,985 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:52:10 +0530
+Subject: [PATCH] features: the lock screen is a clock and field beside the
+ shell's own cards
+
+- what plays and the notifications are the popup's own cards, without actions or links
+- with no cards the clock and field take the middle
+- a clock widget of the user's on the lock replaces the built-in one
+- PAM's words and a wrong password show by the field
+- battery, status and power sit quiet in the bottom corners
+---
+ .../common/panels/lock/LockContext.qml        |   8 +
+ .../common/panels/lock/LockPreviewContext.qml |   1 +
+ .../modules/common/panels/lock/LockScreen.qml |   2 +
+ .../common/widgets/LiveNotificationCard.qml   |   2 +
+ .../common/widgets/NotificationGroup.qml      |  10 +-
+ .../common/widgets/NotificationItem.qml       |  10 +-
+ .../ii/modules/ii/lock/LockSurface.qml        | 513 ++++++++----------
+ .../settings/configs/LockScreenConfig.qml     |  14 +-
+ .../configs/lockscreen/LockPreview.qml        |  16 +-
+ .../widgets/LockscreenNotificationsConfig.qml |  21 +-
+ 10 files changed, 274 insertions(+), 323 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
+index 47f0ca533dc463c7214dd5b103b35f50904417cf..939c9f1e24490c0afec1a731c980392456e3bf22 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
+@@ -43,6 +43,9 @@ Scope {
+     readonly property int fingerMaxRetries: 5
+     property var targetAction: LockContext.ActionEnum.Unlock
+     property bool alsoInhibitIdle: false
++    // What PAM has to say, a lockout for one. Kept through reset(): it is the reason
++    // nothing typed works, and goes when the next attempt starts or the screen locks.
++    property string authMessage: ""
+     // UnlockRipple's starting point on each screen, by screen name
+     property var unlockOrigins: ({})
+ 
+@@ -83,6 +86,7 @@ Scope {
+     }
+ 
+     function tryUnlock(alsoInhibitIdle = false) {
++        root.authMessage = "";
+         root.alsoInhibitIdle = alsoInhibitIdle;
+         root.unlockInProgress = true;
+         pam.start();
+@@ -187,7 +191,11 @@ Scope {
+         onPamMessage: {
+             if (this.responseRequired) {
+                 this.respond(root.currentText);
++                return;
+             }
++            // pam_faillock says a lockout in two messages, as info.
++            if (this.message.length > 0)
++                root.authMessage = root.authMessage.length > 0 ? `${root.authMessage} ${this.message}` : this.message;
+         }
+ 
+         // pam_unix won't send any important messages so all we need is the completion status.
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml
+index 6bd9bf10ee1ab980a07c76e3ab4dd66393a51f20..2450f6a8aa1b83328829e0067d5a0b6a470ac6d8 100644
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml
+@@ -29,6 +29,7 @@ QtObject {
+     property string currentText: ""
+     property bool unlockInProgress: false
+     property bool showFailure: false
++    property string authMessage: ""
+ 
+     readonly property bool fingerprintEnabled: Config.options?.lock?.security?.fingerprint?.enable ?? true
+     readonly property bool fingerprintsConfigured: false
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+index f49ea4b0b7ccde03a6f654006314ba3bb9fccc55..98c8ec621a3a343062f0bf34edc668a8a98ec2df 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+@@ -186,6 +186,8 @@ Scope {
+                         GlobalStates.overlayOpen = false;
+                     }
+                     lockContext.reset();
++                    lockContext.authMessage = "";
++                    GlobalStates.screenUnlockFailed = false;
+                     lockContext.tryFingerUnlock();
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
+index 5efbdf5b0e01003bda67b08508676dc32a6f09d6..45c70791ca40b4f446a38dc152ad1fdf1d10c33f 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
+@@ -23,6 +23,7 @@ ColumnLayout {
+     required property var notificationObject
+     property real zoom: 1.0
+     property bool popup: false
++    property bool locked: false
+     signal dismissRequested
+ 
+     readonly property var live: root.notificationObject?.liveData ?? null
+@@ -246,6 +247,7 @@ ColumnLayout {
+     }
+ 
+     RippleButton {
++        visible: !root.locked
+         Layout.alignment: Qt.AlignRight
+         implicitHeight: 34 * root.zoom
+         implicitWidth: openRow.implicitWidth + 28 * root.zoom
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876e0af5e43 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
+@@ -21,6 +21,8 @@ MouseArea { // Notification group area
+     readonly property bool live: notificationGroup?.live === true
+     property bool expanded: false
+     property bool popup: false
++    /** On the lock screen: it opens and swipes away, but nothing in it can be pressed. */
++    property bool locked: false
+     property real zoom: 1.0
+     // Set by toggleExpanded() before the flip: a Behavior reads its spec when it
+     // starts, so a binding on `expanded` would hand it the wrong direction.
+@@ -210,7 +212,7 @@ MouseArea { // Notification group area
+ 
+     hoverEnabled: true
+     onContainsMouseChanged: {
+-        if (!root.popup)
++        if (!root.popup || root.locked)
+             return;
+         if (root.containsMouse)
+             root.notifications.forEach(notif => {
+@@ -248,7 +250,7 @@ MouseArea { // Notification group area
+             }
+         }
+         onFinished: () => {
+-            const ids = root.notifications.map(n => n.notificationId);
++            const ids = root.notificationGroup?.ids ?? root.notifications.map(n => n.notificationId);
+             if (ids.length > 0) {
+                 // A swipe or the close button on a live card is the by-hand dismissal.
+                 Notifications.discardMultipleNotifications(ids, root.live);
+@@ -382,6 +384,7 @@ MouseArea { // Notification group area
+                 notificationObject: root.notifications[0] ?? null
+                 zoom: root.zoom
+                 popup: root.popup
++                locked: root.locked
+                 onDismissRequested: root.destroyWithAnimation()
+             }
+         }
+@@ -457,7 +460,7 @@ MouseArea { // Notification group area
+                     id: muteButton
+                     readonly property bool muted: Notifications.appSoundsMuted(notificationGroup?.appName)
+ 
+-                    visible: root.expanded
++                    visible: root.expanded && !root.locked
+                     implicitWidth: implicitHeight
+                     implicitHeight: expandButton.implicitHeight
+                     buttonRadius: Appearance.rounding.full
+@@ -533,6 +536,7 @@ MouseArea { // Notification group area
+                         notificationObject: modelData
+                         expanded: root.expanded
+                         popup: root.popup
++                        locked: root.locked
+                         animationSpec: root.expansionAnimationSpec
+                         zoom: root.zoom
+                         surfaceColor: background.color
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+index e8fa1afa060adcb6e37b78152ec3e679372e8846..7f3525845c90057e944be7525b9a8c80ea16c34c 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationItem.qml
+@@ -14,6 +14,8 @@ Item { // Notification item area
+     property var notificationObject
+     property bool expanded: false
+     property bool popup: false
++    /** On the lock screen: no actions and no links. */
++    property bool locked: false
+     property bool onlyNotification: false
+     property real zoom: 1.0
+     property real fontSize: Appearance.font.pixelSize.small * zoom
+@@ -209,11 +211,15 @@ Item { // Notification item area
+                         }
+ 
+                         onLinkActivated: link => {
++                            if (root.locked)
++                                return;
+                             Qt.openUrlExternally(link);
+                             GlobalStates.sidebarRightOpen = false;
+                         }
+ 
+-                        PointingHandLinkHover {}
++                        PointingHandLinkHover {
++                            enabled: !root.locked
++                        }
+                     }
+                 }
+ 
+@@ -253,7 +259,7 @@ Item { // Notification item area
+                         ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
+                     return root.expanded ? 1 : 0;
+                 }
+-                visible: opacity > 0
++                visible: opacity > 0 && !root.locked
+                 Behavior on opacity {
+                     NumberAnimation {
+                         duration: actionsArea.fadeSpec.duration
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e26c4b3004 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -11,6 +11,7 @@ import qs.modules.common.functions
+ import qs.modules.common.panels.lock
+ import qs.modules.ii.bar as Bar
+ import qs.modules.ii.bar.widgets.tray
++import qs.modules.ii.background.widgets
+ import Quickshell
+ import Quickshell.Services.SystemTray
+ import qs.modules.ii.editMode
+@@ -73,6 +74,58 @@ MouseArea {
+     property bool touchKeyboardOpen: true
+     readonly property bool touchKeyboardShown: root.touchKeyboardAvailable && root.touchKeyboardOpen
+ 
++    // ── Split layout ────────────────────────────────────────────────────────
++    // The clock with the field under it on one side, the cards on the other. With no
++    // cards the clock's side takes the middle. A clock of the user's own on the lock, or
++    // widgets lined up through its middle, replaces ours: the field goes to the bottom.
++    readonly property bool ownClock: {
++        const widgets = Config.options.background.activeWidgets ?? [];
++        for (let i = 0; i < widgets.length; i++) {
++            const behavior = widgets[i].lockBehavior || "hide";
++            if (behavior === "center")
++                return true;
++            if (behavior !== "hide" && WidgetsRegistry.allWidgets.some(w => w.widgetId === widgets[i].widgetId && w.category === "Clock"))
++                return true;
++        }
++        return false;
++    }
++    readonly property bool builtInClock: !root.ownClock
++    readonly property bool cardsOnLeft: Config.options.lock.notifications.position.endsWith("left")
++    // Too narrow for two columns: the cards go under the field.
++    readonly property bool oneColumn: root.width < 1200 || root.width < root.height
++    readonly property real edgeMargin: 32
++    readonly property real islandHeight: 56
++    readonly property real cardsX: root.oneColumn && root.builtInClock ? (root.width - lockStack.width) / 2
++        : root.cardsOnLeft ? root.width - root.cardsRightX - lockStack.width : root.cardsRightX
++    readonly property real cardsRightX: Math.min(root.width - lockStack.width - root.edgeMargin,
++        root.builtInClock ? root.width * 0.64 : root.width)
++    // The clock's middle, as the mirror image for cards on the left.
++    readonly property real clockSideX: {
++        if (root.oneColumn)
++            return root.width / 2;
++        const middle = Math.min(root.width * 0.3125, root.cardsRightX / 2);
++        return root.cardsOnLeft ? root.width - middle : middle;
++    }
++    property real splitProgress: lockStack.populated ? 1 : 0
++    Behavior on splitProgress {
++        animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
++    }
++    readonly property real clockX: root.width / 2 + (root.clockSideX - root.width / 2) * root.splitProgress
++    // Clock, field and the message's slot, as one block in the middle of the height.
++    readonly property real clockBlockHeight: lockClock.implicitHeight + 52 + root.islandHeight + 60
++    readonly property real clockY: {
++        const middle = (root.height - root.clockBlockHeight) / 2;
++        const top = root.oneColumn ? middle + (root.height * 0.1 - middle) * root.splitProgress : middle;
++        const lowest = root.height - root.bottomLift - root.clockBlockHeight + 60 - 20;
++        return root.touchKeyboardShown ? Math.min(top, lowest) : top;
++    }
++    // What the bottom row stands on: the screen's edge, or the keyboard while it is up.
++    property real bottomLift: root.touchKeyboardShown
++        ? touchKeyboardLoader.height + touchKeyboardLoader.anchors.bottomMargin + 20 : root.edgeMargin
++    Behavior on bottomLift {
++        animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
++    }
++
+     // ── Island order ─────────────────────────────────────────────────────────
+     // The islands' children stay declared in their default order; the stored
+     // lists reorder them by reparenting, which a RowLayout reads as a new
+@@ -240,26 +293,57 @@ MouseArea {
+     //     }
+     // }
+ 
+-    // Notifications (read-only)
+-    Loader {
+-        readonly property bool notifsOnTop: Config.options.lock.notifications.position.startsWith("top")
+-        readonly property bool notifsOnLeft: Config.options.lock.notifications.position.endsWith("left")
+-        // Placed by x/y, not by switching anchors: on a change of corner the new anchor
+-        // lands before the old one lets go, the loader is held by both edges and stretches
+-        // the list over the whole screen.
+-        readonly property real margin: 20
+-        x: notifsOnLeft ? margin : parent.width - width - margin
+-        y: notifsOnTop ? margin : parent.height - height - margin
+-        active: Config.options.lock.notifications.enable
++    // Behind everything: a bright wallpaper must not swallow the clock.
++    Rectangle {
++        anchors.fill: parent
++        visible: root.builtInClock && opacity > 0
++        color: Appearance.m3colors.m3scrim
++        opacity: 0.42 * root.toolbarOpacity * (1 - root.aodProgress)
++    }
++
++    // Stays through the AOD, drifting with it, unless that draws a clock of its own.
++    LockClock {
++        id: lockClock
++        visible: root.builtInClock && opacity > 0
++        x: root.clockX - width / 2 + GlobalStates.aodBurnInShiftX * root.aodProgress
++        y: root.clockY + GlobalStates.aodBurnInShiftY * root.aodProgress
++        clockSize: Math.round(Math.min(root.height * 208 / 1080, (root.oneColumn ? root.width : root.width * 0.6) / 3))
++        weatherText: weatherButton.showWeather && !root.islandHidden("weather") ? (Weather.data?.temp ?? "") : ""
++        alarmText: nextAlarmButton.showNextAlarm && !root.islandHidden("alarm")
++            ? nextAlarmButton.formatAlarmTime(nextAlarmButton.nextAlarm?.time ?? "") : ""
+         scale: root.toolbarScale
+-        opacity: root.toolbarOpacity * (1 - root.aodProgress)
+-        visible: opacity > 0
+-        sourceComponent: LockNotifications {
+-            sampleList: root.sampleNotifications
++        opacity: root.toolbarOpacity * (GlobalStates.aodUsesClockFace ? 1 - root.aodProgress : 1)
++    }
++
++    LockStack {
++        id: lockStack
++        x: root.cardsX
++        sampleList: root.sampleNotifications
++        alignLeft: root.cardsOnLeft
++        centered: !(root.oneColumn && root.builtInClock)
++        availableTop: lockStack.centered ? root.edgeMargin : mainIsland.y + mainIsland.height + 60
++        availableBottom: root.height - root.bottomLift - root.islandHeight - 16
++        scale: root.toolbarScale
++        // Set in the binding: a Behavior reads its spec when the write happens.
++        property QtObject fadeSpec: Appearance.animation.elementMoveFast
++        property real shown: {
++            lockStack.fadeSpec = lockStack.populated ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
++            return lockStack.populated ? 1 : 0;
+         }
++        Behavior on shown {
++            NumberAnimation {
++                duration: lockStack.fadeSpec.duration
++                easing.type: lockStack.fadeSpec.type
++                easing.bezierCurve: lockStack.fadeSpec.bezierCurve
++            }
++        }
++        opacity: root.toolbarOpacity * lockStack.shown * (1 - root.aodProgress)
++        visible: opacity > 0
++        // A press on a card must not take the keyboard from the password.
++        onActiveFocusChanged: if (activeFocus) Qt.callLater(root.forceFieldFocus)
+     }
+ 
+-    // Top Toolbars Row (Now Playing & Sports)
++    // Top row (Sports)
+     Row {
+         id: topToolbars
+         anchors {
+@@ -273,180 +357,6 @@ MouseArea {
+             y: -(topToolbars.height + topToolbars.anchors.topMargin + 20) * root.aodProgress
+         }
+ 
+-        // Now Playing island
+-        Toolbar {
+-            id: nowPlayingIsland
+-            
+-            readonly property bool showNowPlaying: (Config.options.lock.nowPlaying ?? true) && MprisController.activePlayer !== null
+-            
+-            opacity: root.toolbarOpacity * (showNowPlaying ? 1 : 0)
+-            scale: root.toolbarScale * (showNowPlaying ? 1 : 0.8)
+-            visible: opacity > 0.01
+-
+-            Behavior on opacity {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutCubic
+-                }
+-            }
+-            Behavior on scale {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutBack
+-                }
+-            }
+-
+-            transform: Translate {
+-                y: nowPlayingIsland.showNowPlaying ? (1.0 - root.toolbarOpacity) * -40 : -40
+-                Behavior on y {
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMove.duration
+-                        easing.type: Appearance.animation.elementMove.type
+-                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-                    }
+-                }
+-            }
+-
+-            padding: 5
+-            spacing: 8
+-
+-            Item {
+-                implicitWidth: 36
+-                implicitHeight: 36
+-                Layout.alignment: Qt.AlignVCenter
+-                
+-                Image {
+-                    id: albumArt
+-                    anchors.fill: parent
+-                    source: MprisController.artUrl && MprisController.artUrl !== "" ? MprisController.artUrl : ""
+-                    fillMode: Image.PreserveAspectCrop
+-                    visible: source !== "" && status === Image.Ready
+-                    
+-                    layer.enabled: true
+-                    layer.effect: OpacityMask {
+-                        maskSource: Rectangle {
+-                            width: albumArt.width
+-                            height: albumArt.height
+-                            radius: width / 2
+-                        }
+-                    }
+-                }
+-
+-                Rectangle {
+-                    id: placeholderCircle
+-                    anchors.fill: parent
+-                    color: Appearance.colors.colPrimary
+-                    radius: width / 2
+-                    visible: !albumArt.visible
+-                    
+-                    MaterialSymbol {
+-                        anchors.centerIn: parent
+-                        text: "music_note"
+-                        color: Appearance.colors.colOnPrimary
+-                        iconSize: 18
+-                    }
+-                }
+-            }
+-
+-            Item {
+-                id: textWrapper
+-                Layout.alignment: Qt.AlignVCenter
+-                Layout.rightMargin: 10
+-                implicitWidth: Math.min(220, textColumn.implicitWidth)
+-                implicitHeight: textColumn.implicitHeight
+-                clip: true
+-
+-                Behavior on implicitWidth {
+-                    NumberAnimation {
+-                        duration: 300
+-                        easing.type: Easing.OutCubic
+-                    }
+-                }
+-
+-                ColumnLayout {
+-                    id: textColumn
+-                    anchors.left: parent.left
+-                    anchors.right: parent.right
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    spacing: 2
+-                    
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        text: MprisController.activeTrack ? MprisController.activeTrack.title : Translation.tr("Unknown Title")
+-                        font.weight: Font.Bold
+-                        font.pixelSize: Appearance.font.pixelSize.small
+-                        color: Appearance.colors.colOnSurface
+-                        elide: Text.ElideRight
+-                    }
+-                    
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        text: MprisController.activeTrack ? MprisController.activeTrack.artist : Translation.tr("Unknown Artist")
+-                        font.weight: Font.Light
+-                        font.pixelSize: Appearance.font.pixelSize.smallest
+-                        color: Appearance.colors.colOnSurface
+-                        opacity: 0.7
+-                        elide: Text.ElideRight
+-                    }
+-                }
+-            }
+-        }
+-
+-        /**
+-         * The padlock.
+-         *
+-         * A toolbar like the two beside it - same component, same height, same pill -
+-         * holding one icon, so the lock has the shell's own furniture across its top
+-         * rather than a second design. It is the middle child of the row, so with
+-         * nothing playing it sits in the centre on its own and the others open out to
+-         * either side of it.
+-         */
+-        Toolbar {
+-            id: lockPill
+-
+-            opacity: root.toolbarOpacity
+-            scale: root.toolbarScale
+-            visible: opacity > 0.01
+-
+-            Behavior on opacity {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutCubic
+-                }
+-            }
+-            Behavior on scale {
+-                NumberAnimation {
+-                    duration: 250
+-                    easing.type: Easing.OutBack
+-                }
+-            }
+-
+-            transform: Translate {
+-                y: (1.0 - root.toolbarOpacity) * -40
+-                Behavior on y {
+-                    NumberAnimation {
+-                        duration: Appearance.animation.elementMove.duration
+-                        easing.type: Appearance.animation.elementMove.type
+-                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+-                    }
+-                }
+-            }
+-
+-            Item {
+-                // Square, so the pill is a circle at the toolbar's own height.
+-                implicitWidth: Math.max(0, Appearance.sizes.toolbarHeight - lockPill.padding * 2)
+-                implicitHeight: implicitWidth
+-
+-                MaterialSymbol {
+-                    anchors.centerIn: parent
+-                    text: "lock"
+-                    fill: 1
+-                    iconSize: Appearance.font.pixelSize.larger
+-                    color: Appearance.colors.colOnSurface
+-                }
+-            }
+-        }
+-
+         // Sports island
+         MouseArea {
+             id: sportsIsland
+@@ -698,23 +608,18 @@ MouseArea {
+ 
+     Toolbar {
+         id: mainIsland
+-        anchors {
+-            horizontalCenter: parent.horizontalCenter
+-            bottom: parent.bottom
+-            // Cleared by the keyboard when it is up, so the field being typed into is never
+-            // the thing the keyboard covers.
+-            bottomMargin: root.touchKeyboardShown
+-                ? (touchKeyboardLoader.height + touchKeyboardLoader.anchors.bottomMargin + 20)
+-                : 20
+-        }
+-        Behavior on anchors.bottomMargin {
+-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+-        }
++        padding: 8
++        width: Math.max(implicitWidth, 360)
++        height: root.islandHeight
++        x: (root.builtInClock ? root.clockX : root.width / 2) - width / 2
++        y: root.builtInClock ? root.clockY + lockClock.implicitHeight + 52
++            : root.height - height - root.bottomLift
+ 
+         scale: root.toolbarScale
+-        opacity: root.toolbarOpacity
++        opacity: root.toolbarOpacity * (1 - root.aodProgress)
++        visible: opacity > 0
+         transform: Translate {
+-            y: root.aodSlideDown(mainIsland)
++            y: root.builtInClock ? 0 : root.aodSlideDown(mainIsland)
+         }
+ 
+         // Fingerprint
+@@ -811,11 +716,15 @@ MouseArea {
+ 
+         ToolbarTextField {
+             id: passwordBox
+-            Layout.rightMargin: -Layout.leftMargin
+-            placeholderText: GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password")
++            Layout.fillWidth: true
++            // It names what Enter will do.
++            placeholderText: root.context.targetAction === LockContext.ActionEnum.Poweroff ? Translation.tr("Password to power off")
++                : root.context.targetAction === LockContext.ActionEnum.Reboot ? Translation.tr("Password to restart")
++                : Translation.tr("Enter password")
+ 
+             // Style
+             clip: true
++            colBackground: "transparent"
+             font.pixelSize: Appearance.font.pixelSize.small
+             selectedTextColor: materialShapeChars ? "transparent" : Appearance.colors.colOnSecondaryContainer
+             selectionColor: materialShapeChars ? "transparent" : Appearance.colors.colSecondaryContainer
+@@ -934,32 +843,47 @@ MouseArea {
+         }
+     }
+ 
++    // PAM's own words, then the plain failure. Caps Lock has its pill at the bottom left.
++    LockMessage {
++        x: mainIsland.x + (mainIsland.width - width) / 2
++        y: root.builtInClock ? mainIsland.y + mainIsland.height + 12 : mainIsland.y - height - 12
++        transformOrigin: root.builtInClock ? Item.Top : Item.Bottom
++        maximumWidth: Math.min(480, root.width - 2 * root.edgeMargin)
++        message: !root.interactive || root.aodActive ? ""
++            : root.context.authMessage.length > 0 ? root.context.authMessage
++            : GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : ""
++    }
++
+     // Left toolbar
+     Toolbar {
+         id: leftIsland
++        padding: 8
++        height: root.islandHeight
+         anchors {
+-            right: mainIsland.left
+-            top: mainIsland.top
+-            bottom: mainIsland.bottom
+-            rightMargin: 10
++            left: parent.left
++            bottom: parent.bottom
++            leftMargin: root.edgeMargin
++            bottomMargin: root.bottomLift
+         }
+         scale: root.toolbarScale
+         opacity: root.toolbarOpacity
+         transform: Translate {
+-            y: root.aodSlideDown(mainIsland)
++            y: root.aodSlideDown(leftIsland)
+         }
+-        visible: batteryButton.visible || capsLockPill.visible || nextAlarmButton.visible || weatherButton.visible || layoutSwitcherButton.visible || touchKeyboardButton.visible || keepAwakeButton.visible || modeButton.visible
++        // Off its own width: a child's `visible` is false while the island is hidden, so a
++        // battery that reports late could never bring it back.
++        visible: implicitWidth > padding * 2
+ 
+         ToolbarButton {
+             id: batteryButton
+             Layout.fillHeight: true
+-            implicitWidth: height
++            Layout.preferredWidth: batteryRow.implicitWidth + 24
+             visible: Battery.available && !root.islandHidden("battery")
+             pointingHandCursor: false
+-            
+-            colBackground: Appearance.colors.colPrimary
+-            colBackgroundHover: Appearance.colors.colPrimaryHover
+-            colRipple: Appearance.colors.colPrimaryActive
++            // A readout: the confirm circle is the only saturated thing here.
++            colBackground: "transparent"
++            hoverEnabled: false
++            rippleEnabled: false
+             
+             contentItem: Item {
+                 anchors.fill: parent
+@@ -977,78 +901,91 @@ MouseArea {
+                 
+                 readonly property color colHighlight: (isCritical || isLow) && !effectivelyCharging 
+                     ? Appearance.m3colors.m3error 
+-                    : Appearance.colors.colOnPrimary
++                    : Appearance.colors.colOnSurface
+                     
+                 readonly property color colTrack: ColorUtils.transparentize(colHighlight, 0.7)
+ 
+-                Item {
+-                    id: android16Battery
++                Row {
++                    id: batteryRow
+                     anchors.centerIn: parent
+-                    width: 29
+-                    height: 14
++                    spacing: 8
+ 
+-                    Row {
+-                        anchors.centerIn: parent
+-                        spacing: 1
+-
+-                        ClippedProgressBar {
+-                            id: batteryProgress
+-                            width: 26
+-                            height: 14
+-                            radius: 4.5
+-                            value: batteryButton.contentItem.percentage
+-                            highlightColor: batteryButton.contentItem.colHighlight
+-                            trackColor: batteryButton.contentItem.colTrack
+-
+-                            textMask: Item {
++                    Item {
++                        id: android16Battery
++                        anchors.verticalCenter: parent.verticalCenter
++                        width: 29
++                        height: 14
++
++                        Row {
++                            anchors.centerIn: parent
++                            spacing: 1
++
++                            ClippedProgressBar {
++                                id: batteryProgress
+                                 width: 26
+                                 height: 14
+-                                StyledText {
+-                                    anchors.centerIn: parent
+-                                    font.pixelSize: 10
+-                                    font.weight: Font.Bold
+-                                    text: batteryProgress.text
+-                                    color: (batteryButton.contentItem.isLow || batteryButton.contentItem.isCritical) && !batteryButton.contentItem.effectivelyCharging
+-                                        ? Appearance.m3colors.m3onError
+-                                        : Appearance.colors.colPrimary
++                                radius: 4.5
++                                value: batteryButton.contentItem.percentage
++                                text: ""
++                                highlightColor: batteryButton.contentItem.colHighlight
++                                trackColor: batteryButton.contentItem.colTrack
++
++                                textMask: Item {
++                                    width: 26
++                                    height: 14
++                                    StyledText {
++                                        anchors.centerIn: parent
++                                        font.pixelSize: 10
++                                        font.weight: Font.Bold
++                                        text: batteryProgress.text
++                                        color: (batteryButton.contentItem.isLow || batteryButton.contentItem.isCritical) && !batteryButton.contentItem.effectivelyCharging
++                                            ? Appearance.m3colors.m3onError
++                                            : Appearance.colors.colPrimary
++                                    }
+                                 }
+                             }
++
++                            Rectangle {
++                                id: batteryTip
++                                width: 2
++                                height: 6
++                                anchors.verticalCenter: parent.verticalCenter
++                                radius: 1
++                                color: (batteryButton.contentItem.percentage >= 0.98) 
++                                    ? batteryProgress.highlightColor 
++                                    : batteryProgress.trackColor
++                            }
+                         }
+ 
+-                        Rectangle {
+-                            id: batteryTip
+-                            width: 2
+-                            height: 6
++                        MaterialSymbol {
++                            visible: batteryButton.contentItem.effectivelyCharging || batteryButton.contentItem.showCheck
+                             anchors.verticalCenter: parent.verticalCenter
+-                            radius: 1
+-                            color: (batteryButton.contentItem.percentage >= 0.98) 
+-                                ? batteryProgress.highlightColor 
+-                                : batteryProgress.trackColor
++                            anchors.horizontalCenter: parent.right
++                            anchors.horizontalCenterOffset: -1
++                            text: batteryButton.contentItem.showCheck ? "check" : "bolt"
++                            iconSize: 17
++                            fill: 1
++                            color: Appearance.m3colors.m3surfaceContainer
++                            z: 2
+                         }
+-                    }
+ 
+-                    MaterialSymbol {
+-                        visible: batteryButton.contentItem.effectivelyCharging || batteryButton.contentItem.showCheck
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        anchors.horizontalCenter: parent.right
+-                        anchors.horizontalCenterOffset: -1
+-                        text: batteryButton.contentItem.showCheck ? "check" : "bolt"
+-                        iconSize: 17
+-                        fill: 1
+-                        color: Appearance.colors.colPrimary
+-                        z: 2
++                        MaterialSymbol {
++                            visible: batteryButton.contentItem.effectivelyCharging || batteryButton.contentItem.showCheck
++                            anchors.verticalCenter: parent.verticalCenter
++                            anchors.horizontalCenter: parent.right
++                            anchors.horizontalCenterOffset: -1
++                            text: batteryButton.contentItem.showCheck ? "check" : "bolt"
++                            iconSize: 16
++                            fill: 1
++                            color: batteryProgress.highlightColor
++                            z: 3
++                        }
+                     }
+ 
+-                    MaterialSymbol {
+-                        visible: batteryButton.contentItem.effectivelyCharging || batteryButton.contentItem.showCheck
++                    StyledText {
+                         anchors.verticalCenter: parent.verticalCenter
+-                        anchors.horizontalCenter: parent.right
+-                        anchors.horizontalCenterOffset: -1
+-                        text: batteryButton.contentItem.showCheck ? "check" : "bolt"
+-                        iconSize: 16
+-                        fill: 1
+-                        color: batteryProgress.highlightColor
+-                        z: 3
++                        text: `${Battery.percent}%`
++                        color: batteryButton.contentItem.colHighlight
+                     }
+                 }
+             }
+@@ -1158,7 +1095,7 @@ MouseArea {
+             readonly property bool showNextAlarm: (Config.options.lock.showAlarm ?? true) && nextAlarm !== null
+             
+             Layout.preferredWidth: showNextAlarm ? (contentRow.implicitWidth + 24) : 0
+-            visible: Layout.preferredWidth > 0 && !root.islandHidden("alarm")
++            visible: !root.builtInClock && Layout.preferredWidth > 0 && !root.islandHidden("alarm") // else by the date
+             clip: true
+             pointingHandCursor: false
+             
+@@ -1226,7 +1163,7 @@ MouseArea {
+             
+             readonly property bool showWeather: (Config.options.lock.showWeather ?? true) && Weather.data !== null && Weather.data.wCode !== undefined
+             
+-            visible: showWeather && !root.islandHidden("weather")
++            visible: !root.builtInClock && showWeather && !root.islandHidden("weather")
+             pointingHandCursor: false
+             
+             colBackground: Appearance.colors.colSecondaryContainer
+@@ -1421,17 +1358,19 @@ MouseArea {
+     // Right toolbar
+     Toolbar {
+         id: rightIsland
++        padding: 8
++        height: root.islandHeight
+         anchors {
+-            left: mainIsland.right
+-            top: mainIsland.top
+-            bottom: mainIsland.bottom
+-            leftMargin: 10
++            right: parent.right
++            bottom: parent.bottom
++            rightMargin: root.edgeMargin
++            bottomMargin: root.bottomLift
+         }
+ 
+         scale: root.toolbarScale
+         opacity: root.toolbarOpacity
+         transform: Translate {
+-            y: root.aodSlideDown(mainIsland)
++            y: root.aodSlideDown(rightIsland)
+         }
+         // An island whose every item has been taken off is an empty pill, and
+         // an empty pill on the lock screen reads as something failing to load.
+@@ -1447,10 +1386,9 @@ MouseArea {
+             }
+             text: "dark_mode"
+             iconFill: true
+-            colBackground: Appearance.colors.colSecondaryContainer
+-            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+-            colRipple: Appearance.colors.colSecondaryContainerActive
+-            colText: Appearance.colors.colOnSecondaryContainer
++            colBackground: "transparent"
++            colStateLayer: Appearance.colors.colOnSurfaceVariant
++            colText: Appearance.colors.colOnSurfaceVariant
+ 
+             StyledToolTipContent {
+                 text: Translation.tr("Sleep")
+@@ -1503,10 +1441,9 @@ MouseArea {
+         toggled: root.context.targetAction === guardedBtn.targetAction
+ 
+         iconFill: true
+-        colBackground: toggled ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
+-        colBackgroundHover: toggled ? Appearance.colors.colPrimaryHover : Appearance.colors.colSecondaryContainerHover
+-        colRipple: toggled ? Appearance.colors.colPrimaryActive : Appearance.colors.colSecondaryContainerActive
+-        colText: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++        colBackground: "transparent"
++        colStateLayer: colText
++        colText: toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnSurfaceVariant
+ 
+         onClicked: {
+             if (!root.interactive)
+@@ -1566,7 +1503,7 @@ MouseArea {
+         scale: 0.8
+         transformOrigin: Item.Bottom
+         
+-        x: leftIsland.x + layoutSwitcherButton.x + (layoutSwitcherButton.width - width) / 2
++        x: Math.max(leftIsland.x, leftIsland.x + layoutSwitcherButton.x + (layoutSwitcherButton.width - width) / 2)
+         y: leftIsland.y - height - 10
+         
+         width: 140
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index e2fe3c43048bfc29771663b0149faf4bb9ef3a77..8611e62b55a724f3ca21019533c9a2a0fe2a1e2b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -93,7 +93,7 @@ Item {
+                     checked: Config.options.lock.nowPlaying ?? true
+                     onCheckedChanged: Config.options.lock.nowPlaying = checked
+                     StyledToolTip {
+-                        text: Translation.tr("Show the playing media at the top while something plays.")
++                        text: Translation.tr("Show the playing media above the notifications while something plays.")
+                     }
+                 }
+                 ConfigSwitch {
+@@ -116,7 +116,7 @@ Item {
+                     checked: Config.options.lock.showAlarm ?? true
+                     onCheckedChanged: Config.options.lock.showAlarm = checked
+                     StyledToolTip {
+-                        text: Translation.tr("Show the next alarm in the left island.")
++                        text: Translation.tr("Show the next alarm beside the date.")
+                     }
+                 }
+                 ConfigSwitch {
+@@ -125,7 +125,7 @@ Item {
+                     checked: Config.options.lock.showWeather ?? true
+                     onCheckedChanged: Config.options.lock.showWeather = checked
+                     StyledToolTip {
+-                        text: Translation.tr("Show the current weather in the left island.")
++                        text: Translation.tr("Show the current weather beside the date.")
+                     }
+                 }
+             }
+@@ -249,10 +249,10 @@ Item {
+                         title: Translation.tr("Notifications")
+                         readonly property var conf: lockScreenRoot.lock.notifications
+                         readonly property var positionNames: ({
+-                            "top_left": Translation.tr("Top left"),
+-                            "top_right": Translation.tr("Top right"),
+-                            "bottom_left": Translation.tr("Bottom left"),
+-                            "bottom_right": Translation.tr("Bottom right")
++                            "top_left": Translation.tr("On the left"),
++                            "top_right": Translation.tr("On the right"),
++                            "bottom_left": Translation.tr("On the left"),
++                            "bottom_right": Translation.tr("On the right")
+                         })
+                         readonly property var privacyNames: ({
+                             "full": Translation.tr("Full content"),
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+index 6173486de991323ea65b04aceab3cb6122ca463a..71bdddf3aac323074f1f4a82706751c565d5677d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+@@ -121,24 +121,24 @@ ClippingRectangle {
+         }
+     }
+ 
+-    // ── Where the notifications go ──────────────────────────────────────
++    // ── The side the notifications go to ────────────────────────────────
+     Repeater {
+-        model: ["top_left", "top_right", "bottom_left", "bottom_right"]
++        model: ["top_left", "top_right"]
+ 
+         Item {
+             id: corner
+             required property string modelData
+             readonly property var conf: root.lock.notifications
+             readonly property real zoom: (corner.conf.zoomPercent ?? 100) / 100
+-            readonly property bool current: corner.conf.position === corner.modelData
++            readonly property bool current: corner.conf.position.endsWith("left") === corner.modelData.endsWith("left")
+             readonly property bool offered: corner.conf.enable && root.engaged && !root.usesHyprlock && !corner.current
+-            readonly property real margin: 20 * root.scaleFactor
++            readonly property real margin: 32 * root.scaleFactor
+ 
+-            // One card's footprint on the real lock: 380 × ~60 at 100 %.
+-            width: 380 * corner.zoom * root.scaleFactor
+-            height: 60 * corner.zoom * root.scaleFactor
++            // Two cards' footprint on the real lock: 410 × ~200 at 100 %.
++            width: Appearance.sizes.notificationPopupWidth * corner.zoom * root.scaleFactor
++            height: 200 * corner.zoom * root.scaleFactor
+             x: corner.modelData.endsWith("right") ? root.width - width - corner.margin : corner.margin
+-            y: corner.modelData.startsWith("bottom") ? root.height - height - corner.margin : corner.margin
++            y: (root.height - height) / 2
+             opacity: corner.offered ? 1 : 0
+             visible: opacity > 0.01
+             Behavior on opacity {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
+index 65c8462544034d7cc2d2524794d1184004c9d626..e400a695ceba9a2c28866849976444d8231b28b1 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
+@@ -62,30 +62,21 @@ Item {
+                 Layout.fillWidth: true
+ 
+                 ConfigSelectionArray {
+-                    currentValue: Config.options.lock.notifications.position
++                    // The cards sit beside the clock, so only the side of the stored corner counts.
++                    currentValue: Config.options.lock.notifications.position.endsWith("left") ? "top_left" : "top_right"
+                     onSelected: newValue => {
+                         Config.options.lock.notifications.position = newValue;
+                     }
+                     options: [
+                         {
+-                            displayName: Translation.tr("Top left"),
+-                            icon: "north_west",
++                            displayName: Translation.tr("Left"),
++                            icon: "align_horizontal_left",
+                             value: "top_left"
+                         },
+                         {
+-                            displayName: Translation.tr("Top right"),
+-                            icon: "north_east",
++                            displayName: Translation.tr("Right"),
++                            icon: "align_horizontal_right",
+                             value: "top_right"
+-                        },
+-                        {
+-                            displayName: Translation.tr("Bottom left"),
+-                            icon: "south_west",
+-                            value: "bottom_left"
+-                        },
+-                        {
+-                            displayName: Translation.tr("Bottom right"),
+-                            icon: "south_east",
+-                            value: "bottom_right"
+                         }
+                     ]
+                 }
