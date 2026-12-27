@@ -6,15 +6,19 @@ import qs.modules.common.widgets
 import qs.modules.ii.clock.components
 
 /**
- * The recorder at the bottom of the tab: the level tape, the microphone button between
- * "discard" and the time, and one line that says what is going on. Everything keeps its
- * place in every state, so nothing moves under the pointer.
+ * The recorder at the bottom of the tab: the level tape, the microphone button, and one line
+ * that says what is going on. Beside the button are the two choices, which microphone and
+ * which mode; while it records, "discard" and the time take their places.
  */
 Rectangle {
     id: root
 
     property alias button: micButton
     property bool shown: true
+    readonly property int controlWidth: 136
+
+    signal microphoneRequested()
+    signal modeRequested()
 
     readonly property bool active: SpeechToText.busy
     readonly property bool recording: SpeechToText.state === "recording"
@@ -79,22 +83,18 @@ Rectangle {
             Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: discard.implicitHeight
+                implicitHeight: left.implicitHeight
 
-                ClockCardAction {
-                    id: discard
+                DockControl {
+                    id: left
                     anchors.centerIn: parent
-                    implicitWidth: ClockStyle.buttonHeight
-                    implicitHeight: ClockStyle.buttonHeight
-                    buttonRadius: ClockStyle.pill(ClockStyle.buttonHeight)
-                    buttonRadiusPressed: ClockStyle.radiusSmall
-                    symbol: "delete"
-                    tip: Translation.tr("Discard (Esc)")
+                    width: Math.min(parent.width - ClockStyle.gapSmall, root.controlWidth)
                     colContent: root.colContent
-                    enabled: root.active
-                    visible: opacity > 0
-                    opacity: root.active ? 1 : 0
-                    onClicked: SpeechToText.cancel()
+                    symbol: root.active ? "delete" : "settings_voice"
+                    label: root.active ? Translation.tr("Discard")
+                        : SpeechToText.microphone ? Audio.friendlyDeviceName(SpeechToText.microphone) : Translation.tr("No microphone")
+                    tip: root.active ? Translation.tr("Discard (Esc)") : Translation.tr("Choose the microphone")
+                    onClicked: root.active ? SpeechToText.cancel() : root.microphoneRequested()
                 }
             }
 
@@ -106,7 +106,21 @@ Rectangle {
             Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: time.implicitHeight
+                implicitHeight: mode.implicitHeight
+
+                DockControl {
+                    id: mode
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - ClockStyle.gapSmall, root.controlWidth)
+                    colContent: root.colContent
+                    symbol: SpeechToText.current.online ? "cloud" : "computer"
+                    label: SpeechToText.current.name
+                    tip: Translation.tr("Choose how it is transcribed")
+                    enabled: !root.active
+                    visible: opacity > 0
+                    opacity: root.active ? 0 : 1
+                    onClicked: root.modeRequested()
+                }
 
                 StyledText {
                     id: time

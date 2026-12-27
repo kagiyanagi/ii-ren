@@ -40,7 +40,7 @@ Rectangle {
                 detail: Translation.tr("Install PipeWire's tools (pw-record)"), actions: [again] };
         case "whisper":
             return { symbol: "deployed_code", title: Translation.tr("%1 needs whisper.cpp").arg(root.mode.name),
-                detail: Translation.tr("Install the whisper-cpp package, or choose another mode above"), actions: [again] };
+                detail: Translation.tr("Install the whisper-cpp package, or choose another mode"), actions: [again] };
         case "keyring":
             return { symbol: "lock", title: Translation.tr("Your keyring is locked"),
                 detail: Translation.tr("The Groq key is in it. Unlock it, then check again"), actions: [again] };

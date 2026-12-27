@@ -8,7 +8,6 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.ii.clock.components
 import qs.modules.ii.sidebarPolicies.transcribe
-import qs.modules.ii.sidebarPolicies.translator
 
 /**
  * Transcribe tab: press the microphone, talk, press again, and the text is there to correct
@@ -42,32 +41,6 @@ Item {
         }
         spacing: ClockStyle.gapSmall
 
-        RowLayout {
-            id: tiles
-            Layout.fillWidth: true
-            Layout.fillHeight: false
-            spacing: ClockStyle.gapSmall
-            // The recording under way keeps the microphone it was started with.
-            enabled: !SpeechToText.busy
-
-            TranslatorLanguageTile {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.minimumWidth: 0
-                caption: Translation.tr("Microphone")
-                language: SpeechToText.microphone ? Audio.friendlyDeviceName(SpeechToText.microphone) : Translation.tr("None connected")
-                onClicked: root.sheet = "microphone"
-            }
-            TranslatorLanguageTile {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.minimumWidth: 0
-                caption: SpeechToText.current.online ? Translation.tr("Online") : Translation.tr("On this computer")
-                language: SpeechToText.current.name
-                onClicked: root.sheet = "mode"
-            }
-        }
-
         TranscriptCard {
             id: transcript
             Layout.fillWidth: true
@@ -82,12 +55,13 @@ Item {
             id: dock
             Layout.fillWidth: true
             shown: root.shown
+            onMicrophoneRequested: root.sheet = "microphone"
+            onModeRequested: root.sheet = "mode"
         }
     }
 
-    StaggeredEntrance { target: tiles; index: 0; step: ClockStyle.staggerStep }
-    StaggeredEntrance { target: transcript; index: 1; step: ClockStyle.staggerStep }
-    StaggeredEntrance { target: dock; index: 2; step: ClockStyle.staggerStep }
+    StaggeredEntrance { target: transcript; index: 0; step: ClockStyle.staggerStep }
+    StaggeredEntrance { target: dock; index: 1; step: ClockStyle.staggerStep }
 
     Loader {
         anchors.fill: parent
