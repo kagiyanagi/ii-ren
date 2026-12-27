@@ -213,6 +213,8 @@ Each of these was a real bug, and most were found only by comparing pictures.
 - An Overlay-layer window left mapped, even a clear 1x1 one, keeps a fullscreen game from going
   straight to the display: hide it while `GameMode.clears(screen.name)`. What is in the way:
   `solitaryBlockedBy` in `hyprctl monitors -j`.
+- `render:direct_scanout` ties a game to the refresh rate even without V-Sync (GPU 94% -> 49% in
+  Cinnabar, 60 Hz): it is game mode's own switch, off until asked for.
 - Uncovered like that, a window with an `immediate` rule tears, and this laptop's driver refuses
   each torn frame: the picture freezes (`PAGE_FLIP_ASYNC` in `hyprland.log`). `allow_tearing` is
   off while game mode is on. No virtual display shows it; test on the real one.

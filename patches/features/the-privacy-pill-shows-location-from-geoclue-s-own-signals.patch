@@ -17,7 +17,7 @@ Subject: [PATCH] features: the privacy pill shows location, from GeoClue's own
  6 files changed, 190 insertions(+), 22 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index d5ce71c3ddb670f6a110435429ecad258480b06f..689e26b078e6ba3be4f5fc6503a3915e4a8706db 100644
+index 9f117edcf796986de3ad5d37ff888fb6032f7265..53c8de0204ef186f161cadb27eb9770e3440c3d1 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
 @@ -5616,10 +5616,7 @@ Singleton {

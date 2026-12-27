@@ -32,7 +32,7 @@ index c824692bd2cc46dda8cc0dc8dfb431dade43a21c..2e02861d31dc6ec521190add012a7b91
  hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, animation = "fade", order = -2})
  hl.layer_rule({ match = { namespace = "quickshell:idleDim" }, above_lock = 1, no_anim = true, blur = false})
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 689e26b078e6ba3be4f5fc6503a3915e4a8706db..ebf331bf67a0ac4d09acf2960ee7026ad4fd1532 100644
+index 53c8de0204ef186f161cadb27eb9770e3440c3d1..87928e4fcda03261062f61ca6c0f974481d7cd4b 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
 @@ -5943,6 +5943,11 @@ Singleton {

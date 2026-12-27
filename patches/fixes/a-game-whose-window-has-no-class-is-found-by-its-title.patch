@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 23:23:15 +0530
+Subject: [PATCH] fixes: a game whose window has no class is found by its title
+
+- its desktop entry and the user's lists match the title the window opened with
+---
+ .../quickshell/ii/services/GameDetector.qml     | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/services/GameDetector.qml b/dots/.config/quickshell/ii/services/GameDetector.qml
+index 528af42f5a32af7aaaf5de2bfdf41fb48e70b659..fca3d7c2a2df9448083b2bbc851dfd6212aefe12 100644
+--- a/dots/.config/quickshell/ii/services/GameDetector.qml
++++ b/dots/.config/quickshell/ii/services/GameDetector.qml
+@@ -196,12 +196,20 @@ Singleton {
+ 
+     readonly property var ignoreRegexes: ModeSchema.classRegexes(root.settings?.ignoreClasses)
+ 
++    // [first, current] class. Some native games set none: the title they opened with stands in,
++    // as the later ones may name a server or a level.
++    function classNames(win) {
++        const initial = String(win.initialClass || "");
++        const current = String(win["class"] || "");
++        const title = initial || current ? "" : String(win.initialTitle || "");
++        return [initial || title, current || title];
++    }
++
+     // User exclusion list: a class pattern, or the window's Steam app id.
+     function isIgnored(win) {
+         if (!win || (root.ignoreRegexes.length === 0 && !(root.settings?.ignoreClasses?.length)))
+             return false;
+-        const initial = String(win.initialClass || "");
+-        const current = String(win["class"] || "");
++        const [initial, current] = root.classNames(win);
+         if (root.ignoreRegexes.some(rx => rx.test(initial) || rx.test(current)))
+             return true;
+         const app = root.steamApps[win.pid];
+@@ -224,8 +232,7 @@ Singleton {
+     function classify(win) {
+         if (!win || root.isIgnored(win))
+             return "";
+-        const initial = String(win.initialClass || "");
+-        const current = String(win["class"] || "");
++        const [initial, current] = root.classNames(win);
+         const cls = initial || current;
+         if (root.settings?.useLauncherClasses ?? true) {
+             for (const rx of root.launcherRegexes) {
+@@ -267,7 +274,7 @@ Singleton {
+         for (const w of (HyprlandData.windowList ?? [])) {
+             const reason = root.classify(w);
+             if (reason)
+-                out.push({ address: w.address, cls: w["class"] || w.initialClass || "", reason: reason });
++                out.push({ address: w.address, cls: root.classNames(w)[1], reason: reason });
+         }
+         return out;
+     }

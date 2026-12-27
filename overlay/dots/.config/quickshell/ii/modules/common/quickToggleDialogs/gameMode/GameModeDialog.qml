@@ -221,10 +221,19 @@ WindowDialog {
                 Run {
                     Option {
                         buttonIcon: "fit_screen"
-                        text: Translation.tr("Straight to the screen")
+                        text: Translation.tr("Clear the screen")
                         description: Translation.tr("The dock and screen corners make way for a fullscreen game")
-                        on: root.options.directToScreen
-                        onFlipped: on => root.options.directToScreen = on
+                        on: root.options.clearScreen
+                        onFlipped: on => root.options.clearScreen = on
+                    }
+
+                    Option {
+                        enabled: root.options.clearScreen
+                        buttonIcon: "bolt"
+                        text: Translation.tr("Straight to the screen")
+                        description: Translation.tr("Less work for the graphics, but caps the game at the screen's refresh rate")
+                        on: root.options.directScanout
+                        onFlipped: on => root.options.directScanout = on
                     }
                 }
 

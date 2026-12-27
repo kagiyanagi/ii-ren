@@ -30,14 +30,16 @@ function hyprland(settings) {
     });
     if (settings.effectsOff.indexOf("transparency") !== -1)
         rules.push(rule("opaque", 'class=".*"', OPAQUE));
-    if (settings.directToScreen) {
-        // 1: any fullscreen window, not only those a rule marks as a game.
-        options["render:direct_scanout"] = 1;
+    if (settings.clearScreen) {
+        // 1: any fullscreen window, not only those a rule marks as a game. The screen keeps each
+        // buffer until its next refresh, so the game waits for it, V-Sync or not: 60 fps at 60 Hz.
+        // An explicit 0, as the user's own config may ask for it.
+        options["render:direct_scanout"] = settings.directScanout ? 1 : 0;
         // Nothing covers the game now, so any rule asking for tearing gets it, and Intel's
         // driver refuses every such frame: the picture freezes.
         options["general:allow_tearing"] = 0;
-        // A window that is not opaque is never handed to the screen.
-        rules.push(rule("direct", 'fullscreen=true', OPAQUE));
+        // Nothing behind an opaque window is drawn, and only such a one goes to the screen directly.
+        rules.push(rule("fullscreen", 'fullscreen=true', OPAQUE));
     }
     if (settings.keepAwake)
         rules.push(rule("awake", 'class=".*"', 'idle_inhibit="fullscreen"'));

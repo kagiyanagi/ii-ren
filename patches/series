@@ -226,3 +226,4 @@ features/the-lock-screen-is-a-clock-and-field-beside-the-shell-s-own.patch
 fixes/the-windows-rise-back-at-the-unlock.patch
 performance/the-lock-s-blur-leaves-as-a-still-picture.patch
 features/speech-to-text-has-a-tab-in-the-left-sidebar.patch
+fixes/a-game-whose-window-has-no-class-is-found-by-its-title.patch

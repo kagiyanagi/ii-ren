@@ -12,8 +12,8 @@ import "gameMode.js" as Logic
  * Game mode: what the quick toggle, its dialog, Modes and full game mode all switch.
  *
  * Hyprland gets one write per change (gameMode.js says what). `cleared` takes the shell's
- * overlay windows off a screen a fullscreen window fills: one left there keeps Hyprland
- * from handing the game's frames straight to the display. The CPU is the helper's,
+ * overlay windows off a screen a fullscreen window fills: one left there is drawn over every
+ * frame, and keeps `directScanout` from working. The CPU is the helper's,
  * scripts/gameMode/game_priority.py, which lives only while a game is open.
  */
 Singleton {
@@ -68,7 +68,8 @@ Singleton {
     property var last: Logic.hyprland(null)
     readonly property var wanted: Logic.hyprland(root.on ? {
         effectsOff: Array.from(root.options.effectsOff),
-        directToScreen: root.options.directToScreen,
+        clearScreen: root.options.clearScreen,
+        directScanout: root.options.directScanout,
         keepAwake: root.options.keepAwake
     } : null)
     readonly property bool quiet: root.on && root.options.dnd
@@ -151,7 +152,7 @@ Singleton {
 
     // ---------------------------------------------------------------- the screen
 
-    readonly property string filled: !root.on || !root.options.directToScreen ? ""
+    readonly property string filled: !root.on || !root.options.clearScreen ? ""
         : Quickshell.screens.map(screen => screen.name).filter(name => HyprlandData.monitorHasFullscreenWindow(name)).join("\n")
     property var cleared: []
     onFilledChanged: clearing.restart()

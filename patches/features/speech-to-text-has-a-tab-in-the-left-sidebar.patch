@@ -17,7 +17,7 @@ Subject: [PATCH] features: speech to text has a tab in the left sidebar
  5 files changed, 54 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..46960102cb9d97a8034b82c097b318a024d0b19a 100644
+index 87928e4fcda03261062f61ca6c0f974481d7cd4b..0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
 @@ -1979,6 +1979,8 @@ Singleton {
