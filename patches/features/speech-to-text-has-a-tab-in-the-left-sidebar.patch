@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 14:28:08 +0530
+Subject: [PATCH] features: speech to text has a tab in the left sidebar
+
+- Press the microphone, talk, press again; the text can be corrected and copied
+- Local modes: Parakeet v3 (default), Whisper Base, Small and Large; online: Groq
+- Models download on request, checked by hash; the Groq key stays in the keyring
+- Audio is held in memory only, and kept for another try when a mode fails
+- A settings page picks the mode, microphone, language and vocabulary
+---
+ .../quickshell/ii/modules/common/Config.qml        | 11 +++++++++++
+ .../ii/modules/common/SettingsPageRegistry.qml     | 10 +++++++++-
+ .../ii/sidebarPolicies/SidebarPoliciesContent.qml  | 11 +++++++++++
+ .../configs/sections/SidebarsOptionsSection.qml    | 14 ++++++++++++++
+ .../configs/sidebars/SidebarsPolicyGrid.qml        |  8 ++++++++
+ 5 files changed, 53 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index ebf331bf67a0ac4d09acf2960ee7026ad4fd1532..d70e17d9540a0d7a404cc39431ef9e2ae816d02f 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -1979,6 +1979,8 @@ Singleton {
+             "policies.player": [0, 1],
+             "policies.phone": [0, 1],
+             "policies.anki": [0, 1],
++            "policies.transcribe": [0, 1],
++            "speechToText.mode": ["parakeet-v3", "whisper-base", "whisper-small", "whisper-large", "groq-turbo", "groq-large"],
+             "phone.webcam.cameraFacing": ["front", "back"],
+             "phone.webcam.resolution": ["640x480", "1280x720", "1920x1080"],
+             "phone.webcam.rotateDegrees": [0, 90, 180, 270],
+@@ -2732,6 +2734,7 @@ Singleton {
+                 property int player: 0 // 0: No | 1: Yes
+                 property int phone: 1 // 0: No | 1: Yes — Phone tab (future KDE Connect + scrcpy external)
+                 property int anki: 0 // 0: No | 1: Yes — Anki tab (scripts/anki, installs its engine on first use)
++                property int transcribe: 1 // 0: No | 1: Yes: Transcribe tab (services/SpeechToText.qml)
+             }
+ 
+             property JsonObject phone: JsonObject {
+@@ -6130,6 +6133,14 @@ Singleton {
+                 property bool showInIsland: true
+             }
+ 
++            // The sidebar's Transcribe tab (services/SpeechToText.qml).
++            property JsonObject speechToText: JsonObject {
++                property string mode: "parakeet-v3"
++                property string microphone: "" // a PipeWire node name; empty: the system's default
++                property string language: "auto" // or an ISO 639-1 code; Parakeet detects it itself
++                property string vocabulary: "" // words Whisper should spell this way
++            }
++
+             property JsonObject dock: JsonObject {
+                 property bool enable: false
+                 property bool smartGrouping: false
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index e3664b6eb4267da6b097bf3365efce31a4abd3e9..ced1783003058c6f4d19561ba308d2a10d762659 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -253,6 +253,14 @@ Singleton {
+             "subPages": [],
+             "aliases": ["Speech to text", "Voice typing", "Voxtype", "Whisper", "Transcription", "Dictate"]
+         },
++        {
++            "id": "speechToText",
++            "name": "Speech to Text",
++            "icon": "graphic_eq",
++            "component": "modules/settings/configs/SpeechToTextConfig.qml",
++            "subPages": [],
++            "aliases": ["Transcribe", "Transcription", "Whisper", "Parakeet", "Groq", "Microphone", "Voice to text"]
++        },
+         {
+             "id": "cheatSheet",
+             // A keyboard-shortcut reference, on a device with no keyboard.
+@@ -522,7 +530,7 @@ Singleton {
+         {
+             "id": "tools",
+             "name": "Tools",
+-            "pageIds": ["launcher", "dictation", "screenCapture", "notifications", "overlays", "cheatSheet"]
++            "pageIds": ["launcher", "dictation", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
+         },
+         {
+             "id": "servicesIntegrations",
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
+index 2b4bd0106782b3cd08e71061afefc0693ba52da7..c2723d07edc323a81b4cc5ec6b07a87bbad21aa0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
+@@ -132,6 +132,7 @@ Item {
+     property bool animeEnabled: Config.options.policies.weeb !== 0
+     property bool animeCloset: Config.options.policies.weeb === 2
+     property bool ankiEnabled: Config.options.policies.anki !== 0
++    property bool transcribeEnabled: Config.options.policies.transcribe !== 0
+ 
+     // Tab and Page mapping
+     property var tabs: [
+@@ -147,6 +148,12 @@ Item {
+             enabled: root.translatorEnabled,
+             component: translator
+         },
++        {
++            icon: "mic",
++            name: Translation.tr("Transcribe"),
++            enabled: root.transcribeEnabled,
++            component: transcribe
++        },
+         {
+             icon: "music_note",
+             name: Translation.tr("Media"),
+@@ -623,6 +630,10 @@ Item {
+             id: translator
+             Translator {}
+         }
++        Component {
++            id: transcribe
++            Transcribe {}
++        }
+         Component {
+             id: media
+             SidebarPlayerControl {}
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
+index dc41efc8e335203f9ca65228a5a2b2a48900ca7f..86a98eef0c00bb5ae6a2376441262617fcff7efc 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
+@@ -28,6 +28,7 @@ ColumnLayout {
+                     "weeb": Config.options.policies.weeb,
+                     "wallpapers": Config.options.policies.wallpapers,
+                     "translator": Config.options.policies.translator,
++                    "transcribe": Config.options.policies.transcribe,
+                     "player": Config.options.policies.player,
+                     "phone": Config.options.policies.phone,
+                     "anki": Config.options.policies.anki
+@@ -93,6 +94,19 @@ ColumnLayout {
+                     "icon": "check",
+                     "value": 1
+                 }]
++            }, {
++                "key": "transcribe",
++                "name": Translation.tr("Transcribe"),
++                "icon": "mic",
++                "options": [{
++                    "displayName": Translation.tr("No"),
++                    "icon": "close",
++                    "value": 0
++                }, {
++                    "displayName": Translation.tr("Yes"),
++                    "icon": "check",
++                    "value": 1
++                }]
+             }, {
+                 "key": "player",
+                 "name": Translation.tr("Sidebar player"),
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml b/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
+index eb7c193cdfd5713a7e39852620cc2a7f492bcd22..195e8fa4b9a843b5b0f34a6b8de6a392588072ac 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
+@@ -52,6 +52,13 @@ Item {
+             title: Translation.tr("Translator"),
+             summaries: [root.hidden, Translation.tr("Translate text without leaving the desktop")]
+         },
++        {
++            key: "transcribe",
++            symbol: "mic",
++            shape: MaterialShape.Shape.Cookie9Sided,
++            title: Translation.tr("Transcribe"),
++            summaries: [root.hidden, Translation.tr("Talk, and get it as text")]
++        },
+         {
+             key: "player",
+             symbol: "music_note",
+@@ -80,6 +87,7 @@ Item {
+         "weeb": Config.options.policies.weeb,
+         "wallpapers": Config.options.policies.wallpapers,
+         "translator": Config.options.policies.translator,
++        "transcribe": Config.options.policies.transcribe,
+         "player": Config.options.policies.player,
+         "phone": Config.options.policies.phone,
+         "anki": Config.options.policies.anki
