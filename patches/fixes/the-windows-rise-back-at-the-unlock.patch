@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 13:07:18 +0530
+Subject: [PATCH] fixes: the windows rise back at the unlock
+
+- p3 waited 450ms, then slid them in over the unlock ripple: a Lua config refuses its `keyword animation`
+- they return at the release, with legacy's 300ms rise from 5% low
+- a lock right after an unlock still knows the workspace to return to
+---
+ .../quickshell/ii/modules/ii/lock/Lock.qml    | 90 ++++++++++++-------
+ 1 file changed, 56 insertions(+), 34 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
+index 86dc775a9f7e6d9111c2c211b3686734cb4523e5..24060a164464afc1604dde926f0fba42af828a73 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
+@@ -7,6 +7,7 @@ import qs.modules.common.panels.lock
+ import QtQuick
+ import Quickshell
+ import Quickshell.Hyprland
++import Quickshell.Io
+ import Quickshell.Wayland
+ 
+ LockScreen {
+@@ -18,50 +19,64 @@ LockScreen {
+     property var savedPinnedAddresses: []
+     property string unlockFocusedMonitor: ""
+ 
++    // The `workspaces` animation as configured, read when locking: the rise below borrows
++    // that node, and Hyprland can only be told values, not to forget an override.
++    property var workspacesAnim: null
++    Process {
++        id: animProc
++        command: ["hyprctl", "animations", "-j"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                let all;
++                try {
++                    all = JSON.parse(text)[0];
++                } catch (e) {
++                    return; // hyprctl failed or was cut short: keep the last good spec
++                }
++                const a = all?.find(a => a.name === "workspaces" && a.overridden) ?? all?.find(a => a.name === "global");
++                // Locked again inside a rise: that is the borrowed value, not the user's.
++                if (a && a.bezier !== "iiUnlockRise")
++                    root.workspacesAnim = a;
++            }
++        }
++    }
++
++    // Android's keyguard exit (KeyguardUnlockAnimationController): the surface behind rises
++    // into place from 5% low over 300ms on TOUCH_RESPONSE, under the unlock ripple.
++    // p3 waited 450ms for its zoom, then slid the windows in on top of the ripple.
+     Timer {
+         id: restoreTimer
+-        interval: 450 // Delayed until zoom-in is fully finished (450ms)
++        interval: 0
+         repeat: false
+         onTriggered: {
+             if (GlobalStates.screenLocked)
+                 return;
+ 
+-            var batch = "keyword animation workspaces,0";
+-            var hasCmds = false;
+-            for (var j = 0; j < Quickshell.screens.length; ++j) {
+-                var monName = Quickshell.screens[j].name;
+-                var wsId = root.savedWorkspaces[monName];
+-                var tempWs = root.temporaryWorkspaces[monName];
+-                if (wsId !== undefined) {
+-                    var mData = HyprlandData.monitors.find(m => m.name === monName);
+-                    var curWs = mData?.activeWorkspace?.id;
+-                    if (curWs === tempWs || curWs > 1000000 || (curWs !== undefined && curWs !== wsId)) {
+-                        batch += ` ; dispatch hl.dsp.focus {monitor="${monName}"} ; dispatch hl.dsp.focus {workspace=${wsId}}`;
+-                        hasCmds = true;
+-                    }
+-                }
+-            }
+-            if (root.savedPinnedAddresses && root.savedPinnedAddresses.length > 0) {
+-                for (var r = 0; r < root.savedPinnedAddresses.length; ++r) {
+-                    var addr = root.savedPinnedAddresses[r];
+-                    if (addr) {
+-                        batch += ` ; dispatch hl.dsp.window.pin {window="address:${addr}"}`;
+-                        hasCmds = true;
+-                    }
+-                }
+-                root.savedPinnedAddresses = [];
++            const a = root.workspacesAnim;
++            let lua = 'local warps = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); ';
++            if (a) {
++                // Speed is tenths of a second for a bezier: 3 is the 300ms.
++                lua += 'hl.curve("iiUnlockRise", { type = "bezier", points = {{0.3, 0}, {0.1, 1}} }); ';
++                lua += 'hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "iiUnlockRise", style = "slidefadevert bottom 5%" }); ';
+             }
+-            if (root.unlockFocusedMonitor !== "") {
+-                batch += ` ; dispatch hl.dsp.focus {monitor="${root.unlockFocusedMonitor}"}`;
+-                hasCmds = true;
++            for (const screen of Quickshell.screens) {
++                const wsId = root.savedWorkspaces[screen.name];
++                const curWs = HyprlandData.monitors.find(m => m.name === screen.name)?.activeWorkspace?.id;
++                if (wsId !== undefined && curWs !== wsId)
++                    lua += `hl.dispatch(hl.dsp.focus({ monitor = "${screen.name}" })); hl.dispatch(hl.dsp.focus({ workspace = ${wsId} })); `;
+             }
+-            batch += " ; keyword animation workspaces,1";
+-            if (hasCmds) {
+-                Quickshell.execDetached(["hyprctl", "--batch", batch]);
++            for (const addr of root.savedPinnedAddresses)
++                lua += `hl.dispatch(hl.dsp.window.pin({ window = "address:${addr}" })); `;
++            root.savedPinnedAddresses = [];
++            if (root.unlockFocusedMonitor !== "")
++                lua += `hl.dispatch(hl.dsp.focus({ monitor = "${root.unlockFocusedMonitor}" })); `;
++            lua += 'hl.config({ cursor = { no_warps = warps } }); ';
++            if (a) {
++                const curve = a.bezier.startsWith("spring:") ? `spring = "${a.bezier.slice(7)}"` : `bezier = "${a.bezier}"`;
++                lua += `hl.timer(function() hl.animation({ leaf = "workspaces", enabled = ${a.enabled}, speed = ${a.speed}, ${curve}, style = "${a.style}" }) end, { timeout = 400, type = "oneshot" })`;
+             }
++            Quickshell.execDetached(["hyprctl", "eval", lua]);
+ 
+-            root.savedWorkspaces = {};
+-            root.temporaryWorkspaces = {};
+             GlobalStates.lockSavedWorkspaces = {};
+             GlobalStates.lockTempWorkspaces = {};
+ 
+@@ -76,7 +91,13 @@ LockScreen {
+         id: workspaceNumbersRevealTimer
+         interval: Appearance.animation.elementMoveSlow.duration
+         repeat: false
+-        onTriggered: GlobalStates.workspaceRestoreInProgress = false
++        onTriggered: {
++            GlobalStates.workspaceRestoreInProgress = false;
++            // Not at the restore: locked again before the switch is reported, the lock
++            // would save its own workspace as the one to return to.
++            root.savedWorkspaces = {};
++            root.temporaryWorkspaces = {};
++        }
+     }
+ 
+     lockSurface: LockSurface {
+@@ -103,6 +124,7 @@ LockScreen {
+         function onScreenLockedChanged() {
+             if (GlobalStates.screenLocked) {
+                 restoreTimer.stop();
++                animProc.running = true;
+                 workspaceNumbersRevealTimer.stop();
+                 GlobalStates.workspaceRestoreInProgress = false;
+                 // Lock: save workspace per monitor and move all to temp workspace in one batch

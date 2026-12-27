@@ -223,3 +223,5 @@ features/the-privacy-pill-shows-location-from-geoclue-s-own-signals.patch
 features/the-unlock-ripple-is-legacy-ii-ren-s-sparkle-ring.patch
 features/a-charging-ripple-as-legacy-s-with-its-switch-and-side-in-se.patch
 features/the-lock-screen-is-a-clock-and-field-beside-the-shell-s-own.patch
+fixes/the-windows-rise-back-at-the-unlock.patch
+performance/the-lock-s-blur-leaves-as-a-still-picture.patch

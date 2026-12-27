@@ -35,7 +35,7 @@ Scope {
         duration: root.duration
         origin: Qt.point(width * root.port.x, height * root.port.y)
         // layoutRipple: setMaxSize(max(width, height) * 2), a diameter.
-        maxRadius: Math.max(width, height)
+        reach: Math.max(width, height)
         distorted: true
         // colorAccent at RippleShader.RIPPLE_DEFAULT_ALPHA.
         color: Qt.alpha(Appearance.m3colors.m3primary, 115 / 255)

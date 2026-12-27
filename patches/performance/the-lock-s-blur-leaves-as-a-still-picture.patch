@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 13:07:18 +0530
+Subject: [PATCH] performance: the lock's blur leaves as a still picture
+
+- blurring it anew each frame of the unlock took 12-23ms of GPU, which starved the unlock ripple
+---
+ .../ii/modules/ii/background/blur/LockBlur.qml  | 17 ++++-------------
+ 1 file changed, 4 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
+index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda1712e99061 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
+@@ -33,7 +33,6 @@ Item {
+ 
+     function startBlurEntrance() {
+         blurInAnimation.stop();
+-        blurOutAnimation.stop();
+         blurProgress = 0.0;
+         blurInAnimation.start();
+     }
+@@ -43,8 +42,6 @@ Item {
+             lockBlurRoot.startBlurEntrance();
+         } else {
+             blurInAnimation.stop();
+-            blurOutAnimation.stop();
+-            blurOutAnimation.start();
+         }
+     }
+ 
+@@ -66,15 +63,6 @@ Item {
+         }
+     }
+ 
+-    NumberAnimation {
+-        id: blurOutAnimation
+-        target: lockBlurRoot
+-        property: "blurProgress"
+-        to: 0.0
+-        duration: Math.round(350 * Appearance.animMultiplier)
+-        easing.type: Easing.OutCubic
+-    }
+-
+     Connections {
+         target: GlobalStates
+         function onLockLookActiveChanged() {
+@@ -141,7 +129,9 @@ Item {
+                 anchors.fill: parent
+                 sourceItem: lockBlurRoot.sourceItem
+                 textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
+-                live: true
++                // The way out is this picture fading over the sharp wallpaper: blurring the
++                // zoom anew each frame took the GPU's whole frame, and the unlock ripple's.
++                live: lockBlurRoot.blurWanted
+                 smooth: true
+                 visible: false
+             }
+@@ -154,6 +144,7 @@ Item {
+                 // and preserving smooth intermediate values throughout the lock transition.
+                 samples: Math.max(3, Math.round(lockBlurRoot.configuredBlurRadius * 2 + 1))
+                 transparentBorder: false
++                cached: true
+             }
+ 
+             Rectangle {

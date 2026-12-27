@@ -7,31 +7,33 @@
 // packages/SystemUI/animation/src/com/android/systemui/surfaceeffects/:
 // ripple/RippleShader.kt (SHADER_CIRCLE_MAIN), shaderutil/ShaderUtilLibrary.kt
 // (distort, triangleNoise, sparkles) and shaderutil/SdfShaderLibrary.kt
-// (CIRCLE_SDF, soften, subtract).
+// (CIRCLE_SDF, soften, subtract). RippleShader's progress and fades are in
+// unlockRipple.vert.
 // Apache 2.0, (C) 2021 The Android Open Source Project.
 //
 // Every uniform below is the AGSL one minus `in_`, and all lengths are
 // physical pixels, as on the phone.
 
 layout(location = 0) in vec2 qt_TexCoord0;
+layout(location = 1) flat in vec4 vRing;    // radius, blur, distort radial, distort xy
+layout(location = 2) flat in vec4 vFade;    // sparkle, fill, ring, time in ms
 layout(location = 0) out vec4 fragColor;
 
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
+    float t;              // linear play fraction, all that moves
+    float duration;       // ms
+    float maxRadius;      // physical px, the radius at progress 1 (in_size.x * 0.5)
     vec2 resolution;      // item size, physical px
     vec2 center;          // physical px
-    float radius;         // in_size.x * 0.5
-    float time;           // ms since the ripple started
-    float fadeSparkle;
-    float fadeFill;
-    float fadeRing;
-    float blur;
-    float pixelDensity;   // displayMetrics.density; here the screen's scale
     vec4 color;           // straight RGBA
+    vec4 sparkleFade;     // FadeParams: in start, in end, out start, out end
+    vec4 fillFade;
+    vec4 ringFade;
+    float pixelDensity;   // displayMetrics.density; here the screen's scale
     float sparkleStrength;
-    float distortRadial;
-    float distortXy;
+    float distortion;     // distortionStrength's scale: 1 for RippleView, 0 for AuthRippleView
 };
 
 const float PI = 3.1415926535897932384626;
@@ -86,11 +88,18 @@ float circleRing(vec2 p, float radius) {
 }
 
 void main() {
+    float radius = vRing.x, blur = vRing.y, time = vFade.w;
+    float fadeSparkle = vFade.x, fadeFill = vFade.y, fadeRing = vFade.z;
     vec2 p = qt_TexCoord0 * resolution;
     float r = max(radius, 1e-3);   // progress 0 is radius 0, which AGSL let divide
-    vec2 pDistorted = distort(p, time, distortRadial, distortXy);
+    vec2 pDistorted = distort(p, time, vRing.z, vRing.w);
     float sparkleRing = soften(circleRing(pDistorted - center, r), blur);
     float inside = soften(sdCircle(pDistorted - center, r * 1.25), blur);
+    // Not AOSP's: outside the ring the sum below is 0, and the noise is most of the cost.
+    if (sparkleRing >= 1. && inside >= 1.) {
+        fragColor = vec4(0.);
+        return;
+    }
     float sparkle = sparkles(p - mod(p, pixelDensity * 0.8), time * 0.00175)
         * (1. - sparkleRing) * fadeSparkle;
 
