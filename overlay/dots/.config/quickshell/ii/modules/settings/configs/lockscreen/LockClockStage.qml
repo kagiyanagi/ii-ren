@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Widgets
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
@@ -13,7 +12,7 @@ import "../../../ii/lock/ClockStyles.js" as ClockStyles
  * The lock's clock, large, on its own wallpaper: a press on one of its parts chooses it, a
  * drag moves it, the arrow keys move the chosen one by a step (Shift: by five).
  */
-ClippingRectangle {
+RoundedClip {
     id: root
 
     readonly property real aspect: 16 / 9

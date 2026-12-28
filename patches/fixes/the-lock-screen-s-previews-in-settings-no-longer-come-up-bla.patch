@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 21:53:52 +0530
+Subject: [PATCH] fixes: the lock screen's previews in Settings no longer come
+ up blank
+
+- One opening in four or so drew no preview until the page was opened again
+- ClippingRectangle's mask is an invisible layer that is sometimes never drawn
+- RoundedClip takes the mask through a ShaderEffectSource, as it does the content
+---
+ .../ii/modules/settings/configs/lockscreen/LockPresetStrip.qml | 3 +--
+ .../ii/modules/settings/configs/lockscreen/LockPreview.qml     | 3 +--
+ 2 files changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
+index 5bed19b0e7722a18236ce9ca26f17027754916d3..74cb7c710cbe3887fd4edfd31c24f99dbc01253a 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
+@@ -1,5 +1,4 @@
+ import QtQuick
+-import Quickshell.Widgets
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+@@ -118,7 +117,7 @@ Item {
+                     }
+                 }
+ 
+-                ClippingRectangle {
++                RoundedClip {
+                     anchors.fill: parent
+                     radius: Appearance.rounding.large
+                     color: Appearance.colors.colLayer1
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+index 71bdddf3aac323074f1f4a82706751c565d5677d..3b25d79ca71fbcc454ee3f8c6dd943ed88764fb3 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+@@ -2,7 +2,6 @@ import QtQuick
+ import QtQuick.Window
+ import Quickshell
+ import Quickshell.Hyprland
+-import Quickshell.Widgets
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.functions
+@@ -23,7 +22,7 @@ import "LockLook.js" as LockLook
+  * On top, the free corners are offered to the notifications while the pointer is
+  * over the preview.
+  */
+-ClippingRectangle {
++RoundedClip {
+     id: root
+ 
+     /// A preset being tried on (pointed at, not chosen), or null for the saved look.
