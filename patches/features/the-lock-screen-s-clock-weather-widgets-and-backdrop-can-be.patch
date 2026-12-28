@@ -1,0 +1,331 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 21:28:18 +0530
+Subject: [PATCH] features: the lock screen's clock, weather, widgets and
+ backdrop can be changed
+
+- 31 clock styles, the desktop's 29 clocks, or one built from parts; own fonts and colours
+- Weather in 8 styles, each field its own switch; 20 tiles under the clock, none by default
+- Dim, album cover, music bars and a cut-out in front of the clock; places and field width
+- A desktop clock is told it is a preview at birth, or it opens at its desktop place
+- A press on a tile leaves the keyboard with the password field
+---
+ .../quickshell/ii/modules/common/Config.qml   |  94 ++++++++++++++++
+ .../widgets/AbstractBackgroundWidget.qml      |   2 +-
+ .../ii/modules/ii/lock/LockSurface.qml        | 101 ++++++++++++++----
+ 3 files changed, 177 insertions(+), 20 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731..75a566cab532f5ee83ea520b2c4b6710d1b9f262 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2007,6 +2007,15 @@ Singleton {
+             "cheatsheet.aminoAcidScheme": ["five", "seven", "four"],
+             "userProfile.imageStyle": ["initial", "expressive", "custom"],
+             "lock.centerAlignment": ["vertical", "horizontal"],
++            "lock.layout.clock": ["auto", "center", "side"],
++            "lock.layout.field": ["clock", "bottom"],
++            "lock.clock.hours": ["auto", "12", "24"],
++            "lock.clock.leadingZero": ["auto", "on", "off"],
++            "lock.weather.placement": ["date", "own"],
++            "lock.albumArt.filter": ["none", "grayscale", "tint", "dark"],
++            "lock.visualizer.shape": ["bars", "mirror", "dots"],
++            "lock.visualizer.colorMode": ["solid", "gradient", "lava", "spectrum"],
++            "lock.visualizer.framerate": [30, 60],
+             "lock.touchKeyboard.show": ["auto", "always", "never"],
+             "lock.zoomAnimation.style": ["default", "gnome", "material-shape"],
+             "tablet.gestures.sideEdges": ["back", "policies", "none"],
+@@ -6611,6 +6620,91 @@ Singleton {
+                     property real amount: 0.3
+                 }
+ 
++                // How much the wallpaper is darkened behind the clock and the cards, 0-1.
++                property real dim: 0.42
++                property JsonObject layout: JsonObject {
++                    // "auto": beside the cards, in the middle without any. "center", "side": always.
++                    property string clock: "auto"
++                    property string field: "clock" // "clock" (under it) | "bottom"
++                    property real vertical: 0 // -1 top, 1 bottom
++                    property int fieldWidth: 360
++                    property string placeholder: "" // "" = "Enter password"
++                }
++                // Styles and their parts: modules/ii/lock/ClockStyles.js. Colours: services/LockTheme.qml.
++                property JsonObject clock: JsonObject {
++                    property bool show: true
++                    property string style: "line" // a style's id, "custom", or "widget:<desktop clock>"
++                    property string font: "" // "" = the style's own, as for every 0 and -1 below
++                    property int weight: 0
++                    property int width: 0
++                    property int roundness: -1
++                    property real size: 1
++                    property real lineHeight: 1
++                    property real spacing: 0
++                    property string hours: "auto" // "auto" | "12" | "24"
++                    property string leadingZero: "auto" // "auto" | "on" | "off"
++                    property bool showDate: true
++                    property string dateFormat: ""
++                    property string colorMain: ""
++                    property string colorAccent: ""
++                    property string colorSoft: ""
++                    property string colorInverse: ""
++                    // [{ style, id, font, size, weight, x, y, rot, color, hide }], one per changed part
++                    property list<var> edits: []
++                    // The user's own clock, in ClockStyles.js's element form
++                    property list<var> elements: []
++                    // [{ path, family }], fonts added from a file
++                    property list<var> fontFiles: []
++                }
++                property JsonObject weather: JsonObject {
++                    property string placement: "date" // "date" (beside it) | "own" (a line of its own)
++                    property string style: "plain"
++                    property bool icon: true
++                    property bool temperature: true
++                    property bool condition: false
++                    property bool location: false
++                    property bool feelsLike: false
++                    property bool humidity: false
++                    property bool wind: false
++                    property real size: 1
++                    property string font: ""
++                    property string color: ""
++                }
++                property JsonObject widgets: JsonObject {
++                    property list<var> items: [] // [{ id, size: "large" | "mini" }]
++                    property bool interactive: true
++                    property real scale: 1
++                    property int radius: -1 // percent of a pill; -1 = the shell's own
++                    property real opacity: 1
++                    property string colorOn: ""
++                    property string colorOff: ""
++                }
++                property JsonObject albumArt: JsonObject {
++                    property bool enable: false
++                    property string filter: "none" // "none" | "grayscale" | "tint" | "dark"
++                    property real blur: 0.4
++                }
++                property JsonObject visualizer: JsonObject {
++                    property bool enable: false
++                    property string shape: "bars" // "bars" | "mirror" | "dots"
++                    property string colorMode: "solid" // "solid" | "gradient" | "lava" | "spectrum"
++                    property string color: ""
++                    property string colorEnd: ""
++                    property int height: 240
++                    property int thickness: 12
++                    property int gap: 8
++                    property int sensitivity: 100
++                    property int smoothness: 60
++                    property int lavaSpeed: 20 // seconds for one trip round the colours
++                    property int framerate: 60 // 30 | 60
++                    property real opacity: 0.7
++                }
++                property JsonObject depth: JsonObject {
++                    property bool enable: false
++                    property string image: "" // a cut-out of one's own; "" = the Depth effect's
++                    property real opacity: 1
++                }
++
+                 property real centerSpacing: 20 // spacing between multiple centered widgets
+                 property string centerAlignment: "horizontal" // "vertical" | "horizontal"
+                 property bool showLockedText: true
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
+index aeafcbb6d583a8d00a82963661417aa5738fa2a2..2be5cc70cc40fda8fcd85d325953787b2d2f8035 100755
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
+@@ -75,7 +75,7 @@ AbstractWidget {
+     }
+ 
+     readonly property var centeredWidgetsList: {
+-        if (backgroundScope && backgroundScope.widgetSyncVersion !== undefined) {
++        if (typeof backgroundScope !== "undefined" && backgroundScope && backgroundScope.widgetSyncVersion !== undefined) {
+             backgroundScope.widgetSyncVersion; // dependency to force re-evaluation
+         }
+         return getCenteredWidgetsList() ?? [];
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index e6dd94bf5a8fe63ac602291b0cd756e26c4b3004..3e9045cdd5a7d84054a0e6bf0194a0a9f91c0096 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -90,6 +90,10 @@ MouseArea {
+         return false;
+     }
+     readonly property bool builtInClock: !root.ownClock
++    readonly property var layoutConf: Config.options.lock.layout
++    readonly property bool fieldUnderClock: root.builtInClock && root.layoutConf.field !== "bottom"
++    // The clock's own place: "center" holds the middle, "side" its side, "auto" follows the cards.
++    readonly property bool clockCentered: root.layoutConf.clock === "center"
+     readonly property bool cardsOnLeft: Config.options.lock.notifications.position.endsWith("left")
+     // Too narrow for two columns: the cards go under the field.
+     readonly property bool oneColumn: root.width < 1200 || root.width < root.height
+@@ -98,7 +102,7 @@ MouseArea {
+     readonly property real cardsX: root.oneColumn && root.builtInClock ? (root.width - lockStack.width) / 2
+         : root.cardsOnLeft ? root.width - root.cardsRightX - lockStack.width : root.cardsRightX
+     readonly property real cardsRightX: Math.min(root.width - lockStack.width - root.edgeMargin,
+-        root.builtInClock ? root.width * 0.64 : root.width)
++        root.builtInClock && !root.clockCentered ? root.width * 0.64 : root.width)
+     // The clock's middle, as the mirror image for cards on the left.
+     readonly property real clockSideX: {
+         if (root.oneColumn)
+@@ -106,18 +110,21 @@ MouseArea {
+         const middle = Math.min(root.width * 0.3125, root.cardsRightX / 2);
+         return root.cardsOnLeft ? root.width - middle : middle;
+     }
+-    property real splitProgress: lockStack.populated ? 1 : 0
++    property real splitProgress: root.clockCentered ? 0 : lockStack.populated || root.layoutConf.clock === "side" ? 1 : 0
+     Behavior on splitProgress {
+         animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+     }
+     readonly property real clockX: root.width / 2 + (root.clockSideX - root.width / 2) * root.splitProgress
+-    // Clock, field and the message's slot, as one block in the middle of the height.
+-    readonly property real clockBlockHeight: lockClock.implicitHeight + 52 + root.islandHeight + 60
++    // Clock, tiles, field and the message's slot, as one block in the middle of the height.
++    readonly property real tilesHeight: lockWidgets.implicitHeight > 0 ? lockWidgets.implicitHeight + 32 : 0
++    readonly property real fieldSlot: root.fieldUnderClock ? 52 + root.islandHeight + 60 : 0
++    readonly property real clockBlockHeight: lockClock.implicitHeight + root.tilesHeight + root.fieldSlot
+     readonly property real clockY: {
+-        const middle = (root.height - root.clockBlockHeight) / 2;
++        const room = Math.max(0, (root.height - root.clockBlockHeight) / 2 - root.edgeMargin);
++        const middle = (root.height - root.clockBlockHeight) / 2 + room * Math.max(-1, Math.min(1, root.layoutConf.vertical));
+         const top = root.oneColumn ? middle + (root.height * 0.1 - middle) * root.splitProgress : middle;
+-        const lowest = root.height - root.bottomLift - root.clockBlockHeight + 60 - 20;
+-        return root.touchKeyboardShown ? Math.min(top, lowest) : top;
++        const lowest = root.height - root.bottomLift - root.clockBlockHeight + (root.fieldUnderClock ? 60 : -root.islandHeight) - 20;
++        return root.touchKeyboardShown || !root.fieldUnderClock ? Math.min(top, lowest) : top;
+     }
+     // What the bottom row stands on: the screen's edge, or the keyboard while it is up.
+     property real bottomLift: root.touchKeyboardShown
+@@ -293,12 +300,38 @@ MouseArea {
+     //     }
+     // }
+ 
+-    // Behind everything: a bright wallpaper must not swallow the clock.
++    // Under everything, over the wallpaper.
++    Loader {
++        anchors.fill: parent
++        active: Config.options.lock.albumArt.enable
++        opacity: root.toolbarOpacity * (1 - root.aodProgress)
++        visible: opacity > 0
++        sourceComponent: LockAlbumArt {}
++    }
++
++    // A bright wallpaper must not swallow the clock.
+     Rectangle {
++        id: dimmer
+         anchors.fill: parent
+-        visible: root.builtInClock && opacity > 0
++        readonly property real amount: Config.options.lock.dim
++        visible: opacity > 0
+         color: Appearance.m3colors.m3scrim
+-        opacity: 0.42 * root.toolbarOpacity * (1 - root.aodProgress)
++        opacity: dimmer.amount * root.toolbarOpacity * (1 - root.aodProgress)
++    }
++
++    Loader {
++        anchors {
++            left: parent.left
++            right: parent.right
++            bottom: parent.bottom
++        }
++        height: Config.options.lock.visualizer.height
++        active: Config.options.lock.visualizer.enable && !root.aodActive
++        opacity: root.toolbarOpacity * (1 - root.aodProgress)
++        visible: opacity > 0
++        sourceComponent: LockVisualizer {
++            preview: !root.interactive
++        }
+     }
+ 
+     // Stays through the AOD, drifting with it, unless that draws a clock of its own.
+@@ -308,20 +341,50 @@ MouseArea {
+         x: root.clockX - width / 2 + GlobalStates.aodBurnInShiftX * root.aodProgress
+         y: root.clockY + GlobalStates.aodBurnInShiftY * root.aodProgress
+         clockSize: Math.round(Math.min(root.height * 208 / 1080, (root.oneColumn ? root.width : root.width * 0.6) / 3))
+-        weatherText: weatherButton.showWeather && !root.islandHidden("weather") ? (Weather.data?.temp ?? "") : ""
++        maximumWidth: root.width * (root.oneColumn || (root.clockCentered && !lockStack.populated) ? 0.9 : 0.56)
++        maximumHeight: root.height - 2 * root.edgeMargin - root.tilesHeight - root.fieldSlot
++        // Until a forecast arrives the service holds zeroes, not weather.
++        showWeather: (Config.options.lock.showWeather ?? true) && (Weather.data?.wDesc ?? "") !== "" && !root.islandHidden("weather")
+         alarmText: nextAlarmButton.showNextAlarm && !root.islandHidden("alarm")
+             ? nextAlarmButton.formatAlarmTime(nextAlarmButton.nextAlarm?.time ?? "") : ""
++        still: root.aodActive
++        crisp: root.interactive
+         scale: root.toolbarScale
+         opacity: root.toolbarOpacity * (GlobalStates.aodUsesClockFace ? 1 - root.aodProgress : 1)
+     }
+ 
++    Loader {
++        anchors.fill: parent
++        active: Config.options.lock.depth.enable
++        opacity: root.toolbarOpacity * (1 - root.aodProgress)
++        visible: opacity > 0
++        sourceComponent: LockDepth {
++            screenName: root.screenName
++            preview: !root.interactive
++            dim: dimmer.amount
++        }
++    }
++
++    LockWidgets {
++        id: lockWidgets
++        x: (root.builtInClock ? root.clockX : root.width / 2) - width / 2
++        y: root.clockY + lockClock.implicitHeight + (lockClock.implicitHeight > 0 ? 32 : 0)
++        visible: root.builtInClock && opacity > 0
++        maximumWidth: Math.min(root.width - 2 * root.edgeMargin, root.width * (root.oneColumn ? 0.9 : 0.42))
++        usable: root.interactive
++        alarmText: lockClock.alarmText
++        scale: root.toolbarScale
++        opacity: root.toolbarOpacity * (1 - root.aodProgress)
++    }
++
+     LockStack {
+         id: lockStack
+         x: root.cardsX
+         sampleList: root.sampleNotifications
+         alignLeft: root.cardsOnLeft
+         centered: !(root.oneColumn && root.builtInClock)
+-        availableTop: lockStack.centered ? root.edgeMargin : mainIsland.y + mainIsland.height + 60
++        availableTop: lockStack.centered ? root.edgeMargin
++            : root.fieldUnderClock ? mainIsland.y + mainIsland.height + 60 : root.clockY + root.clockBlockHeight + 32
+         availableBottom: root.height - root.bottomLift - root.islandHeight - 16
+         scale: root.toolbarScale
+         // Set in the binding: a Behavior reads its spec when the write happens.
+@@ -609,17 +672,17 @@ MouseArea {
+     Toolbar {
+         id: mainIsland
+         padding: 8
+-        width: Math.max(implicitWidth, 360)
++        width: Math.min(root.width - 2 * root.edgeMargin, Math.max(implicitWidth, root.layoutConf.fieldWidth))
+         height: root.islandHeight
+-        x: (root.builtInClock ? root.clockX : root.width / 2) - width / 2
+-        y: root.builtInClock ? root.clockY + lockClock.implicitHeight + 52
++        x: (root.fieldUnderClock ? root.clockX : root.width / 2) - width / 2
++        y: root.fieldUnderClock ? root.clockY + lockClock.implicitHeight + root.tilesHeight + 52
+             : root.height - height - root.bottomLift
+ 
+         scale: root.toolbarScale
+         opacity: root.toolbarOpacity * (1 - root.aodProgress)
+         visible: opacity > 0
+         transform: Translate {
+-            y: root.builtInClock ? 0 : root.aodSlideDown(mainIsland)
++            y: root.fieldUnderClock ? 0 : root.aodSlideDown(mainIsland)
+         }
+ 
+         // Fingerprint
+@@ -720,7 +783,7 @@ MouseArea {
+             // It names what Enter will do.
+             placeholderText: root.context.targetAction === LockContext.ActionEnum.Poweroff ? Translation.tr("Password to power off")
+                 : root.context.targetAction === LockContext.ActionEnum.Reboot ? Translation.tr("Password to restart")
+-                : Translation.tr("Enter password")
++                : root.layoutConf.placeholder !== "" ? root.layoutConf.placeholder : Translation.tr("Enter password")
+ 
+             // Style
+             clip: true
+@@ -846,8 +909,8 @@ MouseArea {
+     // PAM's own words, then the plain failure. Caps Lock has its pill at the bottom left.
+     LockMessage {
+         x: mainIsland.x + (mainIsland.width - width) / 2
+-        y: root.builtInClock ? mainIsland.y + mainIsland.height + 12 : mainIsland.y - height - 12
+-        transformOrigin: root.builtInClock ? Item.Top : Item.Bottom
++        y: root.fieldUnderClock ? mainIsland.y + mainIsland.height + 12 : mainIsland.y - height - 12
++        transformOrigin: root.fieldUnderClock ? Item.Top : Item.Bottom
+         maximumWidth: Math.min(480, root.width - 2 * root.edgeMargin)
+         message: !root.interactive || root.aodActive ? ""
+             : root.context.authMessage.length > 0 ? root.context.authMessage

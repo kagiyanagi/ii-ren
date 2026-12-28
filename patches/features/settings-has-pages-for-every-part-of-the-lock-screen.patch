@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 21:28:18 +0530
+Subject: [PATCH] features: Settings has pages for every part of the lock
+ screen
+
+- Clock, date & weather, widgets, background and layout, each under a live preview
+- The clock's parts are dragged on the preview, or moved with the arrow keys
+- Dim joins the effects, outside the presets
+- The clock cards have their places before they are built, so the page never jumps
+---
+ .../settings/configs/LockScreenConfig.qml     | 38 +++++++++++++++++++
+ .../configs/lockscreen/LockEffectsPane.qml    | 11 ++++++
+ .../settings/configs/lockscreen/qmldir        |  9 +++++
+ 3 files changed, 58 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index 8611e62b55a724f3ca21019533c9a2a0fe2a1e2b..a2788ee5eb4198d519e9b2c2447d00665d2efee6 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -29,6 +29,44 @@ Item {
+             Layout.preferredHeight: implicitHeight
+         }
+ 
++        // ── Everything about it, page by page ───────────────────────────
++        ContentSection {
++            Layout.topMargin: 12
++            icon: "palette"
++            title: Translation.tr("Customize")
++
++            ConfigSubpageRow {
++                buttonIcon: "schedule"
++                title: Translation.tr("Lock clock")
++                description: Translation.tr("Dozens of clocks or your own, fonts, colors, every part")
++                configPage: Qt.resolvedUrl("widgets/LockClockConfig.qml")
++            }
++            ConfigSubpageRow {
++                buttonIcon: "partly_cloudy_day"
++                title: Translation.tr("Date & weather")
++                description: Translation.tr("What the line under the clock says")
++                configPage: Qt.resolvedUrl("widgets/LockWeatherConfig.qml")
++            }
++            ConfigSubpageRow {
++                buttonIcon: "widgets"
++                title: Translation.tr("Lock widgets")
++                description: Translation.tr("Battery, timer, Wi-Fi and other tiles under the clock")
++                configPage: Qt.resolvedUrl("widgets/LockWidgetsConfig.qml")
++            }
++            ConfigSubpageRow {
++                buttonIcon: "wallpaper"
++                title: Translation.tr("Lock background")
++                description: Translation.tr("Blur, dim, album cover, music bars, depth")
++                configPage: Qt.resolvedUrl("widgets/LockBackgroundConfig.qml")
++            }
++            ConfigSubpageRow {
++                buttonIcon: "dashboard"
++                title: Translation.tr("Lock layout")
++                description: Translation.tr("Where the clock, the cards and the password field stand")
++                configPage: Qt.resolvedUrl("widgets/LockLayoutConfig.qml")
++            }
++        }
++
+         // ── What the lock draws ─────────────────────────────────────────
+         ContentSection {
+             Layout.topMargin: 12
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
+index 632db0865b8485ce92fbc91d4980ccafb61bca35..277dbd233f1db647cb8185d2b59ec39e691692b9 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
+@@ -109,5 +109,16 @@ Rectangle {
+             value: LockLook.valueOf(root.lock, "vignette")
+             onMoved: value => LockLook.setValue(root.lock, "vignette", value)
+         }
++        // Not part of a look: a preset leaves it as it is.
++        LockSliderRow {
++            Layout.fillWidth: true
++            symbol: "brightness_low"
++            label: Translation.tr("Dim")
++            activeShape: MaterialShape.Shape.Cookie6Sided
++            to: 0.9
++            stepSize: 0.02
++            value: root.lock.dim
++            onMoved: value => root.lock.dim = Math.round(value * 100) / 100
++        }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
+index 8b26843ec43d9019e3e47d6afc1a89c03ca2ecca..0b9d3b55a2426a281438c6a5a511e8181ddb4feb 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
+@@ -8,3 +8,12 @@ LockPrivacyPicker 1.0 LockPrivacyPicker.qml
+ LockSliderRow 1.0 LockSliderRow.qml
+ LockOledCard 1.0 LockOledCard.qml
+ LockWidgetLayer 1.0 LockWidgetLayer.qml
++LockPageFrame 1.0 LockPageFrame.qml
++LockClockStage 1.0 LockClockStage.qml
++LockClockGallery 1.0 LockClockGallery.qml
++LockPartPanel 1.0 LockPartPanel.qml
++LockWidgetsEditor 1.0 LockWidgetsEditor.qml
++LockColorRow 1.0 LockColorRow.qml
++LockFontRow 1.0 LockFontRow.qml
++LockFilePicker 1.0 LockFilePicker.qml
++LockDepthRow 1.0 LockDepthRow.qml

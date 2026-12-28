@@ -227,3 +227,5 @@ fixes/the-windows-rise-back-at-the-unlock.patch
 performance/the-lock-s-blur-leaves-as-a-still-picture.patch
 features/speech-to-text-has-a-tab-in-the-left-sidebar.patch
 fixes/a-game-whose-window-has-no-class-is-found-by-its-title.patch
+features/the-lock-screen-s-clock-weather-widgets-and-backdrop-can-be.patch
+features/settings-has-pages-for-every-part-of-the-lock-screen.patch
