@@ -1,0 +1,308 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:37:30 +0530
+Subject: [PATCH] features: song recognition can listen to the microphone,
+ chosen where it listens
+
+- the choice was a right-click on one tile, and forgotten at every start; it is saved now
+- while it listens, the search bar names the source beside the button; a press changes it
+- the listening and no-match notifications offer the other source
+- Settings has it under Media & Music
+---
+ .../quickshell/ii/modules/common/Config.qml   |  1 +
+ .../modules/common/SettingsPageRegistry.qml   |  2 +-
+ .../quickToggles/MusicRecognitionToggle.qml   |  2 +-
+ .../widgets/FloatingNotchSongRec.qml          |  6 ++
+ .../ii/modules/ii/overview/SearchBar.qml      | 44 ++++++++++-
+ .../settings/configs/MediaMusicConfig.qml     |  2 +
+ .../configs/widgets/CoreMediaConfig.qml       |  2 +
+ .../widgets/MusicRecognitionConfig.qml        |  2 +
+ .../quickshell/ii/services/SongRec.qml        | 75 +++++++++++++++----
+ 9 files changed, 117 insertions(+), 19 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 75a566cab532f5ee83ea520b2c4b6710d1b9f262..e934fa8a6a2ebfb5108af1b37e14b09c740a3689 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7533,6 +7533,7 @@ Singleton {
+             }
+ 
+             property JsonObject musicRecognition: JsonObject {
++                property string source: "monitor" // monitor: what this computer plays | input: the microphone
+                 property int timeout: 16
+                 property int interval: 4
+             }
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index ced1783003058c6f4d19561ba308d2a10d762659..66d2e8c8c3d55ea1c6d9d09972ef3fff19c302c8 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -336,7 +336,7 @@ Singleton {
+             "icon": "album",
+             "component": "modules/settings/configs/MediaMusicConfig.qml",
+             "subPages": ["widgets/MusicRecognitionConfig.qml", "widgets/LyricsConfig.qml", "widgets/MediaDownloaderConfig.qml"],
+-            "aliases": ["Core Services", "Media Integrations", "Media Downloader", "Music", "Lyrics", "yt-dlp"]
++            "aliases": ["Core Services", "Media Integrations", "Media Downloader", "Music", "Lyrics", "yt-dlp", "Shazam", "Recognize music", "Song recognition source"]
+         },
+         {
+             "id": "languageTime",
+diff --git a/dots/.config/quickshell/ii/modules/common/models/quickToggles/MusicRecognitionToggle.qml b/dots/.config/quickshell/ii/modules/common/models/quickToggles/MusicRecognitionToggle.qml
+index 36f161a7dbec7b3fdc85fb40fdeecd13e7948a63..747ef586b663ec795d3f0d8474e581f3d630b592 100755
+--- a/dots/.config/quickshell/ii/modules/common/models/quickToggles/MusicRecognitionToggle.qml
++++ b/dots/.config/quickshell/ii/modules/common/models/quickToggles/MusicRecognitionToggle.qml
+@@ -11,7 +11,7 @@ QuickToggleModel {
+     property bool sourceIsMonitor: SongRec.monitorSource === SongRec.MonitorSource.Monitor
+ 
+     name: Translation.tr("Identify Music")
+-    statusText: toggled ? Translation.tr("Listening...") : sourceIsMonitor ? Translation.tr("System sound") : Translation.tr("Microphone")
++    statusText: toggled ? Translation.tr("Listening...") : SongRec.sourceName
+     icon: toggled ? "music_cast" : (sourceIsMonitor ? "music_note" : "frame_person_mic")
+ 
+     tooltipText: Translation.tr("Recognize music | Right-click to toggle source")
+diff --git a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/FloatingNotchSongRec.qml b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/FloatingNotchSongRec.qml
+index 7dbfe6d6eb536641d68c4fd54e8d1774c6bbc02e..87a6078bb7afacab3bbe120943da333f1849300d 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/FloatingNotchSongRec.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/widgets/FloatingNotchSongRec.qml
+@@ -97,6 +97,12 @@ Item {
+             onTriggered: SongRec.toggleRunning(false)
+         }
+ 
++        PillButton {
++            visible: root.phase === "failed" && SongRec.otherMayHear
++            label: SongRec.otherSourceAction
++            onTriggered: SongRec.listenWithOther()
++        }
++
+         PillButton {
+             visible: root.hasResult && SongRec.recognizedTrack.url !== ""
+             label: Translation.tr("Open")
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
+index f6a6e7ec2579112918a10a6a9b4b858d55ccb5c7..b53961f09caa5f608920f8a8c13c06751e504ca7 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
+@@ -800,6 +800,46 @@ RowLayout {
+         }
+     }
+ 
++    // While it listens: what it hears, and a press for the other one.
++    Revealer {
++        Layout.alignment: Qt.AlignVCenter
++        reveal: SongRec.running
++
++        RippleButton {
++            implicitWidth: songRecSource.implicitWidth + 24
++            implicitHeight: 32
++            buttonRadius: Appearance.rounding.full
++            colBackground: Appearance.colors.colSecondaryContainer
++            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
++            colRipple: Appearance.colors.colSecondaryContainerActive
++            onClicked: SongRec.toggleMonitorSource()
++
++            contentItem: Item {
++                RowLayout {
++                    id: songRecSource
++                    anchors.centerIn: parent
++                    spacing: 4
++
++                    MaterialSymbol {
++                        text: SongRec.sourceIcon
++                        fill: 1
++                        iconSize: Appearance.font.pixelSize.larger
++                        color: Appearance.colors.colOnSecondaryContainer
++                    }
++                    StyledText {
++                        text: SongRec.sourceName
++                        font.pixelSize: Appearance.font.pixelSize.smaller
++                        color: Appearance.colors.colOnSecondaryContainer
++                    }
++                }
++            }
++
++            StyledToolTip {
++                text: SongRec.otherSourceAction
++            }
++        }
++    }
++
+     // Legacy's music recognition, at the end of the field: spins while SongRec listens.
+     IconToolbarButton {
+         id: songRecButton
+@@ -807,11 +847,13 @@ RowLayout {
+         Layout.rightMargin: 4
+         toggled: SongRec.running
+         onClicked: SongRec.toggleRunning()
++        altAction: () => SongRec.toggleMonitorSource()
+         text: "music_cast"
+         colText: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurfaceVariant
+ 
+         StyledToolTip {
+-            text: Translation.tr("Recognize music")
++            text: Translation.tr("Recognize music") + " · " + SongRec.sourceName + "\n"
++                + Translation.tr("Right-click: %1").arg(SongRec.otherSourceAction)
+         }
+ 
+         background: MaterialShape {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
+index 4fb3ce9e7b6397d33c9d82d776258f826210aa90..5588b7d687313de08538fd1d0852f7c86f661c06 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
+@@ -71,6 +71,8 @@ Item {
+                 }
+             }
+ 
++            MusicSourcePicker {}
++
+             ConfigSwitch {
+                 buttonIcon: "lyrics"
+                 text: Translation.tr("Enable lyrics service")
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
+index 36068c4b9ba1fde0d03c70c564eeefeae00fc5e5..5fa23f5d14b24a8f266b60f9ac9c472d3221a0f7 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
+@@ -64,6 +64,8 @@ ContentPage {
+ 
+         ContentSubsectionLabel { text: Translation.tr("Music Recognition") }
+ 
++        MusicSourcePicker {}
++
+         ConfigSpinBox {
+             icon: "timer_off"
+             text: Translation.tr("Total duration timeout (s)")
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/MusicRecognitionConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/MusicRecognitionConfig.qml
+index 97b4556230aa7a79620eee672430ffc31ac63368..2674054ef1676c4a88348236263b35b3a5708664 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/MusicRecognitionConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/MusicRecognitionConfig.qml
+@@ -45,6 +45,8 @@ ContentPage {
+         }
+     }
+ 
++    MusicSourcePicker {}
++
+     ContentSection {
+         title: Translation.tr("Timing & Polling")
+         icon: "graphic_eq"
+diff --git a/dots/.config/quickshell/ii/services/SongRec.qml b/dots/.config/quickshell/ii/services/SongRec.qml
+index 83c782818ffc7d2af4c05dd45e2c3fa9f2393d74..c64935de4e62123393fb2f450fdf1eb37165a4b5 100755
+--- a/dots/.config/quickshell/ii/services/SongRec.qml
++++ b/dots/.config/quickshell/ii/services/SongRec.qml
+@@ -12,12 +12,23 @@ Singleton {
+ 
+     enum MonitorSource { Monitor, Input }
+ 
+-    property var monitorSource: SongRec.MonitorSource.Monitor
++    // Kept in the config: the choice outlives the session.
++    readonly property int monitorSource: Config.options?.musicRecognition?.source === "input"
++        ? SongRec.MonitorSource.Input : SongRec.MonitorSource.Monitor
++    readonly property bool usesMicrophone: root.monitorSource === SongRec.MonitorSource.Input
++    readonly property string sourceName: root.usesMicrophone ? Translation.tr("Microphone") : Translation.tr("System sound")
++    readonly property string sourceIcon: root.usesMicrophone ? "mic" : "computer"
++    /** What a button that changes over to the other source says. */
++    readonly property string otherSourceAction: root.usesMicrophone
++        ? Translation.tr("Use system sound") : Translation.tr("Use microphone")
+     property int timeoutInterval: (Config.options && Config.options.musicRecognition && Config.options.musicRecognition.interval) ? Config.options.musicRecognition.interval : 10
+     property int timeoutDuration: (Config.options && Config.options.musicRecognition && Config.options.musicRecognition.timeout) ? Config.options.musicRecognition.timeout : 30
+-    readonly property bool running: recognizeMusicProc.running
++    // Changing the source while it listens starts it over; to everyone else it never stopped.
++    property bool startingOver: false
++    readonly property bool running: recognizeMusicProc.running || root.startingOver
+ 
+     function toggleRunning(running) {
++        root.startingOver = false
+         if (recognizeMusicProc.running && !running === true) root.manuallyStopped = true;
+         if (running != undefined) {
+             recognizeMusicProc.running = running
+@@ -28,11 +39,20 @@ Singleton {
+     }
+ 
+     function toggleMonitorSource(source) {
+-        if (source !== undefined) {
+-            root.monitorSource = source
++        const next = source ?? (root.usesMicrophone ? SongRec.MonitorSource.Monitor : SongRec.MonitorSource.Input)
++        if (next === root.monitorSource)
+             return
++        Config.options.musicRecognition.source = root.monitorSourceToString(next)
++        if (recognizeMusicProc.running) {
++            root.startingOver = true
++            root.manuallyStopped = true
++            recognizeMusicProc.running = false
+         }
+-        root.monitorSource = (root.monitorSource === SongRec.MonitorSource.Monitor) ? SongRec.MonitorSource.Input : SongRec.MonitorSource.Monitor
++    }
++    function listenWithOther() {
++        root.toggleMonitorSource()
++        if (!root.running)
++            root.toggleRunning(true)
+     }
+     function monitorSourceToString(source) {
+         if (source === SongRec.MonitorSource.Monitor) {
+@@ -49,11 +69,26 @@ Singleton {
+     // music recognition (GlobalStates.islandOwnsSongRec).
+     signal trackRecognized()
+     signal recognitionFailed(string message)
++    // The last failure was about what it heard, so the other source may do better.
++    property bool otherMayHear: false
+ 
+-    function _fail(message) {
++    function _fail(message, otherMayHear = false) {
++        root.otherMayHear = otherMayHear
+         root.recognitionFailed(message)
+-        if (!GlobalStates.islandOwnsSongRec)
+-            Quickshell.execDetached(["notify-send", Translation.tr("Music Recognition"), message, "-a", "Shell"])
++        root._notify(message, 6000, otherMayHear)
++    }
++
++    function _notify(message, timeout, offersOther) {
++        if (GlobalStates.islandOwnsSongRec)
++            return
++        notice.exec(["notify-send", Translation.tr("Music Recognition"), message, "-t", String(timeout), "-a", "Shell"]
++            .concat(offersOther ? ["-A", `other=${root.otherSourceAction}`] : []))
++    }
++    Process {
++        id: notice
++        stdout: StdioCollector {
++            onStreamFinished: if (this.text.trim() === "other") root.listenWithOther()
++        }
+     }
+ 
+     /** What recognize-music.sh's exit codes mean. */
+@@ -64,9 +99,9 @@ Singleton {
+         case 3:
+             return Translation.tr("No match found. Try again or check your audio output.")
+         case 4:
+-            return root.monitorSource === SongRec.MonitorSource.Monitor
+-                ? Translation.tr("Nothing is playing on this computer")
+-                : Translation.tr("The microphone hears nothing. It may be muted.")
++            return root.usesMicrophone
++                ? Translation.tr("The microphone hears nothing. It may be muted.")
++                : Translation.tr("Nothing is playing on this computer")
+         case 5:
+             return Translation.tr("Couldn't reach Shazam. Check your connection.")
+         default:
+@@ -111,15 +146,23 @@ Singleton {
+             }
+         }
+         onRunningChanged: {
+-            if (running && !GlobalStates.islandOwnsSongRec) {
+-                Quickshell.execDetached(["notify-send", Translation.tr("Music Recognition"), Translation.tr("Listening..."), "-t", "3000", "-a", "Shell"])
+-            }
++            if (running)
++                root._notify(root.usesMicrophone ? Translation.tr("Listening with the microphone")
++                    : Translation.tr("Listening to the system sound"), 4000, true)
+         }
+         onExited: (exitCode, exitStatus) => {
+             const stopped = root.manuallyStopped
+             root.manuallyStopped = false
+-            if (!stopped && exitCode !== 0)
+-                root._fail(root.failureText(exitCode))
++            if (root.startingOver) {
++                // Later: the process is still ending in here.
++                Qt.callLater(() => {
++                    if (root.startingOver)
++                        recognizeMusicProc.running = true
++                    root.startingOver = false
++                })
++            } else if (!stopped && exitCode !== 0) {
++                root._fail(root.failureText(exitCode), exitCode === 3 || exitCode === 4)
++            }
+         }
+     }
+ 
