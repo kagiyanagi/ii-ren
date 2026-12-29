@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:34:42 +0530
+Subject: [PATCH] fixes: the wallpaper picker makes the previews it is missing
+
+- only the island's picker made them; the full one asked for a click on Reload
+- a name with [ ] % # or ? was looked up under another thumbnail's name, so never found
+- a favourite from another folder makes its own; one run covers a folder, each file once
+---
+ .../modules/common/widgets/ThumbnailImage.qml |  5 +-
+ .../WallpaperDirectoryItem.qml                |  4 +-
+ .../WallpaperSelectorContent.qml              | 50 ++++++++++---------
+ 3 files changed, 33 insertions(+), 26 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ThumbnailImage.qml b/dots/.config/quickshell/ii/modules/common/widgets/ThumbnailImage.qml
+index 4fc6525a1e7795809ee96f9d581efd030e8738e9..a00171cb339f32977c62845046745b91933fe550 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ThumbnailImage.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ThumbnailImage.qml
+@@ -26,7 +26,10 @@ StyledImage {
+     property string thumbnailPath: {
+         if (sourcePath.length == 0)
+             return "";
+-        const resolvedUrlWithoutFileProtocol = FileUtils.trimFileProtocol(`${Qt.resolvedUrl(sourcePath)}`);
++        // A path is taken as it is: as a URL its [ ] % # ? would be encoded or cut off, and the
++        // hash would name a thumbnail nobody makes.
++        const resolvedUrlWithoutFileProtocol = sourcePath.startsWith("/") ? sourcePath
++            : FileUtils.trimFileProtocol(`${Qt.resolvedUrl(sourcePath)}`);
+         const encodedUrlWithoutFileProtocol = resolvedUrlWithoutFileProtocol.split("/").map(part => encodeURIComponent(part)).join("/");
+         const md5Hash = Qt.md5(`file://${encodedUrlWithoutFileProtocol}`);
+         return `${Directories.genericCache}/thumbnails/${thumbnailSizeName}/${md5Hash}.png`;
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
+index 0d2f766a6e61eb2e8a265b8f81d98410a504cf13..e446ba13a8f72e7cb38899b16794e5ed4637f475 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
+@@ -26,6 +26,8 @@ MouseArea {
+         const path = fileModelData.fileName.toLowerCase();
+         return path.endsWith('.mp4') || path.endsWith('.webm') || path.endsWith('.mkv') || path.endsWith('.avi') || path.endsWith('.mov') || path.endsWith('.m4v') || path.endsWith('.ogv');
+     }
++    /** Makes its own thumbnail when it finds none, instead of leaving that to the folder's run. */
++    property bool makesThumbnail: root.isVideo
+     property bool isApi: fileModelData.isApi || false
+     property bool useThumbnail: (Images.isValidImageByName(fileModelData.fileName) || root.isVideo) && !root.isApi
+     readonly property bool thumbnailLoadFailed: root.shouldLoad && root.useThumbnail && !root.isApi
+@@ -114,7 +116,7 @@ MouseArea {
+                     active: root.useThumbnail && root.shouldLoad
+                     sourceComponent: ThumbnailImage {
+                         id: thumbnailImage
+-                        generateThumbnail: root.isVideo
++                        generateThumbnail: root.makesThumbnail
+                         sourcePath: String(fileModelData.filePath || "")
+                         thumbnailService: Wallpapers
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+index e6763f2b5405016d212a07361c213aa1de9849f0..7fda096f2103247e97eee9ec17a9a6cd56524c0f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
+@@ -226,21 +226,25 @@ MouseArea {
+         && thumbnailFailureDetected
+         && !Wallpapers.thumbnailGenerationRunning
+     /**
+-     * The island makes a missing thumbnail size itself, once per folder and size, when
+-     * a card first fails to find it: the carousel's card follows the screen's shape,
+-     * so it can ask for a size the full selector never made. Nothing runs on an open
+-     * that finds its thumbnails.
++     * A missing thumbnail is made as soon as a card on screen fails to find it, by one run
++     * over the folder; each file is tried once per size. Nothing runs on an open that finds
++     * its thumbnails, nor while the next selector waits hidden.
+      */
+-    property string autoThumbnailKey: ""
+-    onThumbnailReloadSuggestedChanged: {
+-        if (!thumbnailReloadSuggested || !compact)
++    readonly property bool thumbnailsWatched: localMode && (compact ? active : GlobalStates.wallpaperSelectorOpen)
++    property var thumbnailsMissing: []
++    property var thumbnailsTried: ({})
++    onThumbnailsWatchedChanged: makeMissingThumbnails()
++    onThumbnailsMissingChanged: makeMissingThumbnails()
++
++    function makeMissingThumbnails() {
++        if (!thumbnailsWatched || Wallpapers.thumbnailGenerationRunning)
+             return;
+-        const key = `${Wallpapers.directory}|${thumbnailSizeNameForView()}`;
+-        if (key === autoThumbnailKey)
++        const size = thumbnailSizeNameForView();
++        const untried = thumbnailsMissing.map(path => `${size}|${path}`).filter(key => !thumbnailsTried[key]);
++        if (untried.length === 0)
+             return;
+-        autoThumbnailKey = key;
+-        // Later: generating resets the diagnostics this handler is reacting to.
+-        Qt.callLater(() => wallpaperSelectorContent?.updateThumbnails(false));
++        untried.forEach(key => thumbnailsTried[key] = true);
++        updateThumbnails(false);
+     }
+ 
+     function wallpaperModelKey(modelData) {
+@@ -407,21 +411,15 @@ MouseArea {
+     }
+ 
+     function refreshThumbnailDiagnostics() {
+-        if (!localMode) {
+-            thumbnailFailureDetected = false;
+-            return;
+-        }
+-
+-        let failed = false;
++        const missing = [];
+         const shownView = wallpaperSelectorContent.view;
+-        for (let i = 0; i < shownView.count; i++) {
++        for (let i = 0; localMode && i < shownView.count; i++) {
+             const delegate = shownView.itemAtIndex(i);
+-            if (delegate && delegate.thumbnailLoadFailed) {
+-                failed = true;
+-                break;
+-            }
++            if (delegate && delegate.thumbnailLoadFailed)
++                missing.push(wallpaperModelKey(delegate.fileModelData));
+         }
+-        thumbnailFailureDetected = failed;
++        thumbnailFailureDetected = missing.length > 0;
++        thumbnailsMissing = missing;
+     }
+ 
+     function scheduleThumbnailDiagnostics() {
+@@ -1766,6 +1764,8 @@ function moveToTrashFile(modelData) {
+                             wallpaperSelectorContent.scheduleThumbnailDiagnostics()
+                         }
+                         delegate: WallpaperDirectoryItem {
++                            // Favourites come from many folders, so no folder run covers them.
++                            makesThumbnail: isVideo || wallpaperSelectorContent.favMode
+                             id: wpItemDelegate
+                             required property var modelData
+                             required property int index
+@@ -2164,6 +2164,8 @@ function moveToTrashFile(modelData) {
+                         }
+ 
+                         delegate: WallpaperDirectoryItem {
++                            // Favourites come from many folders, so no folder run covers them.
++                            makesThumbnail: isVideo || wallpaperSelectorContent.favMode
+                             id: carouselItem
+                             required property var modelData
+                             required property int index
