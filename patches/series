@@ -234,3 +234,4 @@ fixes/the-password-prompt-closes-once-instead-of-coming-back.patch
 fixes/the-compact-clock-popup-has-no-blank-row.patch
 fixes/image-search-sends-the-picture-straight-to-google-lens.patch
 fixes/the-wallpaper-picker-makes-the-previews-it-is-missing.patch
+fixes/a-song-is-recognized-in-seconds-and-a-failure-says-why.patch

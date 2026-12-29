@@ -1,0 +1,210 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:35:16 +0530
+Subject: [PATCH] fixes: a song is recognized in seconds, and a failure says
+ why
+
+- `songrec listen` first answered after some 15 s and was stopped at 16, so it found nothing
+- the script records once and asks every few seconds: named after 6-7 s here
+- a dead first DNS server costs one second per lookup instead of five
+- silence, no match and no connection each say so
+---
+ .../musicRecognition/recognize-music.sh       | 88 ++++++++++---------
+ .../scripts/tests/test_ai_media_contract.py   |  2 +-
+ .../quickshell/ii/services/SongRec.qml        | 37 +++++---
+ 3 files changed, 71 insertions(+), 56 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/musicRecognition/recognize-music.sh b/dots/.config/quickshell/ii/scripts/musicRecognition/recognize-music.sh
+index 2d9b611b1ba6ae55b0d8498a24472e5dec55af12..1f17c4d200020dad72f573ed9cff8c4b8ea18fad 100755
+--- a/dots/.config/quickshell/ii/scripts/musicRecognition/recognize-music.sh
++++ b/dots/.config/quickshell/ii/scripts/musicRecognition/recognize-music.sh
+@@ -1,62 +1,64 @@
+ #!/bin/bash
++# Names the song that is playing: recognize-music.sh -i SECONDS -t SECONDS -s monitor|input
++#
++# Records once and asks Shazam about it every -i seconds, up to -t, so a clear song is named at
++# the first ask. `songrec listen` fills 12 s before its first, and the network's time was cut
++# off the listening. Prints Shazam's answer; else exits 1 no songrec, 3 no match, 4 only
++# silence, 5 Shazam out of reach.
+ 
+-INTERVAL=2
+-TOTAL_DURATION=30
++INTERVAL=4
++TOTAL_DURATION=16
+ SOURCE_TYPE="monitor"  # monitor | input
+-FIFO=$(mktemp -u /tmp/songrec_out_XXXXXX)
+ 
+ while getopts "i:t:s:" opt; do
+   case $opt in
+     i) INTERVAL=$OPTARG ;;
+     t) TOTAL_DURATION=$OPTARG ;;
+     s) SOURCE_TYPE=$OPTARG ;;
+-    *) exit 1 ;;
++    *) exit 2 ;;
+   esac
+ done
+ 
+-if ! command -v songrec >/dev/null 2>&1; then
+-    exit 1
+-fi
+-
+-if [ "$SOURCE_TYPE" = "monitor" ]; then
+-    AUDIO_DEVICE=$(pactl info | grep "Default Sink:" | awk '{print $3}').monitor
+-elif [ "$SOURCE_TYPE" = "input" ]; then
+-    AUDIO_DEVICE=$(pactl info | grep "Default Source:" | awk '{print $3}' || true)
+-else
+-    echo "Invalid source type"
+-    exit 1
+-fi
+-
+-if [ -z "$AUDIO_DEVICE" ] || ! pactl list short sources | grep -Fq "$AUDIO_DEVICE"; then
+-    # Fallback to the first available source if default monitor/source check fails
+-    AUDIO_DEVICE=$(pactl list short sources | head -n 1 | awk '{print $2}')
+-    if [ -z "$AUDIO_DEVICE" ]; then
+-        exit 1
+-    fi
+-fi
++case $SOURCE_TYPE in
++  monitor) DEVICE=@DEFAULT_MONITOR@ ;;
++  input) DEVICE=@DEFAULT_SOURCE@ ;;
++  *) echo "Invalid source type" >&2; exit 2 ;;
++esac
++
++command -v songrec >/dev/null 2>&1 || exit 1
+ 
+-mkfifo "$FIFO"
++# A dead first DNS server costs a second then, not the usual five.
++export RES_OPTIONS="timeout:1 attempts:2"
++RATE=16000
++WINDOW=$((RATE * 2 * 12))  # Shazam takes 12 s at most
+ 
+-cleanup() {
+-    kill "$SONGREC_PID" 2>/dev/null || true
+-    wait "$SONGREC_PID" 2>/dev/null
+-    rm -f "$FIFO"
+-}
+-trap cleanup EXIT
++DIR=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/songrec.XXXXXX") || exit 2
++trap 'kill "$RECORDER" 2>/dev/null; rm -rf "$DIR"' EXIT
+ 
+-songrec listen --audio-device "$AUDIO_DEVICE" --json --disable-mpris > "$FIFO" &
+-SONGREC_PID=$!
++# Under songrec's name, which the privacy indicator knows as the shell's own.
++PULSE_PROP="application.name=songrec application.process.binary=songrec" \
++  parec --client-name=songrec --device="$DEVICE" --rate=$RATE --channels=1 --format=s16le --latency-msec=100 > "$DIR/raw" 2>/dev/null &
++RECORDER=$!
+ 
+-( sleep "$TOTAL_DURATION" && kill "$SONGREC_PID" 2>/dev/null ) &
++result=4
++SECONDS=0
++next=$INTERVAL
++while :; do
++  (( next > TOTAL_DURATION )) && next=$TOTAL_DURATION
++  (( next > SECONDS )) && sleep $((next - SECONDS))
++  last=$(( SECONDS >= TOTAL_DURATION ))
+ 
+-while IFS= read -r line; do
+-    if echo "$line" | grep -q '"matches" *: *\['; then
+-        if echo "$line" | grep -q '"matches" *: *\[\]'; then
+-            continue
+-        fi
+-        echo "$line"
+-        exit 0
++  tail -c "$WINDOW" "$DIR/raw" > "$DIR/window"
++  if [[ -n $(tr -d '\0' < "$DIR/window" | head -c 1 | od -An -tx1) ]]; then
++    ffmpeg -v error -y -f s16le -ar $RATE -ac 1 -i "$DIR/window" "$DIR/window.wav" </dev/null
++    answer=$(songrec recognize --json "$DIR/window.wav" 2> "$DIR/errors")
++    if [[ $answer == *'"track"'* ]]; then
++      printf '%s\n' "$answer"
++      exit 0
+     fi
+-done < "$FIFO"
++    if grep -q "Network" "$DIR/errors"; then result=5; else result=3; fi
++  fi
+ 
+-exit 0
++  (( last )) && exit $result
++  next=$((SECONDS + INTERVAL))
++done
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_ai_media_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_ai_media_contract.py
+index aa5b165405682aa2fd14e809c962ab1aa68fbe0b..e2f19c019cf04aa1d76fe5bef81a4ec9f01a9613 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_ai_media_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_ai_media_contract.py
+@@ -32,7 +32,7 @@ class AiMediaContractTests(unittest.TestCase):
+             self.assertIn(token, AI)
+         self.assertIn('"media_control": pending', AI)
+         self.assertIn('"song_identify": pending', AI)
+-        self.assertIn('rm -f "$FIFO"', SONGREC)
++        self.assertIn('rm -rf "$DIR"', SONGREC)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/dots/.config/quickshell/ii/services/SongRec.qml b/dots/.config/quickshell/ii/services/SongRec.qml
+index 35e0c16f0f6c5b52f226242b90d65a49d614ba74..83c782818ffc7d2af4c05dd45e2c3fa9f2393d74 100755
+--- a/dots/.config/quickshell/ii/services/SongRec.qml
++++ b/dots/.config/quickshell/ii/services/SongRec.qml
+@@ -56,16 +56,30 @@ Singleton {
+             Quickshell.execDetached(["notify-send", Translation.tr("Music Recognition"), message, "-a", "Shell"])
+     }
+ 
++    /** What recognize-music.sh's exit codes mean. */
++    function failureText(exitCode: int): string {
++        switch (exitCode) {
++        case 1:
++            return Translation.tr("Make sure you have songrec installed")
++        case 3:
++            return Translation.tr("No match found. Try again or check your audio output.")
++        case 4:
++            return root.monitorSource === SongRec.MonitorSource.Monitor
++                ? Translation.tr("Nothing is playing on this computer")
++                : Translation.tr("The microphone hears nothing. It may be muted.")
++        case 5:
++            return Translation.tr("Couldn't reach Shazam. Check your connection.")
++        default:
++            return Translation.tr("Recognition failed. Try again.")
++        }
++    }
++
+     function openOnYouTube() {
+         Qt.openUrlExternally("https://www.youtube.com/results?search_query="
+             + encodeURIComponent(root.recognizedTrack.title + " - " + root.recognizedTrack.subtitle))
+     }
+ 
+     function handleRecognition(jsonText) {
+-        if (!jsonText || jsonText.trim() === "") {
+-            root._fail(Translation.tr("No match found. Try again or check your audio output."))
+-            return
+-        }
+         try {
+             var obj = JSON.parse(jsonText)
+             if (!obj.track || !obj.track.title) {
+@@ -90,12 +104,10 @@ Singleton {
+         running: false
+         command: [`${Directories.scriptPath}/musicRecognition/recognize-music.sh`, "-i", root.timeoutInterval, "-t", root.timeoutDuration, "-s", root.monitorSourceString]
+         stdout: StdioCollector {
++            // Nothing said is a failure, and those are told by the exit code.
+             onStreamFinished: {
+-                if (root.manuallyStopped) {
+-                    root.manuallyStopped = false
+-                    return
+-                }
+-                handleRecognition(this.text)
++                if (!root.manuallyStopped && this.text.trim() !== "")
++                    root.handleRecognition(this.text)
+             }
+         }
+         onRunningChanged: {
+@@ -104,9 +116,10 @@ Singleton {
+             }
+         }
+         onExited: (exitCode, exitStatus) => {
+-            if (exitCode === 1) {
+-                root._fail(Translation.tr("Make sure you have songrec installed"))
+-            }
++            const stopped = root.manuallyStopped
++            root.manuallyStopped = false
++            if (!stopped && exitCode !== 0)
++                root._fail(root.failureText(exitCode))
+         }
+     }
+ 
