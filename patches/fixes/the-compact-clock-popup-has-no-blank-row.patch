@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:31:59 +0530
+Subject: [PATCH] fixes: the compact clock popup has no blank row
+
+- the row of the timer and LocalSend stayed in the column with nothing in it: a double gap,
+  or the pill's full height when compact was switched on before the popup first opened
+- the row now leaves the column when neither is there
+---
+ .../ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml  | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
+index f3acf497d87e46a94a14d97c3347595b67024d17..85ecd5a49553f94956893ce420ddbc37be7e2017 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/clock/ClockWidgetPopup.qml
+@@ -49,7 +49,7 @@ StyledPopup {
+         readonly property var _visList: [
+             clockHero.visible,
+             worldClocksLoader.visible && worldClocksLoader.active,
+-            columnLayout.children[2].visible, // info column Layout
++            infoColumn.visible,
+             localSendLoader.visible && localSendLoader.active,
+             alarmsCard.visible
+         ]
+@@ -224,6 +224,11 @@ StyledPopup {
+             id: infoColumn
+             Layout.fillWidth: true
+             spacing: 12
++            // Out of the column when it has nothing to show: empty it left a second gap, and
++            // hidden before the first opening it even kept the height of its pill.
++            readonly property bool timerShown: !root.compact
++                && (LocalSend.currentTransfer === null || LocalSend.droppedFiles.length > 0)
++            visible: infoColumn.timerShown || LocalSend.available
+             
+             property bool startAnim: columnLayout.startAnim
+             onStartAnimChanged: {
+@@ -257,7 +262,7 @@ StyledPopup {
+ 
+             InfoPill {
+                 id: infoPill
+-                visible: !root.compact ? LocalSend.currentTransfer == null || LocalSend.droppedFiles.length > 0 : false
++                visible: infoColumn.timerShown
+                 
+                 readonly property bool isTimerActive: TimerService.pomodoroRunning || TimerService.stopwatchRunning || root.stopwatchPaused || (TimerService.stopwatchTime > 0)
+ 
