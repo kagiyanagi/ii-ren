@@ -232,3 +232,4 @@ features/settings-has-pages-for-every-part-of-the-lock-screen.patch
 fixes/the-lock-screen-s-previews-in-settings-no-longer-come-up-bla.patch
 fixes/the-password-prompt-closes-once-instead-of-coming-back.patch
 fixes/the-compact-clock-popup-has-no-blank-row.patch
+fixes/image-search-sends-the-picture-straight-to-google-lens.patch
