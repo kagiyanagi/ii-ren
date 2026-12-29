@@ -236,3 +236,4 @@ fixes/image-search-sends-the-picture-straight-to-google-lens.patch
 fixes/the-wallpaper-picker-makes-the-previews-it-is-missing.patch
 fixes/a-song-is-recognized-in-seconds-and-a-failure-says-why.patch
 features/song-recognition-can-listen-to-the-microphone-chosen-where-i.patch
+design/the-lock-screen-s-media-card-is-the-android-one.patch

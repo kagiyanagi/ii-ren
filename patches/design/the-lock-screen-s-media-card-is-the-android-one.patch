@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:40:00 +0530
+Subject: [PATCH] design: the lock screen's media card is the Android one
+
+- cover behind, output chip, square pause, seek bar and skip buttons: the bar's own card
+- its locked form has no tooltips, no lyrics and no audio panel to open
+- a press on it leaves the keyboard with the password
+---
+ .../modules/common/media/AndroidMediaPopup.qml   | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
+index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5bfbc7e17 100644
+--- a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
++++ b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
+@@ -21,6 +21,8 @@ Item {
+     property bool showShadow: true
+     property bool showBottomControls: true
+     property bool showPinButton: true
++    // On the lock screen: no tooltips (no window shows there), no panel to open, no lyrics.
++    property bool locked: false
+     property list<real> visualizerPoints: []
+ 
+     readonly property bool playing: player ? player.playbackState === MprisPlaybackState.Playing : false
+@@ -82,7 +84,7 @@ Item {
+ 
+ 
+     // The lyrics are the active player's; another player's card keeps its own title.
+-    readonly property bool showsLyrics: LyricsService.hasSyncedLines && !!root.player
++    readonly property bool showsLyrics: !root.locked && LyricsService.hasSyncedLines && !!root.player
+         && (root.player === MprisController.activePlayer
+             || root.player.trackTitle === MprisController.activePlayer?.trackTitle)
+ 
+@@ -185,6 +187,7 @@ Item {
+         }
+ 
+         PopupToolTip {
++            extraVisibleCondition: !root.locked
+             text: cardButton.tip
+         }
+     }
+@@ -200,7 +203,8 @@ Item {
+     implicitHeight: 220
+ 
+     Component.onCompleted: {
+-        LyricsService.initiliazeLyrics();
++        if (!root.locked)
++            LyricsService.initiliazeLyrics();
+         root.activeLyricText = root.displaySongText;
+     }
+ 
+@@ -328,6 +332,8 @@ Item {
+ 
+                 RippleButton {
+                     id: audioPill
++                    enabled: !root.locked
++                    opacity: 1
+                     implicitHeight: 32
+                     leftPadding: 10
+                     rightPadding: 12
+@@ -371,6 +377,7 @@ Item {
+                     }
+ 
+                     PopupToolTip {
++                        extraVisibleCondition: !root.locked
+                         text: audioPill.activeAudioDeviceName !== "" ? audioPill.activeAudioDeviceName : Translation.tr("Audio")
+                     }
+                 }
+@@ -388,7 +395,9 @@ Item {
+ 
+                     Item {
+                         Layout.fillWidth: true
+-                        Layout.fillHeight: true
++                        // Without lyrics to scroll, the title stands right on its artist.
++                        Layout.fillHeight: !root.locked
++                        implicitHeight: songText.implicitHeight
+                         clip: true
+ 
+                         Column {
+@@ -479,6 +488,7 @@ Item {
+                         }
+ 
+                         StyledText {
++                            id: songText
+                             visible: !root.showsLyrics
+                             anchors.fill: parent
+                             font.family: Appearance.font.family.main
