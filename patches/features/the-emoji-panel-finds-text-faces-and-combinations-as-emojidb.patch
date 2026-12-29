@@ -1,0 +1,560 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:45:02 +0530
+Subject: [PATCH] features: the emoji panel finds text faces and combinations,
+ as emojidb does
+
+- All mixes emojis and combinations; Emojis and Text show only the one kind
+- a searched word is asked at emojidb.org once typing rests, with a switch in Settings
+- some 280 text faces of its own, by topic, need no connection
+- a combination takes as many cells as it is wide; arrows go to the nearest cell
+---
+ .../quickshell/ii/modules/common/Config.qml   |   1 +
+ .../ii/modules/common/functions/emojiHues.js  |   1 +
+ .../ii/modules/ii/overview/EmojiPanel.qml     | 304 +++++++++++-------
+ .../configs/widgets/LauncherModulesConfig.qml |   1 +
+ .../.config/quickshell/ii/services/Emojis.qml |   3 +-
+ 5 files changed, 196 insertions(+), 114 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index e934fa8a6a2ebfb5108af1b37e14b09c740a3689..f0272be9a320425adae456418911f459436f50e0 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7855,6 +7855,7 @@ Singleton {
+                         property int gridColumns: 8
+                         property bool showRecents: true
+                         property string defaultCategory: "all"
++                        property bool online: true // combinations from emojidb.org for a searched word
+                     }
+                     property bool windowSearch: true
+                     property bool fileBrowser: true
+diff --git a/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js b/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js
+index 15bf78073b0be11c338cfcb8ff5e55ef5cd3a5dd..e0ae1e2779e8c318ab9c00e8846d03b46cbd59d8 100644
+--- a/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js
++++ b/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js
+@@ -10,6 +10,7 @@ function hueForCategory(category) {
+     case "food": return 12;
+     case "objects": return 212;
+     case "symbols": return 286;
++    case "combo": return 172;
+     default: return 0;
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
+index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b970a9dc53 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
+@@ -10,6 +10,7 @@ import qs.modules.common.functions
+ import qs.modules.common.widgets
+ import qs.modules.ii.clock.components
+ import "../../common/functions/emojiHues.js" as EmojiHues
++import "../../common/functions/emojiText.js" as EmojiText
+ 
+ Item {
+     id: root
+@@ -22,7 +23,6 @@ Item {
+     // Two pages, so a scroll does not meet the end of the first one at once.
+     readonly property int firstEntries: root.pageSize * 2
+     property bool loadMorePending: false
+-    property bool pageModelUpdating: false
+     property bool paginationReady: false
+ 
+     // Every motion in the overview and its panels answers to one switch:
+@@ -41,7 +41,9 @@ Item {
+     readonly property real gridSpacing: Appearance.sizes.elevationMargin / 2
+     readonly property var categories: {
+         const rows = [
+-            { id: "all", label: Translation.tr("All categories"), icon: "category" },
++            { id: "all", label: Translation.tr("All"), icon: "category" },
++            { id: "emoji", label: Translation.tr("Emojis"), icon: "mood" },
++            { id: "text", label: Translation.tr("Text"), glyph: "^_^" },
+             { id: "people", label: Translation.tr("People"), icon: "face" },
+             { id: "nature", label: Translation.tr("Nature"), icon: "nature" },
+             { id: "food", label: Translation.tr("Food"), icon: "restaurant" },
+@@ -71,64 +73,100 @@ Item {
+     implicitWidth: Config.options.search.appearance.panelWidth
+     implicitHeight: scaffold.implicitHeight
+ 
++    readonly property bool wantsCombos: ["all", "emoji", "text"].includes(root.selectedCategory)
++
+     function filteredEmojiEntries(limit) {
+-        return Emojis.queryEntries(
+-            root.searchQuery,
+-            root.selectedCategory,
+-            limit,
+-            Persistent.states.search.recentEmojis ?? []
+-        );
++        const query = root.searchQuery.trim();
++        const category = root.selectedCategory;
++        if (category === "text")
++            return root.unique(EmojiCombos.faces(query).concat(EmojiCombos.found.filter(entry => entry.kind === "text"))).slice(0, limit);
++
++        const emojis = Emojis.queryEntries(query, category === "emoji" ? "all" : category, limit,
++            Persistent.states.search.recentEmojis ?? []);
++        if (!root.wantsCombos || query.length === 0)
++            return emojis;
++        // The best emojis keep the first rows, so an answer from the site moves nothing in them.
++        const combos = category === "all" ? EmojiCombos.faces(query).concat(EmojiCombos.found)
++            : EmojiCombos.found.filter(entry => entry.kind === "emoji");
++        const leading = root.gridColumns * 2;
++        return root.unique(emojis.slice(0, leading).concat(combos, emojis.slice(leading))).slice(0, limit);
++    }
++
++    function unique(entries) {
++        const seen = new Set();
++        return entries.filter(entry => !seen.has(entry.emoji) && seen.add(entry.emoji));
++    }
++
++    function askForCombos(): void {
++        EmojiCombos.search(root.wantsCombos ? root.searchQuery : "");
++    }
++
++    // ── Rows ──
++    // An emoji takes one cell, a combination as many as it is wide; what a row has left over
++    // goes to its combinations.
++    readonly property var rows: root.pack(root.filteredEntries, emojiGrid.unit)
++
++    function spanOf(entry, unit) {
++        if (entry.category !== "combo")
++            return 1;
++        const ems = EmojiText.widthOf(entry.emoji);
++        return ems <= 1.2 ? 1 : Math.max(2, Math.min(root.gridColumns, Math.ceil((ems * Appearance.font.pixelSize.large + 32) / unit)));
++    }
++
++    function pack(entries, unit) {
++        const rows = [];
++        let cells = [];
++        let used = 0;
++        const close = last => {
++            const wide = last ? [] : cells.filter(cell => cell.span > 1);
++            for (let i = 0; wide.length > 0 && used < root.gridColumns; i++, used++)
++                wide[i % wide.length].span++;
++            let column = 0;
++            for (const cell of cells) {
++                cell.column = column;
++                column += cell.span;
++            }
++            rows.push(cells);
++            cells = [];
++            used = 0;
++        };
++        entries.forEach((entry, index) => {
++            const span = root.spanOf(entry, unit);
++            if (used + span > root.gridColumns)
++                close(false);
++            cells.push({ entry: entry, index: index, span: span, column: 0 });
++            used += span;
++        });
++        if (cells.length > 0)
++            close(true);
++        return rows;
++    }
++
++    function rowOf(index) {
++        return root.rows.findIndex(cells => cells[cells.length - 1].index >= index);
+     }
+ 
+     function resetPagination(): void {
+         root.loadMorePending = false;
+         root.loadedEntryLimit = root.firstEntries;
+         root.selectedIndex = 0;
+-        root.pageModelUpdating = true;
+-        emojiPageModel.clear();
+-        root.pageModelUpdating = false;
+-        Qt.callLater(function() {
+-            root.syncPageModel();
+-            if (root.filteredEntries.length > 0)
+-                emojiGrid.positionViewAtIndex(0, GridView.Beginning);
+-        });
++        Qt.callLater(() => emojiGrid.positionViewAtBeginning());
+     }
+ 
+-    function syncPageModel(): void {
+-        const entries = root.filteredEntries;
+-        root.pageModelUpdating = true;
+-        let appendOnly = emojiPageModel.count <= entries.length;
+-        if (appendOnly) {
+-            for (let index = 0; index < emojiPageModel.count; index++) {
+-                const current = emojiPageModel.get(index);
+-                if (String(current.raw) !== String(entries[index]?.raw ?? "")) {
+-                    appendOnly = false;
+-                    break;
+-                }
+-            }
+-        }
+-        if (!appendOnly)
+-            emojiPageModel.clear();
+-        for (let index = emojiPageModel.count; index < entries.length; index++) {
+-            const entry = entries[index];
+-            emojiPageModel.append({
+-                raw: String(entry?.raw ?? ""),
+-                emoji: String(entry?.emoji ?? ""),
+-                name: String(entry?.name ?? ""),
+-                category: String(entry?.category ?? "objects")
+-            });
+-        }
+-        root.pageModelUpdating = false;
++    // The model only counts rows; each reads its cells from `rows`, so a changed search
++    // refills the rows that are there instead of making them again.
++    function syncRows(): void {
++        while (rowModel.count > root.rows.length)
++            rowModel.remove(rowModel.count - 1);
++        while (rowModel.count < root.rows.length)
++            rowModel.append({ row: rowModel.count });
+     }
+ 
+     function loadMoreEntries(): void {
+-        if (root.pageModelUpdating || root.loadMorePending || !root.hasMoreEntries)
++        if (root.loadMorePending || !root.hasMoreEntries)
+             return;
+         root.loadMorePending = true;
+         // Defer the model expansion until the current scroll/input frame ends.
+-        // GridView only keeps visible delegates plus one cached row alive and
+-        // reuses them as the user advances, so emojis left behind are unloaded
+-        // from the rendered scene without breaking upward navigation.
+         Qt.callLater(function() {
+             if (root.hasMoreEntries)
+                 root.loadedEntryLimit += root.pageSize;
+@@ -159,7 +197,7 @@ Item {
+     function skinToneEmoji(entry) {
+         const emoji = String(entry?.emoji ?? "");
+         const modifier = root.toneModifiers[root.currentTone];
+-        if (!modifier || /[\u{1F3FB}-\u{1F3FF}]/u.test(emoji))
++        if (!modifier || entry.category === "combo" || /[\u{1F3FB}-\u{1F3FF}]/u.test(emoji))
+             return emoji;
+         const points = Array.from(emoji);
+         // One person carries the tone. Sequences of several people (families, couples)
+@@ -224,6 +262,11 @@ Item {
+         }).join(" ");
+     }
+ 
++    function labelFor(entry) {
++        return entry.category !== "combo" ? root.categoryLabel(entry.category)
++            : entry.kind === "text" ? Translation.tr("Text") : Translation.tr("Combination");
++    }
++
+     function categoryLabel(category) {
+         return root.categories.find(row => row.id === category)?.label ?? "";
+     }
+@@ -239,22 +282,28 @@ Item {
+     }
+     function ensureVisible() {
+         if (root.selectedIndex >= 0) {
+-            emojiGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
++            emojiGrid.positionViewAtIndex(root.rowOf(root.selectedIndex), ListView.Contain);
+             if (root.selectedIndex >= root.filteredEntries.length - root.gridColumns * 2)
+                 root.loadMoreEntries();
+         }
+     }
+-    function navigateUp(): bool {
+-        if (root.selectedIndex >= root.gridColumns)
+-            root.selectedIndex -= root.gridColumns;
++    // To the cell of the next row that stands closest under or over this one.
++    function navigateRow(step: int): bool {
++        const at = root.rowOf(root.selectedIndex);
++        const target = root.rows[at + step];
++        const from = root.rows[at]?.find(cell => cell.index === root.selectedIndex);
++        if (target && from) {
++            const distance = cell => Math.abs(cell.column + cell.span / 2 - from.column - from.span / 2);
++            root.selectedIndex = target.reduce((best, cell) => distance(cell) < distance(best) ? cell : best).index;
++        }
+         root.ensureVisible();
+         return true;
+     }
++    function navigateUp(): bool {
++        return root.navigateRow(-1);
++    }
+     function navigateDown(): bool {
+-        if (root.selectedIndex >= 0 && root.selectedIndex + root.gridColumns < root.filteredEntries.length)
+-            root.selectedIndex += root.gridColumns;
+-        root.ensureVisible();
+-        return true;
++        return root.navigateRow(1);
+     }
+     function navigateLeft(): bool {
+         if (root.selectedIndex > 0)
+@@ -287,6 +336,7 @@ Item {
+     function selectCategory(category) {
+         root.selectedCategory = category;
+         Config.options.search.modules.emojis.defaultCategory = category;
++        root.askForCombos();
+         root.resetPagination();
+     }
+     function showNotice(message) {
+@@ -295,6 +345,7 @@ Item {
+     }
+ 
+     onSearchQueryChanged: {
++        root.askForCombos();
+         if (root.paginationReady)
+             root.resetPagination();
+     }
+@@ -302,10 +353,8 @@ Item {
+         if (root.paginationReady)
+             root.resetPagination();
+     }
+-    onFilteredEntriesChanged: {
+-        root.clampSelection();
+-        root.syncPageModel();
+-    }
++    onFilteredEntriesChanged: root.clampSelection()
++    onRowsChanged: root.syncRows()
+     Component.onCompleted: {
+         root.paginationReady = true;
+         root.resetPagination();
+@@ -324,7 +373,7 @@ Item {
+     }
+ 
+     Timer { id: noticeTimer; interval: 3200; onTriggered: root.noticeText = "" }
+-    ListModel { id: emojiPageModel }
++    ListModel { id: rowModel }
+ 
+     SearchPanelScaffold {
+         id: scaffold
+@@ -370,7 +419,7 @@ Item {
+                     StyledText {
+                         Layout.fillWidth: true
+                         Layout.leftMargin: 4
+-                        text: (hero.entry ? root.categoryLabel(hero.entry.category) : Translation.tr("Emojis")).toUpperCase()
++                        text: (hero.entry ? root.labelFor(hero.entry) : Translation.tr("Emojis")).toUpperCase()
+                         elide: Text.ElideRight
+                         font.pixelSize: Appearance.font.pixelSize.smallest
+                         font.weight: Font.Bold
+@@ -394,6 +443,12 @@ Item {
+ 
+                         StyledText {
+                             anchors.centerIn: parent
++                            width: stage.width - 16
++                            horizontalAlignment: Text.AlignHCenter
++                            fontSizeMode: Text.HorizontalFit
++                            minimumPixelSize: Appearance.font.pixelSize.smallest
++                            elide: Text.ElideRight
++                            textFormat: Text.PlainText
+                             visible: hero.entry !== null
+                             text: hero.entry ? root.skinToneEmoji(hero.entry) : ""
+                             font.pixelSize: Math.round(stage.side * 0.5)
+@@ -421,7 +476,7 @@ Item {
+                         Layout.fillWidth: true
+                         Layout.leftMargin: 4
+                         Layout.rightMargin: 4
+-                        text: hero.entry ? root.displayName(hero.entry)
++                        text: hero.entry ? [root.displayName(hero.entry), hero.entry.source].filter(part => part).join(" · ")
+                             : (Emojis.loading ? Translation.tr("Preparing emoji library…") : Translation.tr("Nothing selected"))
+                         wrapMode: Text.Wrap
+                         maximumLineCount: 3
+@@ -447,6 +502,7 @@ Item {
+                                 readonly property bool chosen: root.currentTone === toneButton.modelData
+                                 Layout.fillWidth: true
+                                 implicitHeight: 34
++                                enabled: hero.entry?.category !== "combo"
+                                 buttonRadius: toneButton.chosen ? Appearance.rounding.small : Appearance.rounding.full
+                                 colBackground: ColorUtils.applyAlpha(hero.colContent, toneButton.chosen ? 0.24 : 0.07)
+                                 colBackgroundHover: ColorUtils.applyAlpha(hero.colContent, toneButton.chosen ? 0.3 : 0.15)
+@@ -518,7 +574,7 @@ Item {
+                             required property var modelData
+                             readonly property bool chosen: root.selectedCategory === categoryChip.modelData.id
+                             implicitHeight: 38
+-                            implicitWidth: categoryChip.chosen ? chipRow.implicitWidth + 30 : 38
++                            implicitWidth: categoryChip.chosen ? chipRow.implicitWidth + 30 : Math.max(38, chipRow.implicitWidth + 12)
+                             buttonRadius: Appearance.rounding.full
+                             toggled: categoryChip.chosen
+                             colBackground: ClockStyle.colSurfaceHigh
+@@ -539,12 +595,22 @@ Item {
+                                 RowLayout {
+                                     id: chipRow
+                                     anchors.verticalCenter: parent.verticalCenter
+-                                    x: categoryChip.chosen ? 15 : (parent.width - chipIcon.implicitWidth) / 2
++                                    x: (parent.width - chipRow.implicitWidth) / 2
+                                     spacing: 6
+ 
++                                    // Text shows what it is, which no icon says.
++                                    StyledText {
++                                        visible: chipIcon.text === ""
++                                        text: categoryChip.modelData.glyph ?? ""
++                                        font.pixelSize: Appearance.font.pixelSize.small
++                                        font.weight: Font.Bold
++                                        color: chipIcon.color
++                                    }
++
+                                     MaterialSymbol {
+                                         id: chipIcon
+-                                        text: categoryChip.modelData.icon
++                                        visible: text !== ""
++                                        text: categoryChip.modelData.icon ?? ""
+                                         iconSize: Appearance.font.pixelSize.larger
+                                         fill: categoryChip.chosen ? 1 : 0
+                                         color: categoryChip.chosen ? ClockStyle.colOnSecondaryContainer : ClockStyle.colOnSurfaceVariant
+@@ -582,73 +648,84 @@ Item {
+                     StyledText {
+                         Layout.alignment: Qt.AlignBaseline
+                         Layout.rightMargin: 4
+-                        text: Translation.tr("results")
++                        text: EmojiCombos.loading ? Translation.tr("searching…") : Translation.tr("results")
+                         font.pixelSize: Appearance.font.pixelSize.smaller
+                         font.weight: Font.DemiBold
+                         color: ClockStyle.colSubtext
+                     }
+                 }
+ 
+-                GridView {
++                ListView {
+                     id: emojiGrid
++                    readonly property real unit: Math.max(1, width / root.gridColumns)
+                     Layout.fillWidth: true
+                     Layout.fillHeight: true
+                     visible: root.filteredEntries.length > 0
+                     clip: true
+                     reuseItems: true
+-                    cacheBuffer: cellHeight
+-                    model: emojiPageModel
+-                    cellWidth: width / root.gridColumns
+-                    cellHeight: cellWidth
++                    cacheBuffer: unit
++                    model: rowModel
+                     onAtYEndChanged: {
+                         if (atYEnd && count > 0)
+                             root.loadMoreEntries();
+                     }
+ 
+                     delegate: Item {
+-                        id: emojiDelegate
++                        id: rowDelegate
+                         required property int index
+-                        required property string raw
+-                        required property string emoji
+-                        required property string name
+-                        required property string category
+-                        readonly property var entry: ({
+-                            raw: emojiDelegate.raw,
+-                            emoji: emojiDelegate.emoji,
+-                            name: emojiDelegate.name,
+-                            category: emojiDelegate.category
+-                        })
+-                        readonly property bool selected: root.selectedIndex === index
+-                        readonly property color selectedColor: ColorUtils.categoryAccent(
+-                            EmojiHues.hueForCategory(emojiDelegate.category),
+-                            1,
+-                            Appearance.m3colors.m3primary
+-                        )
+-                        width: emojiGrid.cellWidth
+-                        height: emojiGrid.cellHeight
+-
+-                        // Circle on hover, squared off once chosen: shape is state.
+-                        RippleButton {
+-                            anchors.fill: parent
+-                            anchors.margins: root.gridSpacing / 2
+-                            toggled: emojiDelegate.selected
+-                            buttonRadius: emojiDelegate.selected ? Appearance.rounding.normal : Appearance.rounding.full
+-                            colBackground: "transparent"
+-                            colBackgroundHover: ClockStyle.colSurfaceHigh
+-                            colBackgroundActive: ClockStyle.colSurfaceActive
+-                            colBackgroundToggled: ColorUtils.applyAlpha(emojiDelegate.selectedColor, 0.32)
+-                            colBackgroundToggledHover: ColorUtils.applyAlpha(emojiDelegate.selectedColor, 0.42)
+-                            colBackgroundToggledActive: ColorUtils.applyAlpha(emojiDelegate.selectedColor, 0.5)
+-                            colRipple: ClockStyle.colSurfaceActive
+-                            colRippleToggled: ColorUtils.applyAlpha(emojiDelegate.selectedColor, 0.5)
+-                            onClicked: root.selectedIndex = index
+-                            onDoubleClicked: root.activateSelected()
++                        readonly property var cells: root.rows[rowDelegate.index] ?? []
++                        width: emojiGrid.width
++                        // Text needs no square, so rows without an emoji of the list are lower.
++                        height: rowDelegate.cells.some(cell => cell.entry.category !== "combo") ? emojiGrid.unit : 52
+ 
+-                            StyledText {
+-                                anchors.centerIn: parent
+-                                text: root.skinToneEmoji(emojiDelegate.entry)
+-                                font.pixelSize: Math.round(emojiGrid.cellWidth * 0.44)
+-                                color: ClockStyle.colOnSurface
++                        // As many cells as a row can have, filled or not: a row that is reused or
++                        // searched anew makes no buttons.
++                        Repeater {
++                            model: root.gridColumns
++
++                            delegate: RippleButton {
++                                id: cellButton
++                                required property int index
++                                readonly property var cell: rowDelegate.cells[cellButton.index] ?? null
++                                readonly property var entry: cellButton.cell?.entry ?? null
++                                readonly property bool wide: (cellButton.cell?.span ?? 1) > 1
++                                readonly property color selectedColor: ColorUtils.categoryAccent(
++                                    EmojiHues.hueForCategory(cellButton.entry?.category), 1, Appearance.m3colors.m3primary)
++
++                                visible: cellButton.cell !== null
++                                x: (cellButton.cell?.column ?? 0) * emojiGrid.unit + root.gridSpacing / 2
++                                y: root.gridSpacing / 2
++                                width: (cellButton.cell?.span ?? 1) * emojiGrid.unit - root.gridSpacing
++                                height: rowDelegate.height - root.gridSpacing
++                                toggled: cellButton.cell !== null && root.selectedIndex === cellButton.cell.index
++                                // Circle on hover, squared off once chosen: shape is state.
++                                buttonRadius: cellButton.toggled ? Appearance.rounding.normal : Appearance.rounding.full
++                                colBackground: cellButton.wide ? ClockStyle.colSurfaceHigh : "transparent"
++                                colBackgroundHover: cellButton.wide ? ClockStyle.colSurfaceHover : ClockStyle.colSurfaceHigh
++                                colBackgroundActive: ClockStyle.colSurfaceActive
++                                colBackgroundToggled: ColorUtils.applyAlpha(cellButton.selectedColor, 0.32)
++                                colBackgroundToggledHover: ColorUtils.applyAlpha(cellButton.selectedColor, 0.42)
++                                colBackgroundToggledActive: ColorUtils.applyAlpha(cellButton.selectedColor, 0.5)
++                                colRipple: ClockStyle.colSurfaceActive
++                                colRippleToggled: ColorUtils.applyAlpha(cellButton.selectedColor, 0.5)
++                                onClicked: root.selectedIndex = cellButton.cell.index
++                                onDoubleClicked: root.activateSelected()
++
++                                StyledText {
++                                    anchors.fill: parent
++                                    anchors.leftMargin: cellButton.wide ? 12 : 0
++                                    anchors.rightMargin: anchors.leftMargin
++                                    horizontalAlignment: Text.AlignHCenter
++                                    verticalAlignment: Text.AlignVCenter
++                                    // The width was estimated; what is wider after all is drawn smaller.
++                                    fontSizeMode: cellButton.wide ? Text.HorizontalFit : Text.FixedSize
++                                    minimumPixelSize: Appearance.font.pixelSize.smallest
++                                    elide: cellButton.wide ? Text.ElideRight : Text.ElideNone
++                                    textFormat: Text.PlainText
++                                    text: cellButton.entry ? root.skinToneEmoji(cellButton.entry) : ""
++                                    font.pixelSize: cellButton.wide ? Appearance.font.pixelSize.large : Math.round(rowDelegate.height * 0.44)
++                                    color: ClockStyle.colOnSurface
++                                }
+                             }
+                         }
+                     }
+@@ -665,12 +742,13 @@ Item {
+ 
+                     ClockEmptyState {
+                         anchors.centerIn: parent
+-                        visible: !Emojis.loading
++                        visible: !Emojis.loading && !EmojiCombos.loading
+                         symbol: "search_off"
+                         shape: "Ghostish"
+                         shapeSize: ClockStyle.emptyShapeSmall
+                         title: Translation.tr("No emojis found")
+-                        subtitle: Translation.tr("Try another word or category")
++                        subtitle: EmojiCombos.failed && root.wantsCombos ? Translation.tr("emojidb.org couldn't be reached")
++                            : Translation.tr("Try another word or category")
+                     }
+                 }
+             }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
+index 15625d70d8d291b49650823cd3edaa5ea2b4123a..be6946b1ea0179a7a3e9710cdff281d079d77c71 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
+@@ -57,6 +57,7 @@ Item {
+                 ConfigSwitch { buttonIcon: "splitscreen"; text: Translation.tr("Window management"); description: Translation.tr("Search for ‘window’, ‘tiling’, ‘move’, ‘janela’, or ‘mover’ to act on the window that opened Search."); checked: Config.options.search.modules.windowManagement.enable; onCheckedChanged: Config.options.search.modules.windowManagement.enable = checked }
+                 ConfigSwitch { buttonIcon: "screenshot"; text: Translation.tr("Screenshots"); description: Translation.tr("Search for ‘screenshot’, ‘print’, ‘captura’, or ‘imagem’ to browse clipboard images."); checked: Config.options.search.modules.screenshots.enable; onCheckedChanged: Config.options.search.modules.screenshots.enable = checked }
+                 ConfigSwitch { buttonIcon: "mood"; text: Translation.tr("Emojis"); description: Translation.tr("Search for ‘emoji’ or type the configured emoji prefix to open the grid."); checked: Config.options.search.modules.emojis.enable; onCheckedChanged: Config.options.search.modules.emojis.enable = checked }
++                ConfigSwitch { buttonIcon: "cloud_download"; text: Translation.tr("Emoji combinations from emojidb.org"); description: Translation.tr("Words searched in the emoji panel are sent to the site. Without it the panel has its own text faces."); enabled: Config.options.search.modules.emojis.enable; checked: Config.options.search.modules.emojis.online; onCheckedChanged: Config.options.search.modules.emojis.online = checked }
+                 ConfigSwitch { buttonIcon: "settings"; text: Translation.tr("Settings in Search"); description: Translation.tr("Type the name of a setting, such as ‘dark mode’, ‘night light’, or ‘Wi-Fi’, to change it from Search."); checked: Config.options.search.modules.settingsToggles.enable; onCheckedChanged: Config.options.search.modules.settingsToggles.enable = checked }
+                 ConfigSwitch { buttonIcon: "keyboard"; text: Translation.tr("Keybinds"); description: Translation.tr("Search for ‘keybind’, ‘shortcut’, ‘atalho’, or the action name."); checked: Config.options.search.modules.keybinds.enable; onCheckedChanged: Config.options.search.modules.keybinds.enable = checked }
+                 ConfigSwitch { buttonIcon: "toggle_on"; text: Translation.tr("Quick toggles"); description: Translation.tr("Shows matching system toggles directly among regular Search results."); checked: Config.options.search.modules.quickToggles.enable; onCheckedChanged: Config.options.search.modules.quickToggles.enable = checked }
+diff --git a/dots/.config/quickshell/ii/services/Emojis.qml b/dots/.config/quickshell/ii/services/Emojis.qml
+index e0d1603d24ec0c44c3dc3d585b3259210e82c0f3..97c419ae1ddc3f00508ac2dba40bd51922cd4aa6 100755
+--- a/dots/.config/quickshell/ii/services/Emojis.qml
++++ b/dots/.config/quickshell/ii/services/Emojis.qml
+@@ -71,7 +71,8 @@ Singleton {
+         if (wanted === "recent") {
+             const result = [];
+             for (const raw of Array.from(recentEntries ?? [])) {
+-                const entry = root.entryByRaw[String(raw)];
++                // What is not an emoji of the list was a text face or a combination.
++                const entry = root.entryByRaw[String(raw)] ?? (root.loaded ? EmojiCombos.entryFor(String(raw)) : null);
+                 if (entry)
+                     result.push(entry);
+             }
