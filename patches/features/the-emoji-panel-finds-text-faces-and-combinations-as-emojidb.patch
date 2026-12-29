@@ -11,10 +11,10 @@ Subject: [PATCH] features: the emoji panel finds text faces and combinations,
 ---
  .../quickshell/ii/modules/common/Config.qml   |   1 +
  .../ii/modules/common/functions/emojiHues.js  |   1 +
- .../ii/modules/ii/overview/EmojiPanel.qml     | 304 +++++++++++-------
+ .../ii/modules/ii/overview/EmojiPanel.qml     | 348 ++++++++++++------
  .../configs/widgets/LauncherModulesConfig.qml |   1 +
  .../.config/quickshell/ii/services/Emojis.qml |   3 +-
- 5 files changed, 196 insertions(+), 114 deletions(-)
+ 5 files changed, 237 insertions(+), 117 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
 index e934fa8a6a2ebfb5108af1b37e14b09c740a3689..f0272be9a320425adae456418911f459436f50e0 100644
@@ -41,10 +41,18 @@ index 15bf78073b0be11c338cfcb8ff5e55ef5cd3a5dd..e0ae1e2779e8c318ab9c00e8846d03b4
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
-index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b970a9dc53 100644
+index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..227ef8535c4fd0fc23e28b979d82bd7f50f0e3ab 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/EmojiPanel.qml
-@@ -10,6 +10,7 @@ import qs.modules.common.functions
+@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import QtQuick.Layouts
++import Qt5Compat.GraphicalEffects
+ import Quickshell
+ import qs
+ import qs.services
+@@ -10,6 +11,7 @@ import qs.modules.common.functions
  import qs.modules.common.widgets
  import qs.modules.ii.clock.components
  import "../../common/functions/emojiHues.js" as EmojiHues
@@ -52,7 +60,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
  
  Item {
      id: root
-@@ -22,7 +23,6 @@ Item {
+@@ -22,7 +24,6 @@ Item {
      // Two pages, so a scroll does not meet the end of the first one at once.
      readonly property int firstEntries: root.pageSize * 2
      property bool loadMorePending: false
@@ -60,7 +68,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
      property bool paginationReady: false
  
      // Every motion in the overview and its panels answers to one switch:
-@@ -41,7 +41,9 @@ Item {
+@@ -41,7 +42,9 @@ Item {
      readonly property real gridSpacing: Appearance.sizes.elevationMargin / 2
      readonly property var categories: {
          const rows = [
@@ -71,11 +79,13 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
              { id: "people", label: Translation.tr("People"), icon: "face" },
              { id: "nature", label: Translation.tr("Nature"), icon: "nature" },
              { id: "food", label: Translation.tr("Food"), icon: "restaurant" },
-@@ -71,64 +73,100 @@ Item {
+@@ -71,64 +74,102 @@ Item {
      implicitWidth: Config.options.search.appearance.panelWidth
      implicitHeight: scaffold.implicitHeight
  
 +    readonly property bool wantsCombos: ["all", "emoji", "text"].includes(root.selectedCategory)
++
++    readonly property int comboSize: Appearance.font.pixelSize.large
 +
      function filteredEmojiEntries(limit) {
 -        return Emojis.queryEntries(
@@ -118,7 +128,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
 +        if (entry.category !== "combo")
 +            return 1;
 +        const ems = EmojiText.widthOf(entry.emoji);
-+        return ems <= 1.2 ? 1 : Math.max(2, Math.min(root.gridColumns, Math.ceil((ems * Appearance.font.pixelSize.large + 32) / unit)));
++        return ems <= 1.2 ? 1 : Math.max(2, Math.min(root.gridColumns, Math.ceil((ems * root.comboSize + 32) / unit)));
 +    }
 +
 +    function pack(entries, unit) {
@@ -215,7 +225,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
          Qt.callLater(function() {
              if (root.hasMoreEntries)
                  root.loadedEntryLimit += root.pageSize;
-@@ -159,7 +197,7 @@ Item {
+@@ -159,7 +200,7 @@ Item {
      function skinToneEmoji(entry) {
          const emoji = String(entry?.emoji ?? "");
          const modifier = root.toneModifiers[root.currentTone];
@@ -224,7 +234,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
              return emoji;
          const points = Array.from(emoji);
          // One person carries the tone. Sequences of several people (families, couples)
-@@ -224,6 +262,11 @@ Item {
+@@ -224,6 +265,11 @@ Item {
          }).join(" ");
      }
  
@@ -236,7 +246,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
      function categoryLabel(category) {
          return root.categories.find(row => row.id === category)?.label ?? "";
      }
-@@ -239,22 +282,28 @@ Item {
+@@ -239,22 +285,28 @@ Item {
      }
      function ensureVisible() {
          if (root.selectedIndex >= 0) {
@@ -273,7 +283,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
      }
      function navigateLeft(): bool {
          if (root.selectedIndex > 0)
-@@ -287,6 +336,7 @@ Item {
+@@ -287,6 +339,7 @@ Item {
      function selectCategory(category) {
          root.selectedCategory = category;
          Config.options.search.modules.emojis.defaultCategory = category;
@@ -281,7 +291,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
          root.resetPagination();
      }
      function showNotice(message) {
-@@ -295,6 +345,7 @@ Item {
+@@ -295,6 +348,7 @@ Item {
      }
  
      onSearchQueryChanged: {
@@ -289,7 +299,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
          if (root.paginationReady)
              root.resetPagination();
      }
-@@ -302,10 +353,8 @@ Item {
+@@ -302,10 +356,8 @@ Item {
          if (root.paginationReady)
              root.resetPagination();
      }
@@ -302,16 +312,35 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
      Component.onCompleted: {
          root.paginationReady = true;
          root.resetPagination();
-@@ -324,7 +373,7 @@ Item {
+@@ -324,7 +376,26 @@ Item {
      }
  
      Timer { id: noticeTimer; interval: 3200; onTriggered: root.noticeText = "" }
 -    ListModel { id: emojiPageModel }
 +    ListModel { id: rowModel }
++
++    // What is on the list first, then what the site has for the pages after it.
++    readonly property var comboTexts: !root.visible ? [] : Array.from(new Set(root.filteredEntries
++        .concat(root.wantsCombos ? EmojiCombos.found : [])
++        .filter(entry => entry.category === "combo").map(entry => entry.emoji)))
++    onComboTextsChanged: if (root.comboTexts.length > 0) EmojiCombos.draw(root.comboTexts)
++
++    // A combination, at the height its text would have, or smaller to fit `room`.
++    component ComboPicture: Image {
++        property string text
++        property real room
++        property real size: root.comboSize
++        readonly property real shrink: Math.min(size / 48, room / Math.max(1, implicitWidth))
++        source: EmojiCombos.pictures[text] ? `file://${EmojiCombos.pictures[text]}` : ""
++        asynchronous: true
++        mipmap: true
++        width: implicitWidth * shrink
++        height: implicitHeight * shrink
++    }
  
      SearchPanelScaffold {
          id: scaffold
-@@ -370,7 +419,7 @@ Item {
+@@ -370,7 +441,7 @@ Item {
                      StyledText {
                          Layout.fillWidth: true
                          Layout.leftMargin: 4
@@ -320,20 +349,38 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
                          elide: Text.ElideRight
                          font.pixelSize: Appearance.font.pixelSize.smallest
                          font.weight: Font.Bold
-@@ -394,6 +443,12 @@ Item {
+@@ -392,11 +463,27 @@ Item {
+                             color: ColorUtils.applyAlpha(hero.colContent, 0.13)
+                         }
  
++                        readonly property bool pictured: hero.entry?.category === "combo" && EmojiCombos.drawable
++
++                        ComboPicture {
++                            anchors.centerIn: parent
++                            visible: stage.pictured
++                            text: stage.pictured ? hero.entry.emoji : ""
++                            size: Math.round(stage.side * 0.5)
++                            room: stage.width - 16
++                            // In the pane's colour, unless that would paint over its emojis.
++                            layer.enabled: stage.pictured && hero.entry.kind === "text"
++                            layer.effect: ColorOverlay {
++                                color: hero.colContent
++                            }
++                        }
++
                          StyledText {
                              anchors.centerIn: parent
-+                            width: stage.width - 16
-+                            horizontalAlignment: Text.AlignHCenter
-+                            fontSizeMode: Text.HorizontalFit
-+                            minimumPixelSize: Appearance.font.pixelSize.smallest
-+                            elide: Text.ElideRight
+-                            visible: hero.entry !== null
+-                            text: hero.entry ? root.skinToneEmoji(hero.entry) : ""
+-                            font.pixelSize: Math.round(stage.side * 0.5)
++                            visible: hero.entry !== null && !stage.pictured
 +                            textFormat: Text.PlainText
-                             visible: hero.entry !== null
-                             text: hero.entry ? root.skinToneEmoji(hero.entry) : ""
-                             font.pixelSize: Math.round(stage.side * 0.5)
-@@ -421,7 +476,7 @@ Item {
++                            text: hero.entry && !stage.pictured ? root.skinToneEmoji(hero.entry) : ""
++                            font.pixelSize: hero.entry?.category === "combo" ? root.comboSize : Math.round(stage.side * 0.5)
+                             color: hero.colContent
+                         }
+ 
+@@ -421,7 +508,7 @@ Item {
                          Layout.fillWidth: true
                          Layout.leftMargin: 4
                          Layout.rightMargin: 4
@@ -342,7 +389,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
                              : (Emojis.loading ? Translation.tr("Preparing emoji library…") : Translation.tr("Nothing selected"))
                          wrapMode: Text.Wrap
                          maximumLineCount: 3
-@@ -447,6 +502,7 @@ Item {
+@@ -447,6 +534,7 @@ Item {
                                  readonly property bool chosen: root.currentTone === toneButton.modelData
                                  Layout.fillWidth: true
                                  implicitHeight: 34
@@ -350,7 +397,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
                                  buttonRadius: toneButton.chosen ? Appearance.rounding.small : Appearance.rounding.full
                                  colBackground: ColorUtils.applyAlpha(hero.colContent, toneButton.chosen ? 0.24 : 0.07)
                                  colBackgroundHover: ColorUtils.applyAlpha(hero.colContent, toneButton.chosen ? 0.3 : 0.15)
-@@ -518,7 +574,7 @@ Item {
+@@ -518,7 +606,7 @@ Item {
                              required property var modelData
                              readonly property bool chosen: root.selectedCategory === categoryChip.modelData.id
                              implicitHeight: 38
@@ -359,7 +406,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
                              buttonRadius: Appearance.rounding.full
                              toggled: categoryChip.chosen
                              colBackground: ClockStyle.colSurfaceHigh
-@@ -539,12 +595,22 @@ Item {
+@@ -539,12 +627,22 @@ Item {
                                  RowLayout {
                                      id: chipRow
                                      anchors.verticalCenter: parent.verticalCenter
@@ -384,7 +431,7 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
                                          iconSize: Appearance.font.pixelSize.larger
                                          fill: categoryChip.chosen ? 1 : 0
                                          color: categoryChip.chosen ? ClockStyle.colOnSecondaryContainer : ClockStyle.colOnSurfaceVariant
-@@ -582,73 +648,84 @@ Item {
+@@ -582,73 +680,90 @@ Item {
                      StyledText {
                          Layout.alignment: Qt.AlignBaseline
                          Layout.rightMargin: 4
@@ -498,25 +545,31 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..4b2216cc7c5a5cb44553d194e231d4b9
 +                                onClicked: root.selectedIndex = cellButton.cell.index
 +                                onDoubleClicked: root.activateSelected()
 +
++                                readonly property bool pictured: cellButton.entry?.category === "combo" && EmojiCombos.drawable
++
++                                ComboPicture {
++                                    anchors.centerIn: parent
++                                    visible: cellButton.pictured
++                                    text: cellButton.pictured ? cellButton.entry.emoji : ""
++                                    size: root.comboSize * (cellButton.wide ? 1 : 1.3)
++                                    room: cellButton.width - (cellButton.wide ? 24 : 12)
++                                }
++
 +                                StyledText {
 +                                    anchors.fill: parent
-+                                    anchors.leftMargin: cellButton.wide ? 12 : 0
-+                                    anchors.rightMargin: anchors.leftMargin
++                                    visible: !cellButton.pictured
 +                                    horizontalAlignment: Text.AlignHCenter
 +                                    verticalAlignment: Text.AlignVCenter
-+                                    // The width was estimated; what is wider after all is drawn smaller.
-+                                    fontSizeMode: cellButton.wide ? Text.HorizontalFit : Text.FixedSize
-+                                    minimumPixelSize: Appearance.font.pixelSize.smallest
 +                                    elide: cellButton.wide ? Text.ElideRight : Text.ElideNone
 +                                    textFormat: Text.PlainText
-+                                    text: cellButton.entry ? root.skinToneEmoji(cellButton.entry) : ""
-+                                    font.pixelSize: cellButton.wide ? Appearance.font.pixelSize.large : Math.round(rowDelegate.height * 0.44)
++                                    text: cellButton.entry && !cellButton.pictured ? root.skinToneEmoji(cellButton.entry) : ""
++                                    font.pixelSize: cellButton.entry?.category === "combo" ? root.comboSize : Math.round(rowDelegate.height * 0.44)
 +                                    color: ClockStyle.colOnSurface
 +                                }
                              }
                          }
                      }
-@@ -665,12 +742,13 @@ Item {
+@@ -665,12 +780,13 @@ Item {
  
                      ClockEmptyState {
                          anchors.centerIn: parent

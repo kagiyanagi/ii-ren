@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.modules.common
+import qs.modules.common.functions
 import "../modules/common/functions/emojiText.js" as EmojiText
 
 /**
@@ -84,6 +85,39 @@ Singleton {
         kept.forEach(key => answers[key] = root.answers[key]);
         answers[slug] = entries;
         root.answers = answers;
+    }
+
+    // ── Pictures ──
+    // Combinations are shown as pictures drawn by a helper: see draw_combos.py for why.
+    property var pictures: ({})
+    /** Without the helper's libraries they are shown as text. */
+    property bool drawable: true
+    property var toDraw: []
+    readonly property string ink: String(Appearance.colors.colOnSurface)
+    onInkChanged: {
+        root.pictures = ({});
+        root.draw(root.toDraw);
+    }
+
+    /** Have pictures of these made, the first ones first. */
+    function draw(texts: var): void {
+        root.toDraw = texts;
+        const missing = texts.filter(text => !root.pictures[text]);
+        if (root.drawable && missing.length > 0)
+            drawProc.exec([`${Directories.scriptPath}/emoji/draw_combos.py`, `${FileUtils.trimFileProtocol(Directories.genericCache)}/quickshell/emoji-combos`,
+                root.ink, Appearance.font.family.main, JSON.stringify(missing)]);
+    }
+
+    Process {
+        id: drawProc
+        stdout: SplitParser {
+            onRead: line => root.pictures = Object.assign({}, root.pictures, JSON.parse(line))
+        }
+        // 1 is Python's own failure; one that was replaced ends by a signal.
+        onExited: exitCode => {
+            if (exitCode === 1 || exitCode === 127)
+                root.drawable = false;
+        }
     }
 
     Timer {
