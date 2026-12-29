@@ -28,7 +28,7 @@ index 60a68fe9419b13702a94cddf97b28467ab4915b5..5435af4d3c4d299dec3488bde88ea6d8
 +    && "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/ii/scripts/imageSearch/search-image.sh" "$image"
 +rm -f "$image"
 diff --git a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
-index 2f1fbdaba266868bbe6ba2a19927904fef999bbf..5e4a6db059145b5f8c99336967a40896ea697060 100755
+index 2f1fbdaba266868bbe6ba2a19927904fef999bbf..b31d7bd29f3bd760ad4be8b9a0139189b96f9b3a 100755
 --- a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
 +++ b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
 @@ -26,7 +26,12 @@ Singleton {
@@ -60,7 +60,7 @@ index 2f1fbdaba266868bbe6ba2a19927904fef999bbf..5e4a6db059145b5f8c99336967a40896
              break;
          case ScreenshotAction.Action.Search:
 -            return ["bash", "-c", `${cropInPlace} && xdg-open "${root.imageSearchEngineBaseUrl}$(${uploadAndGetUrl(screenshotPath)})" && ${cleanup}`];
-+            return ["bash", "-c", `${cropInPlace} && ${root.imageSearchCommand(screenshotPath)}; ${cleanup}`];
++            return ["bash", "-c", `${cropBase} -define png:compression-level=1 'png:${StringUtils.shellSingleQuoteEscape(screenshotPath)}' && ${root.imageSearchCommand(screenshotPath)}; ${cleanup}`];
              break;
          case ScreenshotAction.Action.AskAI:
              if (aiPath === "") {

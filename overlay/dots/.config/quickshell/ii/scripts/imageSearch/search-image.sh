@@ -43,9 +43,15 @@ form.submit();
 HTML
     } > "$page"
     # By the browser's own name: what opens .html files may be an editor.
-    browser=$(xdg-settings get default-web-browser 2>/dev/null)
+    # Not xdg-settings, which takes a second to say it.
+    browser=$(gio mime x-scheme-handler/https 2>/dev/null | grep -om1 '[^ ]*\.desktop$')
     { [[ -n $browser ]] && gtk-launch "$browser" "file://$page"; } >/dev/null 2>&1 || xdg-open "$page" \
         || fail "No browser could be opened"
+    # The page opens as a tab of a window that may be on another workspace: go there.
+    window=$(hyprctl clients -j | jq -r --arg app "${browser%.desktop}" '($app | ascii_downcase) as $app
+        | [.[] | select(.class | ascii_downcase | . == $app or startswith($app + "-"))]
+        | min_by(.focusHistoryID).address // empty')
+    [[ -n $window ]] && hyprctl eval "hl.dispatch(hl.dsp.focus({ window = \"address:$window\" }))" >/dev/null
     # The screenshot does not stay in the cache once the browser has read it.
     (sleep 60; rm -f "$page") >/dev/null 2>&1 &
     disown
