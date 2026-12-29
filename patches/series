@@ -230,3 +230,4 @@ fixes/a-game-whose-window-has-no-class-is-found-by-its-title.patch
 features/the-lock-screen-s-clock-weather-widgets-and-backdrop-can-be.patch
 features/settings-has-pages-for-every-part-of-the-lock-screen.patch
 fixes/the-lock-screen-s-previews-in-settings-no-longer-come-up-bla.patch
+fixes/the-password-prompt-closes-once-instead-of-coming-back.patch
