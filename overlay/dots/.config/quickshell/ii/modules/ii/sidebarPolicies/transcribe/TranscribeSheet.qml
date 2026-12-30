@@ -14,6 +14,8 @@ Rectangle {
 
     property string title: ""
     default property alias content: body.data
+    /** What fits without scrolling, for a page whose list scrolls itself. */
+    readonly property alias viewHeight: flick.height
 
     signal dismissed()
 

@@ -14,6 +14,12 @@ import qs.modules.ii.clock.components
 Item {
     id: root
 
+    property string symbol: "graphic_eq"
+    property string title: Translation.tr("Drop to transcribe")
+    /** While which files is not known, and for more than one of them (%1). */
+    property string hint: Translation.tr("Audio or video, in any format")
+    property string severalText: Translation.tr("%1 files, one after the other")
+
     signal dropped(var urls)
 
     readonly property bool over: area.containsDrag
@@ -83,7 +89,7 @@ Item {
                     MaterialShapeWrappedMaterialSymbol {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.bottomMargin: ClockStyle.gapLarge
-                        text: "graphic_eq"
+                        text: root.symbol
                         iconSize: ClockStyle.emptyShape * 0.4
                         padding: ClockStyle.emptyShape * 0.3
                         shape: scrim.up ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Circle
@@ -94,7 +100,7 @@ Item {
                     StyledText {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: Translation.tr("Drop to transcribe")
+                        text: root.title
                         font.family: ClockStyle.fontTitle
                         font.variableAxes: ClockStyle.axesTitle
                         font.pixelSize: ClockStyle.textTitle
@@ -104,7 +110,7 @@ Item {
                     StyledText {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.names.length === 0 ? Translation.tr("Audio or video, in any format") : root.names.length === 1 ? root.names[0] : Translation.tr("%1 files, one after the other").arg(root.names.length)
+                        text: root.names.length === 0 ? root.hint : root.names.length === 1 ? root.names[0] : root.severalText.arg(root.names.length)
                         font.pixelSize: ClockStyle.textNormal
                         color: ClockStyle.colOnPrimaryContainer
                         opacity: 0.8

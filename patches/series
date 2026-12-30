@@ -262,3 +262,6 @@ features/the-lock-screen-says-when-the-battery-is-full-as-legacy-s.patch
 features/a-sound-for-a-wrong-password-and-for-a-recording-s-start-and.patch
 features/several-microphones-as-one-input-as-legacy-s.patch
 features/a-right-click-on-a-desktop-widget-opens-its-menu-as-legacy-s.patch
+features/the-sidebar-s-agent-claude-code-codex-or-antigravity-on-your.patch
+features/the-assist-overlay-asks-the-agent-about-what-is-on-screen.patch
+features/settings-agent-signs-the-agents-in-and-out.patch

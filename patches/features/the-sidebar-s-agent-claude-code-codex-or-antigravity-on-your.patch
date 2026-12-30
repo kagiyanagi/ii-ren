@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 01:57:14 +0530
+Subject: [PATCH] features: the sidebar's agent, Claude Code, Codex or
+ Antigravity on your own plan
+
+- a tab of the left sidebar over scripts/agent/bridge.py, which runs the agent's own signed-in program
+- it sees and uses the desktop through desktop_mcp.py, asking before it acts
+- replies read aloud, online or on this computer; a `!` runs a command here
+- nothing starts before the tab is first opened, and switching it off ends its processes
+- a code block of only spaces is kept, so a reply made of them shows something
+---
+ .../quickshell/ii/modules/common/Config.qml   | 35 +++++++++++++++++++
+ .../ii/modules/common/Persistent.qml          |  4 +++
+ .../modules/common/functions/StringUtils.qml  |  5 +--
+ .../common/startup/DeferredServices.qml       |  3 ++
+ .../SidebarPoliciesContent.qml                | 13 ++++++-
+ 5 files changed, 57 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 97c353abd88f73b1c57466bf584bd9c230a18617..b72571f1070721530f63ba31f7e2997c0118113c 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2165,6 +2165,9 @@ Singleton {
+             "policies.phone": [0, 1],
+             "policies.anki": [0, 1],
+             "policies.transcribe": [0, 1],
++            "policies.agent": [0, 1],
++            "agent.ttsEngine": ["edge", "kokoro"],
++            "agent.defaultBackend": ["", "claude", "codex", "antigravity"],
+             "speechToText.mode": ["parakeet-v3", "whisper-base", "whisper-small", "whisper-large", "groq-turbo", "groq-large"],
+             "phone.webcam.cameraFacing": ["front", "back"],
+             "phone.webcam.resolution": ["640x480", "1280x720", "1920x1080"],
+@@ -2931,6 +2934,7 @@ Singleton {
+                 property int phone: 1 // 0: No | 1: Yes — Phone tab (future KDE Connect + scrcpy external)
+                 property int anki: 0 // 0: No | 1: Yes — Anki tab (scripts/anki, installs its engine on first use)
+                 property int transcribe: 1 // 0: No | 1: Yes: Transcribe tab (services/SpeechToText.qml)
++                property int agent: 1 // 0: No | 1: Yes: Agent tab (services/AgentService.qml)
+             }
+ 
+             property JsonObject phone: JsonObject {
+@@ -6767,6 +6771,37 @@ Singleton {
+                 property bool live: true // write while speaking, in the modes fast enough for it
+             }
+ 
++            // The sidebar's Agent tab (services/AgentService.qml). Settings > Agent signs them in and out.
++            property JsonObject agent: JsonObject {
++                property string defaultBackend: "" // the one the shell starts on; empty: the one used last
++                // For each: offered at all; the program to run (empty: found on PATH, or for Antigravity
++                // the server Settings installed); the model new chats start on (empty: the last one picked).
++                property JsonObject claude: JsonObject {
++                    property bool enable: true
++                    property string binary: ""
++                    property string model: ""
++                }
++                property JsonObject codex: JsonObject {
++                    property bool enable: true
++                    property string binary: ""
++                    property string model: ""
++                }
++                property JsonObject antigravity: JsonObject {
++                    property bool enable: true
++                    property string binary: ""
++                    property string model: ""
++                }
++                property string instructions: "" // added to what every agent is told, from the next chat on
++                property bool desktopTools: true // screenshots, windows, clicks, the shell's IPC
++                property bool showToolCalls: true
++                property bool showStatusLine: true
++                property int maxSuggestions: 12 // slash commands offered at once
++                property bool notifyWhenAway: true
++                property string ttsEngine: "edge" // edge: Microsoft's voices, online | kokoro: on this computer
++                property string ttsVoice: "" // each engine keeps its own; empty: en-US-AriaNeural
++                property string ttsLocalVoice: "" // empty: af_heart
++            }
++
+             property JsonObject dock: JsonObject {
+                 property bool enable: false
+                 property bool smartGrouping: false
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 66f5366b5859eb84d3a95362149e019e4b22a5c1..9ffe7e1ad5d24ca08fc68d2745e299a878236dbf 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -247,6 +247,10 @@ Singleton {
+             id: persistentStatesJsonAdapter
+ 
+             property string hyprlandInstanceSignature: ""
++
++            property JsonObject agent: JsonObject {
++                property string backend: "" // claude, codex or antigravity; empty: the first one installed
++            }
+             // Per-output desktop shortcuts; independent of tablet home pages and presets.
+             property string desktopShortcutsJson: "{}"
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/functions/StringUtils.qml b/dots/.config/quickshell/ii/modules/common/functions/StringUtils.qml
+index c5bdd53074f99e4b8f4cf066cfca0ee5fe5ab24d..9e68c24309884f595fbe881f04df3a6a56bb6e08 100755
+--- a/dots/.config/quickshell/ii/modules/common/functions/StringUtils.qml
++++ b/dots/.config/quickshell/ii/modules/common/functions/StringUtils.qml
+@@ -69,7 +69,8 @@ Singleton {
+                 }
+             }
+             if (match[0].startsWith('```')) {
+-                if (match[2] && match[2].trim()) {
++                // Only spaces is still a block the model wrote: dropped, a reply of them shows nothing.
++                if (match[2]) {
+                     result.push({
+                         type: "code",
+                         lang: match[1] || "",
+@@ -129,7 +130,7 @@ Singleton {
+                     codeContentStart += 1;
+                 }
+                 const codeContent = text.slice(codeContentStart);
+-                if (codeContent.trim()) {
++                if (codeContent.length > 0) {
+                     result.push({
+                         type: "code",
+                         lang,
+diff --git a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+index 25bf005760829aa9681a93a633d06f524cea3224..db8590ea9498ad8f04c5d74faa4e51a818443afc 100644
+--- a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
++++ b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+@@ -3,10 +3,13 @@ import Quickshell
+ import Quickshell.Io
+ import qs.modules.common
+ import qs.services
++import qs.services.agent
+ import qs.services.calendarImports
+ import qs.services.maintenance
+ 
+ Scope {
++    AgentShortcuts {}
++
+     // MangoHud has to be in Steam's environment before a game starts, so the
+     // wiring happens at shell start instead of when the HUD is first opened.
+     Process {
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
+index ecc09946180de12232bf5c3d1f36418629d685fe..3fc4cb9c56237ef08aefb5c8548f8ab8763c8fa4 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
+@@ -126,6 +126,7 @@ Item {
+     // construct the whole Ai singleton at boot just to decide whether a tab
+     // button exists.
+     property bool aiChatEnabled: SearchPanelRegistry.aiPolicyEnabled
++    property bool agentEnabled: Config.options.policies.agent !== 0
+     property bool translatorEnabled: Config.options.policies.translator !== 0
+     property bool mediaEnabled: Config.options.policies.player !== 0
+     property bool wallpapersEnabled: Config.options.policies.wallpapers !== 0
+@@ -136,6 +137,12 @@ Item {
+ 
+     // Tab and Page mapping
+     property var tabs: [
++        {
++            icon: "robot_2",
++            name: Translation.tr("Agent"),
++            enabled: root.agentEnabled,
++            component: agent
++        },
+         {
+             icon: "neurology",
+             name: Translation.tr("Intelligence"),
+@@ -315,7 +322,7 @@ Item {
+     // tab, when the user switches to it, and when its Loader finishes activating.
+     function focusAiInput() {
+         if (!GlobalStates.sidebarLeftOpen) return;
+-        if (!root.activeTabs[swipeView.currentIndex] || root.activeTabs[swipeView.currentIndex].icon !== "neurology") return;
++        if (!root.activeTabs[swipeView.currentIndex] || !["neurology", "robot_2"].includes(root.activeTabs[swipeView.currentIndex].icon)) return;
+         if (swipeView.currentItem && swipeView.currentItem.item) {
+             swipeView.currentItem.item.forceActiveFocus();
+         }
+@@ -623,6 +630,10 @@ Item {
+             }
+         }
+ 
++        Component {
++            id: agent
++            Agent {}
++        }
+         Component {
+             id: aiChat
+             AiChat {}

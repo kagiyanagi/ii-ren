@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 01:57:14 +0530
+Subject: [PATCH] features: Settings, Agent signs the agents in and out
+
+- each agent's sign-in, model, program and place in the sidebar; Antigravity's server is installed from here
+- the read-aloud voices, the instructions and what the chat shows
+---
+ dots/.config/quickshell/ii/SettingsWindow.qml      |  2 +-
+ .../ii/modules/common/SettingsPageRegistry.qml     | 10 +++++++++-
+ .../configs/sections/SidebarsOptionsSection.qml    | 14 ++++++++++++++
+ .../configs/sidebars/SidebarsPolicyGrid.qml        |  8 ++++++++
+ 4 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
+index 366c6cb6de224cbc7d724cb7b2453c8af9c90771..f1690fd6c4615ef930f27ec63aa7aa2100ac0ea9 100644
+--- a/dots/.config/quickshell/ii/SettingsWindow.qml
++++ b/dots/.config/quickshell/ii/SettingsWindow.qml
+@@ -976,7 +976,7 @@ Item {
+                 // Not the pages that play, scan, run helpers or go online as they are made: those want
+                 // a viewer. And a search in force would scroll a page that has no size yet.
+                 onPointedPageChanged: pageAhead.aim(pointedPage < 0 || pointedPage === root.currentPage
+-                    || ["wallpaper", "network", "about", "power", "tasksAccounts", "startup", "soundAlerts"].includes(root.pages[pointedPage].id)
++                    || ["wallpaper", "network", "agent", "about", "power", "tasksAccounts", "startup", "soundAlerts"].includes(root.pages[pointedPage].id)
+                     || SearchRegistry.currentSearch !== "" ? "" : root.pageUrl(pointedPage))
+ 
+                 onPagePressed: idx => {
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index a9b513202bdc35ad4be2cb588682afc16abd8568..fce8eb49d0e0bd6154bb02f4af339e85fa0c9bf0 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -246,6 +246,14 @@ Singleton {
+             ],
+             "aliases": ["App Search", "Search Prefixes", "App Aliases", "Search Modules", "Quicklinks", "Web search", "Engine shortcuts", "Search bangs", "Search suggestions", "Open address", "Search Shortcuts", "Type to search", "Type to run", "KRunner", "Launcher Privacy", "Search matching", "Typo tolerance", "Fuzzy matching", "Best match", "Result priority", "Clipboard", "Clipboard History", "Content detectors"]
+         },
++        {
++            "id": "agent",
++            "name": "Agent",
++            "icon": "robot_2",
++            "component": "modules/settings/configs/AgentConfig.qml",
++            "subPages": [],
++            "aliases": ["Claude Code", "Claude", "Codex", "ChatGPT", "Antigravity", "Gemini", "Read aloud", "Text to speech", "Assist", "Coding agent"]
++        },
+         {
+             "id": "speechToText",
+             "name": "Speech to Text",
+@@ -535,7 +543,7 @@ Singleton {
+         {
+             "id": "tools",
+             "name": "Tools",
+-            "pageIds": ["launcher", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
++            "pageIds": ["launcher", "agent", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
+         },
+         {
+             "id": "servicesIntegrations",
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
+index 512bf25c9a6a168776f8fff2f8f1bc5e239c318b..cac279c4047ded655c1e242626c92c3b751d96a2 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
+@@ -29,6 +29,7 @@ ColumnLayout {
+                     "wallpapers": Config.options.policies.wallpapers,
+                     "translator": Config.options.policies.translator,
+                     "transcribe": Config.options.policies.transcribe,
++                    "agent": Config.options.policies.agent,
+                     "player": Config.options.policies.player,
+                     "phone": Config.options.policies.phone,
+                     "anki": Config.options.policies.anki
+@@ -94,6 +95,19 @@ ColumnLayout {
+                     "icon": "check",
+                     "value": 1
+                 }]
++            }, {
++                "key": "agent",
++                "name": Translation.tr("Agent"),
++                "icon": "robot_2",
++                "options": [{
++                    "displayName": Translation.tr("No"),
++                    "icon": "close",
++                    "value": 0
++                }, {
++                    "displayName": Translation.tr("Yes"),
++                    "icon": "check",
++                    "value": 1
++                }]
+             }, {
+                 "key": "transcribe",
+                 "name": Translation.tr("Transcribe"),
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml b/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
+index 195e8fa4b9a843b5b0f34a6b8de6a392588072ac..2d802f787396aa02090a0708d6c80e6b9fbcc83b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sidebars/SidebarsPolicyGrid.qml
+@@ -52,6 +52,13 @@ Item {
+             title: Translation.tr("Translator"),
+             summaries: [root.hidden, Translation.tr("Translate text without leaving the desktop")]
+         },
++        {
++            key: "agent",
++            symbol: "robot_2",
++            shape: MaterialShape.Shape.Cookie12Sided,
++            title: Translation.tr("Agent"),
++            summaries: [root.hidden, Translation.tr("Claude Code, Codex or Antigravity on your own plan")]
++        },
+         {
+             key: "transcribe",
+             symbol: "mic",
+@@ -88,6 +95,7 @@ Item {
+         "wallpapers": Config.options.policies.wallpapers,
+         "translator": Config.options.policies.translator,
+         "transcribe": Config.options.policies.transcribe,
++        "agent": Config.options.policies.agent,
+         "player": Config.options.policies.player,
+         "phone": Config.options.policies.phone,
+         "anki": Config.options.policies.anki

@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 01:57:14 +0530
+Subject: [PATCH] features: the Assist overlay asks the agent about what is on
+ screen
+
+- a widget of the overlay on the sidebar's own chat, on Super+Shift+G
+- its eye tells the agent to look at the screen first; the chat shows only what was typed
+---
+ dots/.config/hypr/hyprland/keybinds.lua       |  1 +
+ .../quickshell/ii/modules/common/Config.qml   |  2 +-
+ .../ii/modules/common/Persistent.qml          |  8 +++++++
+ .../ii/modules/ii/overlay/Overlay.qml         | 17 ++++++++++++++
+ .../ii/modules/ii/overlay/OverlayContext.qml  | 23 +++++++++++++++++--
+ .../overlay/OverlayWidgetDelegateChooser.qml  |  2 ++
+ 6 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
+index fdf9a41861f484c3b365a996ce741f9d33a8b158..0c04d3f9e75faaf21b75aeb931395b868df58b2b 100644
+--- a/dots/.config/hypr/hyprland/keybinds.lua
++++ b/dots/.config/hypr/hyprland/keybinds.lua
+@@ -69,6 +69,7 @@ hl.bind("SUPER + SHIFT + E", hl.dsp.global("quickshell:editModeToggle"), { descr
+ hl.bind("SUPER + M", hl.dsp.global("quickshell:mediaControlsToggle"), { description = "Shell: Toggle media controls" })
+ --##! Bar & panels
+ hl.bind("SUPER + G", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Toggle widget overlay" })
++hl.bind("SUPER + SHIFT + G", hl.dsp.global("quickshell:assistToggle"), { description = "Shell: Ask the agent about what is on screen" })
+ --##! Session
+ hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { description = "Shell: Toggle session menu" })
+ --##! Bar & panels
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index b72571f1070721530f63ba31f7e2997c0118113c..617702ca9c5c679f90d69e68f38dc6c40118a8a4 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -8074,7 +8074,7 @@ Singleton {
+                 property bool openingZoomAnimation: true
+                 property bool darkenScreen: true
+                 property real clickthroughOpacity: 0.8
+-                property list<string> buttons: ["crosshair", "recorder", "media", "volumeMixer", "resources", "discordVoice", "perfMonitor"]
++                property list<string> buttons: ["crosshair", "recorder", "media", "volumeMixer", "resources", "discordVoice", "perfMonitor", "assist"]
+                 property JsonObject floatingImage: JsonObject {
+                     property string imageSource: "https://media.tenor.com/H5U5bJzj3oAAAAAi/kukuru.gif" //media.tenor.com/H5U5bJzj3oAAAAAi/kukuru.gif"
+                     property real scale: 0.5
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 9ffe7e1ad5d24ca08fc68d2745e299a878236dbf..5944b3bea03e7b760060fb7b7150edb80bb4d2bc 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -726,6 +726,14 @@ Singleton {
+                     property real height: 600
+                     property int tabIndex: 0
+                 }
++                property JsonObject assist: JsonObject {
++                    property bool pinned: false
++                    property bool clickthrough: false
++                    property real x: 1200
++                    property real y: 120
++                    property real width: 480
++                    property real height: 420
++                }
+                 property JsonObject notes: JsonObject {
+                     property bool pinned: false
+                     property bool clickthrough: true
+diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/Overlay.qml b/dots/.config/quickshell/ii/modules/ii/overlay/Overlay.qml
+index 1ef0e777bf0a6c9a998c57d0c2e22519989fe025..dfe882a2a791291c08ca26ce1e6cddb9551b7ee6 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overlay/Overlay.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overlay/Overlay.qml
+@@ -19,6 +19,23 @@ Scope {
+         function toggle(): void {
+             GlobalStates.overlayOpen = !GlobalStates.overlayOpen;
+         }
++        function assist(): void {
++            root.toggleAssist();
++        }
++    }
++
++    function toggleAssist(): void {
++        if (GlobalStates.overlayOpen)
++            GlobalStates.overlayOpen = false;
++        else if (Config.options.policies.agent !== 0)
++            OverlayContext.summon("assist");
++    }
++
++    GlobalShortcut {
++        name: "assistToggle"
++        description: "Asks the agent about what is on screen"
++
++        onPressed: root.toggleAssist()
+     }
+ 
+     GlobalShortcut {
+diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/OverlayContext.qml b/dots/.config/quickshell/ii/modules/ii/overlay/OverlayContext.qml
+index e93439d3e2619084f28b1c7d0c400a2ff19baef9..d7096b7f55592dc0cc5018437450c927efe6834a 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overlay/OverlayContext.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overlay/OverlayContext.qml
+@@ -2,6 +2,7 @@ pragma Singleton
+ pragma ComponentBehavior: Bound
+ import QtQuick
+ import Quickshell
++import qs
+ import qs.modules.common
+ import qs.services
+ import "./discordVoice" as DiscordPackage
+@@ -10,6 +11,19 @@ Singleton {
+     id: root
+ 
+     signal requestCenter(string identifier)
++    /** summon() has put the widget on screen: it takes the keyboard. */
++    signal summoned(string identifier)
++    /** The same for one that is only built by it. */
++    property string summonedLast: ""
++
++    /** The overlay, open on one widget, which is added when it is not there. */
++    function summon(identifier: string): void {
++        if (!Persistent.states.overlay.open.includes(identifier))
++            Persistent.states.overlay.open = [...Persistent.states.overlay.open, identifier]
++        root.summonedLast = identifier
++        GlobalStates.overlayOpen = true
++        root.summoned(identifier)
++    }
+ 
+     readonly property var discordVoiceIcon: Component { DiscordPackage.TaskbarGlyph {} }
+ 
+@@ -23,17 +37,22 @@ Singleton {
+         "notes": "note_stack",
+         "volumeMixer": "volume_up",
+         "discordVoice": "voice_chat",
+-        "perfMonitor": "speed"
++        "perfMonitor": "speed",
++        "assist": "robot_2"
+     }
+ 
+     readonly property list<var> availableWidgets: {
+         if (!Config?.ready) return []
+ 
+         let result = []
+-        const configButtons = Config.options.overlay.buttons ?? []
++        const configButtons = Array.from(Config.options.overlay.buttons ?? [])
++        // Called up by its key, it is there without having been added to the bar first.
++        if (Persistent.states.overlay.open.includes("assist") && !configButtons.includes("assist"))
++            configButtons.push("assist")
+ 
+         for (let i = 0; i < configButtons.length; i++) {
+             const id = configButtons[i]
++            if (id === "assist" && Config.options.policies.agent === 0) continue
+             if (widgetSymbols.hasOwnProperty(id)) {
+                 const entry = {
+                     identifier: id,
+diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/OverlayWidgetDelegateChooser.qml b/dots/.config/quickshell/ii/modules/ii/overlay/OverlayWidgetDelegateChooser.qml
+index 5bd2ffda232bef02d727a445e7db0916816b3762..c333253c97a6c416bbc63b2f1ebb297e67797ed3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/overlay/OverlayWidgetDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overlay/OverlayWidgetDelegateChooser.qml
+@@ -16,6 +16,7 @@ import qs.modules.ii.overlay.notes
+ import qs.modules.ii.overlay.media
+ import qs.modules.ii.overlay.discordVoice
+ import qs.modules.ii.overlay.perfMonitor
++import qs.modules.ii.overlay.assist
+ 
+ DelegateChooser {
+     id: root
+@@ -31,4 +32,5 @@ DelegateChooser {
+     DelegateChoice { roleValue: "media"; MediaContent {} }
+     DelegateChoice { roleValue: "discordVoice"; DiscordVoiceOverlay {} }
+     DelegateChoice { roleValue: "perfMonitor"; PerfMonitor {} }
++    DelegateChoice { roleValue: "assist"; Assist {} }
+ }

@@ -85,9 +85,13 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - The periodic table's data is generated: `tools/gen-periodic-table.py` (network), then `./ren build`
   and `tools/check-periodic-table.py`. Never edit `elements/periodic_table.js` by hand.
 - Nothing goes upstream: no PRs, issues or comments to p3. No bot bumps the pin.
-- Nothing is ported from `legacy` until the owner says so, one feature at a time. As of
-  2026-12-18 nothing has been; the agent bridge, the `iiren` CLI and the widgets wait for
-  the go.
+- Nothing is ported from `legacy` until the owner says so, one feature at a time. The sidebar's
+  agent came over on 2026-12-31; the `iiren` CLI waits for the go.
+- The agent (`services/AgentService.qml`, `scripts/agent/`) runs the owner's own signed-in program:
+  never an API key, never reading a login. Antigravity is Google's ACP server, never the `agy` CLI
+  wrapped. It takes no voice of its own, as the shell's dictation types into its box. After a change,
+  run every `tools/check-agent-*.py`, and `check-read*`, `check-mark-clock` and
+  `check-speech-highlight` for reading aloud; they read `build/`.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 

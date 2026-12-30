@@ -19,9 +19,11 @@ RippleButton {
     property bool first: false
     property bool last: false
     default property alias trailing: trailingRow.data
+    /** In place of a symbol: a picture of its own, which a choice does not swap for a check. */
+    property alias leading: leadingRow.data
     property alias below: belowColumn.data
 
-    readonly property color colContent: root.chosen ? ClockStyle.colOnSecondaryContainer : Appearance.colors.colOnLayer2
+    property color colContent: root.chosen ? ClockStyle.colOnSecondaryContainer : Appearance.colors.colOnLayer2
     readonly property real outer: Appearance.rounding.normal
     readonly property real seam: Appearance.rounding.unsharpenmore
 
@@ -52,7 +54,12 @@ RippleButton {
                 Layout.fillWidth: true
                 spacing: ClockStyle.gapLarge
 
+                RowLayout {
+                    id: leadingRow
+                    visible: children.length > 0
+                }
                 MaterialSymbol {
+                    visible: root.symbol.length > 0
                     text: root.chosen ? "check" : root.symbol
                     iconSize: ClockStyle.iconNormal
                     color: root.colContent
