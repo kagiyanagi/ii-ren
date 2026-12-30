@@ -9,15 +9,15 @@ Subject: [PATCH] design: the volume OSD is Android's volume dialog
 - Output devices, Mono and EasyEffects are behind the gear, SongRec in the header
 - "Show value numbers" is read again
 ---
- .../ii/onScreenDisplay/OnScreenDisplay.qml    | 868 +++++++-----------
+ .../ii/onScreenDisplay/OnScreenDisplay.qml    | 875 +++++++-----------
  .../components/OsdMorphToggle.qml             |  52 +-
  .../popups/OsdDeviceOutputItem.qml            |   4 +-
  .../popups/OsdDeviceOutputPopup.qml           |  36 +-
  .../configs/widgets/OsdPreviewCard.qml        |  66 +-
- 5 files changed, 419 insertions(+), 607 deletions(-)
+ 5 files changed, 426 insertions(+), 607 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
-index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa56671171786f032 100755
+index 02d8f816aee777a00c97248f0a67af70ea3c541f..a9be6dc4834c1919c26b1b236fb8121e5b1d586c 100755
 --- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
 @@ -64,15 +64,7 @@ Scope {
@@ -84,7 +84,21 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
              }
          }
          GlobalStates.osdVolumeOpen = true;
-@@ -366,6 +376,43 @@ Scope {
+@@ -147,6 +157,13 @@ Scope {
+         osdTimeout.restart();
+     }
+ 
++    // A sidebar that opens on the OSD's edge takes its place
++    readonly property bool edgeTaken: Config.options.osd.position === "left" ? GlobalStates.effectiveLeftOpen : GlobalStates.effectiveRightOpen
++    onEdgeTakenChanged: {
++        if (edgeTaken && osdLoader.active)
++            GlobalStates.osdVolumeOpen = false;
++    }
++
+     property bool _closingByTimeout: false
+ 
+     Timer {
+@@ -366,6 +383,43 @@ Scope {
          }
      }
  
@@ -128,7 +142,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
      // ── Android-style OSD slide-out latch ─────────────────────────────────────────
      // Keep the PanelWindow alive for the full slide-out animation before destroying it.
      property bool osdWindowAlive: false
-@@ -413,29 +460,33 @@ Scope {
+@@ -413,29 +467,33 @@ Scope {
              readonly property bool isLeftPosition: Config.ready && Config.options.osd && Config.options.osd.position === "left"
              readonly property real osdBaseHeight: (Config.ready && Config.options.osd && Config.options.osd.height) ? Config.options.osd.height : 500
              readonly property real osdMargin: 12
@@ -181,7 +195,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
  
              // Wide enough for the expanded OSD plus the output device card or protection banner.
              // Everything outside the explicit Region mask passes clicks straight through.
-@@ -444,7 +495,7 @@ Scope {
+@@ -444,7 +502,7 @@ Scope {
  
              WlrLayershell.namespace: "quickshell:onScreenDisplay"
              WlrLayershell.layer: WlrLayer.Overlay
@@ -190,7 +204,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
              anchors {
                  top: true
                  bottom: true
-@@ -457,7 +508,7 @@ Scope {
+@@ -457,7 +515,7 @@ Scope {
              // Exact click-through mask: bind window-relative coordinates directly so
              // parent slide animations (osdGroupWrapper.x) always update the Wayland input region.
              mask: Region {
@@ -199,7 +213,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
              }
  
              Region {
-@@ -467,13 +518,6 @@ Scope {
+@@ -467,13 +525,6 @@ Scope {
                  width: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.width) : 0
                  height: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.height) : 0
              }
@@ -213,7 +227,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
              Region {
                  id: deviceOutputRegion
                  x: Math.round(deviceOutputPopup.x)
-@@ -489,13 +533,10 @@ Scope {
+@@ -489,13 +540,10 @@ Scope {
                  height: protectionMessageWrapper.visible ? Math.round(protectionMessageWrapper.height) : 0
              }
  
@@ -229,7 +243,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
              property real openedProgress: 0.0
              property real expandedProgress: 0.0
  
-@@ -512,21 +553,58 @@ Scope {
+@@ -512,21 +560,58 @@ Scope {
                  target: osdRoot
                  property: "expandedProgress"
                  to: 1.0
@@ -292,7 +306,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                      collapseAnim.stop();
                      expandAnim.start();
                      root.resetTimeout();
-@@ -537,12 +615,25 @@ Scope {
+@@ -537,12 +622,25 @@ Scope {
                  }
              }
  
@@ -320,7 +334,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                  }
              }
  
-@@ -551,9 +642,7 @@ Scope {
+@@ -551,9 +649,7 @@ Scope {
                  function onOsdVolumeOpenChanged() {
                      if (GlobalStates.osdVolumeOpen) {
                          osdRoot.openedProgress = 1.0;
@@ -331,7 +345,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                      } else {
                          osdRoot.deviceOutputOpen = false;
                          osdRoot.openedProgress = 0.0;
-@@ -565,24 +654,15 @@ Scope {
+@@ -565,24 +661,15 @@ Scope {
                  openedProgress = GlobalStates.osdVolumeOpen ? 1.0 : 0.0;
              }
  
@@ -357,7 +371,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                  || protectionHoverHandler.hovered
                  || deviceOutputPopup.hovered
  
-@@ -596,6 +676,8 @@ Scope {
+@@ -596,6 +683,8 @@ Scope {
                      }
                  } else {
                      osdHoverGraceTimer.restart();
@@ -366,7 +380,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                  }
              }
  
-@@ -613,13 +695,15 @@ Scope {
+@@ -613,13 +702,15 @@ Scope {
              Item {
                  id: windowWrapper
                  anchors.fill: parent
@@ -383,7 +397,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                      implicitHeight: protectionMessageBackground.implicitHeight
                      implicitWidth: protectionMessageBackground.implicitWidth
                      // Fades in and out beside the OSD; the last message stays while it fades
-@@ -687,8 +771,7 @@ Scope {
+@@ -687,8 +778,7 @@ Scope {
                      isLeftPosition: osdRoot.isLeftPosition
                      cardWidth: osdRoot.popupWidth
                      cardHeight: osdContainer.height
@@ -393,7 +407,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa5667117
                      anchors.left: osdRoot.isLeftPosition ? osdGroupWrapper.right : undefined
                      anchors.right: !osdRoot.isLeftPosition ? osdGroupWrapper.left : undefined
                      onCloseRequested: {
-@@ -706,533 +789,226 @@ Scope {
+@@ -706,533 +796,226 @@ Scope {
                      anchors.leftMargin: osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
                      anchors.rightMargin: !osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
                      width: osdContainer.width + 2 * osdMargin
