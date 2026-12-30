@@ -12,16 +12,17 @@ Subject: [PATCH] features: the always-on display shrinks the wallpaper into a
 ---
  dots/.config/quickshell/ii/GlobalStates.qml   |  5 ++
  .../quickshell/ii/modules/common/Config.qml   |  1 +
- .../ii/modules/common/functions/aod.js        | 26 +++++++
- .../modules/ii/background/BackgroundRoot.qml  | 47 +++++++++++-
- .../background/wallpaper/WallpaperImage.qml   |  9 +++
- .../ii/modules/ii/editMode/EditAodPage.qml    | 12 ++++
+ .../ii/modules/common/functions/aod.js        | 26 ++++++
+ .../modules/ii/background/BackgroundRoot.qml  | 47 +++++++++-
+ .../background/wallpaper/WallpaperImage.qml   |  9 ++
+ .../ii/modules/ii/editMode/EditAodPage.qml    | 12 +++
  .../ii/modules/ii/lock/LockSurface.qml        | 10 ++-
  .../ii/modules/ii/oledSaver/AodClockFace.qml  |  3 +-
- .../ii/modules/ii/oledSaver/OledSaver.qml     | 72 ++++++++++++++++++-
+ .../ii/modules/ii/oledSaver/OledSaver.qml     | 72 ++++++++++++++-
  .../quickshell/ii/modules/ii/oledSaver/qmldir |  1 +
- .../settings/configs/DisplaysConfig.qml       | 24 +++++++
- 11 files changed, 204 insertions(+), 6 deletions(-)
+ .../settings/configs/DisplaysConfig.qml       | 24 +++++
+ .../configs/lockscreen/LockOledCard.qml       | 90 +++++++++++++++++++
+ 12 files changed, 294 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
 index dc2c72100d9101c1958fad8daa64968e4f4f7334..ba47f2de8ab4f3b705344151ffba985ed276202f 100755
@@ -421,3 +422,111 @@ index 1cfbf83c4b789a9d34e3b7d22c5ccebfee874d24..fe3a198da919bfdfac8704250aced39c
              ConfigSwitch {
                  id: aodAntiBurnInSwitch
                  enabled: aodEnabledSwitch.checked
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+index 0c3119220d0d6e5a3087c9638ee0fa75fa5ce428..0092a461aad88356ea9d9d847af6fa51a9c21cdd 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+@@ -19,6 +19,7 @@ Rectangle {
+ 
+     readonly property bool enabledAod: Config.options.oledSaver?.enable ?? true
+     readonly property bool antiBurnIn: Config.options.oledSaver?.antiBurnIn ?? true
++    readonly property bool wallpaperLens: Config.options.oledSaver?.wallpaperLens ?? true
+     readonly property int lockTimeout: Config.options.oledSaver?.lockTimeout ?? 10
+     readonly property int cursorHideDelay: Config.options.oledSaver?.cursorHideDelay ?? 5
+     readonly property string clockStyle: Config.options.oledSaver?.clockStyle ?? "widgets"
+@@ -213,6 +214,95 @@ Rectangle {
+                 }
+             }
+ 
++            // The wallpaper as a glass ball (AodLens)
++            Rectangle {
++                Layout.fillWidth: true
++                implicitHeight: Math.max(64, lensLayout.implicitHeight + 24)
++                radius: Appearance.rounding.large
++                color: lensTap.pressed ? Appearance.colors.colLayer2Active
++                    : lensHover.hovered ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
++
++                Behavior on color {
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                }
++
++                HoverHandler {
++                    id: lensHover
++                    cursorShape: root.enabledAod ? Qt.PointingHandCursor : Qt.ArrowCursor
++                }
++
++                TapHandler {
++                    id: lensTap
++                    enabled: root.enabledAod
++                    onTapped: {
++                        if (Config.ready && Config.options.oledSaver)
++                            Config.options.oledSaver.wallpaperLens = !root.wallpaperLens;
++                    }
++                }
++
++                RowLayout {
++                    id: lensLayout
++                    anchors {
++                        fill: parent
++                        leftMargin: 16
++                        rightMargin: 16
++                        topMargin: 12
++                        bottomMargin: 12
++                    }
++                    spacing: 14
++
++                    MaterialShapeWrappedMaterialSymbol {
++                        text: "lens_blur"
++                        iconSize: 20
++                        padding: 8
++                        fill: root.wallpaperLens ? 1 : 0
++                        shape: root.wallpaperLens ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Circle
++                        color: root.wallpaperLens ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
++                        colSymbol: root.wallpaperLens ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                        Behavior on color {
++                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                        }
++                    }
++
++                    ColumnLayout {
++                        Layout.fillWidth: true
++                        spacing: 2
++
++                        StyledText {
++                            text: Translation.tr("Wallpaper ball")
++                            font.pixelSize: Appearance.font.pixelSize.normal
++                            font.weight: Font.DemiBold
++                            color: Appearance.colors.colOnLayer2
++                        }
++                        StyledText {
++                            Layout.fillWidth: true
++                            text: Translation.tr("The wallpaper shrinks into a turning glass ball")
++                            font.pixelSize: Appearance.font.pixelSize.smaller
++                            color: Appearance.colors.colSubtext
++                            wrapMode: Text.WordWrap
++                        }
++                    }
++
++                    StyledSwitch {
++                        id: lensSwitch
++                        Layout.alignment: Qt.AlignVCenter
++                        sizeScale: 0.85
++                        checked: root.wallpaperLens
++                        enabled: false
++                        opacity: 1 // shows the row's state; it is not disabled
++                        activeColor: Appearance.colors.colPrimary
++                        activeThumbColor: Appearance.colors.colOnPrimary
++                        inactiveColor: Appearance.colors.colSurfaceContainerHighest
++
++                        Binding {
++                            target: lensSwitch
++                            property: "checked"
++                            value: root.wallpaperLens
++                        }
++                    }
++                }
++            }
++
+             // Anti Burn-in (Pixel shift) Row
+             Rectangle {
+                 id: burnInRow
