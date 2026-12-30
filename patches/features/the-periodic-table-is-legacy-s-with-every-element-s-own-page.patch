@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:41:46 +0530
+Subject: [PATCH] features: the periodic table is legacy's, with every
+ element's own page
+
+- colour by family, block or six trends; the legend filters, search and arrow keys find
+- a preview above the transition metals instead of 118 tooltips
+- the clicked tile grows into the element's page, and back into its tile
+- density is one unit on the ramp: legacy put radon above iron
+- p3's ElementTile.qml and periodic_table.js stay, unused
+---
+ .../ii/cheatsheet/CheatsheetPeriodicTable.qml | 68 +------------------
+ 1 file changed, 3 insertions(+), 65 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetPeriodicTable.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetPeriodicTable.qml
+index 635bda61a6a978d0d155e3e1a3e022484c051815..829e3ffba8e45b11c45f07f9897ed79b03b76a81 100755
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetPeriodicTable.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetPeriodicTable.qml
+@@ -1,66 +1,4 @@
+-import "periodic_table.js" as PTable
+-import QtQuick
++import "elements"
+ 
+-Item {
+-    id: root
+-    readonly property var elements: PTable.elements
+-    readonly property var series: PTable.series
+-    property real spacing: 6
+-    implicitWidth: mainLayout.implicitWidth
+-    implicitHeight: mainLayout.implicitHeight
+-
+-    Column {
+-        id: mainLayout
+-        anchors.centerIn: parent
+-        spacing: root.spacing
+-
+-        Repeater { // Main table rows
+-            model: root.elements
+-
+-            delegate: Row { // Table cells
+-                id: tableRow
+-                spacing: root.spacing
+-                required property var modelData
+-                required property int index
+-                readonly property int rowIndex: index
+-
+-                Repeater {
+-                    model: tableRow.modelData
+-                    delegate: ElementTile {
+-                        required property var modelData
+-                        required property int index
+-                        element: modelData
+-                        tileIndex: (tableRow.rowIndex * 18) + index
+-                    }
+-                }
+-            }
+-        }
+-
+-        Item {
+-            id: gap
+-            implicitHeight: 20
+-        }
+-
+-        Repeater { // Main table rows
+-            model: root.series
+-
+-            delegate: Row { // Table cells
+-                id: seriesTableRow
+-                spacing: root.spacing
+-                required property var modelData
+-                required property int index
+-                readonly property int rowIndex: index + 7
+-
+-                Repeater {
+-                    model: seriesTableRow.modelData
+-                    delegate: ElementTile {
+-                        required property var modelData
+-                        required property int index
+-                        element: modelData
+-                        tileIndex: (seriesTableRow.rowIndex * 18) + index
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
++// Ours (elements/), for the cheat sheet's tab and the tablet's app alike.
++ElementsPage {}

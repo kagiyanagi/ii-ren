@@ -82,6 +82,8 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - p3 runs Settings as a program too (2-3 s to a window). Ours opens it inside the shell
   (`SettingsHost.qml`), so what p3 adds under `apps/settingsApp/` does not reach us by itself:
   look at it on each bump.
+- The periodic table's data is generated: `tools/gen-periodic-table.py` (network), then `./ren build`
+  and `tools/check-periodic-table.py`. Never edit `elements/periodic_table.js` by hand.
 - Nothing goes upstream: no PRs, issues or comments to p3. No bot bumps the pin.
 - Nothing is ported from `legacy` until the owner says so, one feature at a time. As of
   2026-12-18 nothing has been; the agent bridge, the `iiren` CLI and the widgets wait for
