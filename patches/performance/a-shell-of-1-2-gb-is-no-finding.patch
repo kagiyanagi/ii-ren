@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:58:41 +0530
+Subject: [PATCH] performance: a shell of 1.2 GB is no finding
+
+- Our Quickshell keeps the window of a closed panel, and each one maps the fonts once more:
+  resident memory counts every mapping in full, so the health check waits for 1.5 GB
+---
+ dots/.config/quickshell/ii/modules/common/Config.qml | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index d984bc1fd107a4bd92fab7ff04577bbe005390bd..f5901f74b022077d8eb75b1c78bad6e3a8be7282 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7810,8 +7810,9 @@ Singleton {
+                     property int diskCritPercent: 97
+                     property int psiMemPercent: 10
+                     property int restartLoop: 5
+-                    // The shell's memory, in MiB, past which it is a finding.
+-                    property int shellMemoryMb: 1200
++                    // The shell's resident memory, in MiB, past which it is a finding. A window
++                    // kept ready maps the fonts once more, and each mapping counts in full.
++                    property int shellMemoryMb: 1500
+                     // Battery health (full charge against design, %) to warn below;
+                     // 20 points lower is critical.
+                     property int batteryWearPercent: 80

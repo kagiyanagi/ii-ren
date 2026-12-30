@@ -182,7 +182,7 @@ index 0000000..e4cae17
 +	return FcFontSetMatch(current, all, 2, pattern, result);
 +}
 diff --git a/src/launch/launch.cpp b/src/launch/launch.cpp
-index 1edd60c..d419cb1 100644
+index 3044d46..705fb28 100644
 --- a/src/launch/launch.cpp
 +++ b/src/launch/launch.cpp
 @@ -26,6 +26,7 @@
@@ -193,7 +193,7 @@ index 1edd60c..d419cb1 100644
  #include "launch_p.hpp"
  
  #if CRASH_HANDLER
-@@ -288,6 +289,8 @@ int launch(const LaunchArgs& args, char** argv) {
+@@ -289,6 +290,8 @@ int launch(const LaunchArgs& args, char** argv) {
  		app = new QGuiApplication(qArgC, argv);
  	}
  

@@ -5,7 +5,7 @@ the interface waits for it: 0.16 s for a settings window. drawHidden() has it dr
 while the shell is at rest, in the render thread the window already has or takes over.
 
 diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
-index 4435bd1..50a8132 100644
+index dcf81d7..51e135b 100644
 --- a/src/window/proxywindow.cpp
 +++ b/src/window/proxywindow.cpp
 @@ -1,5 +1,6 @@
@@ -23,7 +23,7 @@ index 4435bd1..50a8132 100644
  #include <qsurfaceformat.h>
  #include <qtenvironmentvariables.h>
  #include <qtimer.h>
-@@ -365,6 +367,15 @@ void ProxyWindowBase::layOutHidden() {
+@@ -367,6 +369,15 @@ void ProxyWindowBase::layOutHidden() {
  	this->polishItems();
  }
  
@@ -39,7 +39,7 @@ index 4435bd1..50a8132 100644
  void ProxyWindowBase::onExposed() {
  	QQuickWindowPrivate::get(this->window)->updatesEnabled = this->mUpdatesEnabled;
  	this->onPolished();
-@@ -717,6 +728,72 @@ void releaseNodes(QQuickWindow* window) {
+@@ -719,6 +730,72 @@ void releaseNodes(QQuickWindow* window) {
  }
  } // namespace
  

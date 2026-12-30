@@ -5,7 +5,7 @@ installed ones: a name without an icon, as most window classes and tray names ar
 as long as needed on the interface thread. Where the same themes are installed, it is skipped.
 
 diff --git a/src/launch/launch.cpp b/src/launch/launch.cpp
-index d419cb1..927263e 100644
+index 705fb28..5ebc457 100644
 --- a/src/launch/launch.cpp
 +++ b/src/launch/launch.cpp
 @@ -6,6 +6,7 @@
@@ -47,7 +47,7 @@ index d419cb1..927263e 100644
  } // namespace
  
  int launch(const LaunchArgs& args, char** argv) {
-@@ -289,6 +314,7 @@ int launch(const LaunchArgs& args, char** argv) {
+@@ -290,6 +315,7 @@ int launch(const LaunchArgs& args, char** argv) {
  		app = new QGuiApplication(qArgC, argv);
  	}
  

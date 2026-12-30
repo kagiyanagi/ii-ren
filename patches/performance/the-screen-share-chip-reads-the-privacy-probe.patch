@@ -13,7 +13,7 @@ Subject: [PATCH] performance: the screen-share chip reads the privacy probe
  .../scripts/screenShare/screensharestate.sh   | 119 ---------------
  .../ii/scripts/tests/test_privacy_probe.py    |  56 ++++++++
  .../quickshell/ii/services/Privacy.qml        |  33 +++--
- 6 files changed, 219 insertions(+), 204 deletions(-)
+ 6 files changed, 220 insertions(+), 203 deletions(-)
  delete mode 100755 dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Directories.qml b/dots/.config/quickshell/ii/modules/common/Directories.qml
@@ -533,7 +533,7 @@ index 08b8ae0b244ce77c305c9f61316705c7b37eaba8..b87de85fd6a350d61c4da324f93f0827
  class FalseDetectionPreventionTests(unittest.TestCase):
      def test_metadata_capture_nodes_are_excluded(self):
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 037b013e5a1ed1a97fc59a755d3f0d7643d0d174..98e31347969746d12e08b48c5f453b15f71a55a9 100755
+index 037b013e5a1ed1a97fc59a755d3f0d7643d0d174..423858e8edc675f49662b551efe7f0dea2a9f43d 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
 @@ -50,7 +50,17 @@ Singleton {
@@ -574,8 +574,16 @@ index 037b013e5a1ed1a97fc59a755d3f0d7643d0d174..98e31347969746d12e08b48c5f453b15
      onPollIntervalChanged: root._restart()
  
      function _restart(): void {
-@@ -222,10 +233,8 @@ Singleton {
+@@ -218,14 +229,15 @@ Singleton {
+         root._restartAttempts = 0;
+         // A deliberate restart must not inherit the backoff a crash left behind.
+         restartTimer.interval = 200;
+-        if (root.needed)
++        // Not `needed`: in probeKinds' own change handler it still holds the old answer.
++        if (root.probeKinds.length > 0)
              restartTimer.restart();
++        else
++            restartTimer.stop();
      }
  
 -    Component.onCompleted: {
@@ -587,26 +595,18 @@ index 037b013e5a1ed1a97fc59a755d3f0d7643d0d174..98e31347969746d12e08b48c5f453b15
  
      Timer {
          id: restartTimer
-@@ -244,12 +253,15 @@ Singleton {
-         // the shell. Without it, a SIGKILL'd/crashed Quickshell left the probe
-         // reparented to init, and the next instance spawned a second one
-         // (the duplicate privacy_probe processes seen after a manual restart).
--        command: ProcUtils.pdeath(ProcUtils.nativeHelper(Directories.scriptPath + "/privacy_probe", [
-+        // The Python probe, not p3's native twin: only it knows location and shares.
-+        command: ProcUtils.pdeath(["python3", `${Directories.scriptPath}/privacy_probe.py`,
+@@ -248,7 +260,9 @@ Singleton {
              "--interval",
              String(root.pollInterval),
              "--kinds",
 -            root.effectiveKinds.join(",")
--        ]))
 +            root.probeKinds,
 +            "--share-state",
 +            Directories.screenshareStatePath
-+        ])
+         ]))
  
          // process-lifecycle: restart-safe -- capped backoff; no running binding,
-         // so a settings change restarts it deliberately instead of thrashing.
-@@ -266,6 +278,7 @@ Singleton {
+@@ -266,6 +280,7 @@ Singleton {
                  return;
              if (root._restartAttempts >= root._maxRestartAttempts) {
                  root.available = false;

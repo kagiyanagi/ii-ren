@@ -353,7 +353,7 @@ index 01ad5d0983e553934ddc3673f14f825a5ce5e180..f72504559c1b31d794e379967be8b344
      def test_privacy_service_runs_probe_only_when_needed(self):
          service = (REPO_ROOT / "services/Privacy.qml").read_text()
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 98e31347969746d12e08b48c5f453b15f71a55a9..192ae2b075fd1f773910a2858e38128c1eae5253 100755
+index 423858e8edc675f49662b551efe7f0dea2a9f43d..1da9be9fa2fb4a94bd08041deb255997535723bd 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
 @@ -71,7 +71,7 @@ Singleton {

@@ -120,6 +120,13 @@ def main():
             hyprctl.chmod(0o755)
             out = ren("install", ok=not locked)
             assert ("screen is locked" in out) == locked and ("installed" in out.splitlines()) != locked, out
+        # p3's patched Quickshell is offered while another one is in its place, and only then.
+        builder = build / "dots/.config/quickshell/ii/scripts/quickshell-build/qs-build.sh"
+        for state in ("absent", "current"):
+            put(builder, f"[ $1 = check ] && echo {state} || echo builder $1\n")
+            out = ren("install").splitlines()
+            assert ("builder install" in out) == (state == "absent") and "installed" in out, out
+        shutil.rmtree(build / "dots")
         (build / "setup-ii-p3drovfx.sh").unlink()
 
         # p3 starting to ship a path the overlay has stops the build by name.

@@ -152,25 +152,29 @@ Longest standstill in ms at full speed; one frame is 16.7. Nobody has noticed th
 
 ## 8. Our Quickshell
 
-The package `illogical-impulse-quickshell-git` 0.1.0.r1-16: v0.3.2 with nine patches, in
-`build/sdata/dist-arch/illogical-impulse-quickshell-git/`.
+p3's patched package, `quickshell-ii-git`, with seven patches of ours after its own 19. All are in
+`scripts/quickshell-build/patches/`; ours are `0101` and up, and p3's `qs-build.sh` takes them along.
+p3's README there explains its patches: the import scan, compiled QML kept on disk, memory given
+back at rest.
 
 | Patch | Does |
 |---|---|
-| `scan-folders-once` | the import scan compares each folder once: 8 s of a start |
-| `keep-compiled-qml` | compiled QML stays in `~/.cache/quickshell/qmlunits`: the bar after 6 s, not 19. Deleting the folder is safe |
 | `keep-windows` | a closed panel keeps its window and render thread. `QS_NO_WINDOW_REUSE=1` turns it off |
 | `lay-out-hidden`, `draw-hidden` | `layOutHidden()` and `drawHidden()` of a window: laid out, and drawn once off screen, before it is shown. Drawing needs a render thread: the window's own, or that of a window that is gone. `LayOutAhead` sees to all of it |
 | `keep-gbm-device` | the previews' GPU device outlives the last preview |
 | `cheap-fonts`, `cheap-settings`, `cheap-icons` | fewer font look-ups; a saved setting wakes only the readers of what changed; a missing icon costs half |
 
-- **`./ren install --fresh` replaces it with the AUR's `quickshell-git`.** p3 is written for that one,
-  so the shell runs, only slower. Install ours again afterwards.
-- Build: copy the folder to a place on the disk, change it, raise `pkgrel`, `updpkgsums`,
-  `makepkg -s`: 8 minutes. With the new patch applied by hand in an existing `src/`, `makepkg -ef`
-  takes 1.5. Install it with `pacman -U` before the QML that needs it.
-- Back: `sudo pacman -U` with r1-15, r1-14 or r1-9 from
-  `~/.cache/ii-p3drovfx/pkgbuild/illogical-impulse-quickshell-git/`, then restart the shell.
+Against our package of before (v0.3.2, nine patches), same shell: 0.90 GB resident at rest, not
+1.12; windows open as fast.
+
+- `./ren install` offers it while another Quickshell is in place. A changed patch is noticed by
+  its stamp, and the next install rebuilds: about 4 minutes. By hand: `qs-build.sh install`, `status`.
+- The shell runs on any other Quickshell too, only slower. Back to ours of before:
+  `sudo pacman -U` with r1-16 from `~/.cache/ii-p3drovfx/pkgbuild/illogical-impulse-quickshell-git/`.
+- To change a patch: a clone at the commit in `revision`, the patches applied in order, one commit
+  each for ours; build with the options of `write_pkgbuild`, then write the commit's diff back.
+- The config runs from `~/.cache/quickshell/filevfs/`, a mirror of links. `Qt.resolvedUrl` gives a
+  path in it: fine to open, wrong to store. `~/.cache/quickshell/qmlunits` is no longer used.
 - After a Qt update it has to be rebuilt: `scripts/quickshell-guard/qs-rebuild.sh` offers it.
 - `~/.config/fontconfig/fonts.conf` holds a rule for the shell alone (terminal icons without the
   250 ms). `ren install` does not copy it.

@@ -4,10 +4,10 @@ Qt leaves layouts, lists and texts of a window alone until it is visible, and th
 it before the first picture. layOutHidden() has it done while the shell is at rest.
 
 diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
-index 68aef7a..4435bd1 100644
+index 77343fc..dcf81d7 100644
 --- a/src/window/proxywindow.cpp
 +++ b/src/window/proxywindow.cpp
-@@ -358,6 +358,13 @@ void ProxyWindowBase::polishItems() {
+@@ -360,6 +360,13 @@ void ProxyWindowBase::polishItems() {
  	QQuickWindowPrivate::get(this->window)->polishItems();
  }
  

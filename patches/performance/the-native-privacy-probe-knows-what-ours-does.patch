@@ -1,0 +1,1958 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 11:17:46 +0530
+Subject: [PATCH] performance: the native privacy probe knows what ours does
+
+- p3 has a C++ twin of the probe, without our location signals, share timer and quick camera
+  watch, so the shell ran the Python one: 15 MB of its own memory against 0.6
+- A test runs both on one made-up machine and compares them after every event
+---
+ .../quickshell/ii/scripts/privacy_probe.cpp   | 1572 ++++++++++-------
+ .../quickshell/ii/scripts/privacy_probe.py    |    5 +-
+ 2 files changed, 967 insertions(+), 610 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.cpp b/dots/.config/quickshell/ii/scripts/privacy_probe.cpp
+index 02ea4793c06956b851d030314ae59b40f982cd90..744b6de5d3c8239ac60091f94d56ba82965ee5be 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.cpp
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.cpp
+@@ -1,6 +1,11 @@
++// The native twin of privacy_probe.py: same arguments, same output, 0.6 MB instead of 15.
++// What is watched and why is written down there. A change to one goes into the other;
++// scripts/tests/test_privacy_probe_twin.py runs both against the same machine.
++
+ #include <algorithm>
+ #include <cctype>
+ #include <cerrno>
++#include <climits>
+ #include <csignal>
+ #include <cstdint>
+ #include <cstdio>
+@@ -9,13 +14,17 @@
+ #include <ctime>
+ #include <dirent.h>
+ #include <fcntl.h>
+-#include <iostream>
++#include <filesystem>
++#include <fstream>
+ #include <malloc.h>
+ #include <map>
+ #include <memory>
+ #include <optional>
++#include <set>
++#include <sstream>
+ #include <string>
+ #include <string_view>
++#include <tuple>
+ #include <sys/inotify.h>
+ #include <sys/ioctl.h>
+ #include <sys/prctl.h>
+@@ -24,7 +33,6 @@
+ #include <sys/types.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+-#include <unordered_map>
+ #include <unordered_set>
+ #include <vector>
+ 
+@@ -64,12 +72,7 @@ static const std::unordered_set<std::string> IGNORED_PROCESSES = {
+     "camera-relay-mo", "camera-relay-gs"
+ };
+ 
+-static volatile sig_atomic_t g_stop = 0;
+-
+-static void signal_handler(int sig) {
+-    (void)sig;
+-    g_stop = 1;
+-}
++static bool g_stop = false;
+ 
+ // Monotonic clock in seconds
+ static inline double get_monotonic_time() {
+@@ -119,7 +122,7 @@ static std::string read_text(const std::string& path) {
+     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+     if (fd < 0) return "";
+     std::string out;
+-    char buf[1024];
++    char buf[4096];
+     while (true) {
+         ssize_t n = read(fd, buf, sizeof(buf));
+         if (n <= 0) break;
+@@ -431,6 +434,7 @@ public:
+             val.int_val = std::strtoll(num_str.c_str(), &end, 10);
+             val.num_val = static_cast<double>(val.int_val);
+         }
++        val.str_val = std::move(num_str);
+         return true;
+     }
+ };
+@@ -447,26 +451,42 @@ struct Item {
+ };
+ 
+ struct PwClient {
+-    int64_t id = 0;
+     std::string app_name;
+     std::string app_binary;
+     int64_t app_pid = 0;
+ };
+ 
+ struct PwNode {
+-    int64_t id = 0;
+     std::string state;
+     std::string media_class;
+     std::string media_role;
++    std::string device_api;
+     std::string node_name;
+     std::string node_description;
+     bool bluez5_loopback = false;
++    bool captures_sink = false;
++    int64_t serial = 0;
++    int64_t driver_id = -1;
++    int64_t target_id = -1;
++    std::string target_name;
+     int64_t client_id = -1;
+     std::string app_name;
+     std::string app_binary;
+     int64_t app_pid = 0;
++
++    bool is_source() const { return media_class == "Video/Source"; }
++    bool feeds_camera() const {
++        return device_api == "v4l2" || device_api == "libcamera" || media_role == "Camera";
++    }
++    // Whether it can matter here. Playback, by far the busiest, cannot.
++    bool counts() const {
++        return starts_with(media_class, "Stream/Input/") || starts_with(media_class, "Video/") || media_role == "Screen";
++    }
+ };
+ 
++using Nodes = std::map<int64_t, PwNode>;
++using Clients = std::map<int64_t, PwClient>;
++
+ static int64_t get_int_or_str(const JsonValue* obj, std::string_view key, int64_t default_val = 0) {
+     if (!obj || obj->type != JsonType::Object) return default_val;
+     const JsonValue* val = obj->get(key);
+@@ -484,7 +504,7 @@ static std::string get_string_prop(const JsonValue* obj, std::string_view key) {
+     if (!obj || obj->type != JsonType::Object) return "";
+     const JsonValue* val = obj->get(key);
+     if (!val) return "";
+-    if (val->type == JsonType::String) return val->str_val;
++    if (val->type == JsonType::String || val->type == JsonType::Number) return val->str_val;
+     return "";
+ }
+ 
+@@ -498,7 +518,6 @@ static bool get_bool_prop(const JsonValue* obj, std::string_view key) {
+ }
+ 
+ static void extract_pw_client(const JsonValue& obj, PwClient& client) {
+-    client.id = get_int_or_str(&obj, "id", 0);
+     const JsonValue* info = obj.get("info");
+     if (info && info->type == JsonType::Object) {
+         const JsonValue* props = info->get("props");
+@@ -511,7 +530,6 @@ static void extract_pw_client(const JsonValue& obj, PwClient& client) {
+ }
+ 
+ static void extract_pw_node(const JsonValue& obj, PwNode& node) {
+-    node.id = get_int_or_str(&obj, "id", 0);
+     const JsonValue* info = obj.get("info");
+     if (info && info->type == JsonType::Object) {
+         node.state = get_string_prop(info, "state");
+@@ -522,6 +540,16 @@ static void extract_pw_node(const JsonValue& obj, PwNode& node) {
+             node.node_name = get_string_prop(props, "node.name");
+             node.node_description = get_string_prop(props, "node.description");
+             node.bluez5_loopback = get_bool_prop(props, "bluez5.loopback");
++            node.captures_sink = get_bool_prop(props, "stream.capture.sink");
++            node.device_api = get_string_prop(props, "device.api");
++            node.serial = get_int_or_str(props, "object.serial", 0);
++            node.driver_id = get_int_or_str(props, "node.driver-id", -1);
++            const JsonValue* target = props->get("node.target");
++            if (target && target->type == JsonType::Number) node.target_id = target->int_val;
++            node.target_name = get_string_prop(props, "node.target");
++            if (node.target_name.empty() || node.target_name == "0") {
++                node.target_name = get_string_prop(props, "target.object");
++            }
+             node.client_id = get_int_or_str(props, "client.id", -1);
+             node.app_name = get_string_prop(props, "application.name");
+             node.app_binary = get_string_prop(props, "application.process.binary");
+@@ -649,8 +677,103 @@ static CommandResult run_command_with_timeout(const std::vector<std::string>& ar
+     return result;
+ }
+ 
++// A long-lived program whose output is followed. It dies with this probe: at idle it
++// never writes, so no SIGPIPE would ever end it.
++struct Follower {
++    pid_t pid = -1;
++    int fd = -1;
++
++    Follower() = default;
++    Follower(const Follower&) = delete;
++    Follower& operator=(const Follower&) = delete;
++    ~Follower() { stop(); }
++
++    bool running() const { return pid > 0; }
++
++    bool start(const std::vector<std::string>& args) {
++        int pipefds[2];
++        if (pipe2(pipefds, O_CLOEXEC) != 0) return false;
++        pid = fork();
++        if (pid < 0) {
++            close(pipefds[0]);
++            close(pipefds[1]);
++            return false;
++        }
++        if (pid == 0) {
++            prctl(PR_SET_PDEATHSIG, SIGTERM);
++            int devnull = open("/dev/null", O_RDWR);
++            if (devnull >= 0) {
++                dup2(devnull, STDIN_FILENO);
++                dup2(devnull, STDERR_FILENO);
++            }
++            dup2(pipefds[1], STDOUT_FILENO);
++            setenv("LANG", "C", 1);
++            setenv("LC_ALL", "C", 1);
++            std::vector<char*> c_argv;
++            for (const auto& a : args) c_argv.push_back(const_cast<char*>(a.c_str()));
++            c_argv.push_back(nullptr);
++            execvp(c_argv[0], c_argv.data());
++            _exit(127);
++        }
++        close(pipefds[1]);
++        fd = pipefds[0];
++        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
++        return true;
++    }
++
++    void stop() {
++        if (pid > 0) {
++            kill(pid, SIGKILL);
++            waitpid(pid, nullptr, 0);
++        }
++        if (fd >= 0) close(fd);
++        pid = fd = -1;
++    }
++
++    // Hands every chunk waiting to `take`. False once the program has gone.
++    template <typename Fn>
++    bool read(Fn&& take) {
++        char buf[65536];
++        while (fd >= 0) {
++            ssize_t n = ::read(fd, buf, sizeof(buf));
++            if (n > 0) {
++                take(buf, static_cast<size_t>(n));
++            } else if (n < 0 && errno == EINTR) {
++                continue;
++            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
++                return true;
++            } else {
++                return false;
++            }
++        }
++        return false;
++    }
++};
++
+ // --- V4L2 and Camera Detection ---
+ 
++using Cameras = std::map<std::string, std::string>;
++
++static const std::string SYS_V4L = "/sys/class/video4linux/";
++
++// What video_capture_nodes depends on, without its cost: that one asks every device
++// what it is, and the question alone powers a webcam up.
++static std::set<std::string> plugged_nodes() {
++    std::set<std::string> found;
++    DIR* dir = opendir(SYS_V4L.c_str());
++    if (!dir) return found;
++    while (struct dirent* ent = readdir(dir)) {
++        if (ent->d_name[0] == '.') continue;
++        std::string name = ent->d_name;
++        struct stat st{};
++        stat((SYS_V4L + name).c_str(), &st);
++        bool readable = access(("/dev/" + name).c_str(), R_OK) == 0;
++        found.insert(name + ' ' + std::to_string(st.st_ino) + (readable ? " r" : " -"));
++    }
++    closedir(dir);
++    return found;
++}
++
+ struct V4L2Caps {
+     std::string driver;
+     std::string card;
+@@ -677,8 +800,8 @@ static V4L2Caps query_v4l2_caps(const std::string& dev_path) {
+     return res;
+ }
+ 
+-static std::unordered_map<std::string, std::string> video_capture_nodes() {
+-    std::unordered_map<std::string, std::string> nodes;
++static Cameras video_capture_nodes() {
++    Cameras nodes;
+     DIR* dir = opendir("/sys/class/video4linux");
+     if (!dir) return nodes;
+ 
+@@ -781,105 +904,126 @@ static bool is_write_only_fd(const std::string& pid_str, const std::string& fd_n
+     return false;
+ }
+ 
+-static bool is_node_suspended(const std::string& node_path) {
+-    std::string dev_name = path_basename(node_path);
+-    std::string base = "/sys/class/video4linux/" + dev_name + "/device";
++// Where runtime PM reports on the device behind a node; "" if it does not.
++static std::map<std::string, std::string> g_power_paths;
++
++static const std::string& power_status_path(const std::string& node_path) {
++    auto known = g_power_paths.find(node_path);
++    if (known != g_power_paths.end()) return known->second;
++    std::string& path = g_power_paths[node_path];
+     char resolved[PATH_MAX];
+-    if (!realpath(base.c_str(), resolved)) {
+-        return false;
+-    }
++    if (!realpath((SYS_V4L + path_basename(node_path) + "/device").c_str(), resolved)) return path;
+     std::string curr = resolved;
+-    for (int i = 0; i < 4; ++i) {
+-        std::string rt = curr + "/power/runtime_status";
+-        if (access(rt.c_str(), F_OK) == 0) {
+-            return read_text(rt) == "suspended";
+-        }
+-        size_t last_slash = curr.rfind('/');
+-        if (last_slash == std::string::npos || last_slash == 0) {
++    for (int i = 0; i < 4 && !curr.empty(); ++i) {
++        std::string status = curr + "/power/runtime_status";
++        if (access(status.c_str(), F_OK) == 0) {
++            path = status;
+             break;
+         }
+-        curr = curr.substr(0, last_slash);
++        curr.resize(curr.rfind('/'));
+     }
+-    return false;
++    return path;
+ }
+ 
+-static std::vector<Item> camera_users(const std::unordered_map<std::string, std::string>& nodes) {
+-    if (nodes.empty()) return {};
++// True while runtime PM reports the sensor off, or still powering up.
++static bool is_node_suspended(const std::string& node_path) {
++    const std::string& path = power_status_path(node_path);
++    if (path.empty()) return false;
++    std::string status = read_text(path);
++    return status == "suspended" || status == "resuming";
++}
+ 
+-    std::map<std::pair<int64_t, std::string>, Item> found;
+-    DIR* proc_dir = opendir("/proc");
+-    if (!proc_dir) return {};
++// True when the kernel counts no open file on any node's driver, so that a walk would
++// find nobody. A built-in driver has no count and is never closed.
++static bool all_closed(const Cameras& nodes) {
++    return std::all_of(nodes.begin(), nodes.end(), [](const auto& node) {
++        return read_text(SYS_V4L + path_basename(node.first) + "/device/driver/module/refcnt") == "0";
++    });
++}
+ 
+-    struct dirent* ent = nullptr;
+-    while ((ent = readdir(proc_dir)) != nullptr) {
+-        bool is_digit = ent->d_name[0] != '\0';
+-        for (const char* p = ent->d_name; *p; ++p) {
+-            if (*p < '0' || *p > '9') {
+-                is_digit = false;
+-                break;
+-            }
+-        }
+-        if (!is_digit) continue;
++struct Holder {
++    std::string node;
++    std::string handle;
++    Item item;
++};
+ 
+-        std::string pid_str = ent->d_name;
+-        int64_t pid = std::strtoll(pid_str.c_str(), nullptr, 10);
+-        std::string fd_dir_path = "/proc/" + pid_str + "/fd";
++static bool is_number(const char* s) {
++    if (!*s) return false;
++    for (; *s; ++s) {
++        if (*s < '0' || *s > '9') return false;
++    }
++    return true;
++}
+ 
+-        DIR* fd_dir = opendir(fd_dir_path.c_str());
+-        if (!fd_dir) continue;
++static std::string read_link(const std::string& path) {
++    char target[PATH_MAX];
++    ssize_t len = readlink(path.c_str(), target, sizeof(target));
++    return len > 0 ? std::string(target, static_cast<size_t>(len)) : "";
++}
+ 
+-        struct dirent* fd_ent = nullptr;
+-        while ((fd_ent = readdir(fd_dir)) != nullptr) {
++// Every open capture node, with the /proc link that shows it and the item to report.
++static std::vector<Holder> camera_holders(const Cameras& nodes) {
++    std::vector<Holder> found;
++    if (nodes.empty()) return found;
++    DIR* proc_dir = opendir("/proc");
++    if (!proc_dir) return found;
++
++    while (struct dirent* ent = readdir(proc_dir)) {
++        if (!is_number(ent->d_name)) continue;
++        std::string pid_str = ent->d_name;
++        std::string fd_path = "/proc/" + pid_str + "/fd/";
++        DIR* fd_dir = opendir(fd_path.c_str());
++        // Not ours, or gone between listing and opening. Both are normal.
++        if (!fd_dir) continue;
++        while (struct dirent* fd_ent = readdir(fd_dir)) {
+             if (fd_ent->d_name[0] == '.') continue;
+-            std::string handle_path = fd_dir_path + "/" + fd_ent->d_name;
+-            char target_buf[PATH_MAX];
+-            ssize_t len = readlink(handle_path.c_str(), target_buf, sizeof(target_buf) - 1);
+-            if (len <= 0) continue;
+-            target_buf[len] = '\0';
+-            std::string target = target_buf;
+-
+-            auto it = nodes.find(target);
++            char target[PATH_MAX];
++            ssize_t len = readlinkat(dirfd(fd_dir), fd_ent->d_name, target, sizeof(target));
++            // One of these for every open file on the system: most are told apart here.
++            if (len < 6 || std::memcmp(target, "/dev/", 5) != 0) continue;
++            auto it = nodes.find(std::string(target, static_cast<size_t>(len)));
+             if (it == nodes.end()) continue;
+-
+             std::string name = process_name(pid_str);
+-            if (name.empty() || IGNORED_PROCESSES.count(to_lower(name)) > 0) {
+-                continue;
+-            }
+-
+-            if (is_write_only_fd(pid_str, fd_ent->d_name)) {
+-                continue;
+-            }
+-
+-            if (is_node_suspended(target)) {
+-                continue;
+-            }
+-
+-            std::pair<int64_t, std::string> key{pid, target};
+-            found[key] = Item{
+-                .kind = "camera",
+-                .app = name,
+-                .pid = pid,
+-                .detail = it->second,
+-            };
++            if (name.empty() || IGNORED_PROCESSES.count(to_lower(name)) > 0) continue;
++            if (is_write_only_fd(pid_str, fd_ent->d_name)) continue;
++            found.push_back({it->first, fd_path + fd_ent->d_name,
++                             {"camera", name, std::strtoll(pid_str.c_str(), nullptr, 10), it->second}});
+         }
+         closedir(fd_dir);
+     }
+     closedir(proc_dir);
++    return found;
++}
+ 
+-    std::vector<Item> out;
+-    out.reserve(found.size());
+-    for (auto& [_, item] : found) {
+-        out.push_back(std::move(item));
++// The holders whose camera is powered, each once. Holding a node whose device runtime
++// PM keeps suspended is not using it.
++static std::vector<Item> awake_users(const std::vector<Holder>& holders) {
++    std::map<std::pair<int64_t, std::string>, Item> users;
++    for (const auto& holder : holders) {
++        if (!is_node_suspended(holder.node)) users[{holder.item.pid, holder.node}] = holder.item;
+     }
++    std::vector<Item> out;
++    for (auto& [_, item] : users) out.push_back(std::move(item));
+     return out;
+ }
+ 
++static std::vector<Item> camera_users(const Cameras& nodes) {
++    return awake_users(camera_holders(nodes));
++}
++
+ // --- PipeWire Classification & Monitor ---
+ 
+-static std::vector<Item> streams_from_nodes(
+-    const std::vector<PwNode>& nodes,
+-    const std::unordered_map<int64_t, PwClient>& clients
+-) {
++// A video consumer says nothing of what it consumes: its driving source does. A
++// v4l2/libcamera or Camera-role source is the webcam; any other one a screen cast.
++static const PwNode* video_source_of(const PwNode& node, const Nodes& nodes) {
++    for (int64_t id : {node.driver_id, node.target_id}) {
++        auto it = nodes.find(id);
++        if (it != nodes.end() && it->second.is_source()) return &it->second;
++    }
++    return nullptr;
++}
++
++static std::vector<Item> streams_from_nodes(const Nodes& nodes, const Clients& clients) {
+     std::vector<Item> streams;
+ 
+     static const std::unordered_set<std::string> screen_roles = {
+@@ -892,7 +1036,7 @@ static std::vector<Item> streams_from_nodes(
+         "screen", "screencast", "desktop", "display", "xdg-desktop-portal"
+     };
+ 
+-    for (const auto& node : nodes) {
++    for (const auto& [_, node] : nodes) {
+         if (node.state != "running") continue;
+ 
+         if (ends_with(node.media_class, "/Internal") ||
+@@ -903,7 +1047,11 @@ static std::vector<Item> streams_from_nodes(
+ 
+         std::string kind;
+         if (node.media_class == "Stream/Input/Audio") {
++            // Recording a sink's monitor (desktop audio, a visualiser) is not the mic.
++            if (node.captures_sink) continue;
+             kind = "microphone";
++        } else if (const PwNode* source = node.media_class == "Stream/Input/Video" ? video_source_of(node, nodes) : nullptr) {
++            kind = source->feeds_camera() ? "camera" : "screen";
+         } else if (node.media_class == "Stream/Input/Video") {
+             std::string role_lower = to_lower(node.media_role);
+             std::string desc_lower = to_lower(node.node_description);
+@@ -988,339 +1136,506 @@ static std::vector<Item> streams_from_nodes(
+     return streams;
+ }
+ 
+-static std::vector<Item> pipewire_streams() {
+-    std::vector<std::string> args = {"pw-dump"};
+-    auto res = run_command_with_timeout(args, 4.0);
+-    if (res.exit_code != 0 || trim(res.stdout_str).empty()) {
+-        return {};
+-    }
+-    std::unordered_map<int64_t, PwClient> clients;
+-    std::vector<PwNode> nodes;
+-    JsonParser parser(res.stdout_str);
+-    bool ok = parser.for_each_array_element([&](const JsonValue& obj) {
+-        if (obj.type != JsonType::Object) return;
+-        const JsonValue* type_val = obj.get("type");
+-        std::string type_str = (type_val && type_val->type == JsonType::String) ? type_val->str_val : "";
+-        if (type_str == "PipeWire:Interface:Client") {
+-            PwClient cl;
+-            extract_pw_client(obj, cl);
+-            clients[cl.id] = std::move(cl);
+-        } else if (type_str.empty() || type_str == "PipeWire:Interface:Node") {
+-            PwNode nd;
+-            extract_pw_node(obj, nd);
+-            nodes.push_back(std::move(nd));
+-        }
+-    });
+-    res.stdout_str.clear();
+-    res.stdout_str.shrink_to_fit();
+-    malloc_trim(0);
+-    if (!ok) {
+-        return {};
+-    }
+-    return streams_from_nodes(nodes, clients);
+-}
+-
+-class PipewireMonitor {
+-public:
+-    static constexpr double RESPAWN_MIN = 1.0;
+-    static constexpr double RESPAWN_MAX = 30.0;
+-
+-    pid_t child_pid = -1;
+-    int pipe_fd = -1;
+-    std::unordered_map<int64_t, PwNode> nodes;
+-    std::unordered_map<int64_t, PwClient> clients;
+-    bool ready = false;
++struct Share {
++    std::string name;
++    int64_t pid = 0;
++    int64_t serial = 0;   // 0: unknown
++    int64_t source = -1;  // -1: unknown
+ 
+-    std::string partial;
+-    std::string block_buf;
+-    double respawn_at = 0.0;
+-    double backoff = RESPAWN_MIN;
++    bool operator==(const Share& o) const = default;
++};
+ 
+-    PipewireMonitor() = default;
+-    ~PipewireMonitor() {
+-        stop();
+-    }
++// Apps receiving the screen: every running video consumer no camera feeds.
++// Unlike `screen` above, a stream that says nothing about itself counts. The chip
++// warns that the screen is being seen, so a doubtful stream is better shown.
++static std::vector<Share> shares_from_nodes(const Nodes& nodes) {
++    std::set<std::string> camera_names;
++    for (const auto& [_, node] : nodes) {
++        if (node.is_source() && node.feeds_camera()) camera_names.insert(node.node_name);
++    }
++    auto is_shell = [](const std::string& name) {
++        std::string lower = to_lower(name);
++        return lower == "qs" || lower == "quickshell";
++    };
++    std::map<std::string, Share> shares;
++    for (const auto& [_, node] : nodes) {
++        if (node.state != "running" || node.is_source()) continue;
++        if (node.media_class != "Stream/Input/Video" && node.media_role != "Screen") continue;
++        if (node.media_role == "Camera" || is_shell(node.app_binary) || is_shell(node.app_name)) continue;
++        auto driver = nodes.find(node.driver_id);
++        if (driver != nodes.end() && driver->second.is_source() && driver->second.feeds_camera()) continue;
++        if (!node.target_name.empty() && camera_names.count(node.target_name)) continue;
++        const std::string& name = !node.app_name.empty() ? node.app_name
++            : !node.node_description.empty() ? node.node_description : node.node_name;
++        if (!name.empty()) shares.try_emplace(name, Share{name, node.app_pid, node.serial, node.driver_id});
++    }
++    std::vector<Share> out;
++    for (auto& [_, share] : shares) out.push_back(std::move(share));
++    return out;
++}
+ 
+-    int fileno() const {
+-        return pipe_fd;
++// When the running screen share began, for the chip's timer.
++//
++// The start is kept on disk with the streams' PipeWire serials. PipeWire never reuses a
++// serial while it runs, so a restarted shell recognises its share and keeps the timer,
++// and a share from before a reboot is never mistaken for it.
++class ShareClock {
++    // A stream that drops out this briefly (its window resized, say) is one share.
++    // The chip stays up for that long only while the stream is merely paused: once it
++    // or its source is gone from PipeWire the share is over, and just the timer waits.
++    static constexpr double HOLD = 3.0;
++
++    std::string path;
++    int64_t since = 0;
++    std::vector<Share> shares;
++    std::optional<double> gone_at;
++
++    double ended_at = -1e18;
++    int64_t ended_since = 0;
++    std::vector<Share> ended_shares;
++
++    int64_t saved_since = 0;
++    std::vector<Share> saved;
++
++    void save() const {
++        if (path.empty()) return;
++        std::ostringstream out;
++        out << "{\"since\": " << since << ", \"apps\": [";
++        for (size_t i = 0; i < shares.size(); ++i) {
++            const Share& s = shares[i];
++            out << (i ? ", " : "") << "{\"name\": \"" << json_escape(s.name) << "\", \"pid\": " << s.pid
++                << ", \"serial\": " << (s.serial ? std::to_string(s.serial) : "null")
++                << ", \"source\": " << (s.source >= 0 ? std::to_string(s.source) : "null") << '}';
++        }
++        out << "]}";
++        std::error_code ec;
++        std::filesystem::path target(path), partial(path);
++        partial.replace_extension(".tmp");
++        std::filesystem::create_directories(target.parent_path(), ec);
++        std::ofstream file(partial, std::ios::trunc);
++        file << out.str();
++        file.close();
++        if (file) std::filesystem::rename(partial, target, ec);
+     }
+ 
+-    std::optional<double> respawn_due(double now) const {
+-        (void)now;
+-        if (child_pid > 0) return std::nullopt;
+-        return respawn_at;
++public:
++    explicit ShareClock(std::string state_path) : path(std::move(state_path)) {
++        if (path.empty()) return;
++        std::string text = read_text(path);
++        JsonValue state;
++        if (!JsonParser(text).parse_value(state)) return;
++        saved_since = get_int_or_str(&state, "since", 0);
++        const JsonValue* apps = state.get("apps");
++        if (!apps) return;
++        for (const auto& app : apps->arr_val) {
++            saved.push_back({get_string_prop(&app, "name"), get_int_or_str(&app, "pid", 0),
++                             get_int_or_str(&app, "serial", 0), -1});
++        }
++    }
++
++    // True when none of the shares shown can resume: PipeWire dropped them.
++    bool over(const Nodes& nodes) const {
++        return !shares.empty() && std::none_of(shares.begin(), shares.end(), [&](const Share& s) {
++            bool there = s.serial == 0 || std::any_of(nodes.begin(), nodes.end(), [&](const auto& node) {
++                return node.second.serial == s.serial;
++            });
++            return there && (s.source < 0 || nodes.count(s.source));
++        });
+     }
+ 
+-    void start(double now) {
+-        if (child_pid > 0 || now < respawn_at) {
+-            return;
+-        }
+-        int pipefds[2];
+-        if (pipe(pipefds) != 0) {
+-            schedule_respawn(now);
+-            return;
+-        }
+-
+-        pid_t pid = fork();
+-        if (pid < 0) {
+-            close(pipefds[0]);
+-            close(pipefds[1]);
+-            schedule_respawn(now);
+-            return;
+-        }
+-
+-        if (pid == 0) {
+-            prctl(PR_SET_PDEATHSIG, SIGTERM);
+-
+-            int devnull = open("/dev/null", O_RDWR);
+-            if (devnull >= 0) {
+-                dup2(devnull, STDIN_FILENO);
+-                dup2(devnull, STDERR_FILENO);
+-                close(devnull);
+-            }
+-
+-            dup2(pipefds[1], STDOUT_FILENO);
+-            close(pipefds[0]);
+-            close(pipefds[1]);
+-
+-            setenv("LANG", "C", 1);
+-            setenv("LC_ALL", "C", 1);
+-
+-            char* const argv[] = {
+-                const_cast<char*>("pw-dump"),
+-                const_cast<char*>("--monitor"),
+-                const_cast<char*>("--no-colors"),
+-                nullptr
++    // Takes the streams running now; `shown()` is then what the chip should show.
++    void update(std::vector<Share> running, double now, bool is_over) {
++        if (running.empty() && !shares.empty()) {
++            if (!gone_at) gone_at = now;
++            if (!is_over && now - *gone_at < HOLD) running = shares;
++        } else {
++            gone_at.reset();
++        }
++        if (running == shares) return;
++        if (running.empty()) {
++            ended_at = *gone_at;
++            ended_since = since;
++            ended_shares = shares;
++            since = 0;
++            gone_at.reset();
++        } else if (shares.empty()) {
++            auto among = [&running](const std::vector<Share>& old, auto same) {
++                return std::any_of(old.begin(), old.end(), [&](const Share& a) {
++                    return std::any_of(running.begin(), running.end(), [&](const Share& b) { return same(a, b); });
++                });
+             };
+-            execvp("pw-dump", argv);
+-            _exit(127);
++            bool known = among(saved, [](const Share& a, const Share& b) {
++                return a.serial && a.serial == b.serial && a.name == b.name && a.pid == b.pid;
++            });
++            since = known ? saved_since : 0;
++            if (now - ended_at < HOLD && among(ended_shares, [](const Share& a, const Share& b) { return a.name == b.name; })) {
++                since = ended_since;
++            }
++            if (!since) since = static_cast<int64_t>(std::time(nullptr));
+         }
++        shares = std::move(running);
++        saved.clear();
++        save();
++    }
+ 
+-        close(pipefds[1]);
+-        child_pid = pid;
+-        pipe_fd = pipefds[0];
++    // When a share that has gone quiet stops counting.
++    std::optional<double> due() const {
++        if (!gone_at) return std::nullopt;
++        return *gone_at + HOLD;
++    }
+ 
+-        int flags = fcntl(pipe_fd, F_GETFL, 0);
+-        if (flags >= 0) {
+-            fcntl(pipe_fd, F_SETFL, flags | O_NONBLOCK);
++    std::string shown() const {
++        std::string out = "{\"since\":" + std::to_string(shares.empty() ? 0 : since) + ",\"apps\":[";
++        for (size_t i = 0; i < shares.size(); ++i) {
++            if (i > 0) out += ',';
++            out += "{\"name\":\"" + json_escape(shares[i].name) + "\",\"pid\":" + std::to_string(shares[i].pid) + '}';
+         }
+-        fcntl(pipe_fd, F_SETFD, FD_CLOEXEC);
++        return out + "]}";
+     }
++};
++
++// Mirror of the PipeWire nodes, kept current by `pw-dump --monitor`.
++//
++// The monitor prints the full graph once, then one JSON array per change in which every
++// changed object is repeated whole; a removed object comes back as a bare
++// {"id": N, "info": null}. Each array closes with a "]" line at column 0.
++class PipewireMonitor {
++    static constexpr double RESPAWN_MIN = 1.0;
++    static constexpr double RESPAWN_MAX = 30.0;
++
++    Follower dump;
++    std::string text;
++    size_t line_start = 0;
++    double respawn_at = 0.0;
++    double backoff = RESPAWN_MIN;
+ 
+     void schedule_respawn(double now) {
+         respawn_at = now + backoff;
+         backoff = std::min(RESPAWN_MAX, backoff * 2.0);
+     }
+ 
+-    void stop() {
+-        if (child_pid > 0) {
+-            kill(child_pid, SIGKILL);
+-            int status = 0;
+-            waitpid(child_pid, &status, 0);
+-            child_pid = -1;
+-        }
+-        if (pipe_fd >= 0) {
+-            close(pipe_fd);
+-            pipe_fd = -1;
+-        }
+-        clients.clear();
++public:
++    Nodes nodes;
++    Clients clients;
++    bool ready = false;
++
++    int fileno() const { return dump.fd; }
++    bool running() const { return dump.running(); }
++
++    std::optional<double> respawn_due() const {
++        if (running()) return std::nullopt;
++        return respawn_at;
++    }
++
++    void start(double now) {
++        if (running() || now < respawn_at) return;
++        if (!dump.start({"pw-dump", "--monitor", "--no-colors"})) schedule_respawn(now);
+     }
+ 
++    // Drains the pipe. Returns true when a node may have changed.
+     bool read(double now) {
+-        if (pipe_fd < 0) return false;
+         bool changed = false;
+-        char buf[16384];
+-        while (true) {
+-            ssize_t n = ::read(pipe_fd, buf, sizeof(buf));
+-            if (n < 0) {
+-                if (errno == EAGAIN || errno == EWOULDBLOCK) {
+-                    break;
+-                }
+-                if (errno == EINTR) {
+-                    continue;
+-                }
+-                n = 0;
+-            }
+-            if (n == 0) {
+-                stop();
+-                nodes.clear();
+-                clients.clear();
+-                ready = false;
+-                partial.clear();
+-                partial.shrink_to_fit();
+-                block_buf.clear();
+-                block_buf.shrink_to_fit();
+-                malloc_trim(0);
+-                schedule_respawn(now);
+-                return true;
+-            }
+-            changed |= feed(buf, static_cast<size_t>(n));
+-        }
+-        return changed;
++        if (dump.read([&](const char* chunk, size_t len) { changed |= feed(chunk, len); })) return changed;
++        // PipeWire went away (restart, logout). Drop the mirror: a stale "microphone in
++        // use" is worse than a brief blank.
++        dump.stop();
++        nodes.clear();
++        clients.clear();
++        ready = false;
++        text.clear();
++        line_start = 0;
++        schedule_respawn(now);
++        return true;
+     }
+ 
+     bool feed(const char* chunk, size_t len) {
+-        partial.append(chunk, len);
++        text.append(chunk, len);
+         bool changed = false;
+-        bool parsed_any_block = false;
+-        size_t start = 0;
+-        size_t pos = 0;
+-        while ((pos = partial.find('\n', start)) != std::string::npos) {
+-            std::string_view line(partial.data() + start, pos - start);
+-            start = pos + 1;
+-            if (!block_buf.empty()) block_buf += '\n';
+-            block_buf.append(line.data(), line.size());
+-
+-            std::string_view sv = line;
+-            while (!sv.empty() && (sv.back() == '\r' || sv.back() == ' ' || sv.back() == '\t')) {
+-                sv.remove_suffix(1);
+-            }
+-            if (sv == "]") {
+-                changed |= apply_streaming(block_buf);
+-                block_buf.clear();
+-                parsed_any_block = true;
++        size_t begin = 0;
++        size_t end;
++        while ((end = text.find('\n', line_start)) != std::string::npos) {
++            std::string_view line(text.data() + line_start, end - line_start);
++            while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.remove_suffix(1);
++            line_start = end + 1;
++            if (line != "]") continue;
++            changed |= apply(std::string_view(text).substr(begin, line_start - begin));
++            begin = line_start;
++        }
++        if (begin > 0) {
++            text.erase(0, begin);
++            line_start -= begin;
++            // The first dump is hundreds of KB; what follows is not worth a trim.
++            if (begin > 65536) {
++                text.shrink_to_fit();
++                malloc_trim(0);
+             }
+         }
+-        if (start > 0) {
+-            partial.erase(0, start);
+-        }
+-        if (parsed_any_block) {
+-            block_buf.shrink_to_fit();
+-            partial.shrink_to_fit();
+-            malloc_trim(0);
+-        }
+         return changed;
+     }
+ 
+-    bool apply_streaming(std::string_view text) {
+-        auto next_nodes = nodes;
+-        auto next_clients = clients;
+-        bool block_changed = false;
++    static bool counts(const Nodes& nodes, int64_t id) {
++        auto it = nodes.find(id);
++        return it != nodes.end() && it->second.counts();
++    }
+ 
+-        JsonParser parser(text);
++    bool apply(std::string_view array) {
++        // Put aside until the whole array has parsed. Neither: the object was removed.
++        struct Change {
++            int64_t id;
++            std::optional<PwNode> node;
++            std::optional<PwClient> client;
++        };
++        std::vector<Change> changes;
++        JsonParser parser(array);
+         bool ok = parser.for_each_array_element([&](const JsonValue& obj) {
+-            if (obj.type != JsonType::Object) return;
+-            const JsonValue* id_val = obj.get("id");
+-            if (!id_val) return;
+-            int64_t obj_id = (id_val->type == JsonType::Number)
+-                ? id_val->int_val
+-                : std::strtoll(id_val->str_val.c_str(), nullptr, 10);
+-
+-            const JsonValue* type_val = obj.get("type");
+-            const JsonValue* info_val = obj.get("info");
+-
+-            if (!type_val && (!info_val || info_val->type == JsonType::Null)) {
+-                if (next_nodes.erase(obj_id) > 0) {
+-                    block_changed = true;
+-                }
+-                next_clients.erase(obj_id);
+-            } else if (type_val && type_val->type == JsonType::String && type_val->str_val == "PipeWire:Interface:Node") {
+-                PwNode node;
+-                extract_pw_node(obj, node);
+-                next_nodes[obj_id] = std::move(node);
+-                block_changed = true;
+-            } else if (type_val && type_val->type == JsonType::String && type_val->str_val == "PipeWire:Interface:Client") {
+-                PwClient client;
+-                extract_pw_client(obj, client);
+-                next_clients[obj_id] = std::move(client);
+-                block_changed = true;
++            const JsonValue* id = obj.get("id");
++            if (!id) return;
++            const JsonValue* type = obj.get("type");
++            const JsonValue* info = obj.get("info");
++            Change change{get_int_or_str(&obj, "id", 0), std::nullopt, std::nullopt};
++            if (!type) {
++                if (info && info->type != JsonType::Null) return;
++            } else if (type->str_val == "PipeWire:Interface:Node") {
++                extract_pw_node(obj, change.node.emplace());
++            } else if (type->str_val == "PipeWire:Interface:Client") {
++                extract_pw_client(obj, change.client.emplace());
++            } else {
++                return;
+             }
++            changes.push_back(std::move(change));
+         });
+-
+         if (!ok) return false;
+-        bool changed = !ready || block_changed;
++
++        bool changed = !ready;
+         ready = true;
+         backoff = RESPAWN_MIN;
+-        nodes = std::move(next_nodes);
+-        clients = std::move(next_clients);
++        for (auto& change : changes) {
++            if (change.client) {
++                clients[change.id] = std::move(*change.client);
++                continue;
++            }
++            changed |= counts(nodes, change.id);
++            if (change.node) {
++                changed |= change.node->counts();
++                nodes[change.id] = std::move(*change.node);
++            } else {
++                nodes.erase(change.id);
++                clients.erase(change.id);
++            }
++        }
+         return changed;
+     }
+ 
+-    std::vector<Item> streams() const {
+-        std::vector<PwNode> node_list;
+-        node_list.reserve(nodes.size());
+-        for (const auto& [_, node] : nodes) {
+-            node_list.push_back(node);
+-        }
+-        return streams_from_nodes(node_list, clients);
++    std::vector<Item> streams() const { return streams_from_nodes(nodes, clients); }
++
++    // False while a running stream still lacks what names and sorts it: the client that
++    // owns it or, for video, the source that feeds it.
++    bool described() const {
++        return std::none_of(nodes.begin(), nodes.end(), [this](const auto& entry) {
++            const PwNode& node = entry.second;
++            if (node.state != "running" || !starts_with(node.media_class, "Stream/Input/")) return false;
++            if (node.app_name.empty() && node.client_id >= 0 && !clients.count(node.client_id)) return true;
++            if (node.media_class != "Stream/Input/Video") return false;
++            auto source = nodes.find(node.driver_id);
++            return source == nodes.end() || !source->second.is_source();
++        });
+     }
+ };
+ 
++static std::vector<Item> pipewire_streams() {
++    auto res = run_command_with_timeout({"pw-dump"}, 4.0);
++    if (res.exit_code != 0) return {};
++    PipewireMonitor once;
++    once.apply(res.stdout_str);
++    return once.streams();
++}
++
+ // --- GeoClue2 Location Detection ---
+ 
++static std::string busctl_system(std::vector<std::string> args) {
++    args.insert(args.begin(), {"busctl", "--system"});
++    auto res = run_command_with_timeout(args, 4.0);
++    return res.exit_code == 0 ? trim(res.stdout_str) : "";
++}
++
+ static std::vector<Item> location_in_use() {
+-    std::vector<std::string> busctl_cmd = {
+-        "busctl",
+-        "--system",
+-        "get-property",
+-        "org.freedesktop.GeoClue2",
+-        "/org/freedesktop/GeoClue2/Manager",
+-        "org.freedesktop.GeoClue2.Manager",
+-        "InUse"
+-    };
+-    auto res = run_command_with_timeout(busctl_cmd, 4.0);
+-    if (res.exit_code == 0 && trim(res.stdout_str) == "b true") {
+-        return {{"location", "", 0, ""}};
++    // Reading a GeoClue property D-Bus-activates it, so ask only while it runs.
++    if (busctl_system({"call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
++                       "NameHasOwner", "s", "org.freedesktop.GeoClue2"}) != "b true") {
++        return {};
+     }
+-    return {};
++    if (busctl_system({"get-property", "org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Manager",
++                       "org.freedesktop.GeoClue2.Manager", "InUse"}) != "b true") {
++        return {};
++    }
++    // GeoClue lets a client read only its own DesktopId, so clients are named by who
++    // has a geoclue library mapped. Raw D-Bus clients stay anonymous.
++    std::vector<Item> apps;
++    bool ignored_holder = false;
++    if (DIR* proc_dir = opendir("/proc")) {
++        while (struct dirent* ent = readdir(proc_dir)) {
++            if (!is_number(ent->d_name)) continue;
++            std::string pid = ent->d_name;
++            if (read_text("/proc/" + pid + "/maps").find("geoclue") == std::string::npos) continue;
++            // GeoClue's own agent is the permission prompt, not a consumer.
++            std::string exe = read_link("/proc/" + pid + "/exe");
++            if (exe.empty() || exe.find("geoclue") != std::string::npos) continue;
++            std::string name = process_name(pid);
++            if (name.empty()) continue;
++            if (IGNORED_PROCESSES.count(name)) {
++                ignored_holder = true;
++                continue;
++            }
++            apps.push_back({"location", name, std::strtoll(pid.c_str(), nullptr, 10), ""});
++        }
++        closedir(proc_dir);
++    }
++    // The shell's own weather fix alone is what used to pin the pill on.
++    if (apps.empty() && !ignored_holder) apps.push_back({"location", "", 0, ""});
++    return apps;
+ }
+ 
+-// --- NodeWatch (inotify) ---
+-
+-class NodeWatch {
+-public:
+-    int fd = -1;
+-    bool complete = false;
+-    std::unordered_map<int, int> net;
+-    std::unordered_map<int, int> baseline;
+-    bool overflowed = false;
++// Who uses GeoClue, from the signals it sends, read off one `dbus-monitor`.
++//
++// It costs nothing while nobody asks for a position, and unlike `gdbus monitor --dest`
++// it does not start GeoClue. The shell's own weather fix is not reported, but does not
++// hide an app that asks at the same time either.
++class LocationWatch {
++    Follower bus;
++    bool in_use = false;
++    std::map<std::string, std::string> names;
++    std::vector<Item> early;
++    std::string partial;
++    std::string path;
++    std::string key;
++    int owner_args = -1;  // strings read of a NameOwnerChanged; -1 in any other signal
+ 
+-    NodeWatch() {
+-        fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
++    void ended() {
++        in_use = false;
++        active.clear();
++        early.clear();
+     }
+ 
+-    ~NodeWatch() {
+-        if (fd >= 0) {
+-            close(fd);
+-            fd = -1;
+-        }
++    static std::string unquoted(std::string_view s) {
++        while (!s.empty() && s.front() == '"') s.remove_prefix(1);
++        while (!s.empty() && s.back() == '"') s.remove_suffix(1);
++        return std::string(s);
+     }
+ 
+-    void watch(const std::unordered_map<std::string, std::string>& nodes) {
+-        if (fd < 0) {
+-            complete = false;
++public:
++    // A killed client says nothing. Alone it ends InUse; beside others it is looked for.
++    static constexpr double VERIFY = 5.0;
++
++    std::set<std::string> active;
++
++    int fileno() const { return bus.fd; }
++    bool running() const { return bus.running(); }
++
++    void start() {
++        if (!bus.start({"dbus-monitor", "--system",
++                        "type='signal',path_namespace='/org/freedesktop/GeoClue2',"
++                        "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
++                        "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',"
++                        "arg0='org.freedesktop.GeoClue2'"})) {
+             return;
+         }
+-        uint32_t mask = IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE;
+-        bool ok = true;
+-        for (const auto& [node, _] : nodes) {
+-            int wd = inotify_add_watch(fd, node.c_str(), mask);
+-            if (wd < 0) {
+-                ok = false;
++        early = location_in_use();
++        in_use = !early.empty();
++    }
++
++    void read() {
++        bool alive = bus.read([this](const char* chunk, size_t len) {
++            partial.append(chunk, len);
++            size_t start = 0;
++            size_t end;
++            while ((end = partial.find('\n', start)) != std::string::npos) {
++                feed(trim(std::string_view(partial).substr(start, end - start)));
++                start = end + 1;
++            }
++            partial.erase(0, start);
++        });
++        if (alive) return;
++        bus.stop();
++        ended();
++    }
++
++    void feed(const std::string& line) {
++        if (starts_with(line, "signal ")) {
++            size_t at = line.find(" path=");
++            path = at == std::string::npos ? "" : line.substr(at + 6, line.find(';', at) - at - 6);
++            key.clear();
++            owner_args = ends_with(line, "member=NameOwnerChanged") ? 0 : -1;
++        } else if (starts_with(line, "string ")) {
++            key = unquoted(std::string_view(line).substr(7));
++            if (owner_args >= 0 && ++owner_args == 3) {
++                // Another GeoClue, or none: its clients count from one again.
++                ended();
++                names.clear();
++            }
++        } else if (starts_with(line, "variant")) {
++            std::string value = trim(std::string_view(line).substr(7));
++            if (key == "InUse") {
++                in_use = value == "boolean true";
++                if (!in_use) ended();
++            } else if (key == "DesktopId") {
++                names[path] = unquoted(starts_with(value, "string ") ? value.substr(7) : value);
++            } else if (key == "Active") {
++                if (value == "boolean true") active.insert(path);
++                else active.erase(path);
+             }
+         }
+-        complete = ok;
+     }
+ 
+-    bool drain() {
+-        if (fd < 0) return false;
+-        bool fired = false;
+-        char buf[65536];
+-        while (true) {
+-            ssize_t len = ::read(fd, buf, sizeof(buf));
+-            if (len <= 0) break;
+-            fired = true;
+-            count_events(buf, static_cast<size_t>(len));
++    // Forgets the clients that left GeoClue without a word.
++    void verify() {
++        std::istringstream tree(busctl_system({"tree", "--list", "org.freedesktop.GeoClue2"}));
++        std::set<std::string> paths;
++        for (std::string p; tree >> p;) paths.insert(p);
++        if (!paths.empty()) std::erase_if(active, [&](const std::string& p) { return !paths.count(p); });
++    }
++
++    std::vector<Item> users() const {
++        if (!in_use) return {};
++        if (active.empty()) return early;
++        std::set<std::string> apps;
++        for (const auto& p : active) {
++            auto it = names.find(p);
++            apps.insert(it == names.end() ? "" : it->second);
+         }
+-        return fired;
++        std::vector<Item> out;
++        for (const auto& app : apps) {
++            size_t dot = app.rfind('.');
++            if (!IGNORED_PROCESSES.count(to_lower(dot == std::string::npos ? app : app.substr(dot + 1)))) {
++                out.push_back({"location", app, 0, ""});
++            }
++        }
++        return out;
+     }
++};
++
++// --- Who uses a camera ---
++
++// inotify on the capture nodes: an open or a close is the only moment
++// who-holds-the-camera can change, so the /proc walk runs only then.
++//
++// Opening a node is not the same as using it: Discord opens and closes every /dev/video*
++// twice a second to list cameras. So opens minus closes are counted for each node, which
++// differs from the last walk only when someone kept a node open or let one go.
++class NodeWatch {
++    std::map<int, int> net;
++    std::map<int, int> baseline;
++    std::map<int, std::string> names;
++    int dev_wd = -1;
++    bool overflowed = false;
+ 
+     void count_events(const char* buf, size_t len) {
+         size_t offset = 0;
+         while (offset + sizeof(struct inotify_event) <= len) {
+             const auto* event = reinterpret_cast<const struct inotify_event*>(buf + offset);
+             offset += sizeof(struct inotify_event) + event->len;
+-            if (event->mask & IN_Q_OVERFLOW) {
++            if (event->wd == dev_wd && event->wd >= 0) {
++                plugged |= event->len > 0 && starts_with(event->name, "video");
++            } else if (event->mask & IN_Q_OVERFLOW) {
+                 overflowed = true;
+             } else if (event->mask & IN_OPEN) {
+                 net[event->wd]++;
+@@ -1330,14 +1645,61 @@ public:
+         }
+     }
+ 
+-    bool moved() const {
+-        if (overflowed) return true;
++public:
++    int fd = -1;
++    bool complete = false;
++    bool plugged = false;
++
++    NodeWatch() {
++        fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
++        // A camera plugged in later is found when its node appears or gets its rights.
++        if (fd >= 0) dev_wd = inotify_add_watch(fd, "/dev", IN_CREATE | IN_ATTRIB);
++    }
++    NodeWatch(const NodeWatch&) = delete;
++    NodeWatch& operator=(const NodeWatch&) = delete;
++    ~NodeWatch() {
++        if (fd >= 0) close(fd);
++    }
++
++    // (Re)watches every node. `complete` is false when one could not be watched, and
++    // the caller then falls back to polling.
++    void watch(const Cameras& nodes) {
++        complete = fd >= 0;
++        if (fd < 0) return;
++        for (const auto& [node, _] : nodes) {
++            int wd = inotify_add_watch(fd, node.c_str(), IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE);
++            if (wd < 0) complete = false;
++            else names[wd] = node;
++        }
++    }
++
++    bool drain() {
++        bool fired = false;
++        alignas(struct inotify_event) char buf[16384];
++        while (fd >= 0) {
++            ssize_t len = ::read(fd, buf, sizeof(buf));
++            if (len <= 0) break;
++            fired = true;
++            count_events(buf, static_cast<size_t>(len));
++        }
++        return fired;
++    }
++
++    // The nodes held by more files than at the last walk. Nothing when a walk is due
++    // whatever they do: one was let go of, or events were lost.
++    std::optional<std::vector<std::string>> opened() const {
++        if (overflowed) return std::nullopt;
++        std::vector<std::string> nodes;
+         for (const auto& [wd, count] : net) {
+             auto it = baseline.find(wd);
+-            int base = (it != baseline.end()) ? it->second : 0;
+-            if (count != base) return true;
++            int base = it != baseline.end() ? it->second : 0;
++            if (count < base) return std::nullopt;
++            if (count > base) {
++                auto name = names.find(wd);
++                nodes.push_back(name != names.end() ? name->second : "");
++            }
+         }
+-        return false;
++        return nodes;
+     }
+ 
+     void mark_walked() {
+@@ -1346,267 +1708,277 @@ public:
+     }
+ };
+ 
+-// --- Collect, Deduplication and Formatting ---
++// Who uses a camera, told while it is still starting.
++//
++// Opening a node says little: apps open one to list cameras, or long before they stream.
++// The kernel powers the sensor up for the stream itself, some 200 ms ahead of the first
++// picture, but sends no event for it. So while a node is newly held, and only then, its
++// power state is looked at often, and the walk that names the holder runs once it stayed on.
++class CameraWatch {
++    // Listing a camera keeps it powered for 2-11 ms after it woke, a stream for good.
++    static constexpr double CONFIRM = 0.08;
+ 
+-static std::vector<Item> collect(
+-    const std::unordered_set<std::string>& kinds,
+-    const std::unordered_map<std::string, std::string>& nodes,
+-    const std::vector<Item>* streams_ptr = nullptr,
+-    const std::vector<Item>* cameras_ptr = nullptr
+-) {
+-    std::vector<Item> items;
+-
+-    bool needs_pw = (kinds.count("camera") || kinds.count("microphone") || kinds.count("screen"));
+-    if (needs_pw) {
+-        if (streams_ptr) {
+-            items.insert(items.end(), streams_ptr->begin(), streams_ptr->end());
++    double interval;
++    std::optional<double> on_since;
++
++    // An app that never streams soon costs nothing.
++    static double pace(double waited) { return waited < 10.0 ? 0.03 : waited < 60.0 ? 0.15 : 0.25; }
++
++    // A holder can die and leave its file to a child without any event.
++    bool still_held() const {
++        return std::all_of(holders.begin(), holders.end(), [](const Holder& h) { return read_link(h.handle) == h.node; });
++    }
++
++public:
++    Cameras nodes;
++    NodeWatch events;
++    std::vector<Holder> holders;
++    std::vector<Item> users;
++    std::optional<double> look_at;
++    std::optional<double> waiting_since;
++
++    CameraWatch(Cameras cameras, double poll, double now) : interval(poll), nodes(std::move(cameras)) {
++        events.watch(nodes);
++        look(now, true);
++    }
++
++    void replug(Cameras cameras) {
++        g_power_paths.clear();
++        nodes = std::move(cameras);
++        events.watch(nodes);
++    }
++
++    // Brings `users` up to date; returns true when they changed.
++    bool look(double now, bool walk) {
++        events.drain();
++        walk = walk || !events.complete || !still_held();
++        auto opened = events.opened();
++        if (!opened) {
++            walk = true;
++        } else if (!std::all_of(opened->begin(), opened->end(), is_node_suspended)) {
++            if (!on_since) on_since = now;
++            walk = walk || now - *on_since >= CONFIRM;
+         } else {
+-            auto pw = pipewire_streams();
+-            items.insert(items.end(), pw.begin(), pw.end());
++            on_since.reset();
+         }
+-    }
++        if (walk) {
++            on_since.reset();
++            events.mark_walked();
++            holders = camera_holders(nodes);
++        }
++        auto before = std::move(users);
++        users = awake_users(holders);
+ 
+-    if (kinds.count("camera")) {
+-        if (cameras_ptr) {
+-            items.insert(items.end(), cameras_ptr->begin(), cameras_ptr->end());
++        bool waiting = (opened && !opened->empty() && !walk) ||
++            std::any_of(holders.begin(), holders.end(), [](const Holder& h) { return is_node_suspended(h.node); });
++        if (waiting) {
++            if (!waiting_since) waiting_since = now;
++            look_at = now + pace(now - *waiting_since);
+         } else {
+-            auto cam = camera_users(nodes);
+-            items.insert(items.end(), cam.begin(), cam.end());
++            waiting_since.reset();
++            look_at.reset();
++            if (!users.empty() || !events.complete) look_at = now + interval;
+         }
++        return users != before;
+     }
++};
+ 
+-    if (kinds.count("location")) {
+-        auto loc = location_in_use();
+-        items.insert(items.end(), loc.begin(), loc.end());
+-    }
++// --- Collect, Deduplication and Formatting ---
+ 
+-    struct Key {
+-        std::string kind;
+-        std::string app_lower;
+-        int64_t pid;
++using Kinds = std::set<std::string>;
+ 
+-        bool operator<(const Key& o) const {
+-            if (kind != o.kind) return kind < o.kind;
+-            if (app_lower != o.app_lower) return app_lower < o.app_lower;
+-            return pid < o.pid;
++static std::vector<Item> collect(const Kinds& kinds, const std::vector<std::vector<Item>>& sources) {
++    // Each access once, in an order that does not depend on who was found first.
++    std::map<std::tuple<std::string, std::string, int64_t>, Item> deduped;
++    for (const auto& items : sources) {
++        for (const auto& item : items) {
++            if (kinds.count(item.kind)) deduped[{item.kind, to_lower(item.app), item.pid}] = item;
+         }
+-    };
+-
+-    std::map<Key, Item> deduped;
+-    for (auto& item : items) {
+-        if (kinds.count(item.kind) == 0) continue;
+-        Key k{item.kind, to_lower(item.app), item.pid};
+-        deduped[k] = std::move(item);
+     }
+-
+     std::vector<Item> out;
+-    out.reserve(deduped.size());
+-    for (auto& [_, item] : deduped) {
+-        out.push_back(std::move(item));
+-    }
+-
+-    std::sort(out.begin(), out.end(), [](const Item& a, const Item& b) {
+-        if (a.kind != b.kind) return a.kind < b.kind;
+-        return to_lower(a.app) < to_lower(b.app);
+-    });
+-
++    for (auto& [_, item] : deduped) out.push_back(std::move(item));
+     return out;
+ }
+ 
+-static std::string emit(const std::vector<Item>& items, std::optional<std::string>& last) {
+-    std::string payload;
+-    payload.reserve(64 + items.size() * 96);
+-    payload += "{\"ok\":true,\"items\":[";
++static bool wants_pipewire(const Kinds& kinds) {
++    return kinds.count("camera") || kinds.count("microphone") || kinds.count("screen");
++}
++
++// Prints the picture when it differs from the last one printed.
++static void emit(const std::vector<Item>& items, const std::string& share, std::string& last) {
++    std::string payload = "{\"ok\":true,\"items\":[";
+     for (size_t i = 0; i < items.size(); ++i) {
+         if (i > 0) payload += ',';
+-        payload += "{\"kind\":\"";
+-        payload += json_escape(items[i].kind);
+-        payload += "\",\"app\":\"";
+-        payload += json_escape(items[i].app);
+-        payload += "\",\"pid\":";
+-        payload += std::to_string(items[i].pid);
+-        payload += ",\"detail\":\"";
+-        payload += json_escape(items[i].detail);
+-        payload += "\"}";
+-    }
+-    payload += "]}";
+-
+-    if (!last.has_value() || payload != *last) {
+-        if (fputs(payload.c_str(), stdout) < 0 || fputc('\n', stdout) < 0 || fflush(stdout) != 0) {
+-            g_stop = 1;
+-        }
+-        last = payload;
+-    }
+-    return payload;
++        payload += "{\"kind\":\"" + json_escape(items[i].kind) + "\",\"app\":\"" + json_escape(items[i].app) +
++            "\",\"pid\":" + std::to_string(items[i].pid) + ",\"detail\":\"" + json_escape(items[i].detail) + "\"}";
++    }
++    payload += ']';
++    if (!share.empty()) payload += ",\"share\":" + share;
++    payload += '}';
++    if (payload == last) return;
++    if (puts(payload.c_str()) < 0 || fflush(stdout) != 0) g_stop = true;
++    last = std::move(payload);
+ }
+ 
+ // --- Main Event Loop ---
+ 
++// A burst of graph changes (a stream linking up is ~15 arrays over ~100 ms) is read as
++// one. An access that begins does not wait for it.
+ static constexpr double SETTLE = 0.25;
+-static constexpr double CAMERA_SETTLE = 0.4;
+ static constexpr double RESCAN_EVERY = 30.0;
+ 
+-static int run_loop(const std::unordered_set<std::string>& kinds,
+-                    std::unordered_map<std::string, std::string> nodes,
+-                    double interval) {
+-    bool watch_pw = (kinds.count("camera") || kinds.count("microphone") || kinds.count("screen"));
+-    bool watch_camera = (kinds.count("camera") > 0);
+-    bool poll_location = (kinds.count("location") > 0);
++using StreamKeys = std::set<std::tuple<std::string, std::string, int64_t>>;
+ 
+-    std::unique_ptr<PipewireMonitor> monitor;
+-    if (watch_pw) {
+-        monitor = std::make_unique<PipewireMonitor>();
+-    }
++static StreamKeys stream_keys(const std::vector<Item>& streams, const std::vector<Share>& shares) {
++    StreamKeys keys;
++    for (const auto& s : streams) keys.insert({s.kind, s.app, s.pid});
++    for (const auto& s : shares) keys.insert({"share", s.name, s.pid});
++    return keys;
++}
+ 
+-    std::unique_ptr<NodeWatch> node_watch;
+-    if (watch_camera) {
+-        node_watch = std::make_unique<NodeWatch>();
+-        node_watch->watch(nodes);
++static int run_loop(const Kinds& kinds, Cameras nodes, double interval, const std::string& share_state) {
++    std::unique_ptr<LocationWatch> location;
++    std::vector<Item> places;
++    if (kinds.count("location")) {
++        location = std::make_unique<LocationWatch>();
++        location->start();
++        places = location->users();
+     }
+ 
+     double now = get_monotonic_time();
+-    if (monitor) {
++    std::unique_ptr<PipewireMonitor> monitor;
++    std::unique_ptr<ShareClock> share_clock;
++    if (kinds.count("share")) share_clock = std::make_unique<ShareClock>(share_state);
++    if (wants_pipewire(kinds) || share_clock) {
++        monitor = std::make_unique<PipewireMonitor>();
+         monitor->start(now);
+     }
+-
+-    std::vector<Item> cameras = watch_camera ? camera_users(nodes) : std::vector<Item>{};
+-    std::optional<double> camera_due;
+-    bool camera_forced = false;
+-
+-    if (node_watch) {
+-        node_watch->mark_walked();
+-    }
++    auto plugged = plugged_nodes();
++    std::unique_ptr<CameraWatch> camera;
++    if (kinds.count("camera")) camera = std::make_unique<CameraWatch>(std::move(nodes), interval, now);
+ 
+     double rescan_at = now + RESCAN_EVERY;
+     double poll_at = now + interval;
++    // Held back until the first dump is read, but always sent: QML expects a first
++    // payload even when PipeWire is missing.
+     std::optional<double> emit_at = now;
+-    std::optional<std::string> last;
++    std::string last;
++    StreamKeys told;
+ 
+     while (!g_stop) {
+         now = get_monotonic_time();
+-
+-        bool camera_poll = watch_camera && (!cameras.empty() || !(node_watch && node_watch->complete));
+-        bool polling = poll_location || camera_poll;
+-
+-        std::vector<double> deadlines;
+-        deadlines.push_back(rescan_at);
+-        if (polling) deadlines.push_back(poll_at);
+-        if (emit_at.has_value()) deadlines.push_back(*emit_at);
+-        if (camera_due.has_value()) deadlines.push_back(*camera_due);
+-        if (monitor) {
+-            auto respawn = monitor->respawn_due(now);
+-            if (respawn.has_value()) deadlines.push_back(*respawn);
+-        }
+-
+-        double min_deadline = deadlines[0];
+-        for (double d : deadlines) {
+-            if (d < min_deadline) min_deadline = d;
+-        }
+-        double timeout = std::max(0.0, min_deadline - now);
+-
+-        fd_set read_fds;
+-        FD_ZERO(&read_fds);
++        std::optional<double> deadline;
++        auto by = [&deadline](std::optional<double> at) {
++            if (at && (!deadline || *at < *deadline)) deadline = at;
++        };
++        if (camera) {
++            by(rescan_at);
++            by(camera->look_at);
++        }
++        // Without dbus-monitor GeoClue has to be asked.
++        if (location && (!location->running() || location->active.size() > 1)) by(poll_at);
++        by(emit_at);
++        if (share_clock) by(share_clock->due());
++        if (monitor) by(monitor->respawn_due());
++
++        fd_set fds;
++        FD_ZERO(&fds);
+         int max_fd = -1;
+-
+-        if (monitor && monitor->fileno() >= 0) {
+-            FD_SET(monitor->fileno(), &read_fds);
+-            max_fd = std::max(max_fd, monitor->fileno());
+-        }
+-        if (node_watch && node_watch->fd >= 0 && !camera_due.has_value()) {
+-            FD_SET(node_watch->fd, &read_fds);
+-            max_fd = std::max(max_fd, node_watch->fd);
+-        }
+-
+-        struct timeval tv;
+-        tv.tv_sec = static_cast<time_t>(timeout);
+-        tv.tv_usec = static_cast<suseconds_t>((timeout - static_cast<double>(tv.tv_sec)) * 1e6);
+-
+-        int ready_count = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
+-        if (g_stop) break;
+-        if (ready_count < 0) {
++        auto listen = [&](int fd) {
++            if (fd < 0) return;
++            FD_SET(fd, &fds);
++            max_fd = std::max(max_fd, fd);
++        };
++        auto ready = [&fds](int fd) { return fd >= 0 && FD_ISSET(fd, &fds); };
++        if (monitor) listen(monitor->fileno());
++        if (location) listen(location->fileno());
++        // While a look is close the events queue up in the kernel, and a burst (Discord
++        // sweeping every node twice a second) is read in one wake.
++        if (camera && !camera->waiting_since) listen(camera->events.fd);
++
++        struct timeval tv{};
++        if (deadline) {
++            double timeout = std::max(0.0, *deadline - now);
++            tv.tv_sec = static_cast<time_t>(timeout);
++            tv.tv_usec = static_cast<suseconds_t>((timeout - static_cast<double>(tv.tv_sec)) * 1e6);
++        }
++        if (select(max_fd + 1, &fds, nullptr, nullptr, deadline ? &tv : nullptr) < 0) {
+             if (errno == EINTR) continue;
+-            break;
++            return 1;
+         }
+-
+         now = get_monotonic_time();
+ 
+         if (monitor) {
+-            if (monitor->fileno() >= 0 && FD_ISSET(monitor->fileno(), &read_fds)) {
+-                if (monitor->read(now) && !emit_at.has_value()) {
++            if (ready(monitor->fileno()) && monitor->read(now)) {
++                auto shares = share_clock ? shares_from_nodes(monitor->nodes) : std::vector<Share>{};
++                auto keys = stream_keys(monitor->streams(), shares);
++                bool begun = !std::includes(told.begin(), told.end(), keys.begin(), keys.end());
++                if ((begun && monitor->described()) || (share_clock && share_clock->over(monitor->nodes))) {
++                    emit_at = now;
++                } else if (!emit_at) {
+                     emit_at = now + SETTLE;
+                 }
+             }
+-            if (monitor->child_pid <= 0) {
+-                monitor->start(now);
+-            }
+-        }
+-
+-        if (node_watch && node_watch->fd >= 0 && FD_ISSET(node_watch->fd, &read_fds)) {
+-            if (node_watch->drain()) {
+-                camera_due = now + CAMERA_SETTLE;
+-            }
+-        }
+-
+-        if (now >= rescan_at) {
+-            nodes = video_capture_nodes();
+-            if (node_watch) {
+-                node_watch->watch(nodes);
++            monitor->start(now);
++        }
++
++        if (camera) {
++            bool rescan = now >= rescan_at;
++            bool fired = ready(camera->events.fd) && camera->events.drain();
++            if (rescan || camera->events.plugged) {
++                // The walk also backs up inotify for anything it cannot see.
++                camera->events.plugged = false;
++                rescan_at = now + RESCAN_EVERY;
++                auto found = plugged_nodes();
++                if (found != plugged) {
++                    plugged = std::move(found);
++                    camera->replug(video_capture_nodes());
++                }
+             }
+-            if (watch_camera) {
+-                camera_forced = true;
+-                camera_due = now;
++            bool walk = rescan && (!camera->holders.empty() || !all_closed(camera->nodes));
++            if (walk || fired || (camera->look_at && now >= *camera->look_at)) {
++                if (camera->look(now, walk)) emit_at = now;
+             }
+-            rescan_at = now + RESCAN_EVERY;
+         }
+ 
+-        if (polling && now >= poll_at) {
+-            if (camera_poll) {
+-                camera_forced = true;
+-                camera_due = now;
++        if (location) {
++            if (ready(location->fileno())) location->read();
++            auto fresh = location->running() ? location->users() : places;
++            if (now >= poll_at && !location->running()) {
++                poll_at = now + interval;
++                fresh = location_in_use();
++            } else if (now >= poll_at && location->active.size() > 1) {
++                poll_at = now + LocationWatch::VERIFY;
++                location->verify();
++                fresh = location->users();
+             }
+-            poll_at = now + interval;
+-            if (!emit_at.has_value()) {
++            if (fresh != places) {
++                places = std::move(fresh);
+                 emit_at = now;
+             }
+         }
+ 
+-        if (camera_due.has_value() && now >= *camera_due) {
+-            camera_due = std::nullopt;
+-            if (node_watch) {
+-                node_watch->drain();
+-            }
+-            if (camera_forced || (node_watch && node_watch->moved())) {
+-                camera_forced = false;
+-                if (node_watch) {
+-                    node_watch->mark_walked();
+-                }
+-                auto fresh = camera_users(nodes);
+-                if (fresh != cameras) {
+-                    cameras = std::move(fresh);
+-                    if (!emit_at.has_value()) {
+-                        emit_at = now;
+-                    }
+-                }
+-                if (!cameras.empty() && poll_at < now) {
+-                    poll_at = now + interval;
+-                }
+-            }
+-        }
++        if (share_clock && !emit_at && share_clock->due() && now >= *share_clock->due()) emit_at = now;
+ 
+-        if (emit_at.has_value() && now >= *emit_at) {
+-            emit_at = std::nullopt;
+-            if (monitor && !monitor->ready && monitor->child_pid > 0) {
++        if (emit_at && now >= *emit_at) {
++            emit_at.reset();
++            if (monitor && !monitor->ready && monitor->running()) {
++                // Still reading the first dump; don't report "nothing" early.
+                 emit_at = now + SETTLE;
+                 continue;
+             }
+             auto streams = monitor ? monitor->streams() : std::vector<Item>{};
+-            emit(collect(kinds, nodes, &streams, &cameras), last);
++            std::vector<Share> shares;
++            std::string share;
++            if (share_clock) {
++                shares = shares_from_nodes(monitor->nodes);
++                share_clock->update(shares, now, share_clock->over(monitor->nodes));
++                share = share_clock->shown();
++            }
++            told = stream_keys(streams, shares);
++            emit(collect(kinds, {streams, camera ? camera->users : std::vector<Item>{}, places}), share, last);
+         }
+     }
+-
+-    if (monitor) {
+-        monitor->stop();
+-    }
+     return 0;
+ }
+ 
+@@ -1614,53 +1986,40 @@ static int run_loop(const std::unordered_set<std::string>& kinds,
+ 
+ struct CommandLineArgs {
+     double interval = 1.2;
+-    std::unordered_set<std::string> kinds = {"camera", "microphone", "screen"};
++    Kinds kinds = {"camera", "microphone", "screen"};
++    std::string share_state;
+     bool once = false;
+ };
+ 
++static Kinds parse_kinds(const std::string& raw) {
++    Kinds kinds;
++    std::istringstream parts(raw);
++    for (std::string part; std::getline(parts, part, ',');) {
++        part = trim(part);
++        if (!part.empty()) kinds.insert(part);
++    }
++    return kinds;
++}
++
+ static CommandLineArgs parse_cli_args(int argc, char* argv[]) {
+     CommandLineArgs args;
+     for (int i = 1; i < argc; ++i) {
+-        std::string_view arg = argv[i];
+-        if (arg == "--once") {
++        std::string name = argv[i];
++        if (name == "--once") {
+             args.once = true;
+-        } else if (arg == "--interval") {
+-            if (i + 1 < argc) {
+-                args.interval = std::atof(argv[++i]);
+-            }
+-        } else if (starts_with(arg, "--interval=")) {
+-            args.interval = std::atof(arg.substr(11).data());
+-        } else if (arg == "--kinds") {
+-            if (i + 1 < argc) {
+-                args.kinds.clear();
+-                std::string raw = argv[++i];
+-                size_t start = 0;
+-                while (start < raw.size()) {
+-                    size_t comma = raw.find(',', start);
+-                    std::string part = (comma != std::string::npos)
+-                        ? raw.substr(start, comma - start)
+-                        : raw.substr(start);
+-                    part = trim(part);
+-                    if (!part.empty()) args.kinds.insert(std::move(part));
+-                    if (comma == std::string::npos) break;
+-                    start = comma + 1;
+-                }
+-            }
+-        } else if (starts_with(arg, "--kinds=")) {
+-            args.kinds.clear();
+-            std::string raw = std::string(arg.substr(8));
+-            size_t start = 0;
+-            while (start < raw.size()) {
+-                size_t comma = raw.find(',', start);
+-                std::string part = (comma != std::string::npos)
+-                    ? raw.substr(start, comma - start)
+-                    : raw.substr(start);
+-                part = trim(part);
+-                if (!part.empty()) args.kinds.insert(std::move(part));
+-                if (comma == std::string::npos) break;
+-                start = comma + 1;
+-            }
++            continue;
++        }
++        // Both `--name value` and `--name=value`.
++        std::string value;
++        if (size_t eq = name.find('='); eq != std::string::npos) {
++            value = name.substr(eq + 1);
++            name.resize(eq);
++        } else if (i + 1 < argc) {
++            value = argv[++i];
+         }
++        if (name == "--interval") args.interval = std::atof(value.c_str());
++        else if (name == "--kinds") args.kinds = parse_kinds(value);
++        else if (name == "--share-state") args.share_state = value;
+     }
+     args.interval = std::max(0.4, args.interval);
+     return args;
+@@ -1668,22 +2027,17 @@ static CommandLineArgs parse_cli_args(int argc, char* argv[]) {
+ 
+ int main(int argc, char* argv[]) {
+     prctl(PR_SET_PDEATHSIG, SIGTERM);
+-
+-    struct sigaction sa;
+-    std::memset(&sa, 0, sizeof(sa));
+-    sa.sa_handler = signal_handler;
+-    sigaction(SIGINT, &sa, nullptr);
+-    sigaction(SIGTERM, &sa, nullptr);
+     std::signal(SIGPIPE, SIG_IGN);
+ 
+     CommandLineArgs args = parse_cli_args(argc, argv);
+-    auto nodes = video_capture_nodes();
+-
+-    if (args.once) {
+-        std::optional<std::string> last;
+-        emit(collect(args.kinds, nodes), last);
+-        return 0;
+-    }
+-
+-    return run_loop(args.kinds, std::move(nodes), args.interval);
++    Cameras nodes = video_capture_nodes();
++    if (!args.once) return run_loop(args.kinds, std::move(nodes), args.interval, args.share_state);
++
++    std::vector<std::vector<Item>> found;
++    if (wants_pipewire(args.kinds)) found.push_back(pipewire_streams());
++    if (args.kinds.count("camera")) found.push_back(camera_users(nodes));
++    if (args.kinds.count("location")) found.push_back(location_in_use());
++    std::string last;
++    emit(collect(args.kinds, found), "", last);
++    return 0;
+ }
+diff --git a/dots/.config/quickshell/ii/scripts/privacy_probe.py b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+index 15479401f3c8c6684c60ef432f222132dd806c4a..7de5197d182934c77719cb7b7463989824ed6ba0 100644
+--- a/dots/.config/quickshell/ii/scripts/privacy_probe.py
++++ b/dots/.config/quickshell/ii/scripts/privacy_probe.py
+@@ -27,6 +27,9 @@ Sources, per kind:
+   location    GeoClue2's own signals: Manager.InUse, and each client's Active
+               and DesktopId (LocationWatch). --once, and an access already under
+               way at the start, name clients by who maps a geoclue library.
++
++The shell runs privacy_probe.cpp, this file's native twin, and this one where that
++cannot. A change to one goes into the other (tests/test_privacy_probe_twin.py).
+ """
+ 
+ from __future__ import annotations
+@@ -1052,7 +1055,7 @@ def collect(
+         if item["kind"] not in kinds:
+             continue
+         deduped[(item["kind"], item["app"].lower(), item["pid"])] = item
+-    return sorted(deduped.values(), key=lambda item: (item["kind"], item["app"].lower()))
++    return sorted(deduped.values(), key=lambda item: (item["kind"], item["app"].lower(), item["pid"]))
+ 
+ 
+ def build_parser() -> argparse.ArgumentParser:

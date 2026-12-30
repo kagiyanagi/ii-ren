@@ -35,10 +35,10 @@ index 4575842..271190b 100644
  
  	this->onWindowVisibleChanged();
 diff --git a/src/wayland/wlr_layershell/surface.cpp b/src/wayland/wlr_layershell/surface.cpp
-index 0b0e7d7..a03a809 100644
+index e260f6f..bdb3222 100644
 --- a/src/wayland/wlr_layershell/surface.cpp
 +++ b/src/wayland/wlr_layershell/surface.cpp
-@@ -95,7 +95,7 @@ LayerSurfaceBridge* LayerSurfaceBridge::init(QWindow* window, LayerSurfaceState
+@@ -96,7 +96,7 @@ LayerSurfaceBridge* LayerSurfaceBridge::init(QWindow* window, LayerSurfaceState
  	if (!bridge) {
  		bridge = new LayerSurfaceBridge(window);
  		window->setProperty("layershell_bridge", QVariant::fromValue(bridge));
@@ -175,7 +175,7 @@ index 0f5617f..1d48085 100644
  	void onStateChanged();
  
 diff --git a/src/window/proxywindow.cpp b/src/window/proxywindow.cpp
-index bc0181c..68aef7a 100644
+index c9975c0..77343fc 100644
 --- a/src/window/proxywindow.cpp
 +++ b/src/window/proxywindow.cpp
 @@ -1,7 +1,10 @@
@@ -189,7 +189,7 @@ index bc0181c..68aef7a 100644
  #include <qcontainerfwd.h>
  #include <qcoreevent.h>
  #include <qevent.h>
-@@ -18,14 +21,18 @@
+@@ -18,15 +21,19 @@
  #include <qquickitem.h>
  #include <qquickwindow.h>
  #include <qregion.h>
@@ -204,11 +204,12 @@ index bc0181c..68aef7a 100644
 +#include <rhi/qrhi.h>
  
  #include "../core/generation.hpp"
+ #include "../core/memorytrim.hpp"
 +#include "../core/logcat.hpp"
  #include "../core/qmlglobal.hpp"
  #include "../core/qmlscreen.hpp"
  #include "../core/region.hpp"
-@@ -105,7 +112,14 @@ void ProxyWindowBase::onReload(QObject* oldInstance) {
+@@ -106,7 +113,14 @@ void ProxyWindowBase::onReload(QObject* oldInstance) {
  
  void ProxyWindowBase::postCompleteWindow() { this->setVisible(this->mVisible); }
  
@@ -224,7 +225,7 @@ index bc0181c..68aef7a 100644
  
  void ProxyWindowBase::ensureQWindow() {
  	auto format = QSurfaceFormat::defaultFormat();
-@@ -175,7 +189,7 @@ void ProxyWindowBase::createWindow() {
+@@ -176,7 +190,7 @@ void ProxyWindowBase::createWindow() {
  
  void ProxyWindowBase::deleteWindow(bool keepItemOwnership) {
  	if (this->window != nullptr) emit this->windowDestroyed();
@@ -233,7 +234,7 @@ index bc0181c..68aef7a 100644
  }
  
  ProxiedWindow* ProxyWindowBase::disownWindow(bool keepItemOwnership) {
-@@ -299,10 +313,9 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
+@@ -301,10 +315,9 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
  			if (visible == this->isVisibleDirect()) return;
  			this->createWindow();
  			this->polishItems();
@@ -246,7 +247,7 @@ index bc0181c..68aef7a 100644
  			this->bBackerVisibility = false;
  			this->deleteWindow();
  		}
-@@ -313,12 +326,22 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
+@@ -315,12 +328,22 @@ void ProxyWindowBase::setVisibleDirect(bool visible) {
  
  		if (this->window != nullptr) {
  			if (visible) this->polishItems();
@@ -271,7 +272,7 @@ index bc0181c..68aef7a 100644
  void ProxyWindowBase::schedulePolish() {
  	if (this->isVisibleDirect()) {
  		this->mContentItem->polish();
-@@ -336,6 +359,7 @@ void ProxyWindowBase::polishItems() {
+@@ -338,6 +361,7 @@ void ProxyWindowBase::polishItems() {
  }
  
  void ProxyWindowBase::onExposed() {
@@ -279,7 +280,7 @@ index bc0181c..68aef7a 100644
  	this->onPolished();
  
  	if (!this->ranLints) {
-@@ -654,6 +678,105 @@ void ProxiedWindow::exposeEvent(QExposeEvent* event) {
+@@ -656,6 +680,105 @@ void ProxiedWindow::exposeEvent(QExposeEvent* event) {
  	emit this->exposed();
  }
  

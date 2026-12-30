@@ -8,10 +8,9 @@ Subject: [PATCH] performance: Settings finds its first picture drawn
 - The waiting window is drawn once off screen, in a render thread it takes over (LayOutAhead's
   `draw`, and draw-hidden.patch for Quickshell). The cheat sheet and the wallpaper picker too.
 ---
- .../quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml |  1 +
- .../ii/wallpaperSelector/WallpaperSelectorWindow.qml   |  1 +
- .../illogical-impulse-quickshell-git/PKGBUILD          | 10 ++++++----
- 3 files changed, 8 insertions(+), 4 deletions(-)
+ dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml  | 1 +
+ .../ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml  | 1 +
+ 2 files changed, 2 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
 index 5e4dc729dfd36137d00b438deacf00e4cbbfd557..df2bc7b59d67781e7e29c882e085887580fe06d4 100755
@@ -37,41 +36,3 @@ index 664bd23ae963e502a025d1e3b6d8ac96d46e3875..a08ab6a38e0d57e72141d2a436f2a5c5
      }
  
      exclusionMode: ExclusionMode.Ignore
-diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
-index 6dc52cd74a56f62972fd6b0fb5f628669a86be30..a0ed4f8e8cd659178b54f258273772a168d3a2c9 100644
---- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
-+++ b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
-@@ -10,7 +10,7 @@ _prefix='illogical-impulse'
- _pkgname=quickshell
- pkgname="$_prefix-$_pkgname-git"
- pkgver=0.1.0.r1
--pkgrel=15
-+pkgrel=16
- pkgdesc="$_pkgname-git pinned commit and extra deps for $_prefix"
- arch=(x86_64 aarch64)
- url='https://git.outfoxxed.me/quickshell/quickshell'
-@@ -71,7 +71,8 @@ source=("$_pkgsrc::git+$url.git#commit=$_commit"
-   cheap-fonts.patch
-   cheap-settings.patch
-   cheap-icons.patch
--  lay-out-hidden.patch)
-+  lay-out-hidden.patch
-+  draw-hidden.patch)
- sha256sums=('SKIP'
-   '8543e21aeaaa5441b73a679160e7601a957f16c433e8d6bd9257e80bd0e94083'
-   '8ee9bdca487ce0070853e5edf818047972f2a229db4445cdfd8fe8a0334483b9'
-@@ -81,11 +82,12 @@ sha256sums=('SKIP'
-   'a7707276429a169ccc1b35993c2a80e5692e86f679b5ac94ebb49d551d95075c'
-   'ec3ba06ae30e5552b9ee3e4c54048c52e20ca7599476d22f27dd5222ebea8b27'
-   '982f1bd962a3f9cc9eaacc27eabc36da89c5ea4f9669fe69c00ff8210ba31702'
--  '6a7072184ceb72135910e6e73cf0462cc3aa4f2693db1a620856ac58037b2bba')
-+  '6a7072184ceb72135910e6e73cf0462cc3aa4f2693db1a620856ac58037b2bba'
-+  '3d9e1b93f91cb8179df764914ff6769f588d6d40c3bf99ef5086e8330a8f7c5b')
- 
- prepare() {
-   cd "$_pkgname"
--  git apply ../{scan-folders-once,keep-compiled-qml,keep-windows,keep-gbm-device,cheap-fonts,cheap-settings,cheap-icons,lay-out-hidden}.patch
-+  git apply ../{scan-folders-once,keep-compiled-qml,keep-windows,keep-gbm-device,cheap-fonts,cheap-settings,cheap-icons,lay-out-hidden,draw-hidden}.patch
- }
- 
- build() {

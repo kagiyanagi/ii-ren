@@ -27,6 +27,7 @@ OVERLAY = ROOT / "overlay"
 
 UPSTREAM_BRANCH = "origin/main"
 INSTALLER = "setup-ii-p3drovfx.sh"
+QS_BUILDER = "dots/.config/quickshell/ii/scripts/quickshell-build/qs-build.sh"
 OVERLAY_SUBJECT = "ren: overlay"
 REF_PIN = "refs/ren/pin"      # the p3 commit build/ was assembled on
 REF_BUILT = "refs/ren/built"  # build/'s HEAD as of the last build or export
@@ -363,6 +364,13 @@ def cmd_install(args):
         raise Fail(f"p3 no longer ships {INSTALLER}; look at build/ for its installer")
     if screen_locked():
         raise Fail("the screen is locked, and the shell draws the lock screen; unlock it, then install")
+    # p3's update rebuilds its patched Quickshell but never puts it in place of another one.
+    # Its builder asks first; after a "no" the shell runs on the Quickshell that is there.
+    builder = BUILD / QS_BUILDER
+    if not args.fresh and builder.exists():
+        state = subprocess.run(["bash", str(builder), "check"], capture_output=True, text=True).stdout.strip()
+        if state == "absent":
+            subprocess.run(["bash", str(builder), "install"])
     rest = args.rest[1:] if args.rest[:1] == ["--"] else args.rest
     cmd = ["bash", str(script), "install" if args.fresh else "update", "--local", str(BUILD), *rest]
     print("+ " + " ".join(cmd), flush=True)

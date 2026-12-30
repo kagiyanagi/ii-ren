@@ -1,8 +1,6 @@
 # The order ./ren build applies these patches in, on top of upstream/ (p3 main).
 # ./ren export rewrites this file from build/'s commits.
 design/m3-state-layer-opacities.patch
-fixes/quickshell-pinned-at-v0-3-2-the-qt-6-12-build.patch
-fixes/rebuild-quickshell-from-the-installer-pkgbuild.patch
 design/m3-expressive-motion-tokens.patch
 design/m3-springs-for-hyprland-layers-and-workspaces.patch
 design/android-16-corner-scale.patch
@@ -154,7 +152,7 @@ performance/garbage-is-collected-once-the-shell-is-at-rest.patch
 fixes/a-colour-swatch-made-between-frames-still-gets-its-colours.patch
 performance/settings-opens-inside-the-shell.patch
 performance/settings-builds-between-a-closing-sidebar-s-frames.patch
-performance/quickshell-starts-faster-and-keeps-its-windows.patch
+performance/a-shell-of-1-2-gb-is-no-finding.patch
 performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch
 performance/phone-checks-rest-while-no-device-is-attached.patch
 fixes/the-file-browser-lists-what-a-prefixed-search-found.patch
@@ -238,3 +236,4 @@ features/the-emoji-panel-finds-text-faces-and-combinations-as-emojidb.patch
 design/the-standalone-apps-take-our-tokens.patch
 fixes/calculator-and-files-find-their-pages-and-icons.patch
 fixes/controls-reach-the-shell-state-they-use.patch
+performance/the-native-privacy-probe-knows-what-ours-does.patch

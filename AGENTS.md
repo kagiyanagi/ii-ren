@@ -36,7 +36,8 @@ are ported from, never merged back.
 - `./ren install [--fresh] [-- args]`: deploy build/ with p3's own installer,
   `setup-ii-p3drovfx.sh update --local build` (`install` with `--fresh`). It replaces the
   running shell: run it only when the owner asks. It refuses while the screen is locked, as
-  the shell draws the lock screen
+  the shell draws the lock screen. While another Quickshell than p3's patched one is in place,
+  it offers to build that first
 - `python3 tools/check-ren.py`: after any change to `ren`. A toy p3, no network
 - `python3 tools/probe-load.py [seconds]`: what the running shell costs. It only watches
 
@@ -69,6 +70,10 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - Patch p3's Rust helper sources (`scripts/**/*_src/`) only when there is no other way:
   its installer recompiles every helper whose source hash changed, with `cargo`, on
   each install.
+- Quickshell is p3's package plus our `scripts/quickshell-build/patches/01*.patch` (overlay). When
+  a bump changes `quickshell-build/`, check that ours still apply: `qs-build.sh build` in `build/`.
+- `scripts/privacy_probe.cpp` and its Python twin say the same thing; change both, then run
+  `scripts/tests/test_privacy_probe_twin.py`. p3's CI has no binary of ours, so installing compiles it.
 - p3's apps (`apps/*.qml`: Files, Calculator, Notes...) are programs of their own that share our
   widgets by symlink. After changing a token in `Appearance.qml`, run
   `scripts/apps/sync_app_appearance.py` and keep its output in
