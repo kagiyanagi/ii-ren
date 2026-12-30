@@ -9,15 +9,15 @@ Subject: [PATCH] design: the volume OSD is Android's volume dialog
 - Output devices, Mono and EasyEffects are behind the gear, SongRec in the header
 - "Show value numbers" is read again
 ---
- .../ii/onScreenDisplay/OnScreenDisplay.qml    | 751 +++++-------------
+ .../ii/onScreenDisplay/OnScreenDisplay.qml    | 868 +++++++-----------
  .../components/OsdMorphToggle.qml             |  52 +-
  .../popups/OsdDeviceOutputItem.qml            |   4 +-
  .../popups/OsdDeviceOutputPopup.qml           |  36 +-
  .../configs/widgets/OsdPreviewCard.qml        |  66 +-
- 5 files changed, 299 insertions(+), 610 deletions(-)
+ 5 files changed, 419 insertions(+), 607 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
-index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9eac00aff4 100755
+index 02d8f816aee777a00c97248f0a67af70ea3c541f..3d73af1df918dbd603f5866aa56671171786f032 100755
 --- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
 @@ -64,15 +64,7 @@ Scope {
@@ -84,7 +84,51 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
              }
          }
          GlobalStates.osdVolumeOpen = true;
-@@ -413,29 +423,30 @@ Scope {
+@@ -366,6 +376,43 @@ Scope {
+         }
+     }
+ 
++    // ── The pill's top button: Android's ringer, or the theme on a display level ─────
++    readonly property var topModes: root.isDisplayIndicator ? [
++        { icon: "light_mode", hint: Translation.tr("Light mode") },
++        { icon: "brightness_auto", hint: Translation.tr("Automatic") },
++        { icon: "dark_mode", hint: Translation.tr("Dark mode") }
++    ] : [
++        { icon: "notifications", hint: Translation.tr("Sounds and pop-ups") },
++        { icon: "vibration", hint: Translation.tr("Pop-ups without sound") },
++        { icon: "notifications_off", hint: Translation.tr("Do not disturb") }
++    ]
++    readonly property int topMode: {
++        if (root.isDisplayIndicator)
++            return DarkModeService.automatic ? 1 : Appearance.m3colors.darkmode ? 2 : 0;
++        return Notifications.silent ? 2 : Config.options.sounds.enable ? 0 : 1;
++    }
++
++    function setTopMode(mode: int): void {
++        if (!root.isDisplayIndicator) {
++            Notifications.silent = mode === 2;
++            Config.options.sounds.enable = mode === 0;
++            return;
++        }
++        Config.options.light.darkMode.automatic = mode === 1;
++        if (mode === 0)
++            DarkModeService.disableDarkMode();
++        else if (mode === 2)
++            DarkModeService.enableDarkMode();
++    }
++
++    // Beside the pill, towards the screen: above a button it would cover the next one
++    component SideToolTip: StyledToolTip {
++        property bool onRight: false
++        readonly property real gap: 16
++        x: onRight ? (parent?.width ?? 0) + gap : -width - gap
++        y: ((parent?.height ?? 0) - height) / 2
++    }
++
+     // ── Android-style OSD slide-out latch ─────────────────────────────────────────
+     // Keep the PanelWindow alive for the full slide-out animation before destroying it.
+     property bool osdWindowAlive: false
+@@ -413,29 +460,33 @@ Scope {
              readonly property bool isLeftPosition: Config.ready && Config.options.osd && Config.options.osd.position === "left"
              readonly property real osdBaseHeight: (Config.ready && Config.options.osd && Config.options.osd.height) ? Config.options.osd.height : 500
              readonly property real osdMargin: 12
@@ -117,7 +161,10 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 +            readonly property bool showValues: Config.options.osd.showValues
 +            // The level's track in the contracted pill; expanding the card does not resize it
 +            readonly property real trackTop: osdPadding + osdLevelWidth + (showValues ? 28 : 12)
-+            readonly property real trackHeight: osdBaseHeight - trackTop - (expandable ? 64 : osdPadding)
++            readonly property real trackHeight: osdBaseHeight - trackTop - (expandable ? osdLevelWidth + 2 * osdPadding : osdPadding)
++            // The open ringer: how far apart its modes sit, and how much taller it makes the pill
++            readonly property real ringerPitch: osdLevelWidth + 4
++            readonly property real ringerRise: (root.topModes.length - 1) * ringerPitch * ringerProgress
 +
 +            readonly property real expandedTrackTop: 96
 +            readonly property real expandedPadding: 24
@@ -134,7 +181,16 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
  
              // Wide enough for the expanded OSD plus the output device card or protection banner.
              // Everything outside the explicit Region mask passes clicks straight through.
-@@ -457,7 +468,7 @@ Scope {
+@@ -444,7 +495,7 @@ Scope {
+ 
+             WlrLayershell.namespace: "quickshell:onScreenDisplay"
+             WlrLayershell.layer: WlrLayer.Overlay
+-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
++            WlrLayershell.keyboardFocus: osdRoot.held ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+             anchors {
+                 top: true
+                 bottom: true
+@@ -457,7 +508,7 @@ Scope {
              // Exact click-through mask: bind window-relative coordinates directly so
              // parent slide animations (osdGroupWrapper.x) always update the Wayland input region.
              mask: Region {
@@ -143,7 +199,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
              }
  
              Region {
-@@ -467,13 +478,6 @@ Scope {
+@@ -467,13 +518,6 @@ Scope {
                  width: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.width) : 0
                  height: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.height) : 0
              }
@@ -157,7 +213,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
              Region {
                  id: deviceOutputRegion
                  x: Math.round(deviceOutputPopup.x)
-@@ -489,11 +493,6 @@ Scope {
+@@ -489,13 +533,10 @@ Scope {
                  height: protectionMessageWrapper.visible ? Math.round(protectionMessageWrapper.height) : 0
              }
  
@@ -168,8 +224,12 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -
              property bool isExpanded: false
              property bool deviceOutputOpen: false
++            property bool ringerOpen: false
++            property real ringerProgress: 0.0
              property real openedProgress: 0.0
-@@ -512,17 +511,20 @@ Scope {
+             property real expandedProgress: 0.0
+ 
+@@ -512,21 +553,58 @@ Scope {
                  target: osdRoot
                  property: "expandedProgress"
                  to: 1.0
@@ -191,10 +251,48 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 +                duration: Appearance.animation.elementMoveFast.duration
 +                easing.type: Easing.BezierSpline
 +                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++            }
++
++            NumberAnimation {
++                id: ringerAnim
++                target: osdRoot
++                property: "ringerProgress"
++                easing.type: Easing.BezierSpline
++            }
++
++            onRingerOpenChanged: {
++                const spec = ringerOpen ? Appearance.animation.elementMove : Appearance.animation.elementMoveFast;
++                ringerAnim.stop();
++                ringerAnim.to = ringerOpen ? 1 : 0;
++                ringerAnim.duration = spec.duration;
++                ringerAnim.easing.bezierCurve = spec.bezierCurve;
++                ringerAnim.start();
++            }
++
++            // Opened by hand, so a click anywhere else or Escape closes it, as on Android
++            readonly property bool held: (isExpanded || ringerOpen) && GlobalStates.osdVolumeOpen
++            onHeldChanged: {
++                if (held)
++                    GlobalFocusGrab.addDismissable(osdRoot);
++                else
++                    GlobalFocusGrab.removeDismissable(osdRoot);
++            }
++            Component.onDestruction: GlobalFocusGrab.removeDismissable(osdRoot)
++            Connections {
++                target: GlobalFocusGrab
++                enabled: osdRoot.held
++                function onDismissed() {
++                    GlobalStates.osdVolumeOpen = false;
++                }
              }
  
              onIsExpandedChanged: {
-@@ -537,12 +539,21 @@ Scope {
+                 if (isExpanded) {
++                    ringerOpen = false;
+                     collapseAnim.stop();
+                     expandAnim.start();
+                     root.resetTimeout();
+@@ -537,12 +615,25 @@ Scope {
                  }
              }
  
@@ -204,12 +302,16 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 +                deviceOutputOpen = false;
 +                collapseAnim.stop();
 +                expandedProgress = 0.0;
++                ringerOpen = false;
++                ringerAnim.stop();
++                ringerProgress = 0.0;
 +            }
 +
              Connections {
                  target: root
                  function onCurrentIndicatorChanged() {
 -                    if (root.currentIndicator !== "volume") {
++                    osdRoot.ringerOpen = false;
 +                    if (root.currentIndicator !== "volume")
                          osdRoot.deviceOutputOpen = false;
 -                    }
@@ -218,7 +320,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                  }
              }
  
-@@ -551,9 +562,7 @@ Scope {
+@@ -551,9 +642,7 @@ Scope {
                  function onOsdVolumeOpenChanged() {
                      if (GlobalStates.osdVolumeOpen) {
                          osdRoot.openedProgress = 1.0;
@@ -229,7 +331,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                      } else {
                          osdRoot.deviceOutputOpen = false;
                          osdRoot.openedProgress = 0.0;
-@@ -565,24 +574,15 @@ Scope {
+@@ -565,24 +654,15 @@ Scope {
                  openedProgress = GlobalStates.osdVolumeOpen ? 1.0 : 0.0;
              }
  
@@ -255,7 +357,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                  || protectionHoverHandler.hovered
                  || deviceOutputPopup.hovered
  
-@@ -596,6 +596,8 @@ Scope {
+@@ -596,6 +676,8 @@ Scope {
                      }
                  } else {
                      osdHoverGraceTimer.restart();
@@ -264,7 +366,15 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                  }
              }
  
-@@ -619,7 +621,7 @@ Scope {
+@@ -613,13 +695,15 @@ Scope {
+             Item {
+                 id: windowWrapper
+                 anchors.fill: parent
++                focus: true
++                Keys.onEscapePressed: GlobalStates.osdVolumeOpen = false
+ 
+                 // Protection warning banner
+                 Item {
                      id: protectionMessageWrapper
                      anchors.left: osdRoot.isLeftPosition ? osdGroupWrapper.right : undefined
                      anchors.right: !osdRoot.isLeftPosition ? osdGroupWrapper.left : undefined
@@ -273,7 +383,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                      implicitHeight: protectionMessageBackground.implicitHeight
                      implicitWidth: protectionMessageBackground.implicitWidth
                      // Fades in and out beside the OSD; the last message stays while it fades
-@@ -687,8 +689,7 @@ Scope {
+@@ -687,8 +771,7 @@ Scope {
                      isLeftPosition: osdRoot.isLeftPosition
                      cardWidth: osdRoot.popupWidth
                      cardHeight: osdContainer.height
@@ -283,7 +393,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
                      anchors.left: osdRoot.isLeftPosition ? osdGroupWrapper.right : undefined
                      anchors.right: !osdRoot.isLeftPosition ? osdGroupWrapper.left : undefined
                      onCloseRequested: {
-@@ -706,533 +707,185 @@ Scope {
+@@ -706,533 +789,226 @@ Scope {
                      anchors.leftMargin: osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
                      anchors.rightMargin: !osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
                      width: osdContainer.width + 2 * osdMargin
@@ -311,7 +421,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                        anchors.top: parent.top
 -                        anchors.topMargin: osdMargin
 +                        readonly property real expandedHeight: osdRoot.expandedTrackTop + osdRoot.trackHeight + osdRoot.expandedPadding
-+                        y: (osdRoot.trackTop - osdRoot.expandedTrackTop) * osdRoot.expandedProgress
++                        y: (osdRoot.trackTop - osdRoot.expandedTrackTop) * osdRoot.expandedProgress - osdRoot.ringerRise
                          anchors.left: osdRoot.isLeftPosition ? parent.left : undefined
 -                        anchors.leftMargin: osdRoot.isLeftPosition ? osdMargin : undefined
 +                        anchors.leftMargin: osdRoot.isLeftPosition ? osdRoot.osdMargin : undefined
@@ -323,7 +433,7 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                        height: osdBaseHeight
 -                        radius: (Appearance.rounding.windowRounding - osdContractedWidth / 2) * osdRoot.expandedProgress + osdContractedWidth / 2
 +                        width: osdRoot.osdContractedWidth + (osdRoot.osdExpandedWidth - osdRoot.osdContractedWidth) * osdRoot.expandedProgress
-+                        height: osdRoot.osdBaseHeight + (expandedHeight - osdRoot.osdBaseHeight) * osdRoot.expandedProgress
++                        height: osdRoot.osdBaseHeight + (expandedHeight - osdRoot.osdBaseHeight) * osdRoot.expandedProgress + osdRoot.ringerRise
 +                        radius: Appearance.rounding.verylarge
 +                        clip: osdRoot.expandedProgress > 0
                          color: Config.options.appearance.transparency.popups
@@ -743,29 +853,34 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                                            }
 -                                        }
 -                                    }
--                                }
-+                        // Android's ringer: the shell's own sounds here, dark mode or the keyboard for the rest
-+                        RippleButton {
-+                            id: ringerButton
-+                            readonly property bool keyboard: root.currentIndicator === "keyboardBrightness"
-+                            readonly property string hint: {
-+                                if (root.isDisplayIndicator)
-+                                    return Appearance.m3colors.darkmode ? Translation.tr("Light mode") : Translation.tr("Dark mode");
-+                                if (keyboard)
-+                                    return GlobalStates.oskOpen ? Translation.tr("Close keyboard") : Translation.tr("Open keyboard");
-+                                return Config.options.sounds.enable ? Translation.tr("Disable system sounds") : Translation.tr("Enable system sounds");
-                             }
-+                            anchors.horizontalCenter: mainLevel.horizontalCenter
-+                            y: osdRoot.osdPadding - osdContainer.y
-+                            width: osdRoot.osdLevelWidth
-+                            height: osdRoot.osdLevelWidth
-+                            buttonRadius: Appearance.rounding.full
-+                            opacity: osdGroupWrapper.pillOpacity
-+                            opacityBehaviorEnabled: false
-+                            visible: opacity > 0
-+                            colBackground: Appearance.colors.colPrimary
-+                            colBackgroundHover: Appearance.colors.colPrimaryHover
-+                            colRipple: Appearance.colors.colPrimaryActive
++                        // The modes not chosen, made with the card while the pointer is on its way
++                        Repeater {
++                            model: expandedPanel.wanted ? root.topModes : []
++                            RippleButton {
++                                id: modeButton
++                                required property var modelData
++                                required property int index
++                                anchors.horizontalCenter: mainLevel.horizontalCenter
++                                y: ringerButton.slotY(index)
++                                width: osdRoot.osdLevelWidth
++                                height: osdRoot.osdLevelWidth
++                                buttonRadius: Appearance.rounding.full
++                                opacity: Math.max(0, Math.min(1, 2 * osdRoot.ringerProgress - 1)) * osdGroupWrapper.pillOpacity
++                                opacityBehaviorEnabled: false
++                                visible: opacity > 0 && index !== root.topMode
++                                enabled: osdRoot.ringerOpen
++                                colBackground: "transparent"
++                                colBackgroundHover: Appearance.colors.colLayer1Hover
++                                colRipple: Appearance.colors.colLayer1Active
++
++                                contentItem: MaterialSymbol {
++                                    text: modeButton.modelData.icon
++                                    iconSize: 24
++                                    color: Appearance.colors.colOnSurface
++                                    horizontalAlignment: Text.AlignHCenter
++                                    verticalAlignment: Text.AlignVCenter
+                                 }
+-                            }
  
 -                            // (3b) Display Bottom Row (Collapse, Keyboard Backlight, Gamma Reset)
 -                            RowLayout {
@@ -792,19 +907,11 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                                        osdRoot.isExpanded = !osdRoot.isExpanded;
 -                                        root.resetTimeout();
 -                                    }
-+                            contentItem: MaterialSymbol {
-+                                text: {
-+                                    if (root.isDisplayIndicator)
-+                                        return Appearance.m3colors.darkmode ? "dark_mode" : "light_mode";
-+                                    if (ringerButton.keyboard)
-+                                        return GlobalStates.oskOpen ? "keyboard_hide" : "keyboard";
-+                                    return Config.options.sounds.enable ? "notifications" : "notifications_off";
++                                onClicked: {
++                                    root.setTopMode(index);
++                                    osdRoot.ringerOpen = false;
++                                    root.triggerOsd();
                                  }
-+                                iconSize: 24
-+                                color: Appearance.colors.colOnPrimary
-+                                horizontalAlignment: Text.AlignHCenter
-+                                verticalAlignment: Text.AlignVCenter
-+                            }
  
 -                                Item {
 -                                    Layout.fillHeight: true
@@ -852,22 +959,14 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                                            }
 -                                        }
 -                                    }
-+                            onClicked: {
-+                                if (root.isDisplayIndicator) {
-+                                    if (Appearance.m3colors.darkmode)
-+                                        DarkModeService.disableDarkMode();
-+                                    else
-+                                        DarkModeService.enableDarkMode();
-+                                } else if (keyboard) {
-+                                    GlobalStates.oskOpen = !GlobalStates.oskOpen;
-+                                } else {
-+                                    Config.options.sounds.enable = !Config.options.sounds.enable;
++                                SideToolTip {
++                                    onRight: osdRoot.isLeftPosition
++                                    text: modeButton.modelData.hint
                                  }
-+                                root.triggerOsd();
                              }
--                        }
+                         }
 -                    }
- 
+-
 -                    // Quick action circle below the contracted OSD (SongRec for volume, Nightlight for display)
 -                    Rectangle {
 -                        id: musicCircleContainer
@@ -887,11 +986,10 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                        HoverHandler {
 -                            id: musicCircleHoverHandler
 -                            enabled: musicCircleContainer.visible
-+                            StyledToolTip {
-+                                text: ringerButton.hint
-+                            }
-                         }
+-                        }
  
++                        // Android's ringer: the mode in use, and the way to the others.
++                        // On the keyboard's light it opens the on-screen keyboard instead.
                          RippleButton {
 -                            id: musicCircle
 -                            anchors.centerIn: parent
@@ -899,7 +997,14 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                            height: osdButtonHeight
 -                            buttonRadius: width / 2
 -                            rippleEnabled: true
--
++                            id: ringerButton
++                            readonly property bool keyboard: root.currentIndicator === "keyboardBrightness"
++                            property real slot: root.topMode
++                            Behavior on slot {
++                                enabled: osdRoot.ringerProgress > 0
++                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                            }
+ 
 -                            toggled: root.isDisplayIndicator ? Hyprsunset.temperatureActive : SongRec.running
 -                            colBackground: Appearance.colors.colSecondaryContainer
 -                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
@@ -907,13 +1012,67 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 -                            colBackgroundToggledHover: Appearance.colors.colPrimaryHover
 -                            colRipple: Appearance.colors.colSecondaryContainerActive
 -                            colRippleToggled: Appearance.colors.colPrimaryActive
--
++                            /** Where a mode sits: all in one place when shut, the last one never moves. */
++                            function slotY(slot: real): real {
++                                return osdRoot.osdPadding - osdContainer.y
++                                    - (root.topModes.length - 1 - slot) * osdRoot.ringerPitch * osdRoot.ringerProgress;
++                            }
+ 
 -                            readonly property color contentColor: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                            anchors.horizontalCenter: mainLevel.horizontalCenter
++                            y: slotY(slot)
++                            width: osdRoot.osdLevelWidth
++                            height: osdRoot.osdLevelWidth
++                            buttonRadius: Appearance.rounding.full
++                            opacity: osdGroupWrapper.pillOpacity
++                            opacityBehaviorEnabled: false
++                            visible: opacity > 0
++                            colBackground: Appearance.colors.colPrimary
++                            colBackgroundHover: Appearance.colors.colPrimaryHover
++                            colRipple: Appearance.colors.colPrimaryActive
+ 
+                             contentItem: MaterialSymbol {
+-                                text: root.isDisplayIndicator ? "wb_twilight" : "music_note"
+-                                color: musicCircle.contentColor
++                                text: ringerButton.keyboard ? (GlobalStates.oskOpen ? "keyboard_hide" : "keyboard") : root.topModes[root.topMode].icon
+                                 iconSize: 24
++                                color: Appearance.colors.colOnPrimary
+                                 horizontalAlignment: Text.AlignHCenter
+                                 verticalAlignment: Text.AlignVCenter
+                             }
+ 
+                             onClicked: {
+-                                if (root.isDisplayIndicator)
+-                                    Hyprsunset.toggleTemperature();
++                                if (keyboard)
++                                    GlobalStates.oskOpen = !GlobalStates.oskOpen;
+                                 else
+-                                    SongRec.toggleRunning();
++                                    osdRoot.ringerOpen = !osdRoot.ringerOpen;
+                                 root.triggerOsd();
+                             }
+ 
+-                            StyledToolTip {
+-                                text: root.isDisplayIndicator
+-                                    ? (Hyprsunset.temperatureActive ? Translation.tr("Disable nightlight") : Translation.tr("Enable nightlight"))
+-                                    : (SongRec.running ? Translation.tr("Stop music recognition") : Translation.tr("Start music recognition"))
+-                                extraVisibleCondition: musicCircle.hovered
++                            SideToolTip {
++                                onRight: osdRoot.isLeftPosition
++                                text: {
++                                    if (ringerButton.keyboard)
++                                        return GlobalStates.oskOpen ? Translation.tr("Close keyboard") : Translation.tr("Open keyboard");
++                                    return root.topModes[root.topMode].hint;
++                                }
++                            }
++                        }
++
++                        RippleButton {
 +                            id: dotsButton
 +                            anchors.horizontalCenter: mainLevel.horizontalCenter
-+                            y: osdRoot.osdBaseHeight - 36 - height / 2 - osdContainer.y
-+                            width: 40
-+                            height: 40
++                            y: osdRoot.osdBaseHeight - osdRoot.osdPadding - height - osdContainer.y
++                            width: osdRoot.osdLevelWidth
++                            height: osdRoot.osdLevelWidth
 +                            buttonRadius: Appearance.rounding.full
 +                            opacity: osdGroupWrapper.pillOpacity
 +                            opacityBehaviorEnabled: false
@@ -921,31 +1080,19 @@ index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9e
 +                            colBackground: "transparent"
 +                            colBackgroundHover: Appearance.colors.colLayer1Hover
 +                            colRipple: Appearance.colors.colLayer1Active
- 
-                             contentItem: MaterialSymbol {
--                                text: root.isDisplayIndicator ? "wb_twilight" : "music_note"
--                                color: musicCircle.contentColor
++
++                            contentItem: MaterialSymbol {
 +                                text: "more_horiz"
-                                 iconSize: 24
++                                iconSize: 24
 +                                color: Appearance.colors.colOnSurface
-                                 horizontalAlignment: Text.AlignHCenter
-                                 verticalAlignment: Text.AlignVCenter
-                             }
- 
--                            onClicked: {
--                                if (root.isDisplayIndicator)
--                                    Hyprsunset.toggleTemperature();
--                                else
--                                    SongRec.toggleRunning();
--                                root.triggerOsd();
--                            }
++                                horizontalAlignment: Text.AlignHCenter
++                                verticalAlignment: Text.AlignVCenter
++                            }
++
 +                            onClicked: osdRoot.isExpanded = true
- 
-                             StyledToolTip {
--                                text: root.isDisplayIndicator
--                                    ? (Hyprsunset.temperatureActive ? Translation.tr("Disable nightlight") : Translation.tr("Enable nightlight"))
--                                    : (SongRec.running ? Translation.tr("Stop music recognition") : Translation.tr("Start music recognition"))
--                                extraVisibleCondition: musicCircle.hovered
++
++                            SideToolTip {
++                                onRight: osdRoot.isLeftPosition
 +                                text: Translation.tr("Expand OSD")
                              }
                          }
