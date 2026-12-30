@@ -1,0 +1,181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:38:57 +0530
+Subject: [PATCH] features: hibernate or shut down at a critical battery, as
+ legacy's
+
+- battery.criticalAction, next to automatic suspend's switch, level and countdown, which all keep working
+- a hibernation that fails falls back to sleep
+---
+ .../quickshell/ii/modules/common/Config.qml   |  1 +
+ .../modules/settings/configs/PowerConfig.qml  |  8 ++++--
+ .../configs/power/BatteryAlertsConfig.qml     | 27 ++++++++++++++-----
+ .../quickshell/ii/services/Battery.qml        | 15 ++++++++---
+ .../quickshell/ii/services/Notifications.qml  |  3 ++-
+ 5 files changed, 42 insertions(+), 12 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index b53ffe9e93a3f41047892f3020cce289c07f2125..d72a4527a7e1ee06a6b966ee68d963678545344f 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6556,6 +6556,7 @@ Singleton {
+                 property int full: 101
+                 property bool automaticSuspend: true
+                 property int suspend: 3
++                property string criticalAction: "suspend" // at that level: "suspend" | "hibernate" | "poweroff"
+                 // Announce the end of charging: a firmware charge limit holding the pack counts,
+                 // and 101 above means the soft "nearly there" reminder is off.
+                 property bool notifyCharged: true
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+index 780fff342f47e3bc9f87eddbfe80f6727902740a..45e1dceb572911a616be5c6f13f5c671c90fb9a0 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+@@ -128,11 +128,15 @@ Item {
+                     height: tiles.tileHeight
+                     symbol: "mode_standby"
+                     shapeOn: MaterialShape.Shape.Flower
+-                    title: Translation.tr("Automatic suspend")
++                    readonly property string action: Config.options.battery.criticalAction
++                    title: action === "hibernate" ? Translation.tr("Automatic hibernation")
++                        : action === "poweroff" ? Translation.tr("Automatic shutdown") : Translation.tr("Automatic suspend")
+                     checked: Config.options.battery.automaticSuspend
+                     configurable: true
+                     summary: Config.options.battery.automaticSuspend
+-                        ? Translation.tr("Sleeps at %1 %. Warns at %2 % and %3 %.").arg(Config.options.battery.suspend).arg(Config.options.battery.low).arg(Config.options.battery.critical)
++                        ? (action === "hibernate" ? Translation.tr("Hibernates at %1 %. Warns at %2 % and %3 %.")
++                            : action === "poweroff" ? Translation.tr("Shuts down at %1 %. Warns at %2 % and %3 %.")
++                            : Translation.tr("Sleeps at %1 %. Warns at %2 % and %3 %.")).arg(Config.options.battery.suspend).arg(Config.options.battery.low).arg(Config.options.battery.critical)
+                         : Translation.tr("Off. Warns at %1 % and %2 %, never suspends.").arg(Config.options.battery.low).arg(Config.options.battery.critical)
+                     onToggled: value => Config.options.battery.automaticSuspend = value
+                     onConfigureRequested: powerRoot.open("power/BatteryAlertsConfig.qml")
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/power/BatteryAlertsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/power/BatteryAlertsConfig.qml
+index 3f837d5d3a9d8063831cc33c68dc11445e87d93c..4906e7d298ddf47968578adf7232f9771f4d0438 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/power/BatteryAlertsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/power/BatteryAlertsConfig.qml
+@@ -11,6 +11,8 @@ ContentPage {
+     property bool showBackButton: false
+     signal goBack()
+ 
++    Component.onCompleted: SessionWarnings.refresh() // whether this machine can hibernate
++
+     ConfigSubPageHeader {
+         visible: root.showBackButton
+         title: Translation.tr("Battery alerts")
+@@ -67,22 +69,35 @@ ContentPage {
+ 
+     ContentSection {
+         icon: "mode_standby"
+-        title: Translation.tr("Automatic suspend")
++        title: Translation.tr("When the battery runs out")
+ 
+         ConfigSwitch {
+             buttonIcon: "pause"
+-            text: Translation.tr("Suspend when the battery runs low")
++            text: Translation.tr("Act before it is empty")
+             checked: Config.options.battery.automaticSuspend
+             onCheckedChanged: Config.options.battery.automaticSuspend = checked
+             StyledToolTip {
+-                text: Translation.tr("Automatically suspends the system when battery is low")
++                text: Translation.tr("Off, the laptop runs until it dies and unsaved work is lost")
+             }
+         }
+ 
++        ConfigSelectionArray {
++            enabled: Config.options.battery.automaticSuspend
++            opacity: enabled ? 1 : 0.4
++            currentValue: Config.options.battery.criticalAction
++            onSelected: newValue => Config.options.battery.criticalAction = String(newValue)
++            options: [
++                { displayName: Translation.tr("Sleep"), icon: "bedtime", value: "suspend" },
++                { displayName: SessionWarnings.can("CanHibernate") ? Translation.tr("Hibernate") : Translation.tr("Hibernate (not set up here)"),
++                    icon: "downloading", value: "hibernate", enabled: SessionWarnings.can("CanHibernate") },
++                { displayName: Translation.tr("Shut down"), icon: "power_settings_new", value: "poweroff" }
++            ]
++        }
++
+         ConfigSpinBox {
+             enabled: Config.options.battery.automaticSuspend
+             icon: "mode_standby"
+-            text: Translation.tr("Suspend at (%)")
++            text: Translation.tr("At (%)")
+             value: Config.options.battery.suspend
+             from: 0
+             to: 100
+@@ -93,14 +108,14 @@ ContentPage {
+         ConfigSpinBox {
+             enabled: Config.options.battery.automaticSuspend
+             icon: "timer"
+-            text: Translation.tr("Warn before suspending (s)")
++            text: Translation.tr("Warn beforehand (s)")
+             value: Config.options.battery.suspendWarningSeconds ?? 30
+             from: 0
+             to: 300
+             stepSize: 5
+             onValueChanged: Config.options.battery.suspendWarningSeconds = value
+             StyledToolTip {
+-                text: Translation.tr("A cancellable warning before the automatic suspend. 0 suspends without warning.")
++                text: Translation.tr("Plugging in while it counts down cancels it. 0 acts without warning.")
+             }
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/services/Battery.qml b/dots/.config/quickshell/ii/services/Battery.qml
+index 85f7e988449d275437ad0719768d87b9f5ca3e67..3e6ae057338cf8834a874a7aa09e1b5e03f72f43 100755
+--- a/dots/.config/quickshell/ii/services/Battery.qml
++++ b/dots/.config/quickshell/ii/services/Battery.qml
+@@ -366,7 +366,9 @@ Singleton {
+ 
+     function warnCritical(opts) {
+         const body = opts.automaticSuspend
+-            ? Translation.tr("Please charge!\nAutomatic suspend triggers at %1%").arg(opts.suspend)
++            ? (root.criticalAction === "hibernate" ? Translation.tr("Please charge!\nHibernates at %1%")
++                : root.criticalAction === "poweroff" ? Translation.tr("Please charge!\nShuts down at %1%")
++                : Translation.tr("Please charge!\nAutomatic suspend triggers at %1%")).arg(opts.suspend)
+             : Translation.tr("Please charge!");
+         root.notify(Translation.tr("Critically low battery"), body, "critical");
+         SoundService.playEvent("battery", ["battery-caution", "suspend-error", "dialog-error"]);
+@@ -409,6 +411,8 @@ Singleton {
+     }
+ 
+     // ── Automatic suspend ───────────────────────────────────────────────────────────────────────
++    // What "suspend" means below: "suspend" | "hibernate" | "poweroff".
++    readonly property string criticalAction: Config.options.battery.criticalAction
+     readonly property int suspendWarningSeconds: Math.max(0,
+         Config.options.battery.suspendWarningSeconds ?? 30)
+     property bool suspendPending: false
+@@ -454,7 +458,9 @@ Singleton {
+         root.suspendCountdown = root.suspendWarningSeconds;
+         suspendCountdownTimer.restart();
+         root.notify(Translation.tr("Battery critically low"),
+-            Translation.tr("Suspending in %1 s. Plug in to cancel.").arg(root.suspendWarningSeconds),
++            (root.criticalAction === "hibernate" ? Translation.tr("Hibernating in %1 s. Plug in to cancel.")
++                : root.criticalAction === "poweroff" ? Translation.tr("Shutting down in %1 s. Plug in to cancel.")
++                : Translation.tr("Suspending in %1 s. Plug in to cancel.")).arg(root.suspendWarningSeconds),
+             "critical", ["-t", String(root.suspendWarningSeconds * 1000),
+                 "--hint=string:x-qs-notif:battery-suspend-warn"]);
+         SoundService.playEvent("battery", ["battery-caution", "dialog-warning"]);
+@@ -492,7 +498,10 @@ Singleton {
+         root.suspendCountdown = 0;
+         root.suspendInhibitedUntilRecovery = true;
+         root.dismissSuspendWarning();
+-        Quickshell.execDetached(["bash", "-c", `systemctl suspend || loginctl suspend`]);
++        // A hibernation that fails must not leave the session awake on an empty battery.
++        Quickshell.execDetached(["bash", "-c", root.criticalAction === "hibernate" ? "systemctl hibernate || systemctl suspend || loginctl suspend"
++            : root.criticalAction === "poweroff" ? "systemctl poweroff || loginctl poweroff"
++            : "systemctl suspend || loginctl suspend"]);
+     }
+ 
+     function dismissSuspendWarning() {
+diff --git a/dots/.config/quickshell/ii/services/Notifications.qml b/dots/.config/quickshell/ii/services/Notifications.qml
+index 88be197ed7a823b95fd728227645010c9f6be114..7a73cb217a94c5242b6d551ecd0816d7598a6ba8 100755
+--- a/dots/.config/quickshell/ii/services/Notifications.qml
++++ b/dots/.config/quickshell/ii/services/Notifications.qml
+@@ -671,7 +671,8 @@ Singleton {
+         // The battery warns before it suspends the machine, and the countdown is cancellable.
+         if (notifObj.notification?.hints?.["x-qs-notif"] === "battery-suspend-warn") {
+             notifObj.customActions = [
+-                { "identifier": "__qs_battery_suspend_now", "text": Translation.tr("Suspend now") },
++                { "identifier": "__qs_battery_suspend_now", "text": Battery.criticalAction === "hibernate" ? Translation.tr("Hibernate now")
++                    : Battery.criticalAction === "poweroff" ? Translation.tr("Shut down now") : Translation.tr("Suspend now") },
+                 { "identifier": "__qs_battery_suspend_cancel", "text": Translation.tr("Stay awake") }
+             ];
+             return;
