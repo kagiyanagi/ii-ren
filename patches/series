@@ -250,3 +250,4 @@ features/the-periodic-table-is-legacy-s-with-every-element-s-own-page.patch
 features/the-to-do-list-can-be-a-markdown-note-as-legacy-s.patch
 design/btop-s-graphs-keep-legacy-s-fixed-colours.patch
 features/notification-cooldown-as-legacy-s.patch
+features/a-saved-notification-history-as-legacy-s.patch

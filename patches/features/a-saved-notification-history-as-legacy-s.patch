@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:26:24 +0530
+Subject: [PATCH] features: a saved notification history, as legacy's
+
+- off until switched on; the last 1000 notifications stay after they are dismissed
+- searchable by app in Settings, Notifications
+- one write per burst, and an update rewrites its own entry; the phone's stay in the Phone tab
+---
+ .../quickshell/ii/modules/common/Config.qml   |  4 ++
+ .../ii/modules/common/Directories.qml         |  1 +
+ .../modules/common/SettingsPageRegistry.qml   |  4 +-
+ .../settings/configs/NotificationsConfig.qml  | 43 ++++++++++++++++++-
+ .../quickshell/ii/services/Notifications.qml  |  5 +++
+ 5 files changed, 54 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 3d3a8626f7022504286b876967f385a12be377d7..58fbd109b38a0bcc5d23638affaa317e7b8d7750 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7425,6 +7425,10 @@ Singleton {
+                 // Android's cooldown: within 5 s of an app's last alert, its next one makes no
+                 // sound and no popup. It still lands in the list; critical ones always alert.
+                 property bool cooldown: true
++                // Keep every notification on disk after it is dismissed (NotificationHistory).
++                property JsonObject history: JsonObject {
++                    property bool enable: false
++                }
+                 property JsonObject monitor: JsonObject {
+                     property bool enable: false
+                     property string name: "" // Name of the monitor to show notifications on, like "eDP-1". Find out with 'hyprctl monitors' command
+diff --git a/dots/.config/quickshell/ii/modules/common/Directories.qml b/dots/.config/quickshell/ii/modules/common/Directories.qml
+index 446855b674bfdeb759187f0ceb09d707c2795394..8fbed3dec437761b37f9dc5de1c7ba388525e1d5 100755
+--- a/dots/.config/quickshell/ii/modules/common/Directories.qml
++++ b/dots/.config/quickshell/ii/modules/common/Directories.qml
+@@ -124,6 +124,7 @@ Singleton {
+     property string notesLegacyBackupPath: `${Directories.notesPath}.migrated`
+     property string notesLinkPreviewsCacheDir: FileUtils.trimFileProtocol(`${Directories.cache}/media/link_previews`)
+     property string conflictCachePath: FileUtils.trimFileProtocol(`${Directories.cache}/conflict-killer`)
++    property string notificationHistoryPath: FileUtils.trimFileProtocol(`${Directories.state}/user/notification_history.json`)
+     property string notificationsPath: FileUtils.trimFileProtocol(`${Directories.cache}/notifications/notifications.json`)
+     property string lyricsPath: FileUtils.trimFileProtocol(`${Directories.cache}/lyrics/lyrics.json`)
+     property string lyricsCacheDir: FileUtils.trimFileProtocol(`${Directories.cache}/lyrics`)
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index 2a4417369d03f394cd2cbc5678949797048e189f..71fa94c740513f2960228066bcc78270f6c30c0f 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -220,8 +220,8 @@ Singleton {
+             "name": "Notifications",
+             "icon": "notifications",
+             "component": "modules/settings/configs/NotificationsConfig.qml",
+-            "subPages": [],
+-            "aliases": []
++            "subPages": ["widgets/NotificationHistoryConfig.qml"],
++            "aliases": ["Notification history", "Notification log"]
+         },
+         {
+             "id": "launcher",
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
+index 90bcd1e542dda5aae3195f81a3d536015357c5a5..974fc4357e58f358e46412e919692de7efb1b0f8 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
+@@ -6,9 +6,19 @@ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.settings.configs.widgets
+ 
+-ContentPage {
++Item {
++    id: notificationsRoot
++    anchors.fill: parent
++
++    property alias contentY: page.contentY
++    property alias activeSubPage: subPageOverlay.activeSubPage
++
++    // Not indented further, so the patch stays the size of its change.
++    ContentPage {
+     id: page
++    anchors.fill: parent
+     forceWidth: false
++    opacity: subPageOverlay.slideProgress
+ 
+     ContentSection {
+         title: Translation.tr("Popups & Behavior")
+@@ -83,6 +93,30 @@ ContentPage {
+         }
+     }
+ 
++    ContentSection {
++        title: Translation.tr("History")
++        icon: "history"
++
++        ConfigSwitch {
++            buttonIcon: "history"
++            text: Translation.tr("Keep a notification history")
++            checked: Config.options.notifications.history.enable
++            onCheckedChanged: {
++                Config.options.notifications.history.enable = checked;
++            }
++            StyledToolTip {
++                text: Translation.tr("Saves the last 1000 notifications on this computer, also after you dismiss them")
++            }
++        }
++
++        ConfigSubpageRow {
++            buttonIcon: "manage_history"
++            title: Translation.tr("Notification history")
++            summary: Config.options.notifications.history.enable ? "" : Translation.tr("Off, nothing new is saved")
++            configPage: Qt.resolvedUrl("widgets/NotificationHistoryConfig.qml")
++        }
++    }
++
+     ContentSection {
+         title: Translation.tr("Position")
+         icon: "place"
+@@ -135,4 +169,11 @@ ContentPage {
+             }
+         }
+     }
++    }
++
++    ConfigSubPageHost {
++        id: subPageOverlay
++        anchors.fill: parent
++        z: 10
++    }
+ }
+diff --git a/dots/.config/quickshell/ii/services/Notifications.qml b/dots/.config/quickshell/ii/services/Notifications.qml
+index 20dff0569b0ef1d708c6d02569db1d1b2bbb8928..88be197ed7a823b95fd728227645010c9f6be114 100755
+--- a/dots/.config/quickshell/ii/services/Notifications.qml
++++ b/dots/.config/quickshell/ii/services/Notifications.qml
+@@ -440,6 +440,11 @@ Singleton {
+     property int idOffset
+     signal initDone();
+     signal notify(notification: var);
++    onNotify: notification => {
++        // Not the phone's: those live in the Phone tab, and its live updates are progress.
++        if (Config.options.notifications.history.enable && !notification.phone && !notification.live)
++            NotificationHistory.record(notification, root.initTimestamp);
++    }
+     signal discard(id: int);
+     signal discardAll();
+     signal timeout(id: var);
