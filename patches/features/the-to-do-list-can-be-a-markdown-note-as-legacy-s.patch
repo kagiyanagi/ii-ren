@@ -1,0 +1,381 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:05:19 +0530
+Subject: [PATCH] features: the to-do list can be a Markdown note, as legacy's
+
+- a fourth provider beside Local, TickTick and Google Tasks: the checkboxes of one note
+- every write reads the note again first, and an unreadable note is never written
+- due dates are the Obsidian Tasks plugin's; notes, priority and tags are hidden, a line has no place for them
+- the assistant's local tasks and the standalone apps use the note too
+---
+ .../quickshell/ii/apps/services/Todo.qml      |  7 +-
+ .../quickshell/ii/modules/common/Config.qml   |  4 +-
+ .../settings/configs/TasksAccountsConfig.qml  | 52 +++++++++++-
+ dots/.config/quickshell/ii/services/Todo.qml  | 80 ++++++++++++++++---
+ 4 files changed, 127 insertions(+), 16 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/apps/services/Todo.qml b/dots/.config/quickshell/ii/apps/services/Todo.qml
+index 0e7628b00627f00f4f0564b35531451b9b82924c..831f6dea97271bde7229f5b05c69f735015e781f 100644
+--- a/dots/.config/quickshell/ii/apps/services/Todo.qml
++++ b/dots/.config/quickshell/ii/apps/services/Todo.qml
+@@ -10,7 +10,7 @@ import qs.modules.common
+  * Slim Todo stand-in for standalone apps.
+  *
+  * Local provider: watches the shell's todo.json directly and writes it (atomic).
+- * Remote providers (TickTick, Google Tasks): the shell owns the sync, so the app
++ * Remote providers (TickTick, Google Tasks, and the Markdown file, which the shell edits): the shell owns the sync, so the app
+  * reads the snapshot the shell keeps in `Directories.todoRemoteCachePath` and
+  * sends every write to the shell's `todo` IPC target. Neither path boots
+  * GoogleTasksService, TickTickService or Notifications in the app.
+@@ -23,11 +23,12 @@ Singleton {
+ 
+     readonly property string provider: {
+         const configured = String(Config.options?.todo?.provider ?? "local");
+-        return configured === "ticktick" || configured === "googleTasks" ? configured : "local";
++        return ["ticktick", "googleTasks", "markdown"].includes(configured) ? configured : "local";
+     }
+     readonly property bool remote: root.provider !== "local"
+     readonly property string providerName: root.provider === "ticktick" ? "TickTick"
+-        : root.provider === "googleTasks" ? "Google Tasks" : Translation.tr("Local")
++        : root.provider === "googleTasks" ? "Google Tasks"
++        : root.provider === "markdown" ? Translation.tr("Markdown file") : Translation.tr("Local")
+ 
+     property var list: []
+     property var tasksByDay: ({})
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 22f2857a7a703cd5d50616dada3aa6f97cc0cf0e..75514af61844d86bf9426fe7b3cc4862e32dd0d5 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -3318,8 +3318,10 @@ Singleton {
+             }
+ 
+             property JsonObject todo: JsonObject {
+-                // Choices: "local", "ticktick", or "googleTasks".
++                // Choices: "local", "markdown", "ticktick", or "googleTasks".
+                 property string provider: "local"
++                // The note "markdown" keeps its checkboxes in.
++                property string filePath: ""
+                 property int refreshIntervalMinutes: 5
+                 property JsonObject googleTasks: JsonObject {
+                     property string taskListId: ""
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/TasksAccountsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/TasksAccountsConfig.qml
+index b24441bb17ba4290063ad23de7223157d7eef4a8..aa86d34f23440e35a8e3d16999f3acf9e00c98a6 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/TasksAccountsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/TasksAccountsConfig.qml
+@@ -8,6 +8,7 @@ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.widgets
+ import qs.modules.settings.configs.widgets
++import qs.modules.settings.configs.lockscreen
+ import qs.modules.ii.usage
+ 
+ Item {
+@@ -21,7 +22,7 @@ Item {
+ 
+     readonly property string selectedProvider: {
+         const configured = Config.options.todo ? Config.options.todo.provider : "local";
+-        if (configured === "ticktick" || configured === "googleTasks" || configured === "local")
++        if (configured === "ticktick" || configured === "googleTasks" || configured === "local" || configured === "markdown")
+             return configured;
+         return "local";
+     }
+@@ -708,6 +709,7 @@ Item {
+             Repeater {
+                 model: [
+                     { id: "local", name: Translation.tr("Local Storage"), icon: "save" },
++                    { id: "markdown", name: Translation.tr("Markdown File"), icon: "markdown" },
+                     { id: "ticktick", name: "TickTick", icon: "cloud_sync" },
+                     { id: "googleTasks", name: "Google Tasks", icon: "checklist" }
+                 ]
+@@ -775,6 +777,54 @@ Item {
+         }
+     }
+ 
++    // ── Markdown File ───────────────────────────────────────────
++    ContentSection {
++        icon: "markdown"
++        title: Translation.tr("Markdown File")
++        visible: !root.driveSubPageMode && root.selectedProvider === "markdown"
++
++        HelperLinkBox {
++            Layout.fillWidth: true
++            title: Translation.tr("Checkboxes in a note")
++            text: Translation.tr("Tasks are the \"- [ ]\" lines of one note, for example in an Obsidian vault. Changes go both ways, and the rest of the note is left alone. A due date is written as 📅 2026-12-31. Notes, priority and tags are not kept.")
++            isFirst: true
++        }
++
++        ConfigTextField {
++            id: noteField
++            text: Translation.tr("Note")
++            icon: "description"
++            placeholderText: "~/Documents/ToDo.md"
++            inputText: Config.options.todo.filePath
++            textField.onEditingFinished: Config.options.todo.filePath = textField.text.trim()
++        }
++
++        RowLayout {
++            spacing: 8
++            AppRowButton {
++                symbol: "folder_open"
++                label: Translation.tr("Choose a note")
++                onClicked: notePicker.open()
++            }
++            StyledText {
++                Layout.fillWidth: true
++                visible: MarkdownTodo.unreadable || (MarkdownTodo.missing && MarkdownTodo.path !== "")
++                text: MarkdownTodo.unreadable ? Translation.tr("This note cannot be read.")
++                    : Translation.tr("There is no such note yet. The first task creates it.")
++                wrapMode: Text.Wrap
++                font.pixelSize: Appearance.font.pixelSize.smaller
++                color: MarkdownTodo.unreadable ? Appearance.colors.colError : Appearance.colors.colSubtext
++            }
++        }
++        // Not a visible child: the section lays out what it is given.
++        property LockFilePicker picker: LockFilePicker {
++            id: notePicker
++            patterns: "*.md *.markdown *.txt"
++            // Typing ends the field's binding to the setting.
++            onPicked: path => noteField.inputText = Config.options.todo.filePath = path
++        }
++    }
++
+     // ── Google Tasks Configuration ──────────────────────────────
+     CoreGoogleTasksConfig {
+         Layout.fillWidth: true
+diff --git a/dots/.config/quickshell/ii/services/Todo.qml b/dots/.config/quickshell/ii/services/Todo.qml
+index 1b7eb0e3320641e3383f4f4a83b4d2775eb3309e..206444b2eccbbd1194fc868fca5554d2899dd887 100644
+--- a/dots/.config/quickshell/ii/services/Todo.qml
++++ b/dots/.config/quickshell/ii/services/Todo.qml
+@@ -29,7 +29,7 @@ Singleton {
+     // Provider resolution
+     function resolveProvider() {
+         const configured = Config.options.todo ? Config.options.todo.provider : "local";
+-        if (configured === "ticktick" || configured === "googleTasks" || configured === "local")
++        if (configured === "ticktick" || configured === "googleTasks" || configured === "local" || configured === "markdown")
+             return configured;
+         return "local";
+     }
+@@ -37,12 +37,17 @@ Singleton {
+     readonly property string configuredProvider: Config.options.todo ? Config.options.todo.provider : "local"
+     readonly property string provider: root.resolveProvider()
+     readonly property bool remoteEnabled: provider === "ticktick" || provider === "googleTasks"
++    readonly property bool markdown: provider === "markdown"
++    // The apps read todo.json by themselves; any other list reaches them as a snapshot.
++    readonly property bool snapshotEnabled: remoteEnabled || markdown
+ 
+     readonly property bool connected: {
+         if (provider === "ticktick")
+             return TickTickService.available;
+         if (provider === "googleTasks")
+             return GoogleTasksService.available;
++        if (root.markdown)
++            return MarkdownTodo.available;
+         return true;
+     }
+ 
+@@ -59,6 +64,8 @@ Singleton {
+             return "TickTick";
+         if (provider === "googleTasks")
+             return "Google Tasks";
++        if (root.markdown)
++            return Translation.tr("Markdown file");
+         return Translation.tr("Local");
+     }
+ 
+@@ -68,6 +75,8 @@ Singleton {
+             return TickTickService.tasks;
+         if (root.provider === "googleTasks")
+             return GoogleTasksService.tasks;
++        if (root.markdown)
++            return MarkdownTodo.tasks;
+         return root.localList;
+     }
+     property var localList: []
+@@ -83,9 +92,11 @@ Singleton {
+         const seen = new Set();
+         const combined = [];
+         const history = root.doneHistoryList ?? [];
++        // A note keeps its ticked boxes, so it has the last word on what is done.
++        const ticked = root.markdown ? new Set(root.list.filter(item => item.done).map(item => item.id)) : null;
+         for (let i = 0; i < history.length; i++) {
+             const item = history[i];
+-            if (!item) continue;
++            if (!item || (ticked && !ticked.has(item.id))) continue;
+             const key = String(item.id || (String(item.content || "") + "|" + String(item.date || "")));
+             if (!seen.has(key)) {
+                 seen.add(key);
+@@ -131,7 +142,7 @@ Singleton {
+ 
+     function aiListTasks(filters = null) {
+         const query = String(filters?.query ?? "").trim().toLowerCase();
+-        return root.localList.filter(task => {
++        return (root.markdown ? MarkdownTodo.tasks : root.localList).filter(task => {
+             if (filters?.includeCompleted !== true && task?.done === true)
+                 return false;
+             if (String(filters?.listId ?? "").length > 0 && String(filters.listId) !== root.aiListId)
+@@ -153,6 +164,10 @@ Singleton {
+         const title = String(input?.title ?? input?.content ?? "").trim();
+         if (title.length === 0)
+             return { ok: false, error: "A task needs a title" };
++        if (root.markdown) {
++            const id = MarkdownTodo.add(title, input?.dueDate ? new Date(input.dueDate) : null, false);
++            return id ? { ok: true, task: root._findById(id) } : { ok: false, error: "The Markdown file cannot be written" };
++        }
+         const task = {
+             id: "local-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8),
+             provider: root.aiProviderId,
+@@ -173,6 +188,20 @@ Singleton {
+ 
+     function aiUpdateTask(ref, changes) {
+         const taskId = String(ref?.taskId ?? ref?.id ?? "");
++        if (root.markdown) {
++            const old = root._findById(taskId);
++            const title = changes?.title ?? changes?.content;
++            if (title !== undefined && String(title).trim().length === 0)
++                return { ok: false, error: "A task needs a title" };
++            const edited = {
++                content: title === undefined ? undefined : String(title),
++                done: changes?.done,
++                date: changes?.dueDate === undefined ? undefined : changes.dueDate ? new Date(changes.dueDate) : null
++            };
++            if (!old || !MarkdownTodo.update(taskId, edited))
++                return { ok: false, error: "Task was not found" };
++            return { ok: true, task: root._findById(taskId) ?? Object.assign({}, old, { content: String(title) }) };
++        }
+         const index = root.localList.findIndex(task => String(task?.id ?? "") === taskId);
+         if (index < 0)
+             return { ok: false, error: "Task was not found" };
+@@ -205,6 +234,10 @@ Singleton {
+ 
+     function aiDeleteTask(ref) {
+         const taskId = String(ref?.taskId ?? ref?.id ?? "");
++        if (root.markdown) {
++            const old = root._findById(taskId);
++            return old && MarkdownTodo.remove(taskId) ? { ok: true, task: old } : { ok: false, error: "Task was not found" };
++        }
+         const index = root.localList.findIndex(task => String(task?.id ?? "") === taskId);
+         if (index < 0)
+             return { ok: false, error: "Task was not found" };
+@@ -264,12 +297,12 @@ Singleton {
+     /**
+      * What each field of the creation form is allowed to exist. Local tasks
+      * persist the whole schema; the TickTick form exposes priority and notes,
+-     * while Google Tasks only takes title, due and notes. Surfaces hide the
+-     * fields this integration does not store.
++     * while Google Tasks only takes title, due and notes, and a Markdown file
++     * title and due. Surfaces hide the fields this integration does not store.
+      */
+     readonly property bool supportsDate: true
+-    readonly property bool supportsNotes: true
+-    readonly property bool supportsPriority: root.provider !== "googleTasks"
++    readonly property bool supportsNotes: !root.markdown
++    readonly property bool supportsPriority: root.provider !== "googleTasks" && !root.markdown
+     readonly property bool supportsTags: root.provider === "local"
+ 
+     function parseLocalDate(value) {
+@@ -346,6 +379,12 @@ Singleton {
+             GoogleTasksService.createTask(item.content, dueDate, item.notes ?? "",
+                 choices ? id => root.assignDashboard(id, choices) : null);
+             return;
++        case "markdown": {
++            const id = MarkdownTodo.add(String(item.content ?? ""), dueDate ? root.parseLocalDate(dueDate) : null, item.done === true);
++            if (id)
++                root.assignDashboard(id, choices);
++            return;
++        }
+         default:
+             root.addLocalItem(item);
+             root.assignDashboard(item.id, choices);
+@@ -481,6 +520,10 @@ Singleton {
+             if (task)
+                 GoogleTasksService.setTaskDone(task, true);
+             return;
++        case "markdown":
++            if (task)
++                MarkdownTodo.update(String(task.id), { done: true });
++            return;
+         default: {
+             const index = root.resolveLocalTaskIndex(taskOrIndex);
+             if (index >= 0)
+@@ -518,6 +561,10 @@ Singleton {
+             if (task)
+                 GoogleTasksService.setTaskDone(task, false);
+             return;
++        case "markdown":
++            if (task)
++                MarkdownTodo.update(String(task.id), { done: false });
++            return;
+         default: {
+             const index = root.resolveLocalTaskIndex(taskOrIndex);
+             if (index >= 0)
+@@ -555,6 +602,10 @@ Singleton {
+             if (task)
+                 GoogleTasksService.deleteTask(task);
+             return;
++        case "markdown":
++            if (task)
++                MarkdownTodo.remove(String(task.id));
++            return;
+         default: {
+             const index = root.resolveLocalTaskIndex(taskOrIndex);
+             if (index >= 0)
+@@ -587,6 +638,8 @@ Singleton {
+             return root.provider === "googleTasks" && GoogleTasksService.available
+                 && task.accountId === GoogleTasksService.activeAccountEmail
+                 && root._taskListContains(GoogleTasksService.tasks, task.id);
++        if (provider === "markdown")
++            return root.markdown && root._taskListContains(MarkdownTodo.tasks, task.id);
+         return false;
+     }
+ 
+@@ -704,6 +757,8 @@ Singleton {
+                 date: changed.date
+             });
+         }
++        case "markdown":
++            return changed.empty || MarkdownTodo.update(String(task.id), { content: changed.title, date: changed.date });
+         default:
+             return root.updateLocalItem(task, changed);
+         }
+@@ -783,6 +838,9 @@ Singleton {
+         case "googleTasks":
+             GoogleTasksService.refresh();
+             return;
++        case "markdown":
++            MarkdownTodo.refresh();
++            return;
+         default:
+             todoFileView.reload();
+             return;
+@@ -1004,7 +1062,7 @@ Singleton {
+     }
+ 
+     function writeRemoteCache() {
+-        if (!root.remoteEnabled)
++        if (!root.snapshotEnabled)
+             return;
+         const tasks = Array.from(root.list ?? []).filter(task => task && task.id).map(task => root._cacheTask(task));
+         const text = JSON.stringify({ provider: root.provider, tasks: tasks });
+@@ -1016,11 +1074,11 @@ Singleton {
+ 
+     property string _remoteCacheText: ""
+ 
+-    onRemoteEnabledChanged: if (root.remoteEnabled) remoteCacheTimer.restart()
++    onSnapshotEnabledChanged: if (root.snapshotEnabled) remoteCacheTimer.restart()
+ 
+     Connections {
+         target: root
+-        enabled: root.remoteEnabled
++        enabled: root.snapshotEnabled
+         function onListChanged() {
+             remoteCacheTimer.restart();
+         }
+@@ -1034,7 +1092,7 @@ Singleton {
+ 
+     FileView {
+         id: remoteCacheFile
+-        path: root.remoteEnabled ? Directories.todoRemoteCachePath : ""
++        path: root.snapshotEnabled ? Directories.todoRemoteCachePath : ""
+         blockLoading: false
+         atomicWrites: true
+         printErrors: false
