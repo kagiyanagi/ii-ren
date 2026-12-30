@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:27:18 +0530
+Subject: [PATCH] features: a widget can go in front of or behind the others,
+ as legacy's
+
+- Bring to front and Send to back in Edit Mode's widget menu, both undoable
+- several selected ones keep their order among themselves
+---
+ .../quickshell/ii/modules/common/Config.qml   | 15 +++++++++
+ .../background/widgets/WidgetStateManager.qml |  8 +++++
+ .../ii/modules/ii/editMode/EditWidgetMenu.qml | 31 +++++++++++++++++++
+ .../tests/test_edit_mode_scope_contract.py    |  1 +
+ .../quickshell/ii/services/ContextMenus.qml   |  2 ++
+ 5 files changed, 57 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 58fbd109b38a0bcc5d23638affaa317e7b8d7750..d6e5a4d313dccf3df9fec0772badd0f343f21f40 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -1049,6 +1049,21 @@ Singleton {
+         return copy.id;
+     }
+ 
++    // The list is the stacking order, the last one in front.
++    function moveWidgetInstance(instanceId, index) {
++        const cloned = JSON.parse(JSON.stringify(root.options.background.activeWidgets || []));
++        const at = root._widgetEntryIndex(cloned, instanceId);
++        const to = Math.max(0, Math.min(cloned.length - 1, index));
++        if (at === -1 || at === to)
++            return;
++        cloned.splice(to, 0, cloned.splice(at, 1)[0]);
++        root.options.background.activeWidgets = cloned;
++        GlobalStates.editHistoryPush({
++            "undo": () => root.moveWidgetInstance(instanceId, at),
++            "redo": () => root.moveWidgetInstance(instanceId, to)
++        });
++    }
++
+     function removeWidgetInstance(instanceId) {
+         let cloned = JSON.parse(JSON.stringify(root.options.background.activeWidgets || []));
+         const at = root._widgetEntryIndex(cloned, instanceId);
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetStateManager.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetStateManager.qml
+index 858c20b971cf7c5846da9946124d03346818e8cf..8f78c31635f1166dbad68921eb54e54b5f53e410 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetStateManager.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetStateManager.qml
+@@ -180,6 +180,14 @@ QtObject {
+             }
+         }
+ 
++        // The config's order is the stacking order.
++        for (let j = 0; j < configList.length; j++) {
++            for (let i = j + 1; i < widgetListModel.count && widgetListModel.get(j).instanceId !== configList[j].id; i++) {
++                if (widgetListModel.get(i).instanceId === configList[j].id)
++                    widgetListModel.move(i, j, 1);
++            }
++        }
++
+         let isBulkChange = (addCount + moveCount) > 0;
+         if (isBulkChange) {
+             manager.staggerTransitionActive = true;
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+index 43762924d9158a07500259e2c217e983219ab7f4..18db157145c4bb1b5c8111dcca13652ff96eb2da 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+@@ -96,6 +96,10 @@ Item {
+     // handful that do not simply have no options row.
+     readonly property bool hasConfigPage: String(root.metadata?.configPage ?? "") !== ""
+ 
++    // Every widget from back to front, and which of them this menu is about.
++    readonly property var stack: Array.from(Config.options.background.activeWidgets ?? []).map(entry => entry.id)
++    readonly property var stackIds: root.stack.filter(id => root.targetWidgets.some(w => w?.widgetInstance?.id === id))
++
+     readonly property real scaleFactor: widget ? widget.committedScaleFactor : 1
+     readonly property real scaleStep: EditModeLogic.nearestSizeStep(root.scaleFactor)
+     readonly property bool allSameScale: root.multiSelect
+@@ -164,6 +168,20 @@ Item {
+             "title": Translation.tr("Duplicate"),
+             "enabled": root.multiSelect ? root.targetWidgets.length > 0 : root.instance !== null
+         },
++        {
++            "id": "toFront",
++            "shown": root.stack.length > 1,
++            "symbol": "flip_to_front",
++            "title": Translation.tr("Bring to front"),
++            "enabled": root.stackIds.length > 0 && !root.stackIds.every((id, i) => root.stack[root.stack.length - root.stackIds.length + i] === id)
++        },
++        {
++            "id": "toBack",
++            "shown": root.stack.length > 1,
++            "symbol": "flip_to_back",
++            "title": Translation.tr("Send to back"),
++            "enabled": root.stackIds.length > 0 && !root.stackIds.every((id, i) => root.stack[i] === id)
++        },
+         {
+             "id": "lock",
+             "symbol": root.currentLockChoice.symbol,
+@@ -240,6 +258,19 @@ Item {
+             }
+             break;
+         }
++        case "toFront":
++        case "toBack": {
++            // Several keep their order among themselves.
++            const ids = Array.from(root.stackIds);
++            const last = root.stack.length - 1;
++            GlobalStates.editHistoryBeginBatch();
++            if (entry.id === "toFront")
++                ids.forEach(id => Config.moveWidgetInstance(id, last));
++            else
++                ids.reverse().forEach(id => Config.moveWidgetInstance(id, 0));
++            GlobalStates.editHistoryEndBatch();
++            break;
++        }
+         case "lock":
+             if (from)
+                 root.lockRowY = from.mapToItem(root, 0, 0).y;
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+index 3c00f3fd6f9e64fdf8ac51571727937c778af197..9e94050e105d61c4821be56016eef66dc27f8208 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+@@ -134,6 +134,7 @@ ALLOWED_HELPERS = {
+     "addWidgetToDesktop",
+     "removeWidgetFromDesktop",
+     "removeWidgetInstance",
++    "moveWidgetInstance",
+     "duplicateWidgetInstance",
+     "updateWidgetPosition",
+     "updateWidgetLockBehavior",
+diff --git a/dots/.config/quickshell/ii/services/ContextMenus.qml b/dots/.config/quickshell/ii/services/ContextMenus.qml
+index b5dc2866cca298a067759b8b42b97af6b5f64bac..29a5ca8a3c1817acc16b4020c99c2d658a42db33 100644
+--- a/dots/.config/quickshell/ii/services/ContextMenus.qml
++++ b/dots/.config/quickshell/ii/services/ContextMenus.qml
+@@ -276,6 +276,8 @@ Singleton {
+                 { "id": "resetSize", "symbol": "fit_screen", "title": "Reset size" },
+                 { "id": "options", "symbol": "tune", "title": "Widget options", "submenu": true },
+                 { "id": "duplicate", "symbol": "content_copy", "title": "Duplicate", "bar": true },
++                { "id": "toFront", "symbol": "flip_to_front", "title": "Bring to front", "bar": true },
++                { "id": "toBack", "symbol": "flip_to_back", "title": "Send to back", "bar": true },
+                 { "id": "lock", "symbol": "lock", "title": "On lock screen", "submenu": true },
+                 { "id": "monitors", "symbol": "desktop_windows", "title": "Show on monitors" },
+                 { "id": "separator", "separator": true },
