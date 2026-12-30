@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 02:25:14 +0530
+Subject: [PATCH] fixes: a widget that shows or hides no longer shakes the bar
+
+- what a widget says about itself is not written to the layout, which rebuilt its whole section, one widget over the other
+- the slide goes by the place in the bar, not in the section: the control panel's button jumped off the edge
+- the privacy pill's own 'idle' counted as 'not on the bar', so the camera and microphone were never watched
+---
+ .../ii/modules/ii/bar/BarComponent.qml        | 95 ++++++++-----------
+ .../quickshell/ii/services/Privacy.qml        |  5 +-
+ 2 files changed, 43 insertions(+), 57 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+index 82fb981cd9e8e377a777a4266b5e762ca96e0198..1487f9039aeb6afe9aada62e875146801f8ec71b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+@@ -66,7 +66,9 @@ Item {
+     readonly property bool growsFromLeading: rootItem.growthEdge === "leading"
+     readonly property bool growsFromTrailing: rootItem.growthEdge === "trailing"
+     readonly property bool growsFromCenter: !rootItem.growsFromLeading && !rootItem.growsFromTrailing
+-    property bool widgetSelfVisible: (modelData && modelData.hasOwnProperty("visible")) ? modelData.visible : true
++    // What the widget last said through `toggleVisible`; each says it as it loads. Never kept
++    // in the layout: writing that list rebuilds every widget of the section, on top of each other.
++    property bool widgetSelfVisible: true
+     property bool highlighted: false
+ 
+     // An arrival gets the entry animation, a rebuild lands silently. See
+@@ -208,37 +210,48 @@ Item {
+         id: slideSettle
+         interval: 60
+         repeat: false
+-        onTriggered: rootItem._slidingWithLayout = false
++        onTriggered: {
++            rootItem._slidingWithLayout = false;
++            rootItem.rememberPlace();
++        }
++    }
++
++    // Where the widget stands in the bar, not in its section: one held by its end moves its
++    // start as it grows, and sliding by `x` alone threw the last widgets off the bar's edge.
++    readonly property real sectionStart: !rootItem.parent ? 0 : (rootItem.vertical ? rootItem.parent.y : rootItem.parent.x)
++    onSectionStartChanged: slideSettle.restart()
++
++    function rememberPlace(): void {
++        rootItem.oldX = rootItem.x + (rootItem.vertical ? 0 : rootItem.parent?.x ?? 0);
++        rootItem.oldY = rootItem.y + (rootItem.vertical ? rootItem.parent?.y ?? 0 : 0);
+     }
+ 
+     onXChanged: {
+-        if (rootItem.isReady) {
+-            let delta = rootItem.oldX - x;
+-            if (Math.abs(delta) > 1) {
+-                if (!rootItem._slidingWithLayout) {
+-                    moveXAnimation.from = moveTranslation.x + delta;
+-                    moveXAnimation.restart();
+-                }
+-                rootItem._slidingWithLayout = true;
+-                slideSettle.restart();
+-            }
++        const before = rootItem.oldX;
++        rootItem.rememberPlace();
++        const delta = before - rootItem.oldX;
++        if (!rootItem.isReady || Math.abs(delta) <= 1)
++            return;
++        if (!rootItem._slidingWithLayout) {
++            moveXAnimation.from = moveTranslation.x + delta;
++            moveXAnimation.restart();
+         }
+-        rootItem.oldX = x;
++        rootItem._slidingWithLayout = true;
++        slideSettle.restart();
+     }
+ 
+     onYChanged: {
+-        if (rootItem.isReady) {
+-            let delta = rootItem.oldY - y;
+-            if (Math.abs(delta) > 1) {
+-                if (!rootItem._slidingWithLayout) {
+-                    moveYAnimation.from = moveTranslation.y + delta;
+-                    moveYAnimation.restart();
+-                }
+-                rootItem._slidingWithLayout = true;
+-                slideSettle.restart();
+-            }
++        const before = rootItem.oldY;
++        rootItem.rememberPlace();
++        const delta = before - rootItem.oldY;
++        if (!rootItem.isReady || Math.abs(delta) <= 1)
++            return;
++        if (!rootItem._slidingWithLayout) {
++            moveYAnimation.from = moveTranslation.y + delta;
++            moveYAnimation.restart();
+         }
+-        rootItem.oldY = y;
++        rootItem._slidingWithLayout = true;
++        slideSettle.restart();
+     }
+ 
+     property bool layoutReady: false
+@@ -249,8 +262,7 @@ Item {
+         running: true
+         repeat: false
+         onTriggered: {
+-            rootItem.oldX = rootItem.x;
+-            rootItem.oldY = rootItem.y;
++            rootItem.rememberPlace();
+             rootItem.isReady = true;
+             rootItem.layoutReady = true;
+         }
+@@ -325,9 +337,8 @@ Item {
+         return modelData.id === modeState._displayMode;
+     }
+ 
+-    // A widget that hides itself when it has nothing to say still reports that
+-    // through `toggleVisible`, which is a *stored* flag - it is written back to
+-    // the layout. Edit Mode must not touch it: the arrangement of the bar has
++    // A widget that hides itself when it has nothing to say reports that through
++    // `toggleVisible`. Edit Mode must not touch it: the arrangement of the bar has
+     // nothing to do with whether a recording is running. So the mode is ORed in
+     // here instead, and each widget that wants to be arrangeable while idle
+     // draws itself as though it were active. One that stays blank is still
+@@ -758,32 +769,6 @@ Item {
+         if (visibility)
+             rootItem.unlatchLayout();
+         Qt.callLater(rootItem.syncLoadedItemVisible);
+-        // Widgets call this from Component.onCompleted, i.e. while the style's
+-        // Repeater is still building from the layout list. Re-assigning that list
+-        // right away re-runs the list binding mid-build (a binding loop), so the
+-        // persisted flag is written on the next tick. The closure only touches
+-        // Config: the delegate may be gone by then.
+-        const section = barSection;
+-        const index = originalIndex;
+-        Qt.callLater(() => {
+-            const layouts = Config.options.bar.layouts;
+-            let item = null;
+-            if (section == 0)
+-                item = layouts.left[index];
+-            else if (section == 1)
+-                item = layouts.center[index];
+-            else if (section == 2)
+-                item = layouts.right[index];
+-            if (item === undefined || item === null || item.visible === visibility)
+-                return;
+-            item.visible = visibility;
+-            if (section == 0)
+-                layouts.left = layouts.left;
+-            else if (section == 1)
+-                layouts.center = layouts.center;
+-            else if (section == 2)
+-                layouts.right = layouts.right;
+-        });
+     }
+ 
+     // ── Edit Mode overlay ─────────────────────────────────────────────────
+diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
+index 1da9be9fa2fb4a94bd08041deb255997535723bd..1c3c24306ba1986ce511ea7527ff3a5e91fdf1ef 100755
+--- a/dots/.config/quickshell/ii/services/Privacy.qml
++++ b/dots/.config/quickshell/ii/services/Privacy.qml
+@@ -41,8 +41,9 @@ Singleton {
+         const layouts = Config.options?.bar?.layouts;
+         if (!layouts)
+             return false;
+-        // QML `list<var>`s, which Array.isArray calls false.
+-        const inBucket = list => Array.from(list ?? []).some(item => item && item.id === "privacy_pill" && item.visible !== false);
++        // QML `list<var>`s, which Array.isArray calls false. An old `visible: false` in one is
++        // the pill saying it was idle, not that it is off the bar.
++        const inBucket = list => Array.from(list ?? []).some(item => item && item.id === "privacy_pill");
+         return inBucket(layouts.left) || inBucket(layouts.center) || inBucket(layouts.right);
+     }
+ 
