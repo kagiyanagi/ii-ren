@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:38:57 +0530
+Subject: [PATCH] features: the lock screen says when the battery is full, as
+ legacy's
+
+- after the percentage in the battery's island: Full in 25m, or the charge limit it is heading for or held at
+---
+ .../.config/quickshell/ii/modules/common/Config.qml |  1 +
+ .../ii/modules/ii/editMode/EditModeDrawer.qml       |  1 +
+ .../quickshell/ii/modules/ii/lock/LockSurface.qml   |  8 +++++++-
+ .../modules/settings/configs/LockScreenConfig.qml   | 10 ++++++++++
+ .../scripts/tests/test_edit_mode_scope_contract.py  |  1 +
+ dots/.config/quickshell/ii/services/Battery.qml     | 13 +++++++++++++
+ 6 files changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index d72a4527a7e1ee06a6b966ee68d963678545344f..5cc26c27357ab978dff8587f1b4995ecd4c095fc 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7398,6 +7398,7 @@ Singleton {
+                     property list<string> hidden: []
+                 }
+                 property bool showAlarm: true
++                property bool showChargingInfo: true // "Full in 25m" after the battery's percentage
+                 property bool showWeather: true
+                 property JsonObject zoomAnimation: JsonObject {
+                     property bool enabled: true
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+index 9903127f5ad3c81455d3268f605ac87f09dc9b74..789f0c6293fc418abec84467f7cd659b528931a2 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+@@ -587,6 +587,7 @@ Item {
+         { "key": "nowPlaying", "group": "lock", "symbol": "music_note", "title": Translation.tr("Now playing") },
+         { "key": "sports", "group": "lock", "symbol": "sports_soccer", "title": Translation.tr("Sports") },
+         { "key": "showAlarm", "group": "lock", "symbol": "alarm", "title": Translation.tr("Next alarm") },
++        { "key": "showChargingInfo", "group": "lock", "symbol": "bolt", "title": Translation.tr("Charging time") },
+         { "key": "showWeather", "group": "lock", "symbol": "partly_cloudy_day", "title": Translation.tr("Weather") },
+         { "key": "showLockedText", "group": "lock", "symbol": "lock", "title": Translation.tr("\"Locked\" text") },
+         { "key": "showIndicator", "group": "fingerprint", "symbol": "fingerprint", "title": Translation.tr("Fingerprint indicator") }
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index 2a54ed481e6fc036c378841357114d5d26434a7b..b68c6e78da0fea74ae959625a2b0310aa89d4749 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -981,6 +981,11 @@ MouseArea {
+             id: batteryButton
+             Layout.fillHeight: true
+             Layout.preferredWidth: batteryRow.implicitWidth + 24
++            clip: true
++            Behavior on Layout.preferredWidth {
++                enabled: batteryButton.width > 0
++                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
++            }
+             visible: Battery.available && !root.islandHidden("battery")
+             pointingHandCursor: false
+             // A readout: the confirm circle is the only saturated thing here.
+@@ -1087,7 +1092,8 @@ MouseArea {
+ 
+                     StyledText {
+                         anchors.verticalCenter: parent.verticalCenter
+-                        text: `${Battery.percent}%`
++                        readonly property string note: Config.options.lock.showChargingInfo ? Battery.chargeNote : ""
++                        text: `${Battery.percent}%` + (note !== "" ? ` • ${note}` : "")
+                         color: batteryButton.contentItem.colHighlight
+                     }
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index 1e0d0a356b53da20c9bd0fe062a0eedc83a71bb1..785e7d86d1436038d2930cd055834aeab1f2690e 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -147,6 +147,16 @@ Item {
+                     }
+                 }
+ 
++                ConfigSwitch {
++                    buttonIcon: "bolt"
++                    text: Translation.tr("Show the charging time")
++                    checked: Config.options.lock.showChargingInfo
++                    onCheckedChanged: Config.options.lock.showChargingInfo = checked
++                    StyledToolTip {
++                        text: Translation.tr("While plugged in, write \"Full in 25m\" after the battery's percentage.")
++                    }
++                }
++
+                 ConfigRow {
+                     uniform: true
+ 
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+index 9e94050e105d61c4821be56016eef66dc27f8208..bd02555533098f9eae3d63367c4682ebd368e288 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+@@ -39,6 +39,7 @@ LAYOUT_PATHS = {
+     "lock.showAlarm",
+     "lock.showWeather",
+     "lock.showLockedText",
++    "lock.showChargingInfo",
+     "lock.security.fingerprint.showIndicator",
+ }
+ 
+diff --git a/dots/.config/quickshell/ii/services/Battery.qml b/dots/.config/quickshell/ii/services/Battery.qml
+index 3e6ae057338cf8834a874a7aa09e1b5e03f72f43..3022c4d31ba67b9606e52cdfe8d221d926b2dd48 100755
+--- a/dots/.config/quickshell/ii/services/Battery.qml
++++ b/dots/.config/quickshell/ii/services/Battery.qml
+@@ -173,6 +173,19 @@ Singleton {
+         return 0;
+     }
+ 
++    // The charge in a few words, for the lock screen: "Full in 25m". "" on battery power.
++    readonly property string chargeNote: {
++        if (!available || !isPluggedIn) return "";
++        if (chargeLimitReached) return Translation.tr("Held at %1%").arg(chargeLimit);
++        if (isFullyCharged || percent >= 100) return Translation.tr("Charged");
++        if (!isCharging) return Translation.tr("Plugged in");
++        const minutes = Math.round(timeToFullEffective / 60);
++        if (minutes <= 0) return Translation.tr("Charging");
++        const time = minutes >= 60 ? Translation.tr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
++            : Translation.tr("%1m").arg(minutes);
++        return chargeLimitActive ? Translation.tr("%1% in %2").arg(chargeLimit).arg(time) : Translation.tr("Full in %1").arg(time);
++    }
++
+     function parseChargeLimit(content, type): int {
+         const trimmed = String(content).trim();
+         if (type === "bool80") return trimmed === "1" ? 80 : 100;
