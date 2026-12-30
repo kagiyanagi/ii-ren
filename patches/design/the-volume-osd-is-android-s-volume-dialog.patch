@@ -1,0 +1,1193 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 13:42:08 +0530
+Subject: [PATCH] design: the volume OSD is Android's volume dialog
+
+- One pill: the ringer, a level without a thumb, and the dots that expand it
+- The card grows around that level; its columns are the shell's sounds, each app and the mic
+- Brightness has the same card, with gamma, nightlight and the keyboard's light
+- Output devices, Mono and EasyEffects are behind the gear, SongRec in the header
+- "Show value numbers" is read again
+---
+ .../ii/onScreenDisplay/OnScreenDisplay.qml    | 751 +++++-------------
+ .../components/OsdMorphToggle.qml             |  52 +-
+ .../popups/OsdDeviceOutputItem.qml            |   4 +-
+ .../popups/OsdDeviceOutputPopup.qml           |  36 +-
+ .../configs/widgets/OsdPreviewCard.qml        |  66 +-
+ 5 files changed, 299 insertions(+), 610 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
+index 02d8f816aee777a00c97248f0a67af70ea3c541f..d8316d582aa555fa4f32ea52789eaa9eac00aff4 100755
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
+@@ -64,15 +64,7 @@ Scope {
+ 
+     readonly property string currentIcon: {
+         if (currentIndicator === "volume") {
+-            const muted = (Audio.sink && Audio.sink.audio) ? Audio.sink.audio.muted : false;
+-            const vol = root.currentValue;
+-            if (muted)
+-                return "volume_off";
+-            if (vol <= 0.33)
+-                return "volume_mute";
+-            if (vol <= 0.66)
+-                return "volume_down";
+-            return "volume_up";
++            return root.currentValue <= 0 ? "music_off" : "music_note";
+         } else if (currentIndicator === "brightness") {
+             if (Hyprsunset.temperatureActive)
+                 return "routine";
+@@ -83,13 +75,33 @@ Scope {
+                 return "brightness_medium";
+             return "brightness_high";
+         } else if (currentIndicator === "playerVolume") {
+-            return "music_note";
++            return root.currentValue <= 0 ? "music_off" : "music_note";
+         } else if (currentIndicator === "gamma") {
+             return "wb_twilight";
+         } else if (currentIndicator === "keyboardBrightness") {
+             return "keyboard";
+         }
+-        return "volume_up";
++        return "music_note";
++    }
++
++    readonly property string currentName: {
++        if (currentIndicator === "brightness")
++            return Translation.tr("Brightness");
++        if (currentIndicator === "gamma")
++            return Translation.tr("Gamma");
++        if (currentIndicator === "keyboardBrightness")
++            return Translation.tr("Keyboard");
++        return Translation.tr("Media");
++    }
++
++    // The icon in the foot of the main level is its switch
++    function toggleIndicator(): void {
++        if (currentIndicator === "volume")
++            Audio.toggleMute();
++        else if (currentIndicator === "gamma")
++            Hyprsunset.setGamma(Hyprsunset.gamma === 100 ? Hyprsunset.gammaLowerLimit : 100);
++        else if (currentIndicator === "keyboardBrightness" && KeyboardBacklight.available && KeyboardBacklight.ready)
++            KeyboardBacklight.setValue(KeyboardBacklight.currentValue > 0 ? 0 : KeyboardBacklight.maxValue);
+     }
+ 
+     function updateIndicatorValue(newValue) {
+@@ -137,9 +149,7 @@ Scope {
+         if (osdLoader.item) {
+             osdLoader.item.openedProgress = 1.0;
+             if (!GlobalStates.osdVolumeOpen) {
+-                osdLoader.item.isExpanded = false;
+-                osdLoader.item.expandedProgress = 0.0;
+-                osdLoader.item.deviceOutputOpen = false;
++                osdLoader.item.fold();
+             }
+         }
+         GlobalStates.osdVolumeOpen = true;
+@@ -413,29 +423,30 @@ Scope {
+             readonly property bool isLeftPosition: Config.ready && Config.options.osd && Config.options.osd.position === "left"
+             readonly property real osdBaseHeight: (Config.ready && Config.options.osd && Config.options.osd.height) ? Config.options.osd.height : 500
+             readonly property real osdMargin: 12
+-            readonly property real osdItemSpacing: 10
+-            readonly property real osdRowSpacing: 8
+-            readonly property real osdGroupSpacing: 28
+-            readonly property real osdButtonHeight: 56
+-            readonly property real osdSliderTrackWidth: 38
+             readonly property real popupWidth: 320
+             readonly property real popupGap: 12
+ 
+-            readonly property real osdContractedWidth: 2 * osdMargin + osdButtonHeight
+-            readonly property real extrasExpandedWidth: {
+-                if (root.currentIndicator === "volume") {
+-                    const count = root.programPlaybackCount;
+-                    if (count > 0)
+-                        return (2 + count) * osdButtonHeight + 2 * osdGroupSpacing + (count - 1) * osdRowSpacing;
+-                    return 2 * osdButtonHeight + osdGroupSpacing;
+-                } else if (root.isDisplayIndicator) {
+-                    return KeyboardBacklight.available
+-                        ? (3 * osdButtonHeight + 2 * osdGroupSpacing)
+-                        : (2 * osdButtonHeight + osdGroupSpacing);
+-                }
+-                return 0;
++            // Android's volume dialog, measured on a phone and put on the grid
++            readonly property real osdContractedWidth: 64
++            readonly property real osdLevelWidth: 48
++            readonly property real osdPadding: 8
++            readonly property bool expandable: root.currentIndicator === "volume" || root.isDisplayIndicator
++            readonly property bool showValues: Config.options.osd.showValues
++            // The level's track in the contracted pill; expanding the card does not resize it
++            readonly property real trackTop: osdPadding + osdLevelWidth + (showValues ? 28 : 12)
++            readonly property real trackHeight: osdBaseHeight - trackTop - (expandable ? 64 : osdPadding)
++
++            readonly property real expandedTrackTop: 96
++            readonly property real expandedPadding: 24
++            readonly property int extraLevels: root.currentIndicator === "volume"
++                ? 2 + root.programPlaybackCount
++                : 2 + (KeyboardBacklight.available ? 1 : 0)
++            property real osdExpandedWidth: 2 * expandedPadding + osdLevelWidth + extraLevels * (osdLevelWidth + expandedPadding)
++            // An app that starts or stops playing adds or takes a column
++            Behavior on osdExpandedWidth {
++                enabled: osdRoot.isExpanded
++                animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+             }
+-            readonly property real osdExpandedWidth: osdContractedWidth + (extrasExpandedWidth > 0 ? osdRowSpacing + extrasExpandedWidth : 0)
+ 
+             // Wide enough for the expanded OSD plus the output device card or protection banner.
+             // Everything outside the explicit Region mask passes clicks straight through.
+@@ -457,7 +468,7 @@ Scope {
+             // Exact click-through mask: bind window-relative coordinates directly so
+             // parent slide animations (osdGroupWrapper.x) always update the Wayland input region.
+             mask: Region {
+-                regions: [osdCardRegion, musicCircleRegion, deviceOutputRegion, protectionMessageRegion]
++                regions: [osdCardRegion, deviceOutputRegion, protectionMessageRegion]
+             }
+ 
+             Region {
+@@ -467,13 +478,6 @@ Scope {
+                 width: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.width) : 0
+                 height: osdRoot.openedProgress > 0.01 ? Math.round(osdContainer.height) : 0
+             }
+-            Region {
+-                id: musicCircleRegion
+-                x: Math.round(osdGroupWrapper.x + musicCircleContainer.x)
+-                y: Math.round(osdGroupWrapper.y + musicCircleContainer.y)
+-                width: musicCircleContainer.visible ? Math.round(musicCircleContainer.width) : 0
+-                height: musicCircleContainer.visible ? Math.round(musicCircleContainer.height) : 0
+-            }
+             Region {
+                 id: deviceOutputRegion
+                 x: Math.round(deviceOutputPopup.x)
+@@ -489,11 +493,6 @@ Scope {
+                 height: protectionMessageWrapper.visible ? Math.round(protectionMessageWrapper.height) : 0
+             }
+ 
+-            readonly property real maxLimit: (root.currentIndicator === "volume")
+-                ? ((Config.options.audio && Config.options.audio.protection && Config.options.audio.protection.enable)
+-                    ? Config.options.audio.protection.maxAllowed / 100 : 1.5)
+-                : 1.0
+-
+             property bool isExpanded: false
+             property bool deviceOutputOpen: false
+             property real openedProgress: 0.0
+@@ -512,17 +511,20 @@ Scope {
+                 target: osdRoot
+                 property: "expandedProgress"
+                 to: 1.0
+-                duration: Math.round(250 * Appearance.animMultiplier)
+-                easing.type: Easing.OutCubic
++                duration: Appearance.animation.elementMove.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
+             }
+ 
++            // It folds up but stays on screen: shorter, still decelerating
+             NumberAnimation {
+                 id: collapseAnim
+                 target: osdRoot
+                 property: "expandedProgress"
+                 to: 0.0
+-                duration: Math.round(250 * Appearance.animMultiplier)
+-                easing.type: Easing.OutCubic
++                duration: Appearance.animation.elementMoveFast.duration
++                easing.type: Easing.BezierSpline
++                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+             }
+ 
+             onIsExpandedChanged: {
+@@ -537,12 +539,21 @@ Scope {
+                 }
+             }
+ 
++            /** Contracted at once, for the next time it slides in. */
++            function fold(): void {
++                isExpanded = false;
++                deviceOutputOpen = false;
++                collapseAnim.stop();
++                expandedProgress = 0.0;
++            }
++
+             Connections {
+                 target: root
+                 function onCurrentIndicatorChanged() {
+-                    if (root.currentIndicator !== "volume") {
++                    if (root.currentIndicator !== "volume")
+                         osdRoot.deviceOutputOpen = false;
+-                    }
++                    if (!osdRoot.expandable)
++                        osdRoot.fold();
+                 }
+             }
+ 
+@@ -551,9 +562,7 @@ Scope {
+                 function onOsdVolumeOpenChanged() {
+                     if (GlobalStates.osdVolumeOpen) {
+                         osdRoot.openedProgress = 1.0;
+-                        osdRoot.isExpanded = false;
+-                        osdRoot.expandedProgress = 0.0;
+-                        osdRoot.deviceOutputOpen = false;
++                        osdRoot.fold();
+                     } else {
+                         osdRoot.deviceOutputOpen = false;
+                         osdRoot.openedProgress = 0.0;
+@@ -565,24 +574,15 @@ Scope {
+                 openedProgress = GlobalStates.osdVolumeOpen ? 1.0 : 0.0;
+             }
+ 
+-            readonly property bool isDragging: slidersRow.isDragging
++            readonly property bool isDragging: mainLevel.dragging || (expandedPanel.item?.dragging ?? false)
+             onIsDraggingChanged: {
+                 if (!isDragging && !isHovered && GlobalStates.osdVolumeOpen) {
+                     osdTimeout.restart();
+                 }
+             }
+ 
+-            property real displayValue: root.currentValue
+-            Behavior on displayValue {
+-                enabled: !osdRoot.isDragging
+-                SmoothedAnimation {
+-                    velocity: 4.0
+-                }
+-            }
+-
+             // Unified reactive hover across all visible OSD surfaces
+             readonly property bool isHovered: osdHoverHandler.hovered
+-                || musicCircleHoverHandler.hovered
+                 || protectionHoverHandler.hovered
+                 || deviceOutputPopup.hovered
+ 
+@@ -596,6 +596,8 @@ Scope {
+                     }
+                 } else {
+                     osdHoverGraceTimer.restart();
++                    if (!osdRoot.isDragging)
++                        expandedPanel.item?.release();
+                 }
+             }
+ 
+@@ -619,7 +621,7 @@ Scope {
+                     id: protectionMessageWrapper
+                     anchors.left: osdRoot.isLeftPosition ? osdGroupWrapper.right : undefined
+                     anchors.right: !osdRoot.isLeftPosition ? osdGroupWrapper.left : undefined
+-                    y: osdGroupWrapper.y + osdRoot.osdMargin + (osdContainer.height - height) / 2
++                    y: osdGroupWrapper.y + osdContainer.y + (osdContainer.height - height) / 2
+                     implicitHeight: protectionMessageBackground.implicitHeight
+                     implicitWidth: protectionMessageBackground.implicitWidth
+                     // Fades in and out beside the OSD; the last message stays while it fades
+@@ -687,8 +689,7 @@ Scope {
+                     isLeftPosition: osdRoot.isLeftPosition
+                     cardWidth: osdRoot.popupWidth
+                     cardHeight: osdContainer.height
+-                    anchors.top: osdGroupWrapper.top
+-                    anchors.topMargin: osdRoot.osdMargin
++                    y: osdGroupWrapper.y + osdContainer.y
+                     anchors.left: osdRoot.isLeftPosition ? osdGroupWrapper.right : undefined
+                     anchors.right: !osdRoot.isLeftPosition ? osdGroupWrapper.left : undefined
+                     onCloseRequested: {
+@@ -706,533 +707,185 @@ Scope {
+                     anchors.leftMargin: osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
+                     anchors.rightMargin: !osdRoot.isLeftPosition ? (-width + width * osdRoot.openedProgress) : undefined
+                     width: osdContainer.width + 2 * osdMargin
+-                    height: osdBaseHeight + 2 * osdMargin + (hasExpandableIndicator ? osdContractedWidth + osdMargin : 0)
++                    height: osdRoot.osdBaseHeight
+                     opacity: osdRoot.openedProgress
+ 
+-                    readonly property bool hasExpandableIndicator: root.currentIndicator === "volume" || root.isDisplayIndicator
++                    // The contracted pill's own buttons are gone before the card's come in
++                    readonly property real pillOpacity: Math.max(0, 1 - 2.5 * osdRoot.expandedProgress)
++                    readonly property real cardOpacity: Math.max(0, Math.min(1, 2 * osdRoot.expandedProgress - 1))
+ 
+-                    StyledDropShadow {
++                    StyledRectangularShadow {
+                         target: osdContainer
+-                        radius: 24
+-                        samples: 49
+-                        color: Appearance.colors.colShadow
+-                        transparentBorder: true
+                     }
+ 
++                    // The card grows around the level, which stays at its height on the screen
+                     Rectangle {
+                         id: osdContainer
+-                        anchors.top: parent.top
+-                        anchors.topMargin: osdMargin
++                        readonly property real expandedHeight: osdRoot.expandedTrackTop + osdRoot.trackHeight + osdRoot.expandedPadding
++                        y: (osdRoot.trackTop - osdRoot.expandedTrackTop) * osdRoot.expandedProgress
+                         anchors.left: osdRoot.isLeftPosition ? parent.left : undefined
+-                        anchors.leftMargin: osdRoot.isLeftPosition ? osdMargin : undefined
++                        anchors.leftMargin: osdRoot.isLeftPosition ? osdRoot.osdMargin : undefined
+                         anchors.right: !osdRoot.isLeftPosition ? parent.right : undefined
+-                        anchors.rightMargin: !osdRoot.isLeftPosition ? osdMargin : undefined
++                        anchors.rightMargin: !osdRoot.isLeftPosition ? osdRoot.osdMargin : undefined
+ 
+-                        width: osdContractedWidth + (osdExpandedWidth - osdContractedWidth) * osdRoot.expandedProgress
+-                        height: osdBaseHeight
+-                        radius: (Appearance.rounding.windowRounding - osdContractedWidth / 2) * osdRoot.expandedProgress + osdContractedWidth / 2
++                        width: osdRoot.osdContractedWidth + (osdRoot.osdExpandedWidth - osdRoot.osdContractedWidth) * osdRoot.expandedProgress
++                        height: osdRoot.osdBaseHeight + (expandedHeight - osdRoot.osdBaseHeight) * osdRoot.expandedProgress
++                        radius: Appearance.rounding.verylarge
++                        clip: osdRoot.expandedProgress > 0
+                         color: Config.options.appearance.transparency.popups
+                             ? Appearance.colors.colLayer0
+                             : Appearance.m3colors.m3surfaceContainer
+-                        border.width: 0
+ 
+                         HoverHandler {
+                             id: osdHoverHandler
+                             enabled: osdRoot.openedProgress > 0.01
+                         }
+ 
+-                        ColumnLayout {
+-                            id: osdLayout
+-                            anchors.fill: parent
+-                            anchors.margins: osdMargin
+-                            spacing: osdItemSpacing
+-
+-                            // (1) Volume Top Row (Mute, System Sounds, Output Devices)
+-                            RowLayout {
+-                                id: volumeTopRow
+-                                visible: root.currentIndicator === "volume"
+-                                spacing: 4 * osdRoot.expandedProgress
+-                                Layout.fillWidth: true
+-                                Layout.preferredHeight: osdButtonHeight
+-                                Layout.fillHeight: false
+-                                layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                RippleButton {
+-                                    id: muteSoundBtn
+-                                    Layout.preferredHeight: osdButtonHeight
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: osdButtonHeight + (200 - osdButtonHeight) * osdRoot.expandedProgress
+-                                    buttonRadius: toggledState ? Appearance.rounding.normal : osdButtonHeight / 2
+-
+-                                    property bool toggledState: (Audio.sink && Audio.sink.audio) ? Audio.sink.audio.muted : false
+-                                    colBackground: toggledState ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
+-                                    colBackgroundHover: toggledState ? Appearance.colors.colPrimaryHover : Appearance.colors.colSecondaryContainerHover
+-                                    colRipple: toggledState ? Appearance.colors.colPrimaryActive : Appearance.colors.colSecondaryContainerActive
+-                                    readonly property color contentColor: toggledState ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
+-
+-                                    contentItem: RowLayout {
+-                                        anchors.fill: parent
+-                                        anchors.leftMargin: osdRoot.expandedProgress > 0.01 ? 16 : 0
+-                                        anchors.rightMargin: osdRoot.expandedProgress > 0.01 ? 16 : 0
+-                                        spacing: (muteSoundBtnText.visible ? 8 : 0) * osdRoot.expandedProgress
+-
+-                                        Item { Layout.fillWidth: true }
+-                                        MaterialSymbol {
+-                                            text: muteSoundBtn.toggledState ? "volume_off" : "volume_up"
+-                                            iconSize: 20
+-                                            color: muteSoundBtn.contentColor
+-                                            Layout.alignment: Qt.AlignVCenter | (osdRoot.expandedProgress > 0.01 ? Qt.AlignLeft : Qt.AlignHCenter)
+-                                            fill: muteSoundBtn.toggledState ? 1.0 : 0.0
+-                                        }
+-                                        StyledText {
+-                                            id: muteSoundBtnText
+-                                            text: muteSoundBtn.toggledState ? Translation.tr("Unmute sound") : Translation.tr("Mute sound")
+-                                            font.pixelSize: Appearance.font.pixelSize.small
+-                                            color: muteSoundBtn.contentColor
+-                                            visible: osdRoot.expandedProgress > 0.5
+-                                            opacity: (osdRoot.expandedProgress - 0.5) * 2
+-                                            elide: Text.ElideRight
+-                                            wrapMode: Text.NoWrap
+-                                            Layout.fillWidth: true
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                        }
+-                                        Item { Layout.fillWidth: true }
+-                                    }
+-
+-                                    onClicked: {
+-                                        if (Audio.sink && Audio.sink.audio) {
+-                                            Audio.sink.audio.muted = !Audio.sink.audio.muted;
+-                                        }
+-                                        root.triggerOsd();
+-                                    }
+-
+-                                    StyledToolTip {
+-                                        text: muteSoundBtn.toggledState ? Translation.tr("Unmute sound") : Translation.tr("Mute sound")
+-                                        extraVisibleCondition: !muteSoundBtnText.visible || muteSoundBtnText.truncated
+-                                    }
+-                                }
+-
+-                                Item {
+-                                    Layout.fillHeight: true
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: (200 + 4 + osdButtonHeight) * osdRoot.expandedProgress
+-                                    visible: osdRoot.expandedProgress > 0.001
+-                                    clip: true
+-
+-                                    RowLayout {
+-                                        anchors.fill: parent
+-                                        spacing: 4
+-                                        layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                        OsdMorphToggle {
+-                                            id: disableSystemSoundsBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: true
+-                                            isLastInGroup: false
+-                                            rightNeighbor: outputDevicesBtn
+-                                            iconName: Config.options.sounds.enable ? "volume_up" : "volume_off"
+-                                            label: Config.options.sounds.enable ? Translation.tr("Disable system sounds") : Translation.tr("Enable system sounds")
+-                                            toggledState: !Config.options.sounds.enable
+-                                            onClicked: {
+-                                                Config.options.sounds.enable = !Config.options.sounds.enable;
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-
+-                                        OsdMorphToggle {
+-                                            id: outputDevicesBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: false
+-                                            isLastInGroup: true
+-                                            leftNeighbor: disableSystemSoundsBtn
+-                                            iconOnly: true
+-                                            useTertiary: true
+-                                            baseWidth: osdButtonHeight
+-                                            Layout.preferredHeight: osdButtonHeight
+-                                            iconName: "headphones"
+-                                            tooltipText: Translation.tr("Output devices")
+-                                            toggledState: osdRoot.deviceOutputOpen
+-                                            onClicked: {
+-                                                osdRoot.deviceOutputOpen = !osdRoot.deviceOutputOpen;
+-                                                root.resetTimeout();
+-                                            }
+-                                        }
+-                                    }
++                        // Made while the pointer is on its way to the dots, so the press only shows it
++                        Loader {
++                            id: expandedPanel
++                            property bool wanted: false
++                            readonly property bool near: osdHoverHandler.hovered || osdRoot.isExpanded
++                            onNearChanged: if (near) wanted = true
++                            active: wanted && osdRoot.expandable
++                            // Level with the main one from the first frame: the card uncovers it
++                            y: mainLevel.y - osdRoot.expandedTrackTop
++                            anchors.left: osdRoot.isLeftPosition ? parent.left : undefined
++                            anchors.right: !osdRoot.isLeftPosition ? parent.right : undefined
++                            width: osdRoot.osdExpandedWidth
++                            height: osdContainer.expandedHeight
++                            opacity: osdGroupWrapper.cardOpacity
++                            visible: opacity > 0
++                            enabled: osdRoot.isExpanded
++
++                            sourceComponent: OsdExpandedPanel {
++                                currentIndicator: root.currentIndicator
++                                isLeftPosition: osdRoot.isLeftPosition
++                                columnWidth: osdRoot.osdLevelWidth
++                                columnSpacing: osdRoot.expandedPadding
++                                sidePadding: osdRoot.expandedPadding
++                                trackTop: osdRoot.expandedTrackTop
++                                trackHeight: osdRoot.trackHeight
++                                mainName: root.currentName
++                                moreOpen: osdRoot.deviceOutputOpen
++                                onInteracted: root.triggerOsd()
++                                onMoreToggled: {
++                                    osdRoot.deviceOutputOpen = !osdRoot.deviceOutputOpen;
++                                    root.resetTimeout();
+                                 }
+                             }
++                        }
+ 
+-                            // (1b) Display Top Row (Dark Mode, Nightlight, Auto Nightlight)
+-                            RowLayout {
+-                                id: brightnessTopRow
+-                                visible: root.isDisplayIndicator
+-                                spacing: 4 * osdRoot.expandedProgress
+-                                Layout.fillWidth: true
+-                                Layout.preferredHeight: osdButtonHeight
+-                                Layout.fillHeight: false
+-                                layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                RippleButton {
+-                                    id: darkModeBtn
+-                                    Layout.preferredHeight: osdButtonHeight
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: osdButtonHeight + (200 - osdButtonHeight) * osdRoot.expandedProgress
+-                                    buttonRadius: toggledState ? Appearance.rounding.normal : osdButtonHeight / 2
+-
+-                                    property bool toggledState: Appearance.m3colors.darkmode
+-                                    colBackground: toggledState ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
+-                                    colBackgroundHover: toggledState ? Appearance.colors.colPrimaryHover : Appearance.colors.colSecondaryContainerHover
+-                                    colRipple: toggledState ? Appearance.colors.colPrimaryActive : Appearance.colors.colSecondaryContainerActive
+-                                    readonly property color contentColor: toggledState ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
+-
+-                                    contentItem: RowLayout {
+-                                        anchors.fill: parent
+-                                        anchors.leftMargin: osdRoot.expandedProgress > 0.01 ? 16 : 0
+-                                        anchors.rightMargin: osdRoot.expandedProgress > 0.01 ? 16 : 0
+-                                        spacing: (darkModeBtnText.visible ? 8 : 0) * osdRoot.expandedProgress
+-
+-                                        Item { Layout.fillWidth: true }
+-                                        MaterialSymbol {
+-                                            text: darkModeBtn.toggledState ? "dark_mode" : "light_mode"
+-                                            iconSize: 20
+-                                            color: darkModeBtn.contentColor
+-                                            Layout.alignment: Qt.AlignVCenter | (osdRoot.expandedProgress > 0.01 ? Qt.AlignLeft : Qt.AlignHCenter)
+-                                            fill: darkModeBtn.toggledState ? 1.0 : 0.0
+-                                        }
+-                                        StyledText {
+-                                            id: darkModeBtnText
+-                                            text: darkModeBtn.toggledState ? Translation.tr("Dark mode") : Translation.tr("Light mode")
+-                                            font.pixelSize: Appearance.font.pixelSize.small
+-                                            color: darkModeBtn.contentColor
+-                                            visible: osdRoot.expandedProgress > 0.5
+-                                            opacity: (osdRoot.expandedProgress - 0.5) * 2
+-                                            elide: Text.ElideRight
+-                                            wrapMode: Text.NoWrap
+-                                            Layout.fillWidth: true
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                        }
+-                                        Item { Layout.fillWidth: true }
+-                                    }
+-
+-                                    onClicked: {
+-                                        if (Appearance.m3colors.darkmode)
+-                                            DarkModeService.disableDarkMode();
+-                                        else
+-                                            DarkModeService.enableDarkMode();
+-                                        root.triggerOsd();
+-                                    }
+-
+-                                    StyledToolTip {
+-                                        text: darkModeBtn.toggledState ? Translation.tr("Dark mode") : Translation.tr("Light mode")
+-                                        extraVisibleCondition: !darkModeBtnText.visible || darkModeBtnText.truncated
+-                                    }
+-                                }
+-
+-                                Item {
+-                                    Layout.fillHeight: true
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: (200 + 4 + osdButtonHeight) * osdRoot.expandedProgress
+-                                    visible: osdRoot.expandedProgress > 0.001
+-                                    clip: true
+-
+-                                    RowLayout {
+-                                        anchors.fill: parent
+-                                        spacing: 4
+-                                        layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                        OsdMorphToggle {
+-                                            id: nightlightBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: true
+-                                            isLastInGroup: false
+-                                            rightNeighbor: autoNightlightBtn
+-                                            iconName: "wb_twilight"
+-                                            label: toggledState ? Translation.tr("Disable nightlight") : Translation.tr("Enable nightlight")
+-                                            toggledState: Hyprsunset.temperatureActive
+-                                            onClicked: {
+-                                                Hyprsunset.toggleTemperature();
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-
+-                                        OsdMorphToggle {
+-                                            id: autoNightlightBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: false
+-                                            isLastInGroup: true
+-                                            leftNeighbor: nightlightBtn
+-                                            iconOnly: true
+-                                            baseWidth: osdButtonHeight
+-                                            Layout.preferredHeight: osdButtonHeight
+-                                            iconName: "schedule"
+-                                            tooltipText: toggledState ? Translation.tr("Auto nightlight on") : Translation.tr("Auto nightlight off")
+-                                            toggledState: Config.options.light.night.automatic
+-                                            onClicked: {
+-                                                Config.options.light.night.automatic = !Config.options.light.night.automatic;
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-                                    }
+-                                }
++                        // The level the OSD was raised for, always on the screen edge
++                        OsdPillSlider {
++                            id: mainLevel
++                            readonly property real edgeInset: osdRoot.osdPadding + (osdRoot.expandedPadding - osdRoot.osdPadding) * osdRoot.expandedProgress
++                            x: osdRoot.isLeftPosition ? edgeInset : osdContainer.width - edgeInset - width
++                            y: osdRoot.trackTop - osdContainer.y
++                            width: osdRoot.osdLevelWidth
++                            height: osdRoot.trackHeight
++                            name: root.currentName
++                            value: root.currentValue
++                            muted: root.currentIndicator === "volume" && (Audio.sink?.audio?.muted ?? false)
++                            valueText: `${Math.round(root.currentValue * 100)}%`
++                            valueOpacity: osdRoot.showValues ? 1 : osdGroupWrapper.cardOpacity
++                            materialSymbol: root.currentIcon
++                            onHoveredChanged: {
++                                if (hovered && !osdRoot.isDragging)
++                                    expandedPanel.item?.release();
+                             }
+-
+-                            // (1c) Top button for non-volume/display indicators (playerVolume, keyboardBrightness)
+-                            OsdTopButton {
+-                                visible: root.currentIndicator !== "volume" && !root.isDisplayIndicator
+-                                currentIndicator: root.currentIndicator
+-                                expandedProgress: osdRoot.expandedProgress
+-                                buttonHeight: osdButtonHeight
+-                                Layout.fillWidth: false
+-                                Layout.alignment: osdRoot.isLeftPosition ? Qt.AlignLeft : Qt.AlignRight
+-                                Layout.preferredHeight: buttonHeight
+-                                Layout.preferredWidth: osdButtonHeight + (parent.width - osdButtonHeight) * osdRoot.expandedProgress
+-                                onClicked: root.triggerOsd()
++                            onMoved: newValue => {
++                                root.updateIndicatorValue(newValue);
++                                root.triggerOsd();
+                             }
+-
+-                            // (2) Sliders Row
+-                            OsdSlidersRow {
+-                                id: slidersRow
+-                                Layout.fillWidth: true
+-                                Layout.fillHeight: true
+-                                currentIndicator: root.currentIndicator
+-                                expandedProgress: osdRoot.expandedProgress
+-                                sliderTrackWidth: osdRoot.osdSliderTrackWidth
+-                                displayValue: osdRoot.displayValue
+-                                maxLimit: osdRoot.maxLimit
+-                                currentIcon: root.currentIcon
+-                                isLeftPosition: osdRoot.isLeftPosition
+-                                buttonWidth: osdRoot.osdButtonHeight
+-                                extrasExpandedWidth: osdRoot.extrasExpandedWidth
+-                                rootOsd: root
+-                                osdRowSpacing: osdRoot.osdRowSpacing
+-                                osdGroupSpacing: osdRoot.osdGroupSpacing
++                            onIconClicked: {
++                                root.toggleIndicator();
++                                root.triggerOsd();
+                             }
++                        }
+ 
+-                            // (3) Volume Bottom Row (Collapse, Stereo/Mono, EasyEffects, Mute Mic)
+-                            RowLayout {
+-                                id: volumeBottomRow
+-                                visible: root.currentIndicator === "volume"
+-                                spacing: 4 * osdRoot.expandedProgress
+-                                Layout.fillWidth: true
+-                                Layout.preferredHeight: osdButtonHeight
+-                                Layout.fillHeight: false
+-                                layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                OsdCollapseButton {
+-                                    isExpanded: osdRoot.isExpanded
+-                                    hasExpandableIndicator: osdGroupWrapper.hasExpandableIndicator
+-                                    isLeftPosition: osdRoot.isLeftPosition
+-                                    buttonHeight: osdButtonHeight
+-                                    expandedProgress: osdRoot.expandedProgress
+-                                    buttonRadius: osdButtonHeight / 2
+-                                    showText: false
+-                                    Layout.fillWidth: false
+-                                    Layout.preferredHeight: osdButtonHeight
+-                                    Layout.preferredWidth: osdButtonHeight
+-                                    onClicked: {
+-                                        osdRoot.isExpanded = !osdRoot.isExpanded;
+-                                        root.resetTimeout();
+-                                    }
+-                                }
+-
+-                                Item {
+-                                    Layout.fillHeight: true
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: osdRoot.extrasExpandedWidth * osdRoot.expandedProgress
+-                                    visible: osdRoot.expandedProgress > 0.001
+-                                    clip: true
+-
+-                                    RowLayout {
+-                                        anchors.fill: parent
+-                                        spacing: 4
+-                                        layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                        OsdMorphToggle {
+-                                            id: stereoMonoBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: true
+-                                            isLastInGroup: false
+-                                            rightNeighbor: easyEffectsBtn
+-                                            iconName: Config.options.sounds.monoAudio ? "hearing_disabled" : "surround_sound"
+-                                            label: Config.options.sounds.monoAudio ? Translation.tr("Mono") : Translation.tr("Stereo")
+-                                            toggledState: Config.options.sounds.monoAudio
+-                                            onClicked: {
+-                                                MonoAudioService.toggle();
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-
+-                                        OsdMorphToggle {
+-                                            id: easyEffectsBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: false
+-                                            isLastInGroup: false
+-                                            leftNeighbor: stereoMonoBtn
+-                                            rightNeighbor: muteMicBtn
+-                                            iconName: "graphic_eq"
+-                                            label: EasyEffects.active ? Translation.tr("EasyEffects On") : Translation.tr("EasyEffects Off")
+-                                            toggledState: EasyEffects.active
+-                                            onClicked: {
+-                                                EasyEffects.toggle();
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-
+-                                        OsdMorphToggle {
+-                                            id: muteMicBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: false
+-                                            isLastInGroup: true
+-                                            leftNeighbor: easyEffectsBtn
+-                                            iconName: toggledState ? "mic_off" : "mic"
+-                                            label: toggledState ? Translation.tr("Unmute Mic") : Translation.tr("Mute Mic")
+-                                            toggledState: (Audio.source && Audio.source.audio && Audio.source.audio.muted) ? true : false
+-                                            onClicked: {
+-                                                Audio.toggleMicMute();
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-                                    }
+-                                }
++                        // Android's ringer: the shell's own sounds here, dark mode or the keyboard for the rest
++                        RippleButton {
++                            id: ringerButton
++                            readonly property bool keyboard: root.currentIndicator === "keyboardBrightness"
++                            readonly property string hint: {
++                                if (root.isDisplayIndicator)
++                                    return Appearance.m3colors.darkmode ? Translation.tr("Light mode") : Translation.tr("Dark mode");
++                                if (keyboard)
++                                    return GlobalStates.oskOpen ? Translation.tr("Close keyboard") : Translation.tr("Open keyboard");
++                                return Config.options.sounds.enable ? Translation.tr("Disable system sounds") : Translation.tr("Enable system sounds");
+                             }
++                            anchors.horizontalCenter: mainLevel.horizontalCenter
++                            y: osdRoot.osdPadding - osdContainer.y
++                            width: osdRoot.osdLevelWidth
++                            height: osdRoot.osdLevelWidth
++                            buttonRadius: Appearance.rounding.full
++                            opacity: osdGroupWrapper.pillOpacity
++                            opacityBehaviorEnabled: false
++                            visible: opacity > 0
++                            colBackground: Appearance.colors.colPrimary
++                            colBackgroundHover: Appearance.colors.colPrimaryHover
++                            colRipple: Appearance.colors.colPrimaryActive
+ 
+-                            // (3b) Display Bottom Row (Collapse, Keyboard Backlight, Gamma Reset)
+-                            RowLayout {
+-                                id: brightnessBottomRow
+-                                visible: root.isDisplayIndicator
+-                                spacing: 4 * osdRoot.expandedProgress
+-                                Layout.fillWidth: true
+-                                Layout.preferredHeight: osdButtonHeight
+-                                Layout.fillHeight: false
+-                                layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                OsdCollapseButton {
+-                                    isExpanded: osdRoot.isExpanded
+-                                    hasExpandableIndicator: osdGroupWrapper.hasExpandableIndicator
+-                                    isLeftPosition: osdRoot.isLeftPosition
+-                                    buttonHeight: osdButtonHeight
+-                                    expandedProgress: osdRoot.expandedProgress
+-                                    buttonRadius: osdButtonHeight / 2
+-                                    showText: false
+-                                    Layout.fillWidth: false
+-                                    Layout.preferredHeight: osdButtonHeight
+-                                    Layout.preferredWidth: osdButtonHeight
+-                                    onClicked: {
+-                                        osdRoot.isExpanded = !osdRoot.isExpanded;
+-                                        root.resetTimeout();
+-                                    }
++                            contentItem: MaterialSymbol {
++                                text: {
++                                    if (root.isDisplayIndicator)
++                                        return Appearance.m3colors.darkmode ? "dark_mode" : "light_mode";
++                                    if (ringerButton.keyboard)
++                                        return GlobalStates.oskOpen ? "keyboard_hide" : "keyboard";
++                                    return Config.options.sounds.enable ? "notifications" : "notifications_off";
+                                 }
++                                iconSize: 24
++                                color: Appearance.colors.colOnPrimary
++                                horizontalAlignment: Text.AlignHCenter
++                                verticalAlignment: Text.AlignVCenter
++                            }
+ 
+-                                Item {
+-                                    Layout.fillHeight: true
+-                                    Layout.fillWidth: true
+-                                    Layout.preferredWidth: osdRoot.extrasExpandedWidth * osdRoot.expandedProgress
+-                                    visible: osdRoot.expandedProgress > 0.001
+-                                    clip: true
+-
+-                                    RowLayout {
+-                                        anchors.fill: parent
+-                                        spacing: 4
+-                                        layoutDirection: osdRoot.isLeftPosition ? Qt.LeftToRight : Qt.RightToLeft
+-
+-                                        OsdMorphToggle {
+-                                            id: keyboardBacklightBtn
+-                                            visible: KeyboardBacklight.available
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: true
+-                                            isLastInGroup: false
+-                                            rightNeighbor: gammaResetBtn
+-                                            iconName: "keyboard"
+-                                            label: toggledState ? Translation.tr("Kbd Backlight On") : Translation.tr("Kbd Backlight Off")
+-                                            toggledState: KeyboardBacklight.currentValue > 0
+-                                            onClicked: {
+-                                                if (KeyboardBacklight.available && KeyboardBacklight.ready) {
+-                                                    KeyboardBacklight.setValue(KeyboardBacklight.currentValue > 0 ? 0 : KeyboardBacklight.maxValue);
+-                                                }
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-
+-                                        OsdMorphToggle {
+-                                            id: gammaResetBtn
+-                                            isLeftPosition: osdRoot.isLeftPosition
+-                                            isFirstInGroup: !KeyboardBacklight.available
+-                                            isLastInGroup: true
+-                                            leftNeighbor: KeyboardBacklight.available ? keyboardBacklightBtn : null
+-                                            Layout.minimumWidth: osdButtonHeight
+-                                            iconName: "wb_sunny"
+-                                            label: toggledState ? Translation.tr("Low Gamma") : Translation.tr("Normal Gamma")
+-                                            toggledState: Hyprsunset.gamma !== 100
+-                                            onClicked: {
+-                                                Hyprsunset.setGamma(Hyprsunset.gamma === 100 ? Hyprsunset.gammaLowerLimit : 100);
+-                                                root.triggerOsd();
+-                                            }
+-                                        }
+-                                    }
++                            onClicked: {
++                                if (root.isDisplayIndicator) {
++                                    if (Appearance.m3colors.darkmode)
++                                        DarkModeService.disableDarkMode();
++                                    else
++                                        DarkModeService.enableDarkMode();
++                                } else if (keyboard) {
++                                    GlobalStates.oskOpen = !GlobalStates.oskOpen;
++                                } else {
++                                    Config.options.sounds.enable = !Config.options.sounds.enable;
+                                 }
++                                root.triggerOsd();
+                             }
+-                        }
+-                    }
+ 
+-                    // Quick action circle below the contracted OSD (SongRec for volume, Nightlight for display)
+-                    Rectangle {
+-                        id: musicCircleContainer
+-                        width: osdRoot.osdContractedWidth
+-                        height: osdRoot.osdContractedWidth
+-                        radius: width / 2
+-                        anchors.top: osdContainer.bottom
+-                        anchors.topMargin: osdMargin
+-                        anchors.horizontalCenter: osdContainer.horizontalCenter
+-                        opacity: (root.currentIndicator === "volume" || root.isDisplayIndicator) && !osdRoot.isExpanded ? osdRoot.openedProgress : 0.0
+-                        scale: opacity
+-                        visible: osdGroupWrapper.hasExpandableIndicator && opacity > 0.001
+-                        color: Config.options.appearance.transparency.popups
+-                            ? Appearance.colors.colLayer0
+-                            : Appearance.m3colors.m3surfaceContainer
+-
+-                        HoverHandler {
+-                            id: musicCircleHoverHandler
+-                            enabled: musicCircleContainer.visible
++                            StyledToolTip {
++                                text: ringerButton.hint
++                            }
+                         }
+ 
+                         RippleButton {
+-                            id: musicCircle
+-                            anchors.centerIn: parent
+-                            width: osdButtonHeight
+-                            height: osdButtonHeight
+-                            buttonRadius: width / 2
+-                            rippleEnabled: true
+-
+-                            toggled: root.isDisplayIndicator ? Hyprsunset.temperatureActive : SongRec.running
+-                            colBackground: Appearance.colors.colSecondaryContainer
+-                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+-                            colBackgroundToggled: Appearance.colors.colPrimary
+-                            colBackgroundToggledHover: Appearance.colors.colPrimaryHover
+-                            colRipple: Appearance.colors.colSecondaryContainerActive
+-                            colRippleToggled: Appearance.colors.colPrimaryActive
+-
+-                            readonly property color contentColor: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                            id: dotsButton
++                            anchors.horizontalCenter: mainLevel.horizontalCenter
++                            y: osdRoot.osdBaseHeight - 36 - height / 2 - osdContainer.y
++                            width: 40
++                            height: 40
++                            buttonRadius: Appearance.rounding.full
++                            opacity: osdGroupWrapper.pillOpacity
++                            opacityBehaviorEnabled: false
++                            visible: osdRoot.expandable && opacity > 0
++                            colBackground: "transparent"
++                            colBackgroundHover: Appearance.colors.colLayer1Hover
++                            colRipple: Appearance.colors.colLayer1Active
+ 
+                             contentItem: MaterialSymbol {
+-                                text: root.isDisplayIndicator ? "wb_twilight" : "music_note"
+-                                color: musicCircle.contentColor
++                                text: "more_horiz"
+                                 iconSize: 24
++                                color: Appearance.colors.colOnSurface
+                                 horizontalAlignment: Text.AlignHCenter
+                                 verticalAlignment: Text.AlignVCenter
+                             }
+ 
+-                            onClicked: {
+-                                if (root.isDisplayIndicator)
+-                                    Hyprsunset.toggleTemperature();
+-                                else
+-                                    SongRec.toggleRunning();
+-                                root.triggerOsd();
+-                            }
++                            onClicked: osdRoot.isExpanded = true
+ 
+                             StyledToolTip {
+-                                text: root.isDisplayIndicator
+-                                    ? (Hyprsunset.temperatureActive ? Translation.tr("Disable nightlight") : Translation.tr("Enable nightlight"))
+-                                    : (SongRec.running ? Translation.tr("Stop music recognition") : Translation.tr("Start music recognition"))
+-                                extraVisibleCondition: musicCircle.hovered
++                                text: Translation.tr("Expand OSD")
+                             }
+                         }
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdMorphToggle.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdMorphToggle.qml
+index 01b33219da27bc77a63888efa8fe2ca8aad35780..66768f9e4f907bf2dc1512f9eed291736d250e70 100644
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdMorphToggle.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdMorphToggle.qml
+@@ -84,35 +84,31 @@ RippleButton {
+         ? (toggledState ? Appearance.colors.colTertiaryActive : Appearance.colors.colTertiaryContainerActive)
+         : (toggledState ? Appearance.colors.colPrimaryActive : Appearance.colors.colSecondaryContainerActive)
+ 
+-    contentItem: RowLayout {
+-        anchors.fill: parent
+-        anchors.leftMargin: root.iconOnly ? 0 : 12
+-        anchors.rightMargin: root.iconOnly ? 0 : 12
+-        spacing: (!root.iconOnly && labelText.visible) ? 8 : 0
+-
+-        Item { Layout.fillWidth: true }
+-
+-        MaterialSymbol {
+-            text: root.iconName
+-            iconSize: 20
+-            color: root.contentColor
+-            Layout.alignment: Qt.AlignVCenter
+-            fill: root.toggledState ? 1.0 : 0.0
++    contentItem: Item {
++        Row {
++            anchors.centerIn: parent
++            spacing: 8
++
++            MaterialSymbol {
++                anchors.verticalCenter: parent.verticalCenter
++                text: root.iconName
++                iconSize: 20
++                color: root.contentColor
++                fill: root.toggledState ? 1.0 : 0.0
++            }
++
++            StyledText {
++                id: labelText
++                anchors.verticalCenter: parent.verticalCenter
++                width: Math.min(implicitWidth, root.width - 24 - 28)
++                text: root.label
++                font.pixelSize: Appearance.font.pixelSize.small
++                color: root.contentColor
++                elide: Text.ElideRight
++                wrapMode: Text.NoWrap
++                visible: !root.iconOnly && root.label !== "" && root.width > 84
++            }
+         }
+-
+-        StyledText {
+-            id: labelText
+-            text: root.label
+-            font.pixelSize: Appearance.font.pixelSize.small
+-            color: root.contentColor
+-            elide: Text.ElideRight
+-            wrapMode: Text.NoWrap
+-            Layout.fillWidth: true
+-            Layout.alignment: Qt.AlignVCenter
+-            visible: !root.iconOnly && root.label !== "" && parent.width > 60
+-        }
+-
+-        Item { Layout.fillWidth: true }
+     }
+ 
+     StyledToolTip {
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
+index 0e762a0912fdfd1bbf06fce49e91abbee074504e..bed51674d2d8bdcde53d052cde039304db51ce66 100644
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
+@@ -22,8 +22,8 @@ RippleButton {
+ 
+     colBackground: Appearance.colors.colSecondaryContainer
+     colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+-    colBackgroundToggled: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.35)
+-    colBackgroundToggledHover: ColorUtils.transparentize(Appearance.colors.colPrimaryHover, 0.35)
++    colBackgroundToggled: Appearance.colors.colPrimary
++    colBackgroundToggledHover: Appearance.colors.colPrimaryHover
+     colRipple: Appearance.colors.colSecondaryContainerActive
+     colRippleToggled: Appearance.colors.colPrimaryActive
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputPopup.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputPopup.qml
+index 863c255595880353cbc3ce3edd2f011501c9e7b7..e1309824e8e9e8f860ea781e3fe9f7ecec09ff8c 100644
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputPopup.qml
+@@ -3,6 +3,7 @@ import qs.modules.common.widgets
+ import qs.services
+ import QtQuick
+ import QtQuick.Layouts
++import "../components"
+ 
+ /**
+  * In-window audio output device picker card for the Android-style OSD.
+@@ -51,7 +52,7 @@ Item {
+     Rectangle {
+         id: cardBackground
+         anchors.fill: parent
+-        radius: Appearance.rounding.windowRounding
++        radius: Appearance.rounding.verylarge
+         color: Config.options.appearance.transparency.popups
+             ? Appearance.colors.colLayer0
+             : Appearance.m3colors.m3surfaceContainer
+@@ -59,7 +60,7 @@ Item {
+ 
+         ColumnLayout {
+             anchors.fill: parent
+-            anchors.margins: 12
++            anchors.margins: 16
+             spacing: 10
+ 
+             RowLayout {
+@@ -132,6 +133,37 @@ Item {
+                     }
+                 }
+             }
++
++            RowLayout {
++                Layout.fillWidth: true
++                Layout.fillHeight: false
++                Layout.preferredHeight: 48
++                spacing: 4
++
++                OsdMorphToggle {
++                    id: monoToggle
++                    isLeftPosition: true
++                    isFirstInGroup: true
++                    rightNeighbor: effectsToggle
++                    baseWidth: 142
++                    iconName: Config.options.sounds.monoAudio ? "hearing_disabled" : "surround_sound"
++                    label: Translation.tr("Mono")
++                    toggledState: Config.options.sounds.monoAudio
++                    onClicked: MonoAudioService.toggle()
++                }
++
++                OsdMorphToggle {
++                    id: effectsToggle
++                    isLeftPosition: true
++                    isLastInGroup: true
++                    leftNeighbor: monoToggle
++                    baseWidth: 142
++                    iconName: "graphic_eq"
++                    label: Translation.tr("EasyEffects")
++                    toggledState: EasyEffects.active
++                    onClicked: EasyEffects.toggle()
++                }
++            }
+         }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPreviewCard.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPreviewCard.qml
+index f50f1e459c36c96de223fa8b7bad74dc1ae25dda..27dde7f6e6309312965e514ccb78921e8e53ea9b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPreviewCard.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPreviewCard.qml
+@@ -4,6 +4,7 @@ import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.ii.onScreenDisplay
++import qs.modules.ii.onScreenDisplay.components
+ import qs.modules.ii.onScreenDisplay.tuner
+ import qs.services
+ import Quickshell
+@@ -127,45 +128,52 @@ Rectangle {
+ 
+                 Rectangle {
+                     id: previewPill
++                    // The OSD itself at three quarters: 64 wide, levels of 48, 8 around them
++                    readonly property real levelWidth: 36
+                     anchors.centerIn: parent
+-                    width: 56
++                    width: 48
+                     height: Math.max(160, Math.min(220, root.configuredHeight * 0.35))
+                     radius: Appearance.rounding.full
+-                    color: Appearance.m3colors.m3surfaceContainer
++                    color: Appearance.colors.colLayer0
+ 
+                     Behavior on height {
+-                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                     }
+ 
+-                    ColumnLayout {
+-                        anchors.fill: parent
+-                        anchors.margins: 6
+-                        spacing: 4
++                    Rectangle {
++                        anchors.horizontalCenter: parent.horizontalCenter
++                        y: 6
++                        width: previewPill.levelWidth
++                        height: previewPill.levelWidth
++                        radius: Appearance.rounding.full
++                        color: Appearance.colors.colPrimary
+ 
+-                        MaterialShapeWrappedMaterialSymbol {
+-                            Layout.alignment: Qt.AlignHCenter
+-                            text: root.previewIcon
+-                            shape: MaterialShape.Shape.Circle
+-                            iconSize: 18
+-                            padding: 4
+-                            color: Appearance.colors.colSecondaryContainer
+-                            colSymbol: Appearance.colors.colOnSecondaryContainer
++                        MaterialSymbol {
++                            anchors.centerIn: parent
++                            text: Config.options.sounds.enable ? "notifications" : "notifications_off"
++                            iconSize: 20
++                            color: Appearance.colors.colOnPrimary
+                         }
++                    }
+ 
+-                        StyledVerticalSlider {
+-                            Layout.fillWidth: true
+-                            Layout.fillHeight: true
+-                            configuration: StyledVerticalSlider.Configuration.M
+-                            shape: MaterialShape.Shape.Cookie7Sided
+-                            materialSymbol: root.previewIcon
+-                            showValueLabel: false
+-                            from: 0
+-                            to: 1
+-                            value: root.previewValue
+-                            onMoved: {
+-                                root.previewValue = value;
+-                            }
+-                        }
++                    OsdPillSlider {
++                        anchors.horizontalCenter: parent.horizontalCenter
++                        y: Config.options.osd.showValues ? 64 : 50
++                        width: previewPill.levelWidth
++                        height: previewPill.height - y - 34
++                        valueOpacity: Config.options.osd.showValues ? 1 : 0
++                        materialSymbol: root.previewValue <= 0 ? "music_off" : "music_note"
++                        value: root.previewValue
++                        onMoved: newValue => root.previewValue = newValue
++                    }
++
++                    MaterialSymbol {
++                        anchors.horizontalCenter: parent.horizontalCenter
++                        anchors.bottom: parent.bottom
++                        anchors.bottomMargin: 8
++                        text: "more_horiz"
++                        iconSize: 20
++                        color: Appearance.colors.colOnSurface
+                     }
+                 }
+             }
