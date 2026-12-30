@@ -1,0 +1,200 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:33:20 +0530
+Subject: [PATCH] features: closing the lid locks and turns the screen off
+
+- nothing handled the lid: logind is told to ignore it and Hyprland's bind was commented out
+- a new service locks, then turns the screens off, Keep awake or not; a bumped mouse no longer lights them
+- with another screen plugged in only the laptop's own goes off
+- the always-on display never runs on the covered screen
+- Settings > Power & Battery > Laptop lid: lock, sleep or nothing, and the other-screen switch
+---
+ dots/.config/hypr/hyprland/keybinds.lua       |  2 +-
+ dots/.config/quickshell/ii/GlobalStates.qml   |  8 +++--
+ .../quickshell/ii/modules/common/Config.qml   |  6 ++++
+ .../modules/common/SettingsPageRegistry.qml   |  3 +-
+ .../modules/common/panels/lock/LockScreen.qml | 18 +++++++++++
+ .../quickshell/ii/modules/ii/lock/Lock.qml    |  4 +--
+ .../settings/configs/LockScreenConfig.qml     |  6 ++++
+ .../modules/settings/configs/PowerConfig.qml  | 31 +++++++++++++++++++
+ 8 files changed, 72 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
+index 7ced2bb2c45f683df1cbfd2031dcd59f8adaa678..fdf9a41861f484c3b365a996ce741f9d33a8b158 100644
+--- a/dots/.config/hypr/hyprland/keybinds.lua
++++ b/dots/.config/hypr/hyprland/keybinds.lua
+@@ -452,7 +452,7 @@ hl.bind("SUPER + ALT + Equal",
+ hl.bind("SUPER + L", hl.dsp.exec_cmd(qsIpcCall .. " lock activate; loginctl lock-session"), { description = "Misc: Lock" })
+ hl.bind("SUPER + SHIFT + L", hl.dsp.exec_cmd("systemctl suspend || loginctl suspend"),
+     { locked = true, description = "Misc: Suspend system" })                                                                                   -- Sleep
+--- hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("systemctl suspend || loginctl suspend"), {locked = true} ) -- # [hidden] Suspend when laptop lid is closed, uncomment if for whatever reason it's not the default behavior
++require("hyprland.lid") -- The laptop lid: Settings > Power & Battery
+ 
+ hl.bind("CTRL + SHIFT + ALT + SUPER + Delete", hl.dsp.exec_cmd("systemctl poweroff || loginctl poweroff"),
+     { description = "Misc: Shutdown" })                                                                                                       -- # [hidden] Power off
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index ba47f2de8ab4f3b705344151ffba985ed276202f..835d19b7aa22ca9ff3d28988a6c5029ba9f16df2 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -520,11 +520,15 @@ Singleton {
+     // widgets window.
+     property var oledSaverMonitors: []
+ 
++    /// Every screen it can be seen on: not the one under a closed lid.
++    function aodScreens(): list<string> {
++        return Quickshell.screens.map(s => s.name).filter(name => !Lid.covers(name));
++    }
++
+     function toggleOledSaver(): void {
+         if (!(Config.options?.oledSaver?.enable ?? true))
+             return;
+-        const all = Quickshell.screens.map(s => s.name);
+-        root.oledSaverMonitors = (root.oledSaverMonitors ?? []).length > 0 ? [] : all;
++        root.oledSaverMonitors = (root.oledSaverMonitors ?? []).length > 0 ? [] : root.aodScreens();
+     }
+ 
+     function closeOledSaver(): void {
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index e256a16d88a61109294791e199169a112b27d2eb..0fdf55fde8742c671176b45169b431cbc2f148fb 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7204,6 +7204,12 @@ Singleton {
+                 }
+             }
+ 
++            // Closing the laptop's lid (services/Lid.qml)
++            property JsonObject lid: JsonObject {
++                property string action: "lock" // "lock" (and screens off) | "sleep" | "none"
++                property bool externalDisplay: true // With another screen: only the laptop's own goes off
++            }
++
+             property JsonObject lock: JsonObject {
+                 property bool useHyprlock: false
+                 property bool launchOnStartup: false
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index 24f6aea721b8b7c64ea08231c54da98d2b4f1f96..2a4417369d03f394cd2cbc5678949797048e189f 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -410,7 +410,8 @@ Singleton {
+                 "Thermals", "Turbo boost", "TCC offset", "Throttling", "Power mode", "Power profile",
+                 "Power saver", "Performance", "Keep awake", "Battery history", "Battery usage by app",
+                 "Keyboard backlight", "Low battery", "Critical battery", "Battery warning", "Automatic suspend",
+-                "Charge limit", "Charge threshold", "Battery full notification", "Battery health", "Charging ripple"]
++                "Charge limit", "Charge threshold", "Battery full notification", "Battery health", "Charging ripple",
++                "Laptop lid", "Close the lid"]
+         },
+         {
+             "id": "usageStats",
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+index c690956fbdabed1b69ce070a71c826ff3fb6ff06..836080d107485b9e4b2a0fe1810ecf88bd64e906 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+@@ -281,6 +281,23 @@ Scope {
+         GlobalStates.screenLocked = true;
+     }
+ 
++    Binding {
++        target: Lid
++        property: "secure"
++        value: lock.secure
++    }
++    Connections {
++        target: Lid
++        function onLockRequested() {
++            root.lock("lid closed");
++        }
++        // The field and the fingerprint reader wait for whoever opened it
++        function onClosedChanged() {
++            if (!Lid.closed && GlobalStates.screenLocked)
++                lockContext.shouldReFocus();
++        }
++    }
++
+     // Lock for suspend: no animations race the sleep, and the fingerprint prompt is
+     // stopped in the same blocking call. Meant for hypridle's before_sleep_cmd.
+     // The shade windows are raised first and the lock itself waits until they are mapped:
+@@ -357,6 +374,7 @@ Scope {
+ 
+         onPressed: {
+             root.clearSleepShade("lockFocus wake hook");
++            Lid.refresh();
+             lockContext.shouldReFocus();
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
+index 1f9212f375757076ff3bed273c6d685f5af63a28..6095aa5d24641a542c92b837f93034727e688d4c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
+@@ -110,11 +110,11 @@ LockScreen {
+     readonly property int aodTimeoutMinutes: Config.options.oledSaver.lockTimeout ?? 0
+     readonly property bool aodEnabled: (Config.options.oledSaver.enable ?? true) && root.aodTimeoutMinutes > 0
+     IdleMonitor {
+-        enabled: GlobalStates.screenLocked && root.aodEnabled
++        enabled: GlobalStates.screenLocked && root.aodEnabled && GlobalStates.aodScreens().length > 0
+         timeout: root.aodTimeoutMinutes * 60
+         onIsIdleChanged: {
+             if (isIdle && GlobalStates.screenLocked && root.aodEnabled)
+-                GlobalStates.oledSaverMonitors = Quickshell.screens.map(s => s.name);
++                GlobalStates.oledSaverMonitors = GlobalStates.aodScreens();
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index aa77bb1db95950d307262743dd27f2c4857f52b1..c6836da3040ed9434a82fcffba6bf7842918d0ab 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -475,6 +475,12 @@ Item {
+                     label: Translation.tr("Wallpaper zoom")
+                     sectionHighlight: Translation.tr("Parallax Engine")
+                 }
++                RelatedChip {
++                    visible: Lid.available
++                    pageId: "power"
++                    label: Translation.tr("Laptop lid")
++                    sectionHighlight: Translation.tr("Laptop lid")
++                }
+                 RelatedChip {
+                     pageId: "windows"
+                     label: Translation.tr("Window blur")
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+index ba99b804c48c0d8a872702780cfae8c237e04798..09e990f259a507effba5490e0f92ad44a5e4e98e 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
+@@ -223,6 +223,37 @@ Item {
+             }
+         }
+ 
++        // ── the lid ──
++        ContentSection {
++            Layout.topMargin: 12
++            visible: Lid.available
++            icon: "laptop_windows"
++            title: Translation.tr("Laptop lid")
++
++            ContentSubsection {
++                title: Translation.tr("When you close it")
++                icon: "computer_cancel"
++                ConfigSelectionArray {
++                    currentValue: Config.options.lid.action
++                    onSelected: newValue => Config.options.lid.action = String(newValue)
++                    options: [
++                        { displayName: Translation.tr("Lock and turn off the screen"), icon: "lock",    value: "lock" },
++                        { displayName: Translation.tr("Sleep"),                        icon: "bedtime", value: "sleep" },
++                        { displayName: Translation.tr("Do nothing"),                   icon: "block",   value: "none" }
++                    ]
++                }
++            }
++
++            ConfigSwitch {
++                buttonIcon: "desktop_windows"
++                text: Translation.tr("Keep going on another screen")
++                enabled: Config.options.lid.action !== "none"
++                checked: Config.options.lid.externalDisplay
++                onCheckedChanged: Config.options.lid.externalDisplay = checked
++                description: Translation.tr("With a monitor plugged in, closing the lid turns off only the laptop's own screen and does not lock")
++            }
++        }
++
+         // ── the bar's power button (plain options, original components) ──
+         ContentSection {
+             Layout.topMargin: 12

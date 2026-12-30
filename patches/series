@@ -242,3 +242,4 @@ design/the-volume-osd-is-android-s-volume-dialog.patch
 design/the-quick-settings-sliders-are-android-s-pills.patch
 features/the-always-on-display-shrinks-the-wallpaper-into-a-glass-bal.patch
 features/the-always-on-display-lowers-the-screen-s-brightness.patch
+features/closing-the-lid-locks-and-turns-the-screen-off.patch
