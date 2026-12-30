@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:27:55 +0530
+Subject: [PATCH] features: a picture dropped on the desktop becomes the
+ wallpaper, as legacy's
+
+- only while the desktop icons are hidden; with them shown a drop still puts the file there
+- the switch is under Show icons in the desktop menu and is greyed out until they are hidden
+- a card shows the picture cut to the screen first; a screen with its own wallpaper gets its own
+---
+ .../quickshell/ii/modules/common/Config.qml       |  3 +++
+ .../ii/modules/ii/background/BackgroundRoot.qml   |  6 ++++++
+ .../ii/background/BackgroundWidgetsWindow.qml     |  5 +++++
+ .../desktopMenu/DesktopMenuIconsPage.qml          | 15 ++++++++++++++-
+ 4 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index d6e5a4d313dccf3df9fec0772badd0f343f21f40..409845e436272059dab96f37f9bca4b8c5dd23eb 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -5342,6 +5342,9 @@ Singleton {
+                 // reads it in one binding and gates only drag START — click,
+                 // double-click, menu and selection keep working.
+                 property bool desktopIconsLocked: false
++                // A picture dropped on the desktop becomes the wallpaper. Only while the icons
++                // are hidden (desktopIcons.hidden): shown, a drop puts the file there.
++                property bool dropToSetWallpaper: true
+                 // The desktop icons' grid, order and look. The cell is
+                 // `spacing` scaled by desktopIconScale, so a bigger icon
+                 // takes a bigger cell; everything that places an icon
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+index a8e099cb8d1cc0e032768b2442fba50792741c63..0fad62b23fa7916038412d720116b70115b25247 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+@@ -898,6 +898,12 @@ PanelWindow {
+             anchors.fill: parent
+             screenName: bgRoot.editScreenName
+         }
++        // Here too: the widgets' window is not there while the desktop is empty.
++        WallpaperDropArea {
++            anchors.fill: parent
++            z: 250
++            screenName: bgRoot.editScreenName
++        }
+ 
+         DesktopIconPlates {
+             id: iconPlates
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+index 230be1d3248e4294eb73e654546e7be49a6ca4c8..c9e197a3e84155d4e12a768fd82abdd023275e06 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+@@ -1088,6 +1088,11 @@ PanelWindow {
+                 screenName: bgWidgetsWindow.editScreenName
+                 iconsLayer: desktopIcons.item
+             }
++            WallpaperDropArea {
++                anchors.fill: parent
++                z: 250 // its card is over the widgets
++                screenName: bgWidgetsWindow.editScreenName
++            }
+ 
+             Repeater {
+                 model: widgetStateManager.model
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
+index 3ca8ab2c0f4cec1837adbc7129e14cec4fbd007b..8cbb444ef5b0dc34fead1da692ff4eaaca9642d0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
+@@ -117,7 +117,7 @@ ColumnLayout {
+             MenuRow {
+                 Layout.topMargin: 6
+                 first: true
+-                last: true
++                last: false
+                 symbol: DesktopShortcuts.hidden ? "visibility_off" : "visibility"
+                 title: Translation.tr("Show icons")
+                 subtitle: DesktopShortcuts.hidden ? Translation.tr("Hidden") : Translation.tr("Visible")
+@@ -125,6 +125,19 @@ ColumnLayout {
+                 switchChecked: !DesktopShortcuts.hidden
+                 onActivated: DesktopShortcuts.setHidden(!DesktopShortcuts.hidden)
+             }
++            // One or the other: with icons on the desktop a dropped file becomes one.
++            MenuRow {
++                first: false
++                last: true
++                rowEnabled: DesktopShortcuts.hidden
++                symbol: "wallpaper"
++                title: Translation.tr("Drop to set wallpaper")
++                subtitle: DesktopShortcuts.hidden ? Translation.tr("Drag a picture onto the desktop")
++                    : Translation.tr("Hide the icons to use it")
++                trailingKind: "switch"
++                switchChecked: DesktopShortcuts.hidden && Config.options.background.dropToSetWallpaper
++                onActivated: Config.options.background.dropToSetWallpaper = !Config.options.background.dropToSetWallpaper
++            }
+ 
+             ColumnLayout {
+                 Layout.fillWidth: true
