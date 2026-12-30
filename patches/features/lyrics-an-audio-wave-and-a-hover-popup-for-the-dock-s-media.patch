@@ -1,0 +1,255 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:36:10 +0530
+Subject: [PATCH] features: lyrics, an audio wave and a hover popup for the
+ dock's media widget, as legacy's
+
+- the card is two slots wider while a track has synced lyrics, and goes back when none are found
+- the wave follows the card's corners itself, without a mask, and listens only while the dock shows
+- the hover popup takes no keyboard focus
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 +
+ .../ii/modules/ii/dock/DockContent.qml        | 17 ++++-
+ .../ii/modules/ii/dock/DockMediaWidget.qml    | 64 ++++++++++++++++++-
+ .../ii/dock/widgets/DockContextMenuBase.qml   |  4 +-
+ .../configs/widgets/DockUtilitiesConfig.qml   | 28 ++++++++
+ 5 files changed, 111 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 2c2b3d6b9b744badd33c3d548388f17d1a5b9867..b53ffe9e93a3f41047892f3020cce289c07f2125 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6824,6 +6824,9 @@ Singleton {
+                 property bool enableMediaWidget: false
+                 // The media widget as one square slot (cover + play/pause) instead of three.
+                 property bool mediaSquare: false
++                property bool mediaLyrics: true // the line being sung in place of title and artist
++                property bool mediaWave: true // the music as a wave behind the card
++                property bool mediaPopupOnHover: false
+                 property bool enableWeatherWidget: false
+                 property bool enableSportsWidget: false
+                 property bool enableLivePreviewWidget: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+index d4b13c688755844c15685e65c983b8860d2d2df7..dff4bc3cce046be1e29fead4e7cb630c44b37ab4 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
+@@ -1244,7 +1244,19 @@ Item {
+ 
+     // One slot, like a vertical dock draws it; vertical docks are always square.
+     readonly property bool mediaSquare: Config.options?.dock?.mediaSquare ?? false
+-    readonly property real mediaSlots: root.mediaSquare ? 1 : 3
++    // Two slots more while the track has synced lyrics. The room stays while the next
++    // track's are looked up, so the dock does not shrink and grow at every song.
++    readonly property bool mediaLyrics: root.showMedia && !root.mediaSquare && !root.isVertical
++        && (Config.options?.dock?.mediaLyrics ?? true)
++    readonly property bool _lyricsFound: root.mediaLyrics && LyricsService.hasSyncedLines
++    readonly property bool _lyricsPending: root.mediaLyrics && LyricsService.searching
++    property bool mediaLyricsWide: false
++    function _syncLyricsWidth() {
++        root.mediaLyricsWide = root._lyricsFound || (root.mediaLyricsWide && root._lyricsPending);
++    }
++    on_LyricsFoundChanged: Qt.callLater(root._syncLyricsWidth)
++    on_LyricsPendingChanged: Qt.callLater(root._syncLyricsWidth)
++    readonly property real mediaSlots: root.mediaSquare ? 1 : root.mediaLyricsWide ? 5 : 3
+     readonly property bool showMedia: (Config.options?.dock?.enableMediaWidget ?? false) && root.showMusicPlayer
+         && !root._inWidgetStack("media")
+     readonly property bool showWeather: (Config.options?.dock?.enableWeatherWidget ?? false) && !root._inWidgetStack("weather")
+@@ -3703,6 +3715,9 @@ Item {
+                     } else if (t === "media") {
+                         item.isVertical = Qt.binding(() => root.isVertical);
+                         item.squareMode = Qt.binding(() => root.mediaSquare);
++                        // With the slot, so that the card grows for lyrics as its neighbours part.
++                        item.width = Qt.binding(() => root.isVertical || root.mediaSquare ? item.implicitWidth
++                            : Math.max(root.buttonSlotSize * 2, delegateWrapper.animatedContentExtent));
+                     } else if (t === "livePreview") {
+                         item.isVertical = Qt.binding(() => root.isVertical);
+                         item.dockRevealed = Qt.binding(() => root.dockRevealed);
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+index 24f860a4b1fbc0ebccbb5945b6b4d16508faf62e..4fe6d4c44c99c04cd20d7881e6c95b3e7c05a3a0 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/DockMediaWidget.qml
+@@ -35,7 +35,7 @@ Item {
+     readonly property real slotHeight: root.dockContent
+         ? (root.isVertical ? root.dockContent.buttonSlotSize : root.dockContent.buttonSlotHeight)
+         : (buttonSize + dotMarginV * 2)
+-    readonly property real fixedSlots: isVertical ? 2.5 : 3
++    readonly property real fixedSlots: isVertical ? 2.5 : (root.dockContent?.mediaSlots ?? 3)
+     readonly property real fixedLength: fixedSlots * slotSize
+ 
+     implicitWidth: root.square ? root.slotSize : root.fixedLength
+@@ -194,6 +194,18 @@ Item {
+         ? root.blendedColors.colOnSecondaryContainer
+         : Appearance.colors.colOnSecondaryContainer
+ 
++    // ── Lyrics ─────────────────────────────────────────────────────────────
++    SungLine {
++        id: sung
++        enabled: !root.square && (Config.options?.dock.mediaLyrics ?? true)
++    }
++    // 1: title and artist, 0: the lyric. One fades out before the other fades in.
++    property real titleShare: sung.singing ? 0 : 1
++    Behavior on titleShare {
++        enabled: !Appearance.reducedMotion && root.dockShown
++        animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(this)
++    }
++
+     // ── Track Text Transition Animation ────────────────────────────────────
+     Connections {
+         target: MprisController
+@@ -509,6 +521,17 @@ Item {
+                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(cardBg)
+             }
+ 
++            Loader {
++                anchors.fill: parent
++                active: Config.options?.dock.mediaWave ?? true
++                sourceComponent: AudioWave {
++                    live: root.dockShown && root.isPlaying
++                    radius: cardBg.radius
++                    color: ColorUtils.transparentize((root.useDynamicColors && root.blendedColors)
++                        ? root.blendedColors.colPrimary : Appearance.colors.colPrimary, 0.8)
++                }
++            }
++
+             // ── Drag & Reorder Overlay (behind interactive buttons) ─────────
+             MouseArea {
+                 id: dragOverlay
+@@ -549,7 +572,7 @@ Item {
+                         return;
+                     }
+                     if (event.button === Qt.LeftButton) {
+-                        if (popupWasOpen)
++                        if (popupWasOpen && !root.popupOnHover)
+                             mediaPopup.close();
+                         else
+                             mediaPopup.open();
+@@ -600,7 +623,24 @@ Item {
+                     // Gap between the card edge and the album art (all four sides).
+                     readonly property real artInset: Math.max(0, (cardBg.height - albumArtWrapper.Layout.preferredWidth) / 2)
+ 
++                    // The line being sung, over the title's place.
++                    LyricTicker {
++                        x: cardRow.x + trackText.x
++                        width: trackText.width
++                        height: parent.height
++                        rows: 2
++                        text: sung.text
++                        durationMs: sung.durationMs
++                        animate: root.dockShown && sung.singing
++                        opacity: Math.max(0, 1 - root.titleShare * 2)
++                        visible: opacity > 0
++                        color: root.cardTextColor
++                        font.pixelSize: Math.max(10, Math.min(Appearance.font.pixelSize.smaller, Math.round(cardBg.height * 0.3)))
++                        font.weight: Font.Medium
++                    }
++
+                     RowLayout {
++                        id: cardRow
+                         anchors.fill: parent
+                         // Side insets match each edge item's vertical inset, so the
+                         // gap around the art / transport buttons is even on all sides.
+@@ -720,6 +760,8 @@ Item {
+ 
+                     // 2. Track Title & Artist Info (Flexibly shrinks and elides as Next button expands)
+                     ColumnLayout {
++                        id: trackText
++                        opacity: Math.max(0, root.titleShare * 2 - 1)
+                         Layout.fillWidth: true
+                         Layout.alignment: Qt.AlignVCenter
+                         spacing: 1
+@@ -1039,9 +1081,25 @@ Item {
+             mediaPopup.open();
+     }
+ 
++    // Opened by resting on the card, if the user wants that; the popup itself keeps it open.
++    readonly property bool popupOnHover: Config.options?.dock.mediaPopupOnHover ?? false
++    readonly property bool popupPointed: root.popupOnHover && (root.mediaHovered || mediaPopup.pointerInsidePopup)
++    onPopupPointedChanged: popupHoverTimer.restart()
++    Timer {
++        id: popupHoverTimer
++        interval: root.popupPointed ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMoveSmall.duration
++        onTriggered: {
++            if (!root.popupPointed)
++                mediaPopup.close();
++            else if (root.hasTrack && !dragOverlay.pressed && !mediaContextMenu.active)
++                mediaPopup.open();
++        }
++    }
++
+     DockContextMenuBase {
+         id: mediaPopup
+         anchorItem: root
++        grabsFocus: !root.popupOnHover
+         popupLook: true
+         showHeader: false
+         bareContent: true
+@@ -1089,7 +1147,7 @@ Item {
+         id: mediaTooltip
+         parentItem: root
+         text: root.hasTrack ? (root.displayTitle + " · " + root.displayArtist) : Translation.tr("No media")
+-        showTooltip: root.mediaHovered && !mediaPopup.active
++        showTooltip: root.mediaHovered && !mediaPopup.active && !root.popupOnHover
+         tooltipOffset: -root.dotMargin * 0.5
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+index ad6f137c113aae7944b65676690cfe8127f08bc9..16795cd74134ed1338b35ebff2711741dc81217d 100755
+--- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
+@@ -33,6 +33,8 @@ Loader {
+     property bool showHeader: true
+     property bool useDockSlideAnimation: true
+     property bool pointerInsidePopup: false
++    // Off for a popup opened by hovering: it must not take the keyboard from the window in use.
++    property bool grabsFocus: true
+     // Kept for callers written against the old card; every card is padded
+     // evenly now.
+     property bool symmetricContentMargins: false
+@@ -412,7 +414,7 @@ Loader {
+         onImplicitHeightChanged: requestAnchorUpdate()
+ 
+         HyprlandFocusGrab {
+-            active: root.active && !root.isClosing && !GlobalStates.fileDragActive
++            active: root.grabsFocus && root.active && !root.isClosing && !GlobalStates.fileDragActive
+             windows: [popupWindow]
+             onCleared: {
+                 if (!GlobalStates.fileDragActive)
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+index 2feb6001524cf2f789ab6f4cbb75d8844605175e..010fb7aaab637fd9738ddebb4a8532695ab77f37 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
+@@ -435,6 +435,34 @@ Item {
+                         text: Translation.tr("Draw the media widget as one square slot: the cover with a play/pause badge. Vertical docks always draw it this way")
+                     }
+                 }
++
++                ConfigSwitch {
++                    enabled: !(subPageRoot.dock.mediaSquare ?? false)
++                    buttonIcon: "lyrics"
++                    text: Translation.tr("Lyrics in the media widget")
++                    checked: subPageRoot.dock.mediaLyrics ?? true
++                    onCheckedChanged: Config.options.dock.mediaLyrics = checked
++                    StyledToolTip {
++                        text: Translation.tr("The line being sung, in place of the title and artist. The widget is wider while a track has lyrics")
++                    }
++                }
++
++                ConfigSwitch {
++                    buttonIcon: "graphic_eq"
++                    text: Translation.tr("Audio wave behind the media widget")
++                    checked: subPageRoot.dock.mediaWave ?? true
++                    onCheckedChanged: Config.options.dock.mediaWave = checked
++                }
++
++                ConfigSwitch {
++                    buttonIcon: "arrow_selector_tool"
++                    text: Translation.tr("Open media controls on hover")
++                    checked: subPageRoot.dock.mediaPopupOnHover ?? false
++                    onCheckedChanged: Config.options.dock.mediaPopupOnHover = checked
++                    StyledToolTip {
++                        text: Translation.tr("Rest the pointer on the media widget instead of clicking it")
++                    }
++                }
+             }
+         }
+ 
