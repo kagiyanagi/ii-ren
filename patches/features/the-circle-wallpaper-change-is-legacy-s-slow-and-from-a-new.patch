@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:17:15 +0530
+Subject: [PATCH] features: the circle wallpaper change is legacy's, slow and
+ from a new place
+
+- It opens anywhere in the middle half of the picture, not always the centre
+- One speed for 2.2 s; it was 1 s, eased, so most of the screen went at once
+- The other changes keep their timing and origin
+---
+ .../modules/common/widgets/TransitionImage.qml | 18 +++++++++++++++---
+ 1 file changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml b/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
+index 1ff2f3dff86237a94836f6873353899121e05b46..7cfb714756023f87e98c451ac7b7121319d19010 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
+@@ -36,6 +36,13 @@ Item {
+     property string sandQuality: Config.options.background.sandTransitionQuality ?? "auto"
+     property int sandDuration: Config.options.background.sandTransitionDuration ?? 3600
+ 
++    // The circle crosses the whole screen, so it takes longer than the other changes, at one
++    // speed: neither end of its travel is on screen, so there is nothing to ease into.
++    readonly property bool activeIsCircle: root.activeShader === "circleSelect"
++    readonly property int circleDuration: Math.round(root.animationDuration * 2.2)
++    // Where a shader's change starts, as a fraction of the picture.
++    property vector2d transitionOrigin: Qt.vector2d(0.5, 0.5)
++
+     readonly property var sandStyleMap: ({
+         "sand-bloom": 0,
+         "sand-maelstrom": 4,
+@@ -269,6 +276,10 @@ Item {
+                     return;
+                 }
+                 root.activeShader = chosen;
++                // The circle opens anywhere in the middle half, a new place each time.
++                root.transitionOrigin = root.activeIsCircle
++                    ? Qt.vector2d(0.25 + Math.random() * 0.5, 0.25 + Math.random() * 0.5)
++                    : Qt.vector2d(0.5, 0.5);
+                 // Standard crossfade animation is skipped; reset opacities to 1.0 so
+                 // ShaderEffectSource captures the complete images
+                 front.opacity = 1.0;
+@@ -303,8 +314,9 @@ Item {
+         property: "transitionProgress"
+         from: 0.0
+         to: 1.0
+-        duration: root.activeIsSand ? root.sandDuration : root.animationDuration
+-        easing.type: root.activeIsSand ? Easing.Linear : Easing.InOutCubic
++        duration: root.activeIsSand ? root.sandDuration
++            : root.activeIsCircle ? root.circleDuration : root.animationDuration
++        easing.type: root.activeIsSand || root.activeIsCircle ? Easing.Linear : Easing.InOutCubic
+         onFinished: {
+             var front = root.imgAIsBack ? imgB : imgA;
+             var back = root.imgAIsBack ? imgA : imgB;
+@@ -359,7 +371,7 @@ Item {
+                 property real aspectX: width / Math.max(1, height)
+                 property real aspectY: 1.0
+                 property vector2d aspectRatio: Qt.vector2d(aspectX, aspectY)
+-                property vector2d origin: Qt.vector2d(0.5, 0.5)
++                property vector2d origin: root.transitionOrigin
+ 
+                 fragmentShader: (!root.activeIsSand && root.activeShader !== "" && root.shadersPath !== "")
+                     ? root.shadersPath + "/" + root.activeShader + ".frag.qsb"

@@ -245,3 +245,4 @@ features/the-always-on-display-lowers-the-screen-s-brightness.patch
 features/closing-the-lid-locks-and-turns-the-screen-off.patch
 features/the-transcribe-tab-takes-audio-and-video-files.patch
 features/lock-and-unlock-are-android-s-fingerprint-circle.patch
+features/the-circle-wallpaper-change-is-legacy-s-slow-and-from-a-new.patch
