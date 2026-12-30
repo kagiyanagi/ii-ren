@@ -1,0 +1,423 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 14:31:02 +0530
+Subject: [PATCH] features: the always-on display shrinks the wallpaper into a
+ glass ball
+
+- The look of Flyme's "Set Sail" Alive wallpaper, with its own numbers; the shader is ours
+- One pass: the blur is read from the wallpaper's mipmaps
+- On the desktop, the lock screen and Edit Mode's AOD tab; clocks move up off the ball
+- Off in Settings and Edit Mode ("Wallpaper ball"), with reduced motion, and when another
+  program paints the wallpaper: the plain black fade as before
+---
+ dots/.config/quickshell/ii/GlobalStates.qml   |  5 ++
+ .../quickshell/ii/modules/common/Config.qml   |  1 +
+ .../ii/modules/common/functions/aod.js        | 26 +++++++
+ .../modules/ii/background/BackgroundRoot.qml  | 47 +++++++++++-
+ .../background/wallpaper/WallpaperImage.qml   |  9 +++
+ .../ii/modules/ii/editMode/EditAodPage.qml    | 12 ++++
+ .../ii/modules/ii/lock/LockSurface.qml        | 10 ++-
+ .../ii/modules/ii/oledSaver/AodClockFace.qml  |  3 +-
+ .../ii/modules/ii/oledSaver/OledSaver.qml     | 72 ++++++++++++++++++-
+ .../quickshell/ii/modules/ii/oledSaver/qmldir |  1 +
+ .../settings/configs/DisplaysConfig.qml       | 24 +++++++
+ 11 files changed, 204 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index dc2c72100d9101c1958fad8daa64968e4f4f7334..ba47f2de8ab4f3b705344151ffba985ed276202f 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -532,6 +532,11 @@ Singleton {
+     }
+     // The AOD draws one of its own clocks (AodClockFace) instead of the lock's widgets.
+     readonly property bool aodUsesClockFace: ["flip", "dial", "expressive", "dots", "analog", "info", "almanac", "petal"].includes(Config.options?.oledSaver?.clockStyle ?? "widgets")
++    // The wallpaper as a turning ball behind it (AodLens). Not with reduced motion, nor when
++    // another program paints the wallpaper.
++    readonly property bool aodUsesLens: (Config.options?.oledSaver?.wallpaperLens ?? true) && !Appearance.reducedMotion
++        && !Wallpapers.videoWallpaperActive
++
+     // Anti burn-in pixel shift for Always On Display (OLED saver).
+     // Shifts widgets every minute to a nearby position to prevent OLED burn-in.
+     property real aodBurnInShiftX: 0
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index fd3017c583d419cc1cce9c117601e3568c01446a..882f129a1565e10e90083f8b5907d75004506396 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7457,6 +7457,7 @@ Singleton {
+                 property int cursorHideDelay: 5 // seconds of no mouse movement before the cursor hides again
+                 property int lockTimeout: 10 // minutes without input on the lock screen before it turns into the Always On Display; 0 = never
+                 property string clockStyle: "widgets" // "widgets" (the lock's widgets in grey) | "flip" | "dial" | "expressive" | "dots" | "analog" | "info" | "almanac" | "petal" (AodClockFace)
++                property bool wallpaperLens: true // the wallpaper shrinks into a turning glass ball (AodLens); off is plain black
+             }
+ 
+             property JsonObject osd: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/functions/aod.js b/dots/.config/quickshell/ii/modules/common/functions/aod.js
+index 0d503f493ca7927e8c358e9e407e7f880fe860de..c3477f3a8a5718a6b9c229eafc2d614ac613c791 100644
+--- a/dots/.config/quickshell/ii/modules/common/functions/aod.js
++++ b/dots/.config/quickshell/ii/modules/common/functions/aod.js
+@@ -12,6 +12,32 @@ function keyWakes(key) {
+     return IGNORED.indexOf(key) === -1;
+ }
+ 
++// ── The lens ─────────────────────────────────────────────────────────────────
++// The ball at rest: its radius in short sides, its middle in heights from the top. Flyme's.
++const BALL_RADIUS = 0.22;
++const BALL_MIDDLE = 0.6692;
++
++function ballTop(width, height) {
++    return height * BALL_MIDDLE - Math.min(width, height) * BALL_RADIUS;
++}
++
++// The desktop's AOD and the lock's are two windows: the second goes on where the first is.
++const _turns = {};
++
++function rememberTurn(screenName, degrees) {
++    _turns[screenName] = { degrees: degrees, at: Date.now() };
++}
++
++// Whether a ball is turning on this screen right now.
++function turnIsLive(screenName) {
++    return Date.now() - (_turns[screenName]?.at ?? 0) < 250;
++}
++
++function turnAt(screenName) {
++    const last = _turns[screenName];
++    return last ? (last.degrees + 40 * (Date.now() - last.at) / 1000) % 360 : 0;
++}
++
+ // ── Continuous mouse motion wake ─────────────────────────────────────────────
+ // Wakes the Always On Display (OLED saver) when the user actively moves the mouse
+ // continuously for at least 1 second (1000ms) with at least 80px of total travel,
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+index 5bad5f64073c8e0ecc0c7927e9ce40261aaf2c1d..713b779f8d38c94eae4e85f79bc1331b55ff7a20 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+@@ -19,6 +19,7 @@ import qs.modules.ii.background.parallax
+ import qs.modules.ii.background.overview
+ import qs.modules.ii.background.blur
+ import qs.modules.ii.editMode
++import qs.modules.ii.oledSaver
+ import qs.modules.ii.background.shortcuts
+ 
+ PanelWindow {
+@@ -799,7 +800,7 @@ PanelWindow {
+     // on the bar clock's own.
+     WindowRest {
+         window: bgRoot
+-        busy: wallpaperImage.lively || GlobalStates.screenLocked || bgRoot.mediaModeContentFade < 1
++        busy: wallpaperImage.lively || GlobalStates.screenLocked || contentRoot.aodLensUp || bgRoot.mediaModeContentFade < 1
+         watch: [wallpaperImage.picture, bgRoot.isFullscreen, bgRoot.deferredFullscreen,
+             iconPlates.entries, iconPlates.kinds, barGradient.shouldShow, BarPlacement.vertical,
+             BarPlacement.bottom, Appearance.sizes.barHeight, Appearance.sizes.verticalBarWidth, DateTime.minutes]
+@@ -934,6 +935,14 @@ PanelWindow {
+             screenHeight: bgRoot.screen.height
+         }
+ 
++        readonly property bool lockAod: GlobalStates.screenLocked && GlobalStates.oledSaverMonitors.includes(bgRoot.editScreenName)
++        readonly property bool aodLens: GlobalStates.aodUsesLens && !bgRoot.wallpaperSafetyTriggered
++        readonly property bool aodLensWanted: contentRoot.lockAod && contentRoot.aodLens
++        // Until the ball has opened again.
++        property bool aodLensUp: false
++        onAodLensWantedChanged: if (contentRoot.aodLensWanted)
++            contentRoot.aodLensUp = true
++
+         // Always On Display over the lock: pure black in place of the wallpaper, under
+         // the widgets window (which keeps the widgets, in grey) and the lock surface
+         // (which slides its islands away). See OledSaver.qml for the desktop side.
+@@ -942,7 +951,7 @@ PanelWindow {
+             z: 2
+             color: "black"
+             // Edit Mode's AOD tab shows the same black on the card, at the tab's pace.
+-            opacity: Math.max(GlobalStates.screenLocked && GlobalStates.oledSaverMonitors.includes(bgRoot.editScreenName) ? 1 : 0,
++            opacity: Math.max(contentRoot.lockAod && !contentRoot.aodLens ? 1 : 0,
+                 bgRoot.isEditMonitor ? GlobalStates.editAodProgress : 0)
+             visible: opacity > 0
+             // The tab's scalar is already animated.
+@@ -952,6 +961,40 @@ PanelWindow {
+             }
+         }
+ 
++        // With the lens the black comes with the ball the wallpaper shrinks into.
++        component Lens: AodLens {
++            screenName: bgRoot.editScreenName
++            picture: wallpaperImage.pictureItem
++            pictureRect: wallpaperImage.pictureRect
++            shiftX: GlobalStates.aodBurnInShiftX
++            shiftY: GlobalStates.aodBurnInShiftY
++        }
++        Loader {
++            anchors.fill: parent
++            z: 2
++            active: contentRoot.aodLensUp
++            sourceComponent: Lens {
++                shown: contentRoot.aodLensWanted
++                overLock: GlobalStates.screenLocked
++                onDrawingChanged: if (!drawing && !contentRoot.aodLensWanted)
++                    contentRoot.aodLensUp = false
++            }
++        }
++        // Edit Mode's AOD tab: at rest on the card, fading with the black.
++        Loader {
++            anchors.fill: parent
++            z: 2
++            active: bgRoot.isEditMonitor && GlobalStates.editAodProgress > 0 && contentRoot.aodLens
++            opacity: GlobalStates.editAodProgress
++            transform: Matrix4x4 {
++                matrix: bgRoot.editMatrix
++            }
++            sourceComponent: Lens {
++                shown: true
++                instant: true
++            }
++        }
++
+         GlobalShortcut {
+             name: "mediaModeToggle"
+             description: "Toggles media mode on press"
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+index 7ff6db76bf3bbd63659ecb8227f94eb135f397b7..bf4b853e67ac9db9391e387467dd46ed845b624b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+@@ -441,6 +441,15 @@ Item {
+     readonly property alias depthContentItem: wallpaperContent
+     readonly property alias depthParallaxTranslate: parallaxTranslate
+     readonly property alias depthFramedItem: framedContent
++    // The picture without the lock's blur and washes, for the Always On Display's lens, and
++    // the part of it that is on screen, in its own coordinates.
++    readonly property alias pictureItem: wallpaperVisualContainer
++    readonly property rect pictureRect: {
++        const s = wallpaperContent.contentScale;
++        return Qt.rect(wallpaperContent.width / 2 - (parallaxTranslate.x + wallpaperContent.width / 2) / s,
++            wallpaperContent.height / 2 - (parallaxTranslate.y + wallpaperContent.height / 2) / s,
++            wallpaperImageRoot.width / s, wallpaperImageRoot.height / s);
++    }
+ 
+     // For the window's rest: everything that moves or changes a plain desktop's picture, and
+     // whether anything but a plain, still desktop is on (a video, the overview, the lock...).
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
+index a7170b9580acb4f3e4a7c58239493cf186719c5a..ea9dd852292147acc1c0324f6502d7ee9ec162a8 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
+@@ -121,6 +121,18 @@ StyledFlickable {
+                     GlobalStates.oledSaverMonitors = [];
+             }
+         }
++        EditPanelRow {
++            Layout.fillWidth: true
++            first: false
++            last: false
++            rowEnabled: root.aodOn
++            symbol: "lens_blur"
++            title: Translation.tr("Wallpaper ball")
++            subtitle: Translation.tr("The wallpaper shrinks into a turning glass ball")
++            trailingKind: "switch"
++            switchChecked: root.aod.wallpaperLens ?? true
++            onActivated: root.aod.wallpaperLens = !(root.aod.wallpaperLens ?? true)
++        }
+         EditPanelRow {
+             Layout.fillWidth: true
+             first: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index bb40af7828764a1c119d002dc760b7ad3ddeb32a..ceca02f4fb2f4a9d68d72ab47bc11f96a7843cc1 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -126,6 +126,14 @@ MouseArea {
+         const lowest = root.height - root.bottomLift - root.clockBlockHeight + (root.fieldUnderClock ? 60 : -root.islandHeight) - 20;
+         return root.touchKeyboardShown || !root.fieldUnderClock ? Math.min(top, lowest) : top;
+     }
++    // The AOD's glass ball stands where the clock's lower half is: the clock moves up off it.
++    readonly property real aodClockLift: {
++        const reach = Math.min(root.width, root.height) * Aod.BALL_RADIUS + lockClock.implicitWidth / 2;
++        if (!GlobalStates.aodUsesLens || Math.abs(root.clockX - root.width / 2) > reach)
++            return 0;
++        const over = root.clockY + lockClock.implicitHeight + 24 - Aod.ballTop(root.width, root.height);
++        return Math.max(0, Math.min(over, root.clockY - root.edgeMargin));
++    }
+     // What the bottom row stands on: the screen's edge, or the keyboard while it is up.
+     property real bottomLift: root.touchKeyboardShown
+         ? touchKeyboardLoader.height + touchKeyboardLoader.anchors.bottomMargin + 20 : root.edgeMargin
+@@ -339,7 +347,7 @@ MouseArea {
+         id: lockClock
+         visible: root.builtInClock && opacity > 0
+         x: root.clockX - width / 2 + GlobalStates.aodBurnInShiftX * root.aodProgress
+-        y: root.clockY + GlobalStates.aodBurnInShiftY * root.aodProgress
++        y: root.clockY + (GlobalStates.aodBurnInShiftY - root.aodClockLift) * root.aodProgress
+         clockSize: Math.round(Math.min(root.height * 208 / 1080, (root.oneColumn ? root.width : root.width * 0.6) / 3))
+         maximumWidth: root.width * (root.oneColumn || (root.clockCentered && !lockStack.populated) ? 0.9 : 0.56)
+         maximumHeight: root.height - 2 * root.edgeMargin - root.tilesHeight - root.fieldSlot
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
+index 7f492faaf874f0ec82d02e0dd99c03599f638d50..60bdfe96666862657edb1dbc15cbfb2000ece6e9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import qs
+ import qs.services
+ import qs.modules.common
++import "../../common/functions/aod.js" as Aod
+ 
+ /**
+  * The Always On Display's own clock, drawn instead of the lock's widgets when
+@@ -23,7 +24,7 @@ Item {
+     Loader {
+         id: faceLoader
+         width: root.width
+-        height: root.height
++        height: GlobalStates.aodUsesLens ? Aod.ballTop(root.width, root.height) : root.height
+         x: GlobalStates.aodBurnInShiftX
+         y: GlobalStates.aodBurnInShiftY
+         Behavior on x {
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/OledSaver.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/OledSaver.qml
+index 45db5bce8fea0c70fd26d42e0cf1675a23626111..39d8f1492f740b86b4abd4db9cffd28ffa8e1942 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/OledSaver.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/OledSaver.qml
+@@ -1,6 +1,8 @@
+ pragma ComponentBehavior: Bound
+ import qs
+ import qs.modules.common
++import qs.modules.ii.background.depth
++import qs.services
+ import qs.modules.settings.configs.lockscreen
+ import "../../common/functions/aod.js" as Aod
+ import QtQuick
+@@ -13,7 +15,8 @@ import Quickshell.Hyprland
+ /**
+  * The Always On Display, raised from the desktop.
+  *
+- * The screen fades to pure black and the widgets the lock keeps glide from their
++ * The screen turns black, the wallpaper shrinking into a glass ball (AodLens) unless that is
++ * off, and the widgets the lock keeps glide from their
+  * desktop spots to the lock's layout, drained of colour. Leaving it (a click or a
+  * key) lands back on the desktop.
+  *
+@@ -152,10 +155,69 @@ Scope {
+ 
+         Rectangle {
+             anchors.fill: parent
++            visible: !lensLoader.active
+             color: "black"
+             opacity: window.progress
+         }
+ 
++        Loader {
++            id: lensLoader
++            anchors.fill: parent
++            readonly property var plane: DepthEffect.planes[window.screenName] ?? null
++            active: GlobalStates.aodUsesLens && lensLoader.plane !== null
++                && lensLoader.plane.committedWallpaperSource !== "" && !window.aod.lensFailed
++            sourceComponent: lensComponent
++        }
++        Component {
++            id: lensComponent
++            Item {
++                AodLens {
++                    anchors.fill: parent
++                    screenName: window.screenName
++                    // Over a lock it leaves by fading: the lock's own ball is under it.
++                    shown: window.shown || GlobalStates.screenLocked
++                    opacity: GlobalStates.screenLocked ? window.progress : 1
++                    picture: wallpaper
++                    pictureReady: wallpaperFile.status === Image.Ready
++                    shiftX: GlobalStates.aodBurnInShiftX
++                    shiftY: GlobalStates.aodBurnInShiftY
++                    readonly property bool holdsWindow: drawing && !GlobalStates.screenLocked
++                    onHoldsWindowChanged: window.aod.lensUp = holdsWindow
++                    Component.onDestruction: window.aod.lensUp = false
++                }
++
++                // The background's picture again, for this window: same file, size and place.
++                Item {
++                    id: wallpaper
++                    anchors.fill: parent
++                    visible: false
++
++                    Rectangle {
++                        anchors.fill: parent
++                        color: lensLoader.plane?.centeredBackdrop ?? "black"
++                    }
++                    DepthPlaneChain {
++                        anchors.fill: parent
++                        plane: lensLoader.plane
++                        overviewController: null
++                        containerEditMatrix: Qt.matrix4x4()
++                        containerScale: 1
++
++                        Image {
++                            id: wallpaperFile
++                            anchors.fill: parent
++                            source: lensLoader.plane?.committedWallpaperSource ?? ""
++                            sourceSize: lensLoader.plane?.stableDecodeSize ?? Qt.size(-1, -1)
++                            fillMode: Image.PreserveAspectCrop
++                            asynchronous: true
++                            onStatusChanged: if (status === Image.Error)
++                                window.aod.lensFailed = true
++                        }
++                    }
++                }
++            }
++        }
++
+         // The widgets the lock keeps, where the lock keeps them, in grey.
+         Loader {
+             anchors.fill: parent
+@@ -244,10 +306,16 @@ Scope {
+         Behavior on progress {
+             animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(aodState)
+         }
++        // Written by the window's lens: still opening, or its picture would not load.
++        property bool lensUp: false
++        property bool lensFailed: false
+         // Kept alive through the fade out, and through the hand-off to the lock.
+         readonly property bool windowWanted: aodState.holdsInput || aodState.progress > 0.001
++            || aodState.lensUp
+         onWindowWantedChanged: {
+-            if (!aodState.windowWanted)
++            if (aodState.windowWanted)
++                aodState.lensFailed = false;
++            else
+                 aodState.mapped = false;
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/qmldir b/dots/.config/quickshell/ii/modules/ii/oledSaver/qmldir
+index 93a568511b8e82e55bd9c1d05593c514c60eb7bf..5a9ec76d07e3e195d2e84ee7708414947e2f4dcb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/qmldir
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/qmldir
+@@ -9,3 +9,4 @@ AodShapeAnalogClock 1.0 AodShapeAnalogClock.qml
+ AodInfoClock 1.0 AodInfoClock.qml
+ AodAlmanacClock 1.0 AodAlmanacClock.qml
+ AodPetalClock 1.0 AodPetalClock.qml
++AodLens 1.0 AodLens.qml
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
+index 1cfbf83c4b789a9d34e3b7d22c5ccebfee874d24..fe3a198da919bfdfac8704250aced39cb2be6f71 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
+@@ -1666,6 +1666,30 @@ ContentPage {
+                 }
+             }
+ 
++            ConfigSwitch {
++                id: aodLensSwitch
++                enabled: aodEnabledSwitch.checked
++                opacity: enabled ? 1.0 : 0.5
++                buttonIcon: "lens_blur"
++                text: Translation.tr("Wallpaper ball")
++                checked: Config.options.oledSaver.wallpaperLens ?? true
++
++                Binding {
++                    target: aodLensSwitch
++                    property: "checked"
++                    value: Config.options.oledSaver.wallpaperLens ?? true
++                }
++
++                onCheckedChanged: {
++                    if (Config.ready && Config.options.oledSaver)
++                        Config.options.oledSaver.wallpaperLens = checked;
++                }
++
++                StyledToolTip {
++                    text: Translation.tr("The wallpaper shrinks into a turning glass ball")
++                }
++            }
++
+             ConfigSwitch {
+                 id: aodAntiBurnInSwitch
+                 enabled: aodEnabledSwitch.checked

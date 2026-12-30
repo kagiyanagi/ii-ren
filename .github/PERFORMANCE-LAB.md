@@ -221,6 +221,8 @@ The first frame comes after 12 ms in Settings by its key, 4 in the right sidebar
 0 searches without a pause). A `,` search lists the best 500. Device searches pause after two
 minutes without input. Smart devices are looked for every 5 minutes while there are none.
 The memory warning starts at 1500 MB (`health.thresholds.shellMemoryMb`).
+The AOD's ball turns at 30 fps for as long as it is up: per second 25 ms GPU and 47 ms CPU in the
+shell, 90 and 27 in Hyprland (plain black: under 10 each).
 
 **Left as it is.** `wpctl` on the volume keys (~27 ms a step), the `adb` check every 30 s, the health
 watcher, the screenshot's region search (~1.5 s in the background), one `gc()` after a preset

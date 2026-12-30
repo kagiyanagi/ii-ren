@@ -360,6 +360,9 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
 - **A maximized floating window** sits where a lone tiled window would, inside `gaps_out`
   with its border and rounded corners, not edge to edge as KWin's and Mutter's do
   [ii-floatingMode].
+- **The Always On Display's glass ball keeps Flyme's own numbers** (2026-12-30): sizes,
+  curves and durations are the effect's exact ones, not our tokens. Only what a phone does
+  not have is ours: windows fading behind it, clocks moving up off it [ii-oledSaver].
 
 ## 10. Which widget for which job
 
