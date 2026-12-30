@@ -239,3 +239,4 @@ fixes/controls-reach-the-shell-state-they-use.patch
 performance/the-native-privacy-probe-knows-what-ours-does.patch
 features/dictation-and-the-transcribe-tab-are-one-with-a-pill-for-the.patch
 design/the-volume-osd-is-android-s-volume-dialog.patch
+design/the-quick-settings-sliders-are-android-s-pills.patch
