@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:33:45 +0530
+Subject: [PATCH] features: a visualizer and a spacer for the bar, as legacy's
+
+- the visualizer leaves the bar while nothing plays, and cava runs only while it shows
+- a spacer is empty room, no line; the bar can hold several
+---
+ .../ii/modules/common/BarComponentRegistry.qml | 16 +++++++++++++++-
+ .../quickshell/ii/modules/common/Config.qml    |  9 +++++++++
+ .../ii/modules/common/SettingsPageRegistry.qml |  2 +-
+ .../ii/modules/ii/bar/BarEditController.qml    |  2 +-
+ .../ii/bar/registry/BarWidgetRegistry.qml      |  9 +++++++++
+ .../configs/widgets/BarWidgetsWaffleConfig.qml | 18 ++++++++++++++++++
+ 6 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+index df7cf3c10012fe6da5ef50b6cbb412c1761a1504..bee40a2c63d38ddb249f91e3fff3efdf603eb1aa 100755
+--- a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+@@ -216,6 +216,20 @@ Singleton {
+             styleOptions: defaultStyleOptions,
+             configPage: "NetworkSpeedConfig.qml"
+         },
++        {
++            id: "visualizer",
++            icon: "graphic_eq",
++            title: "Visualizer",
++            configPage: "VisualizerBarWidgetConfig.qml"
++        },
++        {
++            // The one component the bar can hold several of.
++            id: "spacer",
++            icon: "space_bar",
++            title: "Spacer",
++            repeatable: true,
++            configPage: "SpacerBarWidgetConfig.qml"
++        },
+         {
+             id: "clock",
+             icon: "nest_clock_farsight_analog",
+@@ -611,6 +625,6 @@ Singleton {
+     }
+ 
+     function getAvailableComponents(usedIds) {
+-        return allComponents.filter(c => !usedIds.includes(c.id));
++        return allComponents.filter(c => c.repeatable || !usedIds.includes(c.id));
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 409845e436272059dab96f37f9bca4b8c5dd23eb..baeb5347afee30cfc0da22dc5e6db11498671317 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6163,6 +6163,15 @@ Singleton {
+                     property bool hideWhenOffline: false
+                 }
+ 
++                property JsonObject visualizer: JsonObject {
++                    property int bars: 14
++                    property bool hideWhenIdle: true
++                }
++
++                property JsonObject spacer: JsonObject {
++                    property int size: 16 // px along the bar
++                }
++
+                 property JsonObject passwordManager: JsonObject {
+                     property string colorMode: "primary"
+                     // auto | bitwarden | rbw | pass — auto takes the first CLI found.
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index 71fa94c740513f2960228066bcc78270f6c30c0f..a9b513202bdc35ad4be2cb588682afc16abd8568 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -59,7 +59,7 @@ Singleton {
+             "component": "modules/settings/configs/BarConfig.qml",
+             "searchComponent": false,
+             "searchSources": ["sections/BarPlacementSection.qml", "sections/BarAppearanceSection.qml"],
+-            "subPages": ["widgets/BarAppearanceConfig.qml", "widgets/BarLayoutConfig.qml", "widgets/BarWidgetsWaffleConfig.qml", "widgets/ActiveWindowConfig.qml", "widgets/SearchBarWidgetConfig.qml", "widgets/DateBarWidgetConfig.qml", "widgets/ClockBarWidgetConfig.qml", "widgets/WeatherBarWidgetConfig.qml", "widgets/MediaPlayerConfig.qml", "widgets/UtilButtonsConfig.qml", "widgets/KeyboardLayoutConfig.qml", "widgets/SystemMonitorConfig.qml", "widgets/AiPlanUsageConfig.qml", "widgets/PortWatcherConfig.qml", "widgets/PasswordManagerConfig.qml", "widgets/NetworkSpeedConfig.qml", "widgets/PrivacyPillConfig.qml", "widgets/IndicatorsConfig.qml", "widgets/RecordIndicatorConfig.qml", "widgets/BluetoothConfig.qml", "widgets/SystemTrayConfig.qml", "widgets/BatteryConfig.qml", "widgets/DashboardButtonConfig.qml", "widgets/ClockDateWidgetConfig.qml", "widgets/WaffleTweaksConfig.qml", "widgets/DockToPanelConfig.qml", "widgets/BarScrollActionsConfig.qml", "widgets/BarTooltipsConfig.qml", "widgets/BarPopupsConfig.qml"],
++            "subPages": ["widgets/BarAppearanceConfig.qml", "widgets/BarLayoutConfig.qml", "widgets/BarWidgetsWaffleConfig.qml", "widgets/ActiveWindowConfig.qml", "widgets/SearchBarWidgetConfig.qml", "widgets/DateBarWidgetConfig.qml", "widgets/ClockBarWidgetConfig.qml", "widgets/WeatherBarWidgetConfig.qml", "widgets/MediaPlayerConfig.qml", "widgets/UtilButtonsConfig.qml", "widgets/KeyboardLayoutConfig.qml", "widgets/SystemMonitorConfig.qml", "widgets/AiPlanUsageConfig.qml", "widgets/PortWatcherConfig.qml", "widgets/PasswordManagerConfig.qml", "widgets/NetworkSpeedConfig.qml", "widgets/VisualizerBarWidgetConfig.qml", "widgets/SpacerBarWidgetConfig.qml", "widgets/PrivacyPillConfig.qml", "widgets/IndicatorsConfig.qml", "widgets/RecordIndicatorConfig.qml", "widgets/BluetoothConfig.qml", "widgets/SystemTrayConfig.qml", "widgets/BatteryConfig.qml", "widgets/DashboardButtonConfig.qml", "widgets/ClockDateWidgetConfig.qml", "widgets/WaffleTweaksConfig.qml", "widgets/DockToPanelConfig.qml", "widgets/BarScrollActionsConfig.qml", "widgets/BarTooltipsConfig.qml", "widgets/BarPopupsConfig.qml"],
+             "aliases": ["Bar & Status Bar", "Status Bar", "Shell mode", "Waffle", "Bar appearance", "Bar layout", "Bar style", "Brand icon", "Bar popups", "Floating popups", "Click bar to open sidebars"]
+         },
+         {
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarEditController.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarEditController.qml
+index f211ae0c313663f0a90baa37f039ed825d9e5c73..5da4beed065bc4ee69cb1b27206615bed4c6deba 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarEditController.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarEditController.qml
+@@ -460,7 +460,7 @@ Item {
+         const touched = [target.bucket];
+         for (let b = 0; b < 3; b++) {
+             const at = after[b].findIndex(e => e && e.id === componentId);
+-            if (at === -1)
++            if (at === -1 || BarComponentRegistry.getComponent(componentId)?.repeatable)
+                 continue;
+             after[b].splice(at, 1);
+             if (touched.indexOf(b) === -1)
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml b/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
+index 3578f30ae3910a40cc1cc5d90ac2ebdaa394d0f3..864bee30352767c02053e3eaede5a83f1ad696fd 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
+@@ -34,6 +34,8 @@ import qs.modules.ii.bar.widgets.aiPlanUsage
+ import qs.modules.ii.bar.widgets.weather
+ import qs.modules.ii.bar.widgets.search
+ import qs.modules.ii.bar.widgets.date
++import qs.modules.ii.bar.widgets.visualizer
++import qs.modules.ii.bar.widgets.spacer
+ 
+ // Shared singleton for bar widget style resolution, padding rules, widget URL
+ // mapping, and bar themes. Replaces per-slot BarWidgetRegistry and BarThemes
+@@ -116,6 +118,7 @@ Singleton {
+             case "phone_scrcpy_indicator":
+             case "mode_indicator":
+             case "easyeffects_indicator":
++            case "spacer":
+                 return "expressive";
+             default:
+                 return "default";
+@@ -156,6 +159,8 @@ Singleton {
+             case "mode_indicator":
+             case "easyeffects_indicator":
+             case "privacy_pill":
++            // No plate of its own: a spacer parts the groups beside it.
++            case "spacer":
+             // The Android share chip paints its own red pill.
+             case "screen_share_indicator":
+                 return true;
+@@ -302,6 +307,10 @@ Singleton {
+         case "ai_plan_usage":
+             if (isExp) return ({ url: "widgets/aiPlanUsage/ExpressiveAiPlanUsage.qml", props: "vertical" });
+             return ({ url: "widgets/aiPlanUsage/AiPlanUsageWidget.qml", props: "vertical" });
++        case "visualizer":
++            return ({ url: "widgets/visualizer/VisualizerWidget.qml", props: "vertical" });
++        case "spacer":
++            return ({ url: "widgets/spacer/SpacerWidget.qml", props: "vertical" });
+         case "privacy_pill":
+             return ({ url: "widgets/privacy/PrivacyPill.qml", props: "vertical" });
+         case "search":
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/BarWidgetsWaffleConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/BarWidgetsWaffleConfig.qml
+index 9d51f9fe957764163dcbafd450378b392d592bc7..0bdadf663ce2cc5b04793ae3add7178e0762274a 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/BarWidgetsWaffleConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/BarWidgetsWaffleConfig.qml
+@@ -282,6 +282,24 @@ ContentPage {
+                 onOpenCard: root.openComponentPage("network_speed")
+             }
+ 
++            ServiceCard {
++                cardIcon: "graphic_eq"
++                cardShape: "Circle"
++                cardHue: 140
++                title: Translation.tr("Visualizer")
++                description: Translation.tr("The music as small moving bars, in the bar only while something plays")
++                onOpenCard: root.openComponentPage("visualizer")
++            }
++
++            ServiceCard {
++                cardIcon: "space_bar"
++                cardShape: "Circle"
++                cardHue: 140
++                title: Translation.tr("Spacer")
++                description: Translation.tr("Empty room between two widgets; add as many as you like")
++                onOpenCard: root.openComponentPage("spacer")
++            }
++
+             ServiceCard {
+                 cardIcon: "battery_android_6"
+                 cardShape: "Circle"

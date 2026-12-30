@@ -253,3 +253,4 @@ features/notification-cooldown-as-legacy-s.patch
 features/a-saved-notification-history-as-legacy-s.patch
 features/a-widget-can-go-in-front-of-or-behind-the-others-as-legacy-s.patch
 features/a-picture-dropped-on-the-desktop-becomes-the-wallpaper-as-le.patch
+features/a-visualizer-and-a-spacer-for-the-bar-as-legacy-s.patch
