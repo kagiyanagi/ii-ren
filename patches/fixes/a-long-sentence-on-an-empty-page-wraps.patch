@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 02:04:17 +0530
+Subject: [PATCH] fixes: a long sentence on an empty page wraps
+
+- its column is centred at its text's own width, so the sentence ran off both sides of a narrow page
+---
+ .../ii/modules/common/widgets/PagePlaceholder.qml           | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
+index b1e4537d5d455348ae61a7bc31dfaf5134c3a582..d71e33fbf5b0e99f7b4e3682233aad0219d4ced2 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
+@@ -200,10 +200,8 @@ Item {
+     ColumnLayout {
+         id: contentColumn
+         anchors.centerIn: parent
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.leftMargin: 20
+-        anchors.rightMargin: 20
++        // Centred, it takes its text's own width, and a long sentence ran off both sides.
++        width: root.width > 40 ? Math.min(implicitWidth, root.width - 40) : implicitWidth
+         spacing: 5
+         scale: root.fitToParent && implicitHeight > 0 && root.height > 0
+             ? Math.min(1.0, root.height / implicitHeight)
