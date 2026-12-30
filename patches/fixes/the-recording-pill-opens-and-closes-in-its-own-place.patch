@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 02:25:14 +0530
+Subject: [PATCH] fixes: the recording pill opens and closes in its own place
+
+- its slot kept the width of the first content, so the clock ran over the neighbours; both now move as one
+- it closes as it opens, like the screen-share chip
+- the share and privacy chips lose 4px at each end: every gap is the bar's own
+---
+ .../widgets/indicators/RecordIndicator.qml    | 51 ++++++++++++-------
+ .../indicators/ScreenShareIndicator.qml       |  3 +-
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    |  4 +-
+ 3 files changed, 37 insertions(+), 21 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
+index 2feec9c76de81d17da5c7c1af8e2ee4a3d2c03dc..1a944da4ad406a162fe424867950e60a1f607219 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
+@@ -115,6 +115,24 @@ Item {
+     // real condition, and the bar ORs the mode in on its side.
+     readonly property bool shown: root.hasContent || GlobalStates.editMode
+ 
++    // Opens and closes as the screen-share chip beside it does (DESIGN 2.5, 2.9).
++    property real openDuration: Appearance.animation.elementMoveSmall.duration
++    property var openCurve: Appearance.animation.elementMoveSmall.bezierCurve
++    property real openness: {
++        root.openDuration = root.shown ? Appearance.animation.elementMoveSmall.duration : Appearance.animation.elementMoveFast.duration;
++        root.openCurve = root.shown ? Appearance.animation.elementMoveSmall.bezierCurve : Appearance.animationCurves.emphasizedAccel;
++        return root.shown ? 1 : 0;
++    }
++    Behavior on openness {
++        enabled: !Appearance.reducedMotion
++        NumberAnimation {
++            duration: root.openDuration
++            easing.type: Easing.BezierSpline
++            easing.bezierCurve: root.openCurve
++        }
++    }
++    readonly property bool present: root.shown || root.openness > 0
++
+     readonly property real thickness: root.vertical
+         ? Appearance.sizes.verticalBarWidth - 8
+         : Appearance.sizes.baseBarHeight - 8
+@@ -126,9 +144,10 @@ Item {
+     // Only animate length changes *after* the lazy content has settled its initial size,
+     // so BarComponent's own show animation doesn't chase a 0 -> targetLength ramp.
+     property bool _lengthReady: false
+-    onShownChanged: {
+-        if (!root.shown)
++    onPresentChanged: {
++        if (!root.present)
+             root._lengthReady = false;
++        root.reportVisibility();
+     }
+ 
+     // One driver for the slot and the surface both — see AGENTS.md §6.1. The
+@@ -141,26 +160,24 @@ Item {
+ 
+     implicitWidth: root.vertical
+         ? Appearance.sizes.verticalBarWidth
+-        : (root.shown ? root.animatedLength : 0)
++        : root.animatedLength * root.openness
+     implicitHeight: root.vertical
+-        ? (root.shown ? root.animatedLength : 0)
++        ? root.animatedLength * root.openness
+         : Appearance.sizes.baseBarHeight
+ 
+-    visible: root.shown
++    visible: root.present
+ 
+     // ── Bar plumbing ─────────────────────────────────────────────────────────
+-    // The stored visibility flag lives in the layout, so it has to be written,
+-    // not bound. Guarded because the Settings page instantiates these designs
+-    // for its live preview, where there is no BarComponent above them.
++    // Guarded because the Settings page instantiates these designs for its live
++    // preview, where there is no BarComponent above them.
+     function reportVisibility() {
+         if (typeof rootItem === "undefined")
+             return;
+         if (typeof rootItem.toggleVisible === "function")
+-            rootItem.toggleVisible(root.hasContent);
++            rootItem.toggleVisible(root.present);
+     }
+ 
+     Component.onCompleted: root.reportVisibility()
+-    onHasContentChanged: root.reportVisibility()
+ 
+     function formatTime(s) {
+         const total = Math.max(0, s);
+@@ -178,14 +195,11 @@ Item {
+     Loader {
+         id: contentLoader
+         anchors.centerIn: parent
+-        active: root.shown
+-        onLoaded: {
+-            root.animatedLength = root.targetLength;
+-            Qt.callLater(() => {
+-                if (root.shown)
+-                    root._lengthReady = true;
+-            });
+-        }
++        active: root.present
++        scale: root.openness
++        // Never assign `animatedLength`: that ends its binding, and the slot stays as wide
++        // as the first content was while the clock grows out of it.
++        onLoaded: Qt.callLater(() => root._lengthReady = root.present)
+         sourceComponent: {
+             if (root.style === "neural")
+                 return neuralDesign;
+@@ -219,6 +233,7 @@ Item {
+ 
+         AndroidRecordIndicator {
+             vertical: root.vertical
++            slotLength: root.animatedLength
+             thickness: root.thickness
+             minimal: root.minimal
+             loading: root.isLoading
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+index 5a1ea9eb50653527aa4dbe8d24e97ee3aeffbe6a..2cb9d3782f0c98cf6c9b2121e6d9e79a73d3888f 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
+@@ -54,7 +54,7 @@ MouseArea {
+     }
+ 
+     // The chip widens when the minutes or hours gain a digit; ride the bar's resize spec.
+-    readonly property real targetLength: indicator.vertical ? chip.implicitHeight + 8 : chip.implicitWidth + 8
++    readonly property real targetLength: indicator.vertical ? chip.implicitHeight : chip.implicitWidth
+     property real animatedLength: indicator.targetLength
+     Behavior on animatedLength {
+         enabled: !Appearance.reducedMotion
+@@ -90,6 +90,7 @@ MouseArea {
+         anchors.centerIn: parent
+         scale: indicator.openness
+         vertical: indicator.vertical
++        slotLength: indicator.animatedLength
+         thickness: indicator.vertical ? Appearance.sizes.verticalBarWidth - 8 : Appearance.sizes.baseBarHeight - 8
+         hovering: indicator.containsMouse && !BarInteraction.clickToShow
+         pressed: indicator.pressed && BarInteraction.clickToShow
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+index ba821858712d7859025be1bb2c2a9327011febd2..65354ecca330d28a51f915672537a48f2efb234d 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
+@@ -128,8 +128,8 @@ MouseArea {
+     }
+ 
+     visible: root.shown || root.openness > 0
+-    implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : (root.pillLength + 8) * root.openness
+-    implicitHeight: root.vertical ? (root.pillLength + 8) * root.openness : Appearance.sizes.baseBarHeight
++    implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : root.pillLength * root.openness
++    implicitHeight: root.vertical ? root.pillLength * root.openness : Appearance.sizes.baseBarHeight
+ 
+     function reportVisibility() {
+         if (typeof rootItem === "undefined")

@@ -267,3 +267,4 @@ features/the-assist-overlay-asks-the-agent-about-what-is-on-screen.patch
 features/settings-agent-signs-the-agents-in-and-out.patch
 fixes/a-long-sentence-on-an-empty-page-wraps.patch
 fixes/a-widget-that-shows-or-hides-no-longer-shakes-the-bar.patch
+fixes/the-recording-pill-opens-and-closes-in-its-own-place.patch
