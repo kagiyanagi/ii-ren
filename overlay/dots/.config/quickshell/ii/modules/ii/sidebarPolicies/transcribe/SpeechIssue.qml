@@ -57,21 +57,26 @@ QtObject {
         }
         if (root.code.length > 0) {
             const actions = [];
-            if (SpeechToText.recordingKept)
+            const isFile = SpeechToText.file.length > 0;
+            const waiting = SpeechToText.waitingFiles.length;
+            if (SpeechToText.canRetry)
                 actions.push({ symbol: "refresh", label: Translation.tr("Try again"), run: () => SpeechToText.retry() });
             if (SpeechToText.recordingKept && root.mode.online && root.localMode)
                 actions.push({ symbol: "computer", label: Translation.tr("Use %1").arg(root.localMode.name), run: () => {
                     Config.options.speechToText.mode = root.localMode.id;
                     SpeechToText.retry();
                 } });
+            if (isFile && waiting > 0)
+                actions.push({ symbol: "skip_next", label: Translation.tr("Next file"), run: () => SpeechToText.skipFile() });
             if (root.code === "key-refused")
                 actions.push({ symbol: "key", label: Translation.tr("Change key"), run: () => GlobalStates.openSettingsPage("speechToText") });
-            if (SpeechToText.muted)
+            if (SpeechToText.muted && !isFile)
                 actions.push({ symbol: "mic", label: Translation.tr("Unmute"), run: () => SpeechToText.unmute() });
             return {
                 symbol: root.code === "muted" || root.code === "microphone" ? "mic_off" : root.code === "offline" ? "cloud_off" : "info",
                 title: SpeechToText.errorText,
-                detail: SpeechToText.recordingKept ? Translation.tr("Your recording is kept until you record again") : "",
+                detail: isFile ? (waiting === 1 ? Translation.tr("1 more file is waiting") : waiting > 1 ? Translation.tr("%1 more files are waiting").arg(waiting) : "")
+                    : SpeechToText.recordingKept ? Translation.tr("Your recording is kept until you record again") : "",
                 actions: actions,
                 serious: ["microphone", "engine", "key-refused"].includes(root.code)
             };

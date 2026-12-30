@@ -11,7 +11,8 @@ import qs.modules.ii.sidebarPolicies.transcribe
 
 /**
  * Transcribe tab: press the microphone and talk, and the text goes in where the cursor is, to
- * correct and copy at any time. SpeechToText does the work, and goes on with it while the sidebar is closed.
+ * correct and copy at any time. Audio and video files do the same, chosen or dropped anywhere
+ * on the tab. SpeechToText does the work, and goes on with it while the sidebar is closed.
  */
 Item {
     id: root
@@ -47,6 +48,11 @@ Item {
     }
 
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_U && event.modifiers === Qt.ControlModifier) {
+            picker.choose();
+            event.accepted = true;
+            return;
+        }
         if (event.key !== Qt.Key_Space || !(event.modifiers & Qt.ControlModifier))
             return;
         SpeechToText.toggle();
@@ -64,6 +70,7 @@ Item {
             id: transcript
             Layout.fillWidth: true
             Layout.fillHeight: true
+            onFileRequested: picker.choose()
         }
 
         SpeechNotice {
@@ -86,6 +93,22 @@ Item {
         anchors.fill: parent
         active: root.sheet.length > 0
         sourceComponent: root.sheet === "microphone" ? microphones : modes
+    }
+
+    SpeechFilePicker {
+        id: picker
+        onPicked: paths => {
+            SpeechToText.transcribeFiles(paths);
+            dock.button.forceActiveFocus();
+        }
+    }
+
+    FileDropTarget {
+        anchors.fill: parent
+        onDropped: urls => {
+            root.sheet = "";
+            SpeechToText.transcribeFiles(urls);
+        }
     }
 
     function closed(): void {

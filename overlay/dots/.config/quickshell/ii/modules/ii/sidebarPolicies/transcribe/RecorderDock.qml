@@ -20,6 +20,8 @@ Rectangle {
     signal modeRequested()
 
     readonly property bool active: SpeechToText.busy
+    /** A file is being transcribed: its progress stands where the tape is. */
+    readonly property bool onFile: root.active && SpeechToText.file.length > 0
     readonly property bool recording: SpeechToText.state === "recording"
     readonly property bool paused: SpeechToText.state === "paused"
     readonly property color colContent: root.active ? ClockStyle.colOnSecondaryContainer : ClockStyle.colOnSurface
@@ -30,6 +32,11 @@ Rectangle {
     }
 
     readonly property string status: {
+        if (root.onFile)
+            return SpeechToText.reading ? Translation.tr("Taking the sound out…")
+                : SpeechToText.current.online ? Translation.tr("Groq is writing it down…") : Translation.tr("Writing it down…");
+        if (SpeechToText.state === "idle" && SpeechToText.waitingFiles.length > 0)
+            return Translation.tr("Your file starts once this is set up");
         switch (SpeechToText.state) {
         case "starting": return Translation.tr("Getting the microphone…");
         case "recording": return SpeechToText.dictating ? Translation.tr("Dictating into the window you're in") : SpeechToText.live ? Translation.tr("Writing where your cursor is") : Translation.tr("Listening. Press again when you're done");
@@ -64,6 +71,7 @@ Rectangle {
             live: root.recording && root.shown
             color: root.colContent
             colBehind: root.color
+            covered: root.onFile
             inset: root.active ? time.width + ClockStyle.gapSmall : 0
 
             StyledText {
@@ -74,9 +82,19 @@ Rectangle {
                 font.variableAxes: ClockStyle.axesDigits
                 font.pixelSize: ClockStyle.textTitle
                 color: root.colContent
+                visible: !root.onFile
                 opacity: root.active ? 1 : 0
                 Behavior on opacity {
                     animation: ClockStyle.motionFast.numberAnimation.createObject(this)
+                }
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: root.onFile
+                sourceComponent: FileProgress {
+                    colContent: root.colContent
+                    shown: root.shown
                 }
             }
         }
@@ -95,10 +113,10 @@ Rectangle {
                     anchors.centerIn: parent
                     width: Math.min(parent.width - ClockStyle.gapSmall, implicitWidth)
                     colContent: root.colContent
-                    symbol: root.active ? "delete" : "settings_voice"
-                    label: root.active ? Translation.tr("Discard")
+                    symbol: root.onFile ? "close" : root.active ? "delete" : "settings_voice"
+                    label: root.onFile ? Translation.tr("Stop") : root.active ? Translation.tr("Discard")
                         : SpeechToText.microphone ? Audio.friendlyDeviceName(SpeechToText.microphone) : Translation.tr("No microphone")
-                    tip: root.active ? Translation.tr("Discard (Esc)") : Translation.tr("Choose the microphone")
+                    tip: root.onFile ? Translation.tr("Stop, and keep what is written (Esc)") : root.active ? Translation.tr("Discard (Esc)") : Translation.tr("Choose the microphone")
                     onClicked: root.active ? SpeechToText.cancel() : root.microphoneRequested()
                 }
             }
@@ -118,8 +136,8 @@ Rectangle {
                     anchors.centerIn: parent
                     width: Math.min(parent.width - ClockStyle.gapSmall, implicitWidth)
                     colContent: root.colContent
-                    symbol: root.paused ? "mic" : root.active ? "pause" : SpeechToText.current.online ? "cloud" : "computer"
-                    label: root.paused ? Translation.tr("Resume") : root.active ? Translation.tr("Pause") : SpeechToText.current.name
+                    symbol: root.paused ? "mic" : root.active && !root.onFile ? "pause" : SpeechToText.current.online ? "cloud" : "computer"
+                    label: root.paused ? Translation.tr("Resume") : root.active && !root.onFile ? Translation.tr("Pause") : SpeechToText.current.name
                     tip: root.paused ? Translation.tr("Go on recording") : root.active ? Translation.tr("Turn the microphone off for now")
                         : Translation.tr("Choose how it is transcribed")
                     enabled: SpeechToText.state !== "transcribing"

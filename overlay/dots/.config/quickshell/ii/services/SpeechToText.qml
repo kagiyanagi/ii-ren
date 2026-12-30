@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
@@ -14,7 +15,8 @@ import "../modules/ii/sidebarPolicies/transcribe/dictation.js" as Dictation
  * Speech to text: idle → starting → recording (→ paused) → transcribing → idle, or failed,
  * where the recording is kept for another try. For the sidebar's Transcribe tab the text goes in
  * at its cursor, while it is spoken in the modes that are fast enough; for dictation
- * (DictationService, the shortcut) it goes to spoken() in one piece.
+ * (DictationService, the shortcut) it goes to spoken() in one piece. Files (transcribeFiles)
+ * wait in a line, and each adds its text at the end of the tab's.
  *
  * One helper (scripts/speechToText/session.py) runs per recording and holds the audio in its
  * memory; between recordings nothing runs. The models are models.py's.
@@ -228,6 +230,7 @@ Singleton {
             vocabulary: root.options.vocabulary,
             microphone: root.chosenMicrophone?.name ?? "",
             live: root.live,
+            file: root.file,
             limit: 3600
         });
     }
@@ -252,6 +255,7 @@ Singleton {
     function _start(dictating: bool): void {
         if (root.busy || root.problem.length > 0)
             return;
+        root._leaveFiles();
         root.state = "idle"; // a failure belongs to who recorded it, not to who records next
         root.dictating = dictating;
         root._heard = "";
@@ -274,7 +278,7 @@ Singleton {
     }
 
     function _run(): void {
-        root.live = root.options.live && root.current.live === true;
+        root.live = root.options.live && root.current.live === true && root.file.length === 0;
         session.command = ["python3", "-B", `${root.scripts}/session.py`, root._request()];
         session.running = true;
     }
@@ -293,9 +297,10 @@ Singleton {
             session.write("resume\n");
     }
 
-    /** Throws the recording away, and what it wrote unless the text was worked on since. */
+    /** Throws the recording away, and what it wrote unless the text was worked on since. What a file gave stays. */
     function cancel(): void {
-        const recorded = root.busy;
+        const recorded = root.busy && root.file.length === 0;
+        root._leaveFiles();
         root._startAgain = false;
         root._waiting = [];
         root._forget();
@@ -312,8 +317,20 @@ Singleton {
 
     /** Transcribes the kept recording again, in the mode that is chosen now. */
     function retry(): void {
-        if (root.state !== "failed" || !root.recordingKept || root.problem.length > 0)
+        if (root.state !== "failed" || !root.canRetry || root._modeProblem)
             return;
+        if (root.file.length > 0) {
+            if (root._fileStart >= 0 && !root._typed)
+                root._replaceQuietly(root._fileStart, root._fileEnd, "");
+            root._fileStart = root._fileEnd = -1;
+            root.progress = -1;
+        }
+        if (!root.recordingKept) { // the helper is gone; the file is not
+            root.waitingFiles = [root.file, ...root.waitingFiles];
+            root.fileNumber -= 1;
+            root._nextFile();
+            return;
+        }
         root._forget();
         // It all comes again: take back the part that arrived before it failed.
         if (root._from >= 0)
@@ -335,7 +352,10 @@ Singleton {
         root.errorCode = code;
         root.errorDetail = detail;
         root.recordingKept = kept;
+        root.reading = false;
         root.state = "failed";
+        if (root.file.length > 0)
+            root._tellUnseen(root.errorText);
         if (code.startsWith("key"))
             root.refresh();
     }
@@ -343,8 +363,15 @@ Singleton {
     readonly property string errorText: {
         switch (root.errorCode) {
         case "": return "";
+        case "no-file": return Translation.tr("That can't be opened from here. Choose the file instead");
+        case "left-out": return Translation.tr("Nothing to transcribe in %1").arg(root.errorDetail);
+        case "no-ffmpeg": return Translation.tr("Files need ffmpeg. Install the ffmpeg package");
+        case "no-sound": return Translation.tr("%1 has no sound in it").arg(root.fileName);
+        case "unreadable": return Translation.tr("%1 can't be read as audio or video").arg(root.fileName);
+        case "too-long": return Translation.tr("%1 is longer than six hours").arg(root.fileName);
         case "nothing": return Translation.tr("That was too short to hear anything");
-        case "silence": return Translation.tr("Didn't hear any speech. Try again closer to the microphone");
+        case "silence": return root.file.length > 0 ? Translation.tr("Didn't hear any speech in %1").arg(root.fileName)
+            : Translation.tr("Didn't hear any speech. Try again closer to the microphone");
         case "muted": return Translation.tr("The microphone sent only silence. It may be muted or switched off");
         case "microphone": return Translation.tr("Couldn't record from this microphone");
         case "key-missing": return Translation.tr("Groq needs an API key");
@@ -378,6 +405,10 @@ Singleton {
                 root._hear(event);
                 break;
             }
+            if (root.file.length > 0) {
+                root._append(event.text);
+                break;
+            }
             // What was heard before the helper knew that the cursor moved comes again.
             if (root._cuts > 0)
                 break;
@@ -393,6 +424,10 @@ Singleton {
             break;
         case "transcribing":
             root.state = "transcribing";
+            root.reading = false;
+            break;
+        case "progress":
+            root.progress = event.value;
             break;
         case "done":
             root._flush();
@@ -400,8 +435,15 @@ Singleton {
             if (root.dictating)
                 root.spoken(root._heard.trim());
             root.state = "idle";
+            root._fileDone();
             break;
         case "error":
+            if (root.file.length > 0 && root.fileCount > 1 && ["no-sound", "unreadable", "silence", "too-long"].includes(event.code)) {
+                root.leftOut = [...root.leftOut, root.fileName];
+                root.state = "idle";
+                root._fileDone();
+                break;
+            }
             root._fail(event.code, event.detail, event.kept);
             break;
         }
@@ -425,6 +467,124 @@ Singleton {
             }
         }
     }
+
+    // ── Files ─────────────────────────────────────────────────────────────
+    /** The file being transcribed, or that failed; empty for a recording. */
+    property string file: ""
+    readonly property string fileName: FileUtils.fileNameForPath(root.file)
+    property var waitingFiles: []
+    property int fileNumber: 0
+    /** Those of several that hold nothing to transcribe: said at the end, the others do not wait for it. */
+    property var leftOut: []
+    readonly property int fileCount: root.fileNumber + root.waitingFiles.length
+    /** Its sound is being taken out. */
+    property bool reading: false
+    /** How much of it is written, 0 to 1; -1 until that is known. */
+    property real progress: -1
+    readonly property bool canRetry: root.recordingKept || (root.file.length > 0 && root.errorCode === "engine")
+    /** A file needs no microphone. */
+    readonly property bool _modeProblem: root.problem.length > 0 && root.problem !== "recorder"
+
+    // The text the file has given so far, which moves with what is typed in front of it.
+    property int _fileStart: -1
+    property int _fileEnd: -1
+
+    /** Paths or file: urls. They start once nothing else is going on. */
+    function transcribeFiles(files: var): void {
+        const paths = Array.from(files).map(String).filter(file => file.startsWith("/") || file.startsWith("file:"))
+            .map(file => file.startsWith("/") ? file : FileUtils.trimFileProtocol(decodeURIComponent(file)));
+        root.waitingFiles = [...root.waitingFiles, ...paths];
+        if (paths.length === 0 && !root.busy)
+            root._fail("no-file", "", false);
+        root._nextFile();
+    }
+
+    /** Leaves the one that failed and goes on with the next. */
+    function skipFile(): void {
+        if (root.state === "failed")
+            root._nextFile();
+    }
+
+    function _nextFile(): void {
+        if (root.busy || !root.known || root._modeProblem || root.waitingFiles.length === 0)
+            return;
+        root._forget();
+        root._settle();
+        root.state = "idle";
+        root.dictating = false;
+        root.seconds = 0;
+        root._typed = false;
+        root._fileStart = root._fileEnd = -1;
+        root.progress = -1;
+        root.reading = true;
+        root.fileNumber += 1;
+        root.file = root.waitingFiles[0];
+        root.waitingFiles = root.waitingFiles.slice(1);
+        root.state = "transcribing";
+        if (session.running) { // the one before, on its way out
+            root._startAgain = true;
+            root._discarding = true;
+            session.running = false;
+            return;
+        }
+        root._run();
+    }
+
+    function _fileDone(): void {
+        if (root.waitingFiles.length > 0) {
+            root._nextFile();
+        } else if (root.file.length > 0) {
+            const done = root.fileNumber - root.leftOut.length;
+            const leftOut = root.leftOut.join(", ");
+            if (done > 0)
+                root._tellUnseen(root.fileNumber > 1 ? Translation.tr("%1 of %2 files are transcribed").arg(done).arg(root.fileNumber)
+                    : Translation.tr("%1 is transcribed").arg(root.fileName));
+            root._leaveFiles();
+            if (leftOut.length > 0)
+                root._fail("left-out", leftOut, false);
+        }
+    }
+
+    function _leaveFiles(): void {
+        root.file = "";
+        root.waitingFiles = [];
+        root.fileNumber = 0;
+        root.leftOut = [];
+        root.reading = false;
+        root._fileStart = root._fileEnd = -1;
+    }
+
+    /** A long file is left alone with it: say so when nobody is looking. */
+    function _tellUnseen(message: string): void {
+        if (!GlobalStates.sidebarLeftOpen)
+            Quickshell.execDetached(["notify-send", Translation.tr("Transcribe"), message, "-a", "Shell", "-i", "mic"]);
+    }
+
+    /** The file's next words, after its last ones; the first start a paragraph of their own. */
+    function _append(words: string): void {
+        if (root._fileEnd < 0) {
+            const before = root.text;
+            const gap = before.trim().length === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+            root._fileStart = root._fileEnd = before.length;
+            words = gap + (root.fileCount > 1 ? `${root.fileName}\n` : "") + words.replace(/^\s+/, "");
+        }
+        const end = root._fileEnd + words.length;
+        root._replaceQuietly(root._fileEnd, root._fileEnd, words);
+        root._fileEnd = end;
+    }
+
+    /** A change that leaves the user's cursor and selection on the text they are on. */
+    function _replaceQuietly(start: int, end: int, piece: string): void {
+        const moved = at => at < start ? at : at >= end ? at + piece.length - (end - start) : start;
+        // A selection that ends where words arrive does not take them in: the next key would erase them.
+        const selection = root.selectionEnd > root.cursor && root.selectionEnd === start ? start : moved(root.selectionEnd);
+        root.cursor = moved(root.cursor);
+        root.selectionEnd = selection;
+        root._change(start, end, piece);
+    }
+
+    onKnownChanged: root._nextFile()
+    onProblemChanged: Qt.callLater(root._nextFile)
 
     // ── Dictation ─────────────────────────────────────────────────────────
     /** The Transcribe tab has the keyboard: the shortcut is for its own text then. */
@@ -472,7 +632,8 @@ Singleton {
     /** The change under way is the speech's own, not the user's. */
     property bool writing: false
 
-    /** For the editor, which makes the same change in place and keeps its undo history. */
+    /** For the editor, which makes the same change in place and keeps its undo history; the cursor
+     *  is its own to keep while a file is written. */
     signal replaced(int start, int end, string piece)
 
     // The phrase that may still change: where it is, as it stands, and its event's number.
@@ -551,6 +712,11 @@ Singleton {
         const change = Dictation.change(root.text.slice(start, end), piece);
         root.cursor = cursor;
         root.selectionEnd = cursor;
+        root._change(start, end, piece, change);
+    }
+
+    function _change(start: int, end: int, piece: string, smallest: var): void {
+        const change = smallest ?? { start: 0, end: end - start, text: piece };
         root.writing = true;
         root.replaced(start + change.start, start + change.end, change.text);
         root.text = root.text.slice(0, start) + piece + root.text.slice(end);
@@ -561,15 +727,24 @@ Singleton {
         const text = root.text;
         root.touched(0, 0, true);
         root._replace(0, text.length, "", 0);
+        root._fileStart = root._fileEnd = root._fileEnd < 0 ? -1 : 0;
         root.cleared = text;
     }
 
     function restore(): void {
         root._typed = true;
         root._replace(0, root.text.length, root.cleared, root.cleared.length);
+        if (root._fileEnd >= 0)
+            root._fileEnd = root.text.length;
     }
 
+    property int _length: 0
+
     onTextChanged: {
+        // cursor is still where it was before the edit.
+        if (!root.writing && root._fileEnd >= 0 && root.cursor <= root._fileEnd)
+            root._fileEnd = Math.max(0, root._fileEnd + root.text.length - root._length);
+        root._length = root.text.length;
         if (root.text.length > 0)
             root.cleared = "";
         saveSoon.restart();

@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:13:04 +0530
+Subject: [PATCH] features: the Transcribe tab takes audio and video files
+
+- chosen from the empty transcript's tile, the header or Ctrl+U, or dropped anywhere on the tab
+- ffmpeg takes the sound out of any format in memory; several files go one after the other
+- a file held over the sidebar's bar button opens the sidebar, as picking it up closed it
+- the text goes to the end, and leaves the cursor and selection where the user has them
+---
+ .../ii/bar/widgets/policies/ExpressivePoliciesPanelButton.qml | 4 ++++
+ .../ii/bar/widgets/policies/OutlinePoliciesPanelButton.qml    | 4 ++++
+ .../modules/ii/bar/widgets/policies/PoliciesPanelButton.qml   | 4 ++++
+ dots/.config/quickshell/ii/services/DictationService.qml      | 4 ++++
+ 4 files changed, 16 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/ExpressivePoliciesPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/ExpressivePoliciesPanelButton.qml
+index e90d862b9fddd81394f43b9edaabcdf0b2e6169b..b94fe2d57ebf6e25c7115e6b9ba13171981866e3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/ExpressivePoliciesPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/ExpressivePoliciesPanelButton.qml
+@@ -73,6 +73,10 @@ Item {
+             || PhoneMicService.connecting
+             || PhoneMicService.running)
+ 
++    SidebarFileOpener {
++        screenName: root.screenName
++    }
++
+     BarWidgetPalette {
+         id: palette
+         colorMode: Config.options.bar.policies.colorMode
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/OutlinePoliciesPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/OutlinePoliciesPanelButton.qml
+index 0f8ebefe4be09f45413ae481ff5e7072feae3fd2..c9a541d4494599cedeb78806e2730d9d0e7b83f5 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/OutlinePoliciesPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/OutlinePoliciesPanelButton.qml
+@@ -120,6 +120,10 @@ Item {
+         }
+     }
+ 
++    SidebarFileOpener {
++        screenName: root.screenName
++    }
++
+     Shape {
+         id: ring
+         anchors.fill: parent
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
+index 923314759201aa0ac1c1b59d6de77442a20673bd..816881c680400c243f0e387d24f74703dcb8f31b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
+@@ -72,6 +72,10 @@ RippleButton {
+         }
+     }
+ 
++    SidebarFileOpener {
++        screenName: leftSidebarButton.screenName
++    }
++
+     CustomIcon {
+         id: distroIcon
+         anchors.centerIn: parent
+diff --git a/dots/.config/quickshell/ii/services/DictationService.qml b/dots/.config/quickshell/ii/services/DictationService.qml
+index 46665beb2b19b6c3a86d5c21eb2dd2fa507537eb..6ab2a8c555211fa411e5be636ec4dcddb9458468 100644
+--- a/dots/.config/quickshell/ii/services/DictationService.qml
++++ b/dots/.config/quickshell/ii/services/DictationService.qml
+@@ -74,6 +74,10 @@ Singleton {
+     property bool _asked: false
+ 
+     function toggle(): void {
++        if (SpeechToText.busy && SpeechToText.file.length > 0) {
++            root._complain(Translation.tr("%1 is still being transcribed").arg(SpeechToText.fileName));
++            return;
++        }
+         if (SpeechToText.busy || SpeechToText.tabFocused) {
+             SpeechToText.toggle();
+             return;

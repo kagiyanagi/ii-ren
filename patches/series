@@ -243,3 +243,4 @@ design/the-quick-settings-sliders-are-android-s-pills.patch
 features/the-always-on-display-shrinks-the-wallpaper-into-a-glass-bal.patch
 features/the-always-on-display-lowers-the-screen-s-brightness.patch
 features/closing-the-lid-locks-and-turns-the-screen-off.patch
+features/the-transcribe-tab-takes-audio-and-video-files.patch

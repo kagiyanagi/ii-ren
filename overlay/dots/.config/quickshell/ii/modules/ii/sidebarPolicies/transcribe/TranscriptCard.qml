@@ -11,7 +11,8 @@ import qs.modules.ii.usage.limits
 
 /**
  * What was said, as text that can be worked on at any time, also while it is being spoken:
- * the words go in at the cursor. Clear can be undone until there is new text.
+ * the words go in at the cursor. Clear can be undone until there is new text. While it is
+ * empty, a tile offers to take a file; after that the same choice is in the header.
  */
 Rectangle {
     id: root
@@ -21,6 +22,9 @@ Rectangle {
     readonly property bool hasText: area.text.trim().length > 0
     readonly property int words: root.hasText ? area.text.trim().split(/\s+/).length : 0
     property bool copied: false
+    readonly property bool fileTile: area.text.length === 0 && !SpeechToText.busy
+
+    signal fileRequested()
 
     function copy(): void {
         Quickshell.clipboardText = area.text.trim();
@@ -45,7 +49,10 @@ Rectangle {
                 area.remove(start, end);
             if (piece.length > 0)
                 area.insert(start, piece);
-            area.cursorPosition = SpeechToText.cursor;
+            if (SpeechToText.file.length === 0)
+                area.cursorPosition = SpeechToText.cursor;
+            else if (SpeechToText.selectionEnd > SpeechToText.cursor)
+                area.select(SpeechToText.cursor, SpeechToText.selectionEnd);
         }
     }
 
@@ -94,10 +101,22 @@ Rectangle {
             }
 
             ClockCardAction {
+                visible: !root.fileTile
+                symbol: "upload_file"
+                tip: Translation.tr("Transcribe an audio or video file (Ctrl+U)")
+                onClicked: root.fileRequested()
+            }
+            ClockCardAction {
                 symbol: "settings"
                 tip: Translation.tr("Speech to text settings")
                 onClicked: GlobalStates.openSettingsPage("speechToText")
             }
+        }
+
+        FileTile {
+            Layout.fillWidth: true
+            visible: root.fileTile
+            onClicked: root.fileRequested()
         }
 
         StyledFlickable {
@@ -115,7 +134,7 @@ Rectangle {
                 leftPadding: 0 // the style sets the sides on their own
                 rightPadding: 0
                 text: ""
-                placeholderText: Translation.tr("What you say appears here, where the cursor is")
+                placeholderText: SpeechToText.file.length > 0 && SpeechToText.busy ? Translation.tr("The text appears here") : Translation.tr("What you say appears here, where the cursor is")
                 placeholderTextColor: ColorUtils.applyAlpha(ClockStyle.colOnSurface, 0.45)
                 wrapMode: TextEdit.Wrap
                 font.pixelSize: ClockStyle.textLarge

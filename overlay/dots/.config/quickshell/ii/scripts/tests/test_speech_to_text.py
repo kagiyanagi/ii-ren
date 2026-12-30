@@ -8,6 +8,7 @@ import io
 import math
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,42 @@ class Audio(unittest.TestCase):
         with wave.open(io.BytesIO(session.wav(tone(1)))) as file:
             self.assertEqual((file.getframerate(), file.getnchannels(), file.getsampwidth(), file.getnframes()),
                              (16000, 1, 2, 16000))
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+class Files(unittest.TestCase):
+    """A file in any format becomes what the microphone would have sent."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+
+    def make(self, name, *options):
+        path = self.folder / name
+        subprocess.run(["ffmpeg", "-v", "error", *options, "file:" + str(path)], check=True, stdin=subprocess.DEVNULL)
+        return str(path)
+
+    def fails(self, path):
+        with self.assertRaises(session.Failed) as failed:
+            session.read_file(path)
+        return failed.exception.code
+
+    TONE = ("-f", "lavfi", "-i", "sine=duration=2:sample_rate=44100")
+    PICTURE = ("-f", "lavfi", "-i", "color=size=64x64:duration=2:rate=5")
+
+    def test_music_and_video_both_give_their_sound(self):
+        for path in (self.make("a.mp3", *self.TONE, "-ac", "2"), self.make("b.mp4", *self.PICTURE, *self.TONE),
+                     self.make("it's $(x) 100%.ogg", *self.TONE), self.make("-i.wav", *self.TONE)):
+            self.assertAlmostEqual(len(session.read_file(path)) / session.RATE / 2, 2, delta=0.1, msg=path)
+
+    def test_what_cannot_be_transcribed_says_why(self):
+        self.assertEqual(self.fails(self.make("silent.mp4", *self.PICTURE)), "no-sound")
+        self.assertEqual(self.fails(self.make("quiet.wav", "-f", "lavfi", "-i", "anullsrc=duration=1")), "silence")
+        (self.folder / "notes.txt").write_text("hello")
+        self.assertEqual(self.fails(str(self.folder / "notes.txt")), "unreadable")
+        self.assertEqual(self.fails(str(self.folder)), "unreadable")
+        with mock.patch.dict(os.environ, PATH=str(self.folder)):
+            self.assertEqual(self.fails("a.mp3"), "no-ffmpeg")
 
 
 class Text(unittest.TestCase):

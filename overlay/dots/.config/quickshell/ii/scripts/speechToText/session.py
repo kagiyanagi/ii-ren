@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""One recording, from the microphone to text, for services/SpeechToText.qml.
+"""One recording, from the microphone or a file to text, for services/SpeechToText.qml.
 
   session.py '{"mode": ..., "language": ..., "microphone": ..., "vocabulary": ..., "limit": seconds}'
 
-With "live": true the text comes while it records, see Live.
+With "live": true the text comes while it records, see Live. With "file": path nothing is
+recorded: ffmpeg takes the sound out of that file, whatever its format, video too.
 
 stdin   "stop" ends the recording and transcribes it; "stop {...}" does so with these keys, and
         another mode starts over ("anew"). "pause", "resume", "cut N" (see Live). After an error
         "retry {...}" transcribes it again. End of input, or SIGTERM, throws all of it away.
-stdout  JSON lines: recording | paused | level | live | cut | anew | transcribing | text | done | error
+stdout  JSON lines: recording | paused | level | live | cut | anew | transcribing | progress | text
+        | done | error
 
 The audio lives in this process and nowhere else: no file is written, and it is gone with
 the process. It leaves the computer only in the Groq modes.
@@ -39,6 +41,8 @@ GROQ_MODELS = {"groq-turbo": "whisper-large-v3-turbo", "groq-large": "whisper-la
 # Speech engines make words up out of silence ("you", "Thank you."), so a recording whose
 # loudest 50 ms stays under this is not given to one.
 SILENCE_DB = -55
+# A file's sound is kept whole in memory: 115 MB an hour.
+LONGEST_FILE = 6 * 3600
 # Whisper's own notes for what is not speech: [BLANK_AUDIO], (music).
 NOTE = re.compile(r"\s*[\[(][^\])]*[\])]\s*")
 
@@ -52,7 +56,8 @@ class Failed(Exception):
 
 
 def say(event: str, **fields) -> None:
-    print(json.dumps({"event": event, **fields}), flush=True)
+    sys.stdout.write(json.dumps({"event": event, **fields}) + "\n")  # in one piece: threads talk too
+    sys.stdout.flush()
 
 
 def spawn(command: list[str], **options) -> subprocess.Popen:
@@ -187,6 +192,26 @@ def record(ask: dict, commands: Commands, live: "Live | None") -> bytes:
     if loudest < SILENCE_DB:
         raise Failed("silence")
     return bytes(pcm[:len(pcm) // 2 * 2])
+
+
+def read_file(path: str) -> bytes:
+    # "file:" keeps a name like "-i" or "concat:x" a name.
+    command = ["ffmpeg", "-nostdin", "-v", "error", "-i", "file:" + path, "-map", "0:a:0", "-t", str(LONGEST_FILE + 1),
+               "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
+    try:
+        converter = spawn(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        raise Failed("no-ffmpeg")
+    pcm, errors = converter.communicate()
+    pcm = pcm[:len(pcm) // 2 * 2]
+    if not pcm:  # what a damaged file gave before it broke off is used
+        reason = errors.decode("utf-8", "replace").strip()
+        raise Failed("no-sound" if "matches no streams" in reason else "unreadable", reason[-200:])
+    if len(pcm) > LONGEST_FILE * RATE * 2:
+        raise Failed("too-long")
+    if not any(decibels(pcm[at:at + BLOCK]) >= SILENCE_DB for at in range(0, len(pcm), BLOCK)):
+        raise Failed("silence")
+    return pcm
 
 
 class Live:
@@ -343,8 +368,12 @@ def ask_parakeet(engine: subprocess.Popen, piece: bytes) -> str:
 
 
 def by_parakeet(pcm: bytes, engine: subprocess.Popen):
+    heard = 0
     for piece in split(pcm, 40, 15):
-        yield " " + ask_parakeet(engine, piece)
+        text = ask_parakeet(engine, piece)
+        heard += len(piece)
+        say("progress", value=round(heard / len(pcm), 3))
+        yield " " + text
 
 
 def by_whisper(pcm: bytes, ask: dict):
@@ -352,13 +381,23 @@ def by_whisper(pcm: bytes, ask: dict):
     command = ["whisper-cli", "-m", path, "-l", ask.get("language") or "auto", "-t", threads(), "-nt", "-np", "-sns"]
     if words := prompt(ask):
         command += ["--prompt", words, "--carry-initial-prompt"]
+    if ask.get("file"):
+        command.append("-pp")
     # Without this a failing ggml runs gdb, which prints a stack trace where the text belongs.
     # -of: given "-" to read, whisper-cli takes it for the output's name too and prints nothing.
     # No file comes of it without an --output-* as well.
     engine = spawn([*command, "-of", "speech", "-f", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                    env={**os.environ, "GGML_NO_BACKTRACE": "1"})
     errors: list[bytes] = []
-    reader = threading.Thread(target=lambda: errors.append(engine.stderr.read()), daemon=True)
+
+    def listen() -> None:
+        for line in engine.stderr:
+            if told := re.search(rb"progress = +(\d+)%", line):
+                say("progress", value=min(1, int(told[1]) / 100))
+            else:
+                errors.append(line)
+
+    reader = threading.Thread(target=listen, daemon=True)
     reader.start()
     try:
         engine.stdin.write(wav(pcm))
@@ -382,8 +421,12 @@ def by_groq(pcm: bytes, ask: dict):
         fields["language"] = ask["language"]
     if words := prompt(ask):
         fields["prompt"] = words
+    heard = 0
     for piece in split(pcm, 600, 30):  # 19 MB each; the free tier takes 25
-        yield " " + ask_groq(key, fields, wav(piece)).strip()
+        text = ask_groq(key, fields, wav(piece)).strip()
+        heard += len(piece)
+        say("progress", value=round(heard / len(pcm), 3))
+        yield " " + text
 
 
 def ask_groq(key: str, fields: dict, audio: bytes) -> str:
@@ -441,15 +484,6 @@ def main() -> None:
     if ask.get("live"):
         live = Live((lambda pcm: ask_parakeet(parakeet, pcm)) if parakeet
                     else lambda pcm: "".join(by_whisper(pcm, ask)))
-    try:
-        pcm = record(ask, commands, live)
-    except Failed as failure:
-        say("error", code=failure.code, detail=failure.detail, kept=False)
-        leave()
-    if live and ask["mode"] != mode:
-        live.abandon()
-        live = None
-
     retries: list[dict] = []
     asked = threading.Semaphore(0)
 
@@ -462,7 +496,20 @@ def main() -> None:
                     retries.append(json.loads(line[6:]))
                     asked.release()
 
-    threading.Thread(target=listen, daemon=True).start()
+    listener = threading.Thread(target=listen, daemon=True)
+    if ask.get("file"):  # record() reads the commands itself
+        listener.start()
+    try:
+        pcm = read_file(ask["file"]) if ask.get("file") else record(ask, commands, live)
+    except Failed as failure:
+        say("error", code=failure.code, detail=failure.detail, kept=False)
+        leave()
+    if live and ask["mode"] != mode:
+        live.abandon()
+        live = None
+    if not ask.get("file"):
+        listener.start()
+
     while True:
         say("transcribing", seconds=round(len(pcm) / RATE / 2, 1))
         try:
