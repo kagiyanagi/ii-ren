@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:36:10 +0530
+Subject: [PATCH] features: one readable line of lyrics in the bar's media
+ widget
+
+- the title and artist until the first line is sung and in long breaks, the lyric otherwise
+- a line longer than its room glides along while it is sung instead of being cut
+- the default style; p3's three small lines stay as Scroller
+---
+ .../quickshell/ii/modules/common/Config.qml   |  2 +-
+ .../modules/common/widgets/LyricsStatic.qml   | 25 +++++++++++++------
+ .../configs/widgets/MediaPlayerConfig.qml     |  2 +-
+ 3 files changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index baeb5347afee30cfc0da22dc5e6db11498671317..2c2b3d6b9b744badd33c3d548388f17d1a5b9867 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6115,7 +6115,7 @@ Singleton {
+                     property JsonObject lyrics: JsonObject {
+                         property bool enable: true
+                         property int customSize: 300
+-                        property string style: "scroller" // Options: scroller, static
++                        property string style: "static" // Options: scroller, static
+                         property bool useGradientMask: true
+                     }
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/LyricsStatic.qml b/dots/.config/quickshell/ii/modules/common/widgets/LyricsStatic.qml
+index d853f3ddbe66733e7a7da023da82981ffec782a2..ac7c2cb9eb733e3e76830c708f5b21f528dbf51d 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/LyricsStatic.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/LyricsStatic.qml
+@@ -1,15 +1,24 @@
+ import QtQuick
+ import qs.services
+ import qs.modules.common
+-import qs.modules.common.widgets
++import qs.modules.common.functions
++import qs.modules.common.utils
+ 
+-AnimatedStyledText {
+-    Component.onCompleted: {
+-        LyricsService.initiliazeLyrics()
++/** One line of synced lyrics; the title and artist until the first line and in long breaks. */
++LyricTicker {
++    id: root
++
++    readonly property string track: {
++        const player = MprisController.activePlayer;
++        const title = StringUtils.cleanMusicTitle(player?.trackTitle) || "";
++        return player?.trackArtist ? `${title} • ${player.trackArtist}` : title;
+     }
+ 
+     font.pixelSize: Appearance.font.pixelSize.smallie
+-    text: LyricsService.syncedLines[LyricsService.currentIndex] ? LyricsService.syncedLines[LyricsService.currentIndex].text : "" 
+-    animateChange: true
+-    elide: Text.ElideRight
+-}
+\ No newline at end of file
++    text: sung.singing ? sung.text : root.track
++    durationMs: sung.durationMs
++
++    SungLine {
++        id: sung
++    }
++}
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/MediaPlayerConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/MediaPlayerConfig.qml
+index 1ccb97e727f91ec462f505e1c4dd21f6aaf9841d..c2496be39728689e34715fd40b60acaccddfc4f6 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/MediaPlayerConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/MediaPlayerConfig.qml
+@@ -238,7 +238,7 @@ ContentPage {
+                     Config.options.bar.mediaPlayer.lyrics.style = newValue;
+                 }
+                 options: [
+-                    { displayName: Translation.tr("Static"),   icon: "format_size",              value: "static" },
++                    { displayName: Translation.tr("One line"), icon: "short_text",               value: "static" },
+                     { displayName: Translation.tr("Scroller"), icon: "keyboard_double_arrow_up", value: "scroller" }
+                 ]
+             }
