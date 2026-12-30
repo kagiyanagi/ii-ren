@@ -5,19 +5,20 @@ Subject: [PATCH] features: closing the lid locks and turns the screen off
 
 - nothing handled the lid: logind is told to ignore it and Hyprland's bind was commented out
 - a new service locks, then turns the screens off, Keep awake or not; a bumped mouse no longer lights them
+- opening shows the always-on display, put up before the screens go off and still while they are
 - with another screen plugged in only the laptop's own goes off
-- the always-on display never runs on the covered screen
-- Settings > Power & Battery > Laptop lid: lock, sleep or nothing, and the other-screen switch
+- Settings > Power & Battery > Laptop lid holds the choices
 ---
  dots/.config/hypr/hyprland/keybinds.lua       |  2 +-
- dots/.config/quickshell/ii/GlobalStates.qml   |  8 +++--
- .../quickshell/ii/modules/common/Config.qml   |  6 ++++
+ dots/.config/quickshell/ii/GlobalStates.qml   |  8 +++-
+ .../quickshell/ii/modules/common/Config.qml   |  7 ++++
  .../modules/common/SettingsPageRegistry.qml   |  3 +-
- .../modules/common/panels/lock/LockScreen.qml | 18 +++++++++++
- .../quickshell/ii/modules/ii/lock/Lock.qml    |  4 +--
- .../settings/configs/LockScreenConfig.qml     |  6 ++++
- .../modules/settings/configs/PowerConfig.qml  | 31 +++++++++++++++++++
- 8 files changed, 72 insertions(+), 6 deletions(-)
+ .../modules/common/panels/lock/LockScreen.qml | 18 ++++++++
+ .../quickshell/ii/modules/ii/lock/Lock.qml    |  4 +-
+ .../ii/modules/ii/lock/LockSurface.qml        |  4 +-
+ .../settings/configs/LockScreenConfig.qml     |  6 +++
+ .../modules/settings/configs/PowerConfig.qml  | 41 +++++++++++++++++++
+ 9 files changed, 86 insertions(+), 7 deletions(-)
 
 diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
 index 7ced2bb2c45f683df1cbfd2031dcd59f8adaa678..fdf9a41861f484c3b365a996ce741f9d33a8b158 100644
@@ -55,10 +56,10 @@ index ba47f2de8ab4f3b705344151ffba985ed276202f..835d19b7aa22ca9ff3d28988a6c5029b
  
      function closeOledSaver(): void {
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index e256a16d88a61109294791e199169a112b27d2eb..0fdf55fde8742c671176b45169b431cbc2f148fb 100644
+index e256a16d88a61109294791e199169a112b27d2eb..d4dd47efd2e4f183697c675bca2aba4ace2144d2 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -7204,6 +7204,12 @@ Singleton {
+@@ -7204,6 +7204,13 @@ Singleton {
                  }
              }
  
@@ -66,6 +67,7 @@ index e256a16d88a61109294791e199169a112b27d2eb..0fdf55fde8742c671176b45169b431cb
 +            property JsonObject lid: JsonObject {
 +                property string action: "lock" // "lock" (and screens off) | "sleep" | "none"
 +                property bool externalDisplay: true // With another screen: only the laptop's own goes off
++                property bool openToAod: true // Opening shows the Always On Display before the lock
 +            }
 +
              property JsonObject lock: JsonObject {
@@ -139,6 +141,28 @@ index 1f9212f375757076ff3bed273c6d685f5af63a28..6095aa5d24641a542c92b837f9303472
          }
      }
  
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index ceca02f4fb2f4a9d68d72ab47bc11f96a7843cc1..f0dec80ae9ecca667c5962b5bd04f30884e922e3 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -53,6 +53,8 @@ MouseArea {
+     }
+     // Waking one screen wakes the whole lock: the lock's timer put them all to sleep.
+     function wakeAod() {
++        if (Lid.covers(root.screenName))
++            return; // a bump: it waits for the lid to open
+         Aod.resetMotion();
+         GlobalStates.oledSaverMonitors = [];
+     }
+@@ -1685,7 +1687,7 @@ MouseArea {
+         active: GlobalStates.aodUsesClockFace && root.aodProgress > 0
+         sourceComponent: AodClockFace {
+             notificationCount: lockStack.filtered.length
+-            running: root.aodActive
++            running: root.aodActive && !Lid.covers(root.screenName)
+             opacity: root.aodProgress
+         }
+     }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
 index aa77bb1db95950d307262743dd27f2c4857f52b1..c6836da3040ed9434a82fcffba6bf7842918d0ab 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
@@ -157,10 +181,10 @@ index aa77bb1db95950d307262743dd27f2c4857f52b1..c6836da3040ed9434a82fcffba6bf784
                      pageId: "windows"
                      label: Translation.tr("Window blur")
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
-index ba99b804c48c0d8a872702780cfae8c237e04798..09e990f259a507effba5490e0f92ad44a5e4e98e 100644
+index ba99b804c48c0d8a872702780cfae8c237e04798..3836ed0b9f0cb136c0d01b6b4e52715364a05f42 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/PowerConfig.qml
-@@ -223,6 +223,37 @@ Item {
+@@ -223,6 +223,47 @@ Item {
              }
          }
  
@@ -185,6 +209,16 @@ index ba99b804c48c0d8a872702780cfae8c237e04798..09e990f259a507effba5490e0f92ad44
 +                }
 +            }
 +
++            ConfigSwitch {
++                buttonIcon: "clock_loader_60"
++                text: Translation.tr("Open to the always-on display")
++                description: Config.options.oledSaver.enable
++                    ? Translation.tr("Opening the lid shows it first. A key or a click brings the lock screen.")
++                    : Translation.tr("The always-on display is off")
++                enabled: Config.options.lid.action !== "none" && Config.options.oledSaver.enable
++                checked: Config.options.lid.openToAod
++                onCheckedChanged: Config.options.lid.openToAod = checked
++            }
 +            ConfigSwitch {
 +                buttonIcon: "desktop_windows"
 +                text: Translation.tr("Keep going on another screen")

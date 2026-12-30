@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.modules.common
+import qs.services
 import "../../common/functions/aod.js" as Aod
 
 /**
@@ -132,7 +133,7 @@ Item {
         root.lastStep = now;
         Aod.rememberTurn(root.screenName, root.turn);
     }
-    readonly property bool turning: root.wanted && root.visible
+    readonly property bool turning: root.wanted && root.visible && !Lid.covers(root.screenName)
     onTurningChanged: root.lastStep = Date.now()
     FrameAnimation {
         running: root.turning && closing.running

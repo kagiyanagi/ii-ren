@@ -365,6 +365,7 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
   not have is ours: windows fading behind it, clocks moving up off it [ii-oledSaver].
 - **A closed lid locks and goes dark** (2026-12-30): Keep awake changes nothing about it, and
   nothing animates on a screen under the lid, the Always On Display least of all.
+  Opening it shows the Always On Display first, already in place; input brings the lock.
 
 ## 10. Which widget for which job
 

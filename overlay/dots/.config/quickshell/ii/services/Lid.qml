@@ -40,9 +40,19 @@ Singleton {
         return /^(eDP|LVDS|DSI)/.test(name);
     }
 
-    /// The lid lies on this screen: nothing drawn there can be seen.
+    /// The lid keeps this screen from being seen: nothing on it may move.
     function covers(name: string): bool {
-        return root.closed && root.isPanel(name);
+        return root.closed && (root.plan === "all" || root.isPanel(name));
+    }
+
+    // Opening shows the Always On Display, so it is put up before the screens go off and
+    // waits there, still. Otherwise a screen that cannot be seen has none.
+    readonly property bool opensToAod: root.plan === "all" && Config.options.lid.openToAod
+        && Config.options.oledSaver.enable && !Config.options.lock.useHyprlock
+    function placeAod(): void {
+        if (root.closed)
+            GlobalStates.oledSaverMonitors = root.opensToAod ? root.screenNames
+                : GlobalStates.oledSaverMonitors.filter(name => !root.covers(name));
     }
 
     /// Reads the switch itself, for a flip that was never reported (one during sleep).
@@ -64,19 +74,19 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "eval", `iiLidDark({ ${names} })`]);
     }
 
-    onClosedChanged: {
-        if (root.closed)
-            GlobalStates.oledSaverMonitors = GlobalStates.oledSaverMonitors.filter(name => !root.covers(name));
-    }
-
     onPlanChanged: {
+        if (root.plan === "all")
+            root.lockRequested();
+        root.placeAod();
         if (root.plan !== "all")
             return;
-        root.lockRequested();
         darkTimer.tries = 0;
         darkTimer.thenSleep = root.action === "sleep" && !Idle.inhibit;
         darkTimer.restart();
     }
+
+    // "Do nothing" has no plan to change
+    onClosedChanged: Qt.callLater(root.placeAod)
 
     onDarkScreensChanged: {
         if (root.plan !== "all")
@@ -85,13 +95,13 @@ Singleton {
             darkTimer.restart();
     }
 
-    // The lock comes in first: a screen turned off under it would finish that on opening,
-    // with the desktop still in sight.
+    // The lock and the Always On Display come in first: a screen turned off under them would
+    // finish that on opening, with the desktop still in sight.
     Timer {
         id: darkTimer
         property int tries: 0
         property bool thenSleep: false
-        interval: Appearance.animation.elementMoveSlow.duration
+        interval: Appearance.animation.elementMoveSlow.duration * 2
         onTriggered: {
             if (!root.secure && !Config.options.lock.useHyprlock && ++darkTimer.tries < 3) {
                 darkTimer.restart();
