@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 00:18:26 +0530
+Subject: [PATCH] features: a right-click on a desktop widget opens its menu,
+ as legacy's
+
+- outside Edit Mode it did nothing; now it turns the mode on with that widget's menu open
+---
+ .../ii/modules/ii/background/BackgroundWidgetsWindow.qml      | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+index c9e197a3e84155d4e12a768fd82abdd023275e06..807b21d986b70582ec31caa940ad8233dee3080f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+@@ -929,9 +929,9 @@ PanelWindow {
+             // is mapped through the canvas's transform chain (the mode's
+             // shrink included), so it lands where the pointer is on screen.
+             onContextMenuRequested: (instanceId, atX, atY) => {
+-                if (!GlobalStates.editMode)
+-                    return;
+                 const p = widgetCanvas.mapToItem(null, atX, atY);
++                // Outside the mode a right-click is the way into it, with this menu open.
++                GlobalStates.openEditMode(bgWidgetsWindow.editScreenName);
+                 GlobalStates.openEditWidgetMenu(widgetCanvas, instanceId, bgWidgetsWindow.monitor ? bgWidgetsWindow.monitor.name : "", p.x, p.y);
+             }
+             // The desktop's own menu, in and out of the mode; same mapping.
