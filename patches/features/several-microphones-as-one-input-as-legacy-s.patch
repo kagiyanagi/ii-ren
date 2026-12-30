@@ -1,0 +1,193 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:50:09 +0530
+Subject: [PATCH] features: several microphones as one input, as legacy's
+
+- the volume dialog's combine button works on the input page too, and mixes the picked microphones
+- a loopback per microphone instead of PipeWire's combine-stream, whose source mode can start silent
+- a mute carries over when the mix is made or taken down
+---
+ .../volumeMixer/VolumeDialogContent.qml       | 40 +++++++++----
+ dots/.config/quickshell/ii/services/Audio.qml | 59 ++++++++++++++++++-
+ 2 files changed, 85 insertions(+), 14 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 755a3492eb3c4d6a860734ef00015da0bccd75d7..4a965390b5722c83da400f34d5ba8c313734b490 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -18,13 +18,16 @@ StyledFlickable {
+     property int activePlaybackDragIndex: -1
+     property int activeRecordingDragIndex: -1
+ 
+-    // Multi-output: several sinks play together, each keeps its own volume.
++    // Multi-output: several sinks play together, each keeps its own volume. On the
++    // input page the same button mixes several microphones.
+     // Asking for it changes nothing until a second device is picked.
+     property bool multiOutputRequested: false
+-    readonly property bool multiOutputMode: isSink && (Audio.multiOutputActive || multiOutputRequested)
++    readonly property bool multiOutputMode: multiActive || multiOutputRequested
++    readonly property bool multiActive: isSink ? Audio.multiOutputActive : Audio.multiInputActive
++    readonly property list<string> multiMembers: isSink ? Audio.multiOutputSinks : Audio.multiInputSources
+     readonly property var activeDeviceNames: {
+-        if (isSink && Audio.multiOutputActive)
+-            return Audio.multiOutputSinks;
++        if (root.multiActive)
++            return root.multiMembers;
+         const activeNode = isSink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource;
+         return activeNode ? [activeNode.name] : [];
+     }
+@@ -88,16 +91,23 @@ StyledFlickable {
+             if (names.length <= 1) return;
+             names.splice(i, 1);
+         }
+-        Audio.setMultiOutputSinks(names);
++        root.setMultiMembers(names);
++    }
++
++    function setMultiMembers(names) {
++        if (root.isSink)
++            Audio.setMultiOutputSinks(names);
++        else
++            Audio.setMultiInputSources(names);
+     }
+ 
+     function setMultiOutputMode(on) {
+         root.multiOutputRequested = on;
+-        if (on || !Audio.multiOutputActive) return;
++        if (on || !root.multiActive) return;
+         // Fall back to a member that is still connected
+-        const names = Audio.multiOutputSinks;
++        const names = root.multiMembers;
+         const present = names.find(n => root.devices.some(d => d.name === n)) ?? names[0];
+-        Audio.setMultiOutputSinks([present]);
++        root.setMultiMembers([present]);
+     }
+ 
+     Process {
+@@ -324,17 +334,18 @@ StyledFlickable {
+                 }
+ 
+                 SelectionGroupButton {
+-                    visible: root.isSink && (root.devices.length >= 2 || Audio.multiOutputActive)
++                    visible: root.devices.length >= 2 || root.multiActive
+                     enabled: !root.outputSwitching
+                     leftmost: true
+                     rightmost: true
+                     horizontalPadding: verticalPadding
+-                    buttonIcon: "speaker_group"
++                    buttonIcon: root.isSink ? "speaker_group" : "settings_voice"
+                     toggled: root.multiOutputMode
+                     onClicked: root.setMultiOutputMode(!root.multiOutputMode)
+ 
+                     StyledToolTip {
+-                        text: Translation.tr("Play on several devices at once")
++                        text: root.isSink ? Translation.tr("Play on several devices at once")
++                            : Translation.tr("Record from several microphones at once")
+                     }
+                 }
+             }
+@@ -345,8 +356,11 @@ StyledFlickable {
+                 wrapMode: Text.WordWrap
+                 font.pixelSize: Appearance.font.pixelSize.smaller
+                 color: Appearance.colors.colSubtext
+-                text: Audio.multiOutputActive
+-                    ? Translation.tr("Playing on %1 devices. Tap the check to remove one.").arg(Audio.multiOutputSinks.length)
++                text: !root.isSink ? (root.multiActive
++                    ? Translation.tr("Recording from %1 microphones. Tap the check to remove one.").arg(root.multiMembers.length)
++                    : Translation.tr("Pick the microphones to mix together"))
++                    : root.multiActive
++                    ? Translation.tr("Playing on %1 devices. Tap the check to remove one.").arg(root.multiMembers.length)
+                     : Translation.tr("Pick the devices that should play together")
+             }
+ 
+diff --git a/dots/.config/quickshell/ii/services/Audio.qml b/dots/.config/quickshell/ii/services/Audio.qml
+index 7e2297d4903b9571ad53a160019c6cc99849f538..750a7f300920c2b9edf4f2369e84fcd01ff55988 100755
+--- a/dots/.config/quickshell/ii/services/Audio.qml
++++ b/dots/.config/quickshell/ii/services/Audio.qml
+@@ -24,6 +24,7 @@ Singleton {
+     function friendlyDeviceName(node) {
+         if (!node) return Translation.tr("Unknown");
+         if (node.name === root.multiOutputSinkName) return Translation.tr("Multi-output");
++        if (node.name === root.multiInputSourceName) return Translation.tr("Multi-input");
+         return (node.nickname || node.description || Translation.tr("Unknown"));
+      }
+     function appNodeDisplayName(node) {
+@@ -38,6 +39,7 @@ Singleton {
+     // the members are listed as devices, the combined sink is never picked by hand.
+     function isMultiOutputNode(node) {
+         return node.name === root.multiOutputSinkName || node.name.startsWith(`output.${root.multiOutputSinkName}_`)
++            || node.name.includes(root.multiInputSourceName)
+     }
+     // The shell's own streams: SoundService's helper keeps three open, and they
+     // would sit in every mixer as rows. Their loudness is the system volume.
+@@ -127,7 +129,10 @@ Singleton {
+     }
+ 
+     function setDefaultSource(node) {
+-        Pipewire.preferredDefaultAudioSource = node;
++        if (root.multiInputActive && node)
++            root.setMultiInputSources([node.name]); // One microphone picked: the mix goes
++        else
++            Pipewire.preferredDefaultAudioSource = node;
+     }
+ 
+     // Sends one app's stream to a sink. pipewire-pulse turns the move into the
+@@ -173,6 +178,58 @@ Singleton {
+         multiOutputProc.running = true;
+     }
+ 
++    // Multi-input: the same for microphones, mixed into one source
++    // (scripts/audio/multi-input.sh).
++    readonly property string multiInputSourceName: "ii_multi_input"
++    property list<string> multiInputSources: []
++    readonly property bool multiInputActive: multiInputSources.length >= 2
++    property var pendingMultiInputSources: null
++    // A muted microphone stays muted through the switch, whichever source it leads to.
++    property bool carryMicMute: false
++
++    function setMultiInputSources(names) {
++        root.multiInputSources = names; // Optimistic, corrected by the script's report
++        root.carryMicMute = root.carryMicMute || (root.source?.audio?.muted ?? false);
++        root.pendingMultiInputSources = names;
++        if (!multiInputProc.running) root.flushMultiInput();
++    }
++    function flushMultiInput() {
++        const names = root.pendingMultiInputSources;
++        root.pendingMultiInputSources = null;
++        multiInputProc.exec([multiInputProc.script, ...(names ? ["set", ...names] : ["status"])]);
++    }
++    function applyMicMute() {
++        if (!root.carryMicMute || multiInputProc.running || !root.source?.ready || !root.source.audio) return;
++        root.carryMicMute = false;
++        root.source.audio.muted = true;
++    }
++
++    // After a reload the mix is still the default, and only the script knows its members.
++    onSourceChanged: {
++        if (root.source?.name === root.multiInputSourceName && !root.multiInputActive && !multiInputProc.running)
++            root.flushMultiInput();
++        root.applyMicMute();
++    }
++    Connections {
++        target: root.carryMicMute ? root.source : null
++        function onReadyChanged() { root.applyMicMute(); }
++    }
++
++    Process {
++        id: multiInputProc
++        readonly property string script: `${Directories.scriptPath}/audio/multi-input.sh`
++        stdout: StdioCollector { id: multiInputReport }
++        onExited: {
++            if (root.pendingMultiInputSources) {
++                root.flushMultiInput();
++                return;
++            }
++            const reported = multiInputReport.text.trim().split("\n");
++            root.multiInputSources = reported.length >= 2 ? reported : [];
++            root.applyMicMute();
++        }
++    }
++
+     onSinkChanged: {
+         if (sink && sink.audio) {
+             root.value = sink.audio.volume;

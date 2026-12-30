@@ -260,3 +260,4 @@ features/a-charge-limit-on-any-laptop-whose-firmware-has-one.patch
 features/hibernate-or-shut-down-at-a-critical-battery-as-legacy-s.patch
 features/the-lock-screen-says-when-the-battery-is-full-as-legacy-s.patch
 features/a-sound-for-a-wrong-password-and-for-a-recording-s-start-and.patch
+features/several-microphones-as-one-input-as-legacy-s.patch
