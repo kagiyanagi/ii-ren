@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:25:14 +0530
+Subject: [PATCH] features: notification cooldown, as legacy's
+
+- a second alert within 5 s of an app's last one makes no sound and no popup; it is still listed
+- counted from the last alert, so a busy chat still surfaces; legacy went silent until it stopped
+- critical notifications always alert
+---
+ .../quickshell/ii/modules/common/Config.qml   |  3 +++
+ .../settings/configs/NotificationsConfig.qml  | 12 +++++++++++
+ .../quickshell/ii/services/Notifications.qml  | 20 +++++++++++++++++--
+ 3 files changed, 33 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 75514af61844d86bf9426fe7b3cc4862e32dd0d5..3d3a8626f7022504286b876967f385a12be377d7 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7422,6 +7422,9 @@ Singleton {
+                 property string position: "top_right"
+                 property int zoomPercent: 100 // 50-200, step 10
+                 property bool autoDndFullscreen: true
++                // Android's cooldown: within 5 s of an app's last alert, its next one makes no
++                // sound and no popup. It still lands in the list; critical ones always alert.
++                property bool cooldown: true
+                 property JsonObject monitor: JsonObject {
+                     property bool enable: false
+                     property string name: "" // Name of the monitor to show notifications on, like "eDP-1". Find out with 'hyprctl monitors' command
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
+index 706cb509b4dfb42811179484d230b00ed536a30c..90bcd1e542dda5aae3195f81a3d536015357c5a5 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/NotificationsConfig.qml
+@@ -47,6 +47,18 @@ ContentPage {
+             }
+         }
+ 
++        ConfigSwitch {
++            buttonIcon: "notifications_paused"
++            text: Translation.tr("Notification cooldown")
++            checked: Config.options.notifications.cooldown
++            onCheckedChanged: {
++                Config.options.notifications.cooldown = checked;
++            }
++            StyledToolTip {
++                text: Translation.tr("An app that sends several notifications in a row pops up and sounds once every 5 seconds. The rest go straight to the list")
++            }
++        }
++
+         ConfigSwitch {
+             buttonIcon: "desktop_windows"
+             text: Translation.tr("Force specific monitor")
+diff --git a/dots/.config/quickshell/ii/services/Notifications.qml b/dots/.config/quickshell/ii/services/Notifications.qml
+index 3a326aaf5190f968de4dee58b1068fc75e706c5c..20dff0569b0ef1d708c6d02569db1d1b2bbb8928 100755
+--- a/dots/.config/quickshell/ii/services/Notifications.qml
++++ b/dots/.config/quickshell/ii/services/Notifications.qml
+@@ -131,6 +131,17 @@ Singleton {
+     property var popupList: list.filter((notif) => notif && notif.popup);
+     property bool popupInhibited: (GlobalStates?.sidebarRightOpen ?? false) || effectiveSilent || (root.inSession && root.spaceSession.profile === "noPopups")
+     property var latestTimeForApp: ({})
++    // When each app last alerted. Counted from the alert, not the last notification, so a busy
++    // chat still surfaces every few seconds.
++    readonly property var _lastAlert: ({})
++    readonly property int cooldownMs: 5000
++    function takeAlert(appName: string, urgent: bool): bool {
++        const now = Date.now();
++        if (!urgent && Config.options.notifications.cooldown && now - (root._lastAlert[appName] ?? 0) < root.cooldownMs)
++            return false;
++        root._lastAlert[appName] = now;
++        return true;
++    }
+     // Notification history is useful context, but retaining every wrapper and
+     // image reference for the lifetime of the shell is not. Keep the newest
+     // entries while the active notification center remains responsive.
+@@ -600,8 +611,12 @@ Singleton {
+                 return;
+             }
+ 
++            // The phone's relays have their own filter for repeats.
++            const alerts = isPhone || root.takeAlert(String(notification.appName ?? ""),
++                notification.urgency === NotificationUrgency.Critical);
+             try {
+-                root.playNotificationSound(notification);
++                if (alerts)
++                    root.playNotificationSound(notification);
+             } catch (e) {
+                 console.log("[Notifications] Sound playback error: " + e);
+             }
+@@ -620,7 +635,8 @@ Singleton {
+ 
+             // Popup
+             if (!root.popupInhibited) {
+-                root.armNotificationTimeout(newNotifObject, notification);
++                if (alerts)
++                    root.armNotificationTimeout(newNotifObject, notification);
+                 if (!isPhone)
+                     root.unread++;
+             }
