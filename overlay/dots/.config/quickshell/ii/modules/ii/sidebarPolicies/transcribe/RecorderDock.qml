@@ -32,7 +32,7 @@ Rectangle {
     readonly property string status: {
         switch (SpeechToText.state) {
         case "starting": return Translation.tr("Getting the microphone…");
-        case "recording": return SpeechToText.live ? Translation.tr("Writing where your cursor is") : Translation.tr("Listening. Press again when you're done");
+        case "recording": return SpeechToText.dictating ? Translation.tr("Dictating into the window you're in") : SpeechToText.live ? Translation.tr("Writing where your cursor is") : Translation.tr("Listening. Press again when you're done");
         case "paused": return Translation.tr("Paused. The microphone is off");
         case "transcribing": return SpeechToText.current.online ? Translation.tr("Groq is writing it down…") : Translation.tr("Writing it down…");
         }

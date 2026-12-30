@@ -6,8 +6,9 @@ import qs.modules.common.widgets
 import qs.modules.ii.sidebarPolicies.transcribe
 
 /**
- * Speech to text: how the sidebar's Transcribe tab turns a recording into text. The mode
- * and microphone lists are the tab's own; here the models can be downloaded and removed.
+ * Speech to text: how a recording becomes text, for the sidebar's Transcribe tab and for
+ * dictation into any window. The mode and microphone lists are the tab's own; here the models
+ * can be downloaded and removed.
  */
 ContentPage {
     id: page
@@ -34,7 +35,124 @@ ContentPage {
         { label: Translation.tr("Korean"), value: "ko" }
     ]
 
+    readonly property var dictation: Config.options.dictation
+
     Component.onCompleted: SpeechToText.refresh()
+
+    ContentSection {
+        icon: "keyboard_voice"
+        title: Translation.tr("Dictation")
+
+        KeyboardShortcutBox {
+            Layout.fillWidth: true
+            text: Translation.tr("Start or stop dictation")
+            keys: ["Super", "Shift", "D"]
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            AppToggleRow {
+                symbol: "mic"
+                title: Translation.tr("Dictate into any window")
+                description: Translation.tr("What you say goes where your cursor is, with the mode chosen below")
+                checked: page.dictation.enabled
+                onToggled: value => page.dictation.enabled = value
+            }
+            AppChoiceRow {
+                enabled: page.dictation.enabled
+                symbol: "keyboard"
+                title: Translation.tr("How the text gets there")
+                description: page.dictation.outputMode === "clipboard" ? Translation.tr("It is only copied, and you paste it yourself")
+                    : page.dictation.outputMode === "type" ? Translation.tr("Key by key. Some apps drop letters; pasting doesn't")
+                    : Translation.tr("In one piece. What you had copied is put back afterwards")
+                options: [
+                    { label: Translation.tr("Paste"), value: "paste", icon: "content_paste" },
+                    { label: Translation.tr("Type"), value: "type", icon: "keyboard" },
+                    { label: Translation.tr("Copy only"), value: "clipboard", icon: "content_copy" }
+                ]
+                currentValue: page.dictation.outputMode
+                onSelected: value => page.dictation.outputMode = value
+            }
+            AppStepperRow {
+                visible: page.dictation.outputMode === "type"
+                enabled: page.dictation.enabled
+                symbol: "keyboard_alt"
+                title: Translation.tr("Milliseconds between keys")
+                description: Translation.tr("More, if letters go missing")
+                from: 0
+                to: 50
+                value: page.dictation.typeDelayMs
+                onMoved: value => page.dictation.typeDelayMs = value
+            }
+            AppToggleRow {
+                enabled: page.dictation.enabled
+                symbol: "pill"
+                title: Translation.tr("Recorder at the bottom of the screen")
+                description: Translation.tr("Shows what it hears, the mode, and what went wrong")
+                checked: page.dictation.showPill
+                onToggled: value => page.dictation.showPill = value
+            }
+            AppToggleRow {
+                enabled: page.dictation.enabled && page.dictation.showPill
+                symbol: "short_text"
+                title: Translation.tr("Show what was written")
+                description: Translation.tr("For a moment, with a button to copy it")
+                checked: page.dictation.notifyOnTranscription
+                onToggled: value => page.dictation.notifyOnTranscription = value
+            }
+            AppToggleRow {
+                enabled: page.dictation.enabled
+                symbol: "toolbar"
+                title: Translation.tr("Microphone in the bar while dictating")
+                description: Translation.tr("If the bar has the dictation indicator")
+                checked: page.dictation.showIndicator
+                onToggled: value => page.dictation.showIndicator = value
+            }
+            AppToggleRow {
+                enabled: page.dictation.enabled && page.dictation.showIndicator
+                symbol: "touch_app"
+                title: Translation.tr("Keep it there as a button")
+                description: Translation.tr("A click starts dictating")
+                checked: page.dictation.alwaysShowIndicator
+                onToggled: value => page.dictation.alwaysShowIndicator = value
+            }
+            AppToggleRow {
+                enabled: page.dictation.enabled
+                symbol: "water_drop"
+                title: Translation.tr("Waveform in the dynamic island")
+                description: Translation.tr("If the island is on")
+                checked: page.dictation.showInIsland
+                onToggled: value => page.dictation.showInIsland = value
+            }
+        }
+    }
+
+    ContentSection {
+        icon: "settings_voice"
+        title: Translation.tr("While it records")
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            AppToggleRow {
+                symbol: "music_off"
+                title: Translation.tr("Pause music")
+                description: Translation.tr("It goes on when you stop talking")
+                checked: page.dictation.pauseMedia
+                onToggled: value => page.dictation.pauseMedia = value
+            }
+            AppToggleRow {
+                symbol: "notifications_active"
+                title: Translation.tr("Sound at the start and the end")
+                description: Translation.tr("For dictation")
+                checked: page.dictation.soundFeedback
+                onToggled: value => page.dictation.soundFeedback = value
+            }
+        }
+    }
 
     ContentSection {
         icon: "graphic_eq"

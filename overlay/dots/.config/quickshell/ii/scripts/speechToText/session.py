@@ -5,10 +5,10 @@
 
 With "live": true the text comes while it records, see Live.
 
-stdin   "stop" ends the recording and transcribes it; "pause", "resume", "cut N" (see Live).
-        After an error "retry {...}", with the same keys, transcribes it again. End of input,
-        or SIGTERM, throws all of it away.
-stdout  JSON lines: recording | paused | level | live | cut | transcribing | text | done | error
+stdin   "stop" ends the recording and transcribes it; "stop {...}" does so with these keys, and
+        another mode starts over ("anew"). "pause", "resume", "cut N" (see Live). After an error
+        "retry {...}" transcribes it again. End of input, or SIGTERM, throws all of it away.
+stdout  JSON lines: recording | paused | level | live | cut | anew | transcribing | text | done | error
 
 The audio lives in this process and nowhere else: no file is written, and it is gone with
 the process. It leaves the computer only in the Groq modes.
@@ -141,7 +141,8 @@ def record(ask: dict, commands: Commands, live: "Live | None") -> bytes:
         pipe = recorder.stdout.fileno()
         waiting, _, _ = select.select([0] if paused else [pipe, 0], [], [], 1)
         for line in commands.read() if 0 in waiting else []:
-            if line == "stop":
+            if line.startswith("stop"):
+                ask.update(json.loads(line[4:] or "{}"))
                 stopping = True
             elif line.startswith("cut ") and live:
                 live.cut(int(line[4:]))
@@ -233,6 +234,16 @@ class Live:
             self.closing = True
             self.lock.notify()
         self.thread.join()
+
+    def abandon(self) -> None:
+        """Nothing more comes from here; a phrase the engine still has is void."""
+        with self.lock:
+            self.start = self.seen = len(self.levels)
+            self.shown = ""
+            self.turn += 1
+            self.closing = True
+            say("anew")
+            self.lock.notify()
 
     def cut(self, seq: int) -> None:
         with self.lock:
@@ -424,7 +435,7 @@ def main() -> None:
     ask = json.loads(sys.argv[1])
     signal.signal(signal.SIGTERM, leave)
     signal.signal(signal.SIGINT, leave)
-    commands = Commands()
+    commands, mode = Commands(), ask["mode"]
     parakeet = load_parakeet() if ask["mode"] == "parakeet-v3" else None
     live = None
     if ask.get("live"):
@@ -435,6 +446,9 @@ def main() -> None:
     except Failed as failure:
         say("error", code=failure.code, detail=failure.detail, kept=False)
         leave()
+    if live and ask["mode"] != mode:
+        live.abandon()
+        live = None
 
     retries: list[dict] = []
     asked = threading.Semaphore(0)

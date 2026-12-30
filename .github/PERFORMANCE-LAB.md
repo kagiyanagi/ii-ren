@@ -85,7 +85,8 @@ the rest. `perf` was removed again after the job (`pacman -S perf`, `kernel.perf
 - In a profile of Settings opening, `JSON.parse` and the garbage collection are the search
   index that comes in 1.2 s later.
 - PSS, not RSS: the shared font files count 93 times in RSS.
-- `wtype` brings its own keymap with every call, which typing does not. Send key events.
+- `wtype` brings its own keymap with every call, which typing does not. Send key events. In that
+  keymap `v` sits where Escape is: its Ctrl+Shift+V opened the task manager.
 - A test copy run with `qs -p` needs its own `XDG_CACHE_HOME`, and `QS_DISABLE_FILE_WATCHER=1`.
 - Editing a file under the running shell reloads it and pins it for 25-100 s. An install
   restarts it in about 6 s.

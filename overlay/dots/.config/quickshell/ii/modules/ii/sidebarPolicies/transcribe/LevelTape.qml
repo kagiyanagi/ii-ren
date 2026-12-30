@@ -22,6 +22,8 @@ Item {
     property int inset: 0
     /** What the left end fades into. */
     property color colBehind: ClockStyle.colSecondaryContainer
+    /** Text stands where the bars are. */
+    property bool covered: false
 
     readonly property int pitch: 8
     readonly property int count: Math.ceil(root.width / root.pitch) + 2
@@ -75,6 +77,7 @@ Item {
     }
 
     Item {
+        visible: !root.covered
         x: root.width
         height: root.height
         transform: Translate {
@@ -110,6 +113,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.covered
         width: root.inset + ClockStyle.gapHuge * 2
         height: root.height
         gradient: Gradient {

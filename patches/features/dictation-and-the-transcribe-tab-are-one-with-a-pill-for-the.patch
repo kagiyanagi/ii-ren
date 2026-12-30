@@ -1,0 +1,2060 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 12:28:03 +0530
+Subject: [PATCH] features: dictation and the Transcribe tab are one, with a
+ pill for the shortcut
+
+- Super+Shift+D uses the tab's engine: its models, microphone, words and Groq key
+- a slim pill records, switches model on the way, and shows what was written or went wrong
+- voxtype is no longer used; its settings page and helper are gone
+- pasting goes through Hyprland: wtype's Ctrl+Shift+V arrives as Ctrl+Shift+Esc
+- music pauses while either of them listens
+---
+ .../quickshell/ii/defaults/dependencies.json  |   7 +-
+ .../modules/common/BarComponentRegistry.qml   |   2 +-
+ .../quickshell/ii/modules/common/Config.qml   |   9 +-
+ .../modules/common/SettingsPageRegistry.qml   |  12 +-
+ .../common/startup/DeferredServices.qml       |   2 +-
+ .../core/sources/PrivacySource.qml            |   2 +-
+ .../settings/configs/DictationConfig.qml      | 689 ---------------
+ .../panelFamilies/IllogicalImpulseFamily.qml  |   6 +
+ .../ii/scripts/dictation/voxtype_config.py    | 280 ------
+ .../ii/services/DictationService.qml          | 819 ++++--------------
+ 10 files changed, 175 insertions(+), 1653 deletions(-)
+ delete mode 100644 dots/.config/quickshell/ii/modules/settings/configs/DictationConfig.qml
+ delete mode 100755 dots/.config/quickshell/ii/scripts/dictation/voxtype_config.py
+
+diff --git a/dots/.config/quickshell/ii/defaults/dependencies.json b/dots/.config/quickshell/ii/defaults/dependencies.json
+index afe13062df15daea3f90787a60fa639f9f9a59a3..b9f76449ba4e5f47a9afcdfc7094c6aae44beac3 100644
+--- a/dots/.config/quickshell/ii/defaults/dependencies.json
++++ b/dots/.config/quickshell/ii/defaults/dependencies.json
+@@ -200,8 +200,11 @@
+             "id": "dictation",
+             "tier": "optional",
+             "label": "Dictation",
+-            "description": "Push-to-talk dictation through voxtype.",
+-            "packages": [{ "arch": "voxtype-bin", "aur": true, "fedora": null, "bin": "voxtype" }]
++            "description": "Speech typed into any window, by Parakeet (needs uv), whisper.cpp or Groq.",
++            "packages": [
++                { "arch": "wtype", "fedora": "wtype", "bin": "wtype" },
++                { "arch": "uv", "fedora": "uv", "bin": "uv" }
++            ]
+         },
+         {
+             "id": "ai-voice",
+diff --git a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+index 48047aa1d327554265fc4f338e61609c3e56a7ef..df7cf3c10012fe6da5ef50b6cbb412c1761a1504 100755
+--- a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
+@@ -327,7 +327,7 @@ Singleton {
+             id: "dictation_indicator",
+             icon: "mic",
+             title: "Dictation indicator",
+-            pageId: "dictation"
++            pageId: "speechToText"
+         },
+         {
+             id: "screen_share_indicator",
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index a005a09a8134ee6b006ac0b1f5a3baa1e963215b..fd3017c583d419cc1cce9c117601e3568c01446a 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -6681,8 +6681,8 @@ Singleton {
+                 property bool autoPin: false
+             }
+ 
+-            // Speech typed into the focused window, through voxtype. Off by
+-            // default: nothing installs voxtype or downloads a speech model on
++            // Speech typed into the focused window (services/DictationService.qml). Off by
++            // default: nothing installs an engine or downloads a speech model on
+             // its own, so a fresh install would otherwise ship a dictation key
+             // that can only ever answer "not installed".
+             property JsonObject dictation: JsonObject {
+@@ -6718,6 +6718,7 @@ Singleton {
+                 // the only place it can be read back if it landed somewhere
+                 // unexpected.
+                 property bool notifyOnTranscription: true
++                property bool showPill: true // modules/ii/dictationPill
+                 property bool showIndicator: true
+                 // Keeps the microphone in the bar while idle, as a click target
+                 // for anyone who would rather not reach for the keybind.
+@@ -6725,7 +6726,9 @@ Singleton {
+                 property bool showInIsland: true
+             }
+ 
+-            // The sidebar's Transcribe tab (services/SpeechToText.qml).
++            // How speech becomes text, in the sidebar's Transcribe tab and in dictation
++            // (services/SpeechToText.qml); of p3's dictation above, its model, language,
++            // threads, limit and punctuation keys are no longer read.
+             property JsonObject speechToText: JsonObject {
+                 property string mode: "parakeet-v3"
+                 property string microphone: "" // a PipeWire node name; empty: the system's default
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index c01367e751a98b3c4adf54a5d93e3d934783afee..24f6aea721b8b7c64ea08231c54da98d2b4f1f96 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -246,21 +246,13 @@ Singleton {
+             ],
+             "aliases": ["App Search", "Search Prefixes", "App Aliases", "Search Modules", "Quicklinks", "Web search", "Engine shortcuts", "Search bangs", "Search suggestions", "Open address", "Search Shortcuts", "Type to search", "Type to run", "KRunner", "Launcher Privacy", "Search matching", "Typo tolerance", "Fuzzy matching", "Best match", "Result priority", "Clipboard", "Clipboard History", "Content detectors"]
+         },
+-        {
+-            "id": "dictation",
+-            "name": "Dictation",
+-            "icon": "mic",
+-            "component": "modules/settings/configs/DictationConfig.qml",
+-            "subPages": [],
+-            "aliases": ["Speech to text", "Voice typing", "Voxtype", "Whisper", "Transcription", "Dictate"]
+-        },
+         {
+             "id": "speechToText",
+             "name": "Speech to Text",
+             "icon": "graphic_eq",
+             "component": "modules/settings/configs/SpeechToTextConfig.qml",
+             "subPages": [],
+-            "aliases": ["Transcribe", "Transcription", "Whisper", "Parakeet", "Groq", "Microphone", "Voice to text"]
++            "aliases": ["Dictation", "Dictate", "Voice typing", "Transcribe", "Transcription", "Whisper", "Parakeet", "Groq", "Microphone", "Voice to text"]
+         },
+         {
+             "id": "cheatSheet",
+@@ -542,7 +534,7 @@ Singleton {
+         {
+             "id": "tools",
+             "name": "Tools",
+-            "pageIds": ["launcher", "dictation", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
++            "pageIds": ["launcher", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
+         },
+         {
+             "id": "servicesIntegrations",
+diff --git a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+index c13feeee2f062f5f8b116a3421a581054eb75391..25bf005760829aa9681a93a633d06f524cea3224 100644
+--- a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
++++ b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+@@ -101,7 +101,7 @@ Scope {
+         // IconThemes is loaded by the settings page when its data is actually needed.
+         IiIconPack.busy; // Touch singleton: registers the iconPack IPC; idle until Settings or IPC asks for something
+         if (Config.options?.dictation?.enabled)
+-            DictationService.installed; // Touch singleton: registers the dictation keybind, whose surfaces are all optional
++            DictationService.enabled; // Touch singleton: registers the dictation keybind, whose surfaces are all optional
+         if (Config.options?.budsLink?.enabled)
+             BudsLinkService.serviceAvailable; // Touch singleton: candidate-aware BudsLink lifecycle
+         // EarbudsControlService is created by the media/Bluetooth surfaces on demand.
+diff --git a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/core/sources/PrivacySource.qml b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/core/sources/PrivacySource.qml
+index e848cdd4a899e4aa39344832254d8c81164f5cf1..5dec10f6fc789e49ed4e5d401e3c6bc16876c834 100644
+--- a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/core/sources/PrivacySource.qml
++++ b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/core/sources/PrivacySource.qml
+@@ -53,7 +53,7 @@ ContinuousSource {
+      * dictation, a screen recording. Announcing "songrec is using the microphone" over
+      * the Listening card would replace the card with a sentence about it.
+      */
+-    readonly property var shellCaptures: ["songrec", "voxtype", "wf-recorder", "gpu-screen-recorder",
++    readonly property var shellCaptures: ["songrec", "speech to text", "wf-recorder", "gpu-screen-recorder",
+         "wl-screenrec"]
+ 
+     function isShellCapture(kind) {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/DictationConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/DictationConfig.qml
+deleted file mode 100644
+index ec662636933e3054a3b9f202da7d57b12bc81b43..0000000000000000000000000000000000000000
+--- a/dots/.config/quickshell/ii/modules/settings/configs/DictationConfig.qml
++++ /dev/null
+@@ -1,689 +0,0 @@
+-import QtQuick
+-import QtQuick.Layouts
+-import Quickshell
+-import qs.services
+-import qs.modules.common
+-import qs.modules.common.widgets
+-
+-/**
+- * Dictation — speech typed into whatever window has focus.
+- *
+- * The page is honest about the two things that can be missing: voxtype itself,
+- * which nothing here installs, and the speech model, which is a download this
+- * page can actually perform. Everything else only becomes reachable once those
+- * two are in place, so the switch never promises something that cannot happen.
+- */
+-ContentPage {
+-    id: page
+-    forceWidth: false
+-
+-    readonly property bool installed: DictationService.installed
+-    readonly property bool ready: DictationService.available
+-
+-    function linuxFamilyFor(value: string): string {
+-        const distro = String(value || "").toLowerCase();
+-        if (["arch", "artix", "manjaro", "endeavouros", "cachyos"].indexOf(distro) >= 0)
+-            return "Arch Linux";
+-        if (["fedora", "rhel", "centos", "rocky", "almalinux"].indexOf(distro) >= 0)
+-            return "Fedora / RHEL";
+-        if (["debian", "ubuntu", "linuxmint", "pop", "popos", "zorin", "elementary", "kali", "raspbian"].indexOf(distro) >= 0)
+-            return "Debian / Ubuntu";
+-        return SystemInfo.distroName && SystemInfo.distroName !== "Unknown" ? SystemInfo.distroName : "Linux";
+-    }
+-
+-    /**
+-     * Voxtype publishes an AUR package and prebuilt .deb/.rpm archives, so the
+-     * honest instruction differs per distro rather than being one command with
+-     * a swapped package manager.
+-     */
+-    function installCommandFor(value: string): string {
+-        const distro = String(value || "").toLowerCase();
+-        if (["arch", "artix", "manjaro", "endeavouros", "cachyos"].indexOf(distro) >= 0)
+-            return "yay -S voxtype-bin";
+-        if (["fedora", "rhel", "centos", "rocky", "almalinux"].indexOf(distro) >= 0)
+-            return "# Grab the latest .rpm from https://voxtype.io/download/\n" +
+-                "sudo dnf install ./voxtype-*.rpm";
+-        if (["debian", "ubuntu", "linuxmint", "pop", "popos", "zorin", "elementary", "kali", "raspbian"].indexOf(distro) >= 0)
+-            return "# Grab the latest .deb from https://voxtype.io/download/\n" +
+-                "sudo apt install ./voxtype_*.deb";
+-        return "# Download a build for your distro from https://voxtype.io/download/";
+-    }
+-
+-    readonly property string linuxFamily: page.linuxFamilyFor(SystemInfo.distroId)
+-    readonly property string installCommand: page.installCommandFor(SystemInfo.distroId)
+-
+-    // The languages worth a one-click entry. Whisper handles 99; the rest are
+-    // reachable through the code field below rather than a scroll of flags.
+-    readonly property var languageOptions: [
+-        { displayName: Translation.tr("Auto-detect"), value: "auto" },
+-        { displayName: Translation.tr("English"), value: "en" },
+-        { displayName: Translation.tr("French"), value: "fr" },
+-        { displayName: Translation.tr("Spanish"), value: "es" },
+-        { displayName: Translation.tr("German"), value: "de" },
+-        { displayName: Translation.tr("Italian"), value: "it" },
+-        { displayName: Translation.tr("Portuguese"), value: "pt" },
+-        { displayName: Translation.tr("Dutch"), value: "nl" },
+-        { displayName: Translation.tr("Polish"), value: "pl" },
+-        { displayName: Translation.tr("Russian"), value: "ru" },
+-        { displayName: Translation.tr("Ukrainian"), value: "uk" },
+-        { displayName: Translation.tr("Turkish"), value: "tr" },
+-        { displayName: Translation.tr("Arabic"), value: "ar" },
+-        { displayName: Translation.tr("Hindi"), value: "hi" },
+-        { displayName: Translation.tr("Chinese"), value: "zh" },
+-        { displayName: Translation.tr("Japanese"), value: "ja" },
+-        { displayName: Translation.tr("Korean"), value: "ko" },
+-        { displayName: Translation.tr("Catalan"), value: "ca" },
+-        { displayName: Translation.tr("Swedish"), value: "sv" },
+-        { displayName: Translation.tr("Czech"), value: "cs" }
+-    ]
+-
+-    KeyboardShortcutBox {
+-        Layout.fillWidth: true
+-        Layout.bottomMargin: 8
+-        text: Translation.tr("Start or stop dictation")
+-        keys: ["Super", "Shift", "D"]
+-    }
+-
+-    // ── Setup ────────────────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: !page.installed
+-        icon: "download"
+-        title: Translation.tr("Install Voxtype")
+-
+-        StyledText {
+-            Layout.fillWidth: true
+-            text: Translation.tr("Dictation runs on Voxtype, a local speech-to-text daemon. Speech is transcribed on this machine and typed into the window you are already working in — nothing is sent anywhere. Install it, then press Check again.")
+-            wrapMode: Text.Wrap
+-            font.pixelSize: Appearance.font.pixelSize.small
+-            color: Appearance.colors.colSubtext
+-        }
+-
+-        HelperCodeBox {
+-            Layout.fillWidth: true
+-            Layout.topMargin: 4
+-            topLeftRadius: Appearance.rounding.large
+-            topRightRadius: Appearance.rounding.large
+-            bottomLeftRadius: Appearance.rounding.large
+-            bottomRightRadius: Appearance.rounding.large
+-            icon: "terminal"
+-            title: Translation.tr("Install voxtype · %1").arg(page.linuxFamily)
+-            text: Translation.tr("Run this in a terminal, then press Check again below.")
+-            codeSnippet: page.installCommand
+-            snippetWrapMode: Text.Wrap
+-        }
+-
+-        RippleButtonWithIcon {
+-            Layout.topMargin: 4
+-            materialIcon: "refresh"
+-            mainText: Translation.tr("Check again")
+-            onClicked: DictationService.redetect()
+-        }
+-    }
+-
+-    // ── Main switch and status ───────────────────────────────────────────────
+-    ContentSection {
+-        icon: "mic"
+-        title: Translation.tr("Dictation")
+-
+-        ConfigSwitch {
+-            buttonIcon: "keyboard_voice"
+-            text: Translation.tr("Type what I say into the focused window")
+-            checked: Config.options.dictation.enabled
+-            enabled: page.installed
+-            onCheckedChanged: {
+-                Config.options.dictation.enabled = checked;
+-            }
+-        }
+-
+-        RowLayout {
+-            Layout.fillWidth: true
+-            Layout.topMargin: 4
+-            spacing: 8
+-
+-            MaterialSymbol {
+-                Layout.alignment: Qt.AlignTop
+-                text: page.ready ? "check_circle" : "info"
+-                iconSize: Appearance.font.pixelSize.large
+-                color: page.ready ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+-            }
+-
+-            ColumnLayout {
+-                Layout.fillWidth: true
+-                spacing: 0
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: page.ready
+-                        ? Translation.tr("Ready — %1, %2.").arg(DictationService.qualityLabel).arg(DictationService.requiredModel)
+-                        : Translation.tr("Not ready yet")
+-                    wrapMode: Text.Wrap
+-                    font.pixelSize: Appearance.font.pixelSize.small
+-                    color: Appearance.colors.colOnLayer0
+-                }
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    visible: !page.ready
+-                    text: DictationService.unavailableReason()
+-                    wrapMode: Text.Wrap
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colSubtext
+-                }
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    visible: page.installed && !DictationService.bridgeInstalled
+-                    text: Translation.tr("The voxtype-audio-bridge helper is missing, so the notch shows a pulse instead of your voice's waveform. Dictation itself is unaffected.")
+-                    wrapMode: Text.Wrap
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colSubtext
+-                }
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    visible: DictationService.lastError.length > 0
+-                    text: DictationService.lastError
+-                    wrapMode: Text.Wrap
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colError
+-                }
+-            }
+-        }
+-
+-        StyledText {
+-            Layout.fillWidth: true
+-            Layout.topMargin: 4
+-            text: Translation.tr("The daemon runs for as long as the shell does, and stops when this switch is off.")
+-            wrapMode: Text.Wrap
+-            font.pixelSize: Appearance.font.pixelSize.smaller
+-            color: Appearance.colors.colSubtext
+-        }
+-    }
+-
+-    // ── Engine ───────────────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: page.installed
+-        icon: "graphic_eq"
+-        title: Translation.tr("Speech model")
+-
+-        ContentSubsection {
+-            title: Translation.tr("Quality")
+-            icon: "tune"
+-            Layout.fillWidth: true
+-
+-            ConfigSelectionArray {
+-                currentValue: Config.options.dictation.quality
+-                onSelected: newValue => {
+-                    Config.options.dictation.quality = newValue;
+-                }
+-                options: [
+-                    {
+-                        displayName: Translation.tr("Fast · 142 MB"),
+-                        icon: "bolt",
+-                        value: "fast"
+-                    },
+-                    {
+-                        displayName: Translation.tr("Accurate · 1.6 GB"),
+-                        icon: "target",
+-                        value: "accurate"
+-                    }
+-                ]
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                text: Config.options.dictation.quality === "accurate"
+-                    ? Translation.tr("large-v3-turbo. Understands every language Whisper knows and handles accents and background noise better, at a noticeably longer wait after you stop speaking.")
+-                    : Translation.tr("The base model. Quick to load and quick to transcribe — a good everyday default for clear speech.")
+-                wrapMode: Text.Wrap
+-                font.pixelSize: Appearance.font.pixelSize.smaller
+-                color: Appearance.colors.colSubtext
+-            }
+-        }
+-
+-        ContentSubsection {
+-            title: Translation.tr("Download")
+-            icon: "cloud_download"
+-            Layout.fillWidth: true
+-
+-            RowLayout {
+-                Layout.fillWidth: true
+-                spacing: 8
+-
+-                MaterialSymbol {
+-                    Layout.alignment: Qt.AlignTop
+-                    text: DictationService.modelReady ? "check_circle" : "cloud_download"
+-                    iconSize: Appearance.font.pixelSize.large
+-                    color: DictationService.modelReady ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+-                }
+-
+-                ColumnLayout {
+-                    Layout.fillWidth: true
+-                    spacing: 0
+-
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        text: DictationService.requiredModel
+-                        font.pixelSize: Appearance.font.pixelSize.small
+-                        font.weight: Font.DemiBold
+-                        color: Appearance.colors.colOnLayer0
+-                    }
+-
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        text: {
+-                            if (DictationService.downloadingModel.length > 0)
+-                                return Translation.tr("Downloading %1… %2%")
+-                                    .arg(DictationService.downloadingModel)
+-                                    .arg(Math.round(DictationService.downloadProgress * 100));
+-                            if (DictationService.requiredModelIncomplete)
+-                                return Translation.tr("A download of %1 is still running.").arg(DictationService.requiredModel);
+-                            if (DictationService.modelReady)
+-                                return Translation.tr("Downloaded and in use.");
+-                            return Translation.tr("Not downloaded yet · %1 · one-time download")
+-                                .arg(DictationService.requiredModelSize);
+-                        }
+-                        wrapMode: Text.Wrap
+-                        font.pixelSize: Appearance.font.pixelSize.smaller
+-                        color: Appearance.colors.colSubtext
+-                    }
+-                }
+-
+-                RippleButtonWithIcon {
+-                    visible: !DictationService.modelReady
+-                    enabled: DictationService.downloadingModel.length === 0
+-                    materialIcon: "download"
+-                    mainText: DictationService.downloadingModel.length > 0
+-                        ? Translation.tr("Downloading…")
+-                        : Translation.tr("Download")
+-                    onClicked: DictationService.downloadModel(DictationService.requiredModel)
+-                }
+-            }
+-
+-            StyledProgressBar {
+-                Layout.fillWidth: true
+-                Layout.topMargin: 2
+-                visible: DictationService.downloadingModel.length > 0
+-                value: DictationService.downloadProgress
+-                valueBarHeight: 6
+-                wavy: true
+-                animateWave: true
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                visible: !DictationService.modelReady && DictationService.installedModels.length > 0
+-                    && DictationService.downloadingModel.length === 0
+-                text: Config.options.dictation.quality === "accurate"
+-                    ? Translation.tr("The fast option's model is already downloaded, if you would rather not wait for this one.")
+-                    : Translation.tr("A model you already downloaded would also work — switching quality above avoids a second download.")
+-                wrapMode: Text.Wrap
+-                font.pixelSize: Appearance.font.pixelSize.smaller
+-                color: Appearance.colors.colSubtext
+-            }
+-
+-            // Whichever models are on disk but not the one in use — dictation
+-            // works without them, and the accurate one costs 1.6 GB to keep.
+-            Repeater {
+-                model: DictationService.installedModels.filter(entry => entry !== DictationService.requiredModel)
+-
+-                delegate: RowLayout {
+-                    required property string modelData
+-                    Layout.fillWidth: true
+-                    spacing: 8
+-
+-                    MaterialSymbol {
+-                        text: "database"
+-                        iconSize: Appearance.font.pixelSize.large
+-                        color: Appearance.colors.colSubtext
+-                    }
+-
+-                    StyledText {
+-                        Layout.fillWidth: true
+-                        text: Translation.tr("%1 · downloaded, not in use").arg(modelData)
+-                        font.pixelSize: Appearance.font.pixelSize.smaller
+-                        color: Appearance.colors.colSubtext
+-                    }
+-
+-                    RippleButtonWithIcon {
+-                        materialIcon: "delete"
+-                        mainText: Translation.tr("Remove")
+-                        onClicked: DictationService.removeModel(modelData)
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+-    // ── Speed ────────────────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: page.installed
+-        icon: "speed"
+-        title: Translation.tr("Speed")
+-
+-        RowLayout {
+-            Layout.fillWidth: true
+-            spacing: 8
+-
+-            MaterialSymbol {
+-                Layout.alignment: Qt.AlignTop
+-                text: DictationService.onGpu ? "bolt" : "memory"
+-                iconSize: Appearance.font.pixelSize.large
+-                color: DictationService.onGpu ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+-            }
+-
+-            ColumnLayout {
+-                Layout.fillWidth: true
+-                spacing: 0
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: DictationService.backend.length > 0
+-                        ? Translation.tr("Transcribing on %1").arg(DictationService.backend)
+-                        : Translation.tr("Backend unknown")
+-                    font.pixelSize: Appearance.font.pixelSize.small
+-                    font.weight: Font.DemiBold
+-                    color: Appearance.colors.colOnLayer0
+-                }
+-
+-                StyledText {
+-                    Layout.fillWidth: true
+-                    text: {
+-                        if (DictationService.gpuAvailable)
+-                            return Translation.tr("A GPU build of voxtype is installed but not in use. On integrated graphics this is typically the difference between waiting most of a minute for the accurate model and waiting a second or two.");
+-                        if (DictationService.onGpu)
+-                            return Translation.tr("The accurate model is usable at this speed; on the processor alone it is several times slower than real time.");
+-                        return Translation.tr("No GPU build of voxtype is installed, so transcription runs on the processor. The fast model is the practical choice here.");
+-                    }
+-                    wrapMode: Text.Wrap
+-                    font.pixelSize: Appearance.font.pixelSize.smaller
+-                    color: Appearance.colors.colSubtext
+-                }
+-            }
+-
+-            RippleButtonWithIcon {
+-                visible: DictationService.gpuAvailable
+-                materialIcon: "bolt"
+-                mainText: Translation.tr("Use the GPU")
+-                onClicked: DictationService.enableGpu()
+-            }
+-        }
+-
+-        ConfigSpinBox {
+-            icon: "memory"
+-            text: Translation.tr("Processor threads (0 keeps one core free)")
+-            value: Config.options.dictation.threads
+-            from: 0
+-            to: 64
+-            stepSize: 1
+-            onValueChanged: {
+-                Config.options.dictation.threads = value;
+-            }
+-            StyledToolTip {
+-                text: Translation.tr("Whisper uses four threads by default however many the machine has. Zero here means all but one, which is usually the faster choice while transcription is the thing being waited on.")
+-            }
+-        }
+-    }
+-
+-    // ── Language ─────────────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: page.installed
+-        icon: "translate"
+-        title: Translation.tr("Language")
+-
+-        StyledComboBox {
+-            id: languageSelector
+-            buttonIcon: "language"
+-            textRole: "displayName"
+-            model: page.languageOptions
+-            currentIndex: {
+-                const index = page.languageOptions.findIndex(item => item.value === Config.options.dictation.language);
+-                return index !== -1 ? index : 0;
+-            }
+-            onActivated: index => {
+-                Config.options.dictation.language = page.languageOptions[index].value;
+-            }
+-        }
+-
+-        StyledText {
+-            Layout.fillWidth: true
+-            text: {
+-                if (Config.options.dictation.language === "auto")
+-                    return Translation.tr("Whisper works out which language is being spoken from the first seconds of audio. Costs a moment of accuracy on very short phrases.");
+-                if (Config.options.dictation.language === "en")
+-                    return Translation.tr("English uses Whisper's English-only model, which is more accurate than the multilingual one at the same size.");
+-                return Translation.tr("Anything other than English needs Whisper's multilingual model. It is the same size as the English one, so the fast option stays fast.");
+-            }
+-            wrapMode: Text.Wrap
+-            font.pixelSize: Appearance.font.pixelSize.smaller
+-            color: Appearance.colors.colSubtext
+-        }
+-
+-        ContentSubsection {
+-            title: Translation.tr("Other languages")
+-            icon: "spellcheck"
+-            Layout.fillWidth: true
+-
+-            MaterialTextField {
+-                Layout.fillWidth: true
+-                placeholderText: Translation.tr("Language codes, e.g. el — or en,fr to allow either")
+-                text: Config.options.dictation.language
+-                onAccepted: {
+-                    const value = text.trim().toLowerCase();
+-                    if (value.length > 0)
+-                        Config.options.dictation.language = value;
+-                }
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                text: Translation.tr("Whisper knows 99 languages by their two-letter code. Listing several lets it detect between just those, which is steadier than full auto-detection when you switch between a known handful.")
+-                wrapMode: Text.Wrap
+-                font.pixelSize: Appearance.font.pixelSize.smaller
+-                color: Appearance.colors.colSubtext
+-            }
+-        }
+-
+-        ContentSubsection {
+-            title: Translation.tr("Punctuation")
+-            icon: "format_quote"
+-            Layout.fillWidth: true
+-
+-            MaterialTextField {
+-                Layout.fillWidth: true
+-                placeholderText: Translation.tr("A sentence in your language, punctuated the way you want")
+-                text: Config.options.dictation.punctuationHint
+-                onAccepted: {
+-                    Config.options.dictation.punctuationHint = text.trim();
+-                }
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                text: Config.options.dictation.punctuationHint.length > 0
+-                    ? Translation.tr("Whisper is primed with this before every transcription and punctuates in the same style.")
+-                    : (DictationService.effectiveHint.length > 0
+-                        ? Translation.tr("Using a built-in sample for this language: “%1”").arg(DictationService.effectiveHint)
+-                        : Translation.tr("Auto-detected language gets no sample, since priming for the wrong language costs accuracy. Pick a language above, or write your own sample here."))
+-                wrapMode: Text.Wrap
+-                font.pixelSize: Appearance.font.pixelSize.smaller
+-                color: Appearance.colors.colSubtext
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "g_translate"
+-            text: Translation.tr("Translate what I say into English")
+-            checked: Config.options.dictation.translateToEnglish
+-            onCheckedChanged: {
+-                Config.options.dictation.translateToEnglish = checked;
+-            }
+-            StyledToolTip {
+-                text: Translation.tr("Speech in any language is transcribed as English text. Leave off to have your own words typed as spoken.")
+-            }
+-        }
+-    }
+-
+-    // ── Behaviour ────────────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: page.installed
+-        icon: "settings_voice"
+-        title: Translation.tr("While dictating")
+-
+-        ContentSubsection {
+-            title: Translation.tr("Where the text goes")
+-            icon: "keyboard"
+-            Layout.fillWidth: true
+-
+-            ConfigSelectionArray {
+-                currentValue: Config.options.dictation.outputMode
+-                onSelected: newValue => {
+-                    Config.options.dictation.outputMode = newValue;
+-                }
+-                options: [
+-                    {
+-                        displayName: Translation.tr("Paste it"),
+-                        icon: "content_paste",
+-                        value: "paste"
+-                    },
+-                    {
+-                        displayName: Translation.tr("Type it"),
+-                        icon: "keyboard",
+-                        value: "type"
+-                    },
+-                    {
+-                        displayName: Translation.tr("Copy it"),
+-                        icon: "content_copy",
+-                        value: "clipboard"
+-                    }
+-                ]
+-            }
+-
+-            StyledText {
+-                Layout.fillWidth: true
+-                text: {
+-                    if (Config.options.dictation.outputMode === "clipboard")
+-                        return Translation.tr("The text lands on the clipboard and nothing is typed — paste it yourself.");
+-                    if (Config.options.dictation.outputMode === "paste")
+-                        return Translation.tr("Pasted in one piece with Ctrl+V. Your clipboard is put back afterwards. Apps that paste with something other than Ctrl+V — most terminals use Ctrl+Shift+V — will not receive it; use Type it there.");
+-                    return Translation.tr("Typed one key at a time into the focused window. Works anywhere a keyboard does, including terminals.");
+-                }
+-                wrapMode: Text.Wrap
+-                font.pixelSize: Appearance.font.pixelSize.smaller
+-                color: Appearance.colors.colSubtext
+-            }
+-
+-            // The failure this warns about is quiet and easy to blame on the
+-            // speech model: words come back a letter short and it reads like a
+-            // bad transcription rather than a lost keystroke.
+-            HelperCodeBox {
+-                Layout.fillWidth: true
+-                Layout.topMargin: 4
+-                visible: Config.options.dictation.outputMode === "type"
+-                topLeftRadius: Appearance.rounding.large
+-                topRightRadius: Appearance.rounding.large
+-                bottomLeftRadius: Appearance.rounding.large
+-                bottomRightRadius: Appearance.rounding.large
+-                icon: "warning"
+-                title: Translation.tr("Typing drops characters in some apps")
+-                text: Translation.tr("Keystrokes are synthesised one per character, faster than many apps accept them, and the ones that get lost make words arrive incomplete — “monde” typed as “mond”. It reads like a bad transcription but it is not. Raise the delay below if you see it, or switch to Paste it.")
+-            }
+-        }
+-
+-        ConfigSpinBox {
+-            icon: "keyboard_alt"
+-            text: Translation.tr("Delay between typed characters (ms)")
+-            value: Config.options.dictation.typeDelayMs
+-            from: 0
+-            to: 50
+-            stepSize: 1
+-            enabled: Config.options.dictation.outputMode !== "clipboard"
+-            onValueChanged: {
+-                Config.options.dictation.typeDelayMs = value;
+-            }
+-            StyledToolTip {
+-                text: Translation.tr("Voxtype types with no gap by default, and many apps drop characters at that rate — words come out one letter short. Raise this if that happens; \"Paste it\" above avoids the problem entirely.")
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "pause"
+-            text: Translation.tr("Pause music while I speak")
+-            checked: Config.options.dictation.pauseMedia
+-            onCheckedChanged: {
+-                Config.options.dictation.pauseMedia = checked;
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "notifications_active"
+-            text: Translation.tr("Play a sound when recording starts and stops")
+-            checked: Config.options.dictation.soundFeedback
+-            onCheckedChanged: {
+-                Config.options.dictation.soundFeedback = checked;
+-            }
+-        }
+-
+-        ConfigSpinBox {
+-            icon: "timer"
+-            text: Translation.tr("Stop listening after (seconds)")
+-            value: Config.options.dictation.maxDurationSecs
+-            from: 10
+-            to: 600
+-            stepSize: 10
+-            onValueChanged: {
+-                Config.options.dictation.maxDurationSecs = value;
+-            }
+-        }
+-    }
+-
+-    // ── Where it shows ───────────────────────────────────────────────────────
+-    ContentSection {
+-        visible: page.installed
+-        icon: "visibility"
+-        title: Translation.tr("Showing it")
+-
+-        ConfigSwitch {
+-            buttonIcon: "notifications"
+-            text: Translation.tr("Show the transcribed text in a notification")
+-            checked: Config.options.dictation.notifyOnTranscription
+-            onCheckedChanged: {
+-                Config.options.dictation.notifyOnTranscription = checked;
+-            }
+-            StyledToolTip {
+-                text: Translation.tr("The text goes into another window, so this is the one place it can be read back — useful when it lands somewhere unexpected, or when the window scrolled away.")
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "space_bar"
+-            text: Translation.tr("Microphone in the bar while dictating")
+-            checked: Config.options.dictation.showIndicator
+-            onCheckedChanged: {
+-                Config.options.dictation.showIndicator = checked;
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "mic"
+-            text: Translation.tr("Keep it there while idle, as a button")
+-            checked: Config.options.dictation.alwaysShowIndicator
+-            enabled: Config.options.dictation.showIndicator
+-            onCheckedChanged: {
+-                Config.options.dictation.alwaysShowIndicator = checked;
+-            }
+-            StyledToolTip {
+-                text: Translation.tr("Click the microphone to start dictating, and again to finish — the same thing the keybind does.")
+-            }
+-        }
+-
+-        ConfigSwitch {
+-            buttonIcon: "water_drop"
+-            text: Translation.tr("Waveform in the dynamic island")
+-            checked: Config.options.dictation.showInIsland
+-            onCheckedChanged: {
+-                Config.options.dictation.showInIsland = checked;
+-            }
+-        }
+-    }
+-}
+diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+index 96a4283920c313350b88ff097bf11e62a3e90859..1e0e0ca130cd95b5fdd08b78905a0e5856490261 100755
+--- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
++++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
+@@ -38,6 +38,7 @@ import qs.modules.ii.verticalBar
+ import qs.modules.ii.wallpaperSelector
+ import qs.modules.ii.wrappedFrame
+ import qs.modules.ii.clipboardToast
++import qs.modules.ii.dictationPill
+ import qs.modules.ii.colorPickerPopup
+ import qs.modules.ii.cursorRadar
+ import qs.modules.ii.videoEditor
+@@ -296,6 +297,11 @@ Scope {
+         extraCondition: Config.options.search.clipboard.copyToast.enable
+         panelUrl: Qt.resolvedUrl("../modules/ii/clipboardToast/ClipboardToast.qml")
+     }
++    PanelUrlLoader {
++        // Dictation's recorder: what it hears, with which model, and stop.
++        extraCondition: Config.options.dictation.enabled && Config.options.dictation.showPill
++        panelUrl: Qt.resolvedUrl("../modules/ii/dictationPill/DictationPill.qml")
++    }
+     PanelUrlLoader {
+         // Shake the mouse and a ring closes in on the pointer.
+         extraCondition: Config.options.interactions.shakeToFind.enable
+diff --git a/dots/.config/quickshell/ii/scripts/dictation/voxtype_config.py b/dots/.config/quickshell/ii/scripts/dictation/voxtype_config.py
+deleted file mode 100755
+index 097e9ab02bffa5161e957593c0df08ff4a1dd87c..0000000000000000000000000000000000000000
+--- a/dots/.config/quickshell/ii/scripts/dictation/voxtype_config.py
++++ /dev/null
+@@ -1,280 +0,0 @@
+-#!/usr/bin/env python3
+-"""Targeted edits to voxtype's config.toml, preserving everything else.
+-
+-Voxtype owns a large, heavily commented config file, and its own CLI can only
+-set `engine` (`voxtype config set`) and the Whisper model (`voxtype setup model
+---set`). The shell needs a handful of other keys — the built-in hotkey off (the
+-compositor owns the key), the state file on (the shell reads it), the output
+-mode, the spoken language — and rewriting the file from a template to get them,
+-the way other integrations do, would silently discard whatever the user tuned by
+-hand. So this edits individual assignments in place instead: comments, ordering,
+-unrelated tables and unknown keys all survive.
+-
+-    voxtype_config.py read
+-    voxtype_config.py set whisper.language=fr output.mode=type hotkey.enabled=false
+-
+-`read` prints the settings the shell cares about as JSON. `set` applies each
+-`table.key=value` pair and rewrites the file atomically, but only after the
+-result has been re-parsed — a botched edit leaves the original file untouched.
+-With no config present at all, `voxtype setup` is asked to write its own default
+-first; hand-rolling one risks missing a field voxtype requires.
+-
+-Values are typed by shape: `true`/`false` are booleans, digits are integers,
+-a bracketed list becomes a TOML array (`whisper.language=[en,fr]`, which voxtype
+-reads as constrained auto-detection), and anything else is a string.
+-"""
+-
+-import json
+-import os
+-import re
+-import subprocess
+-import sys
+-import tempfile
+-import tomllib
+-
+-CONFIG_PATH = os.path.join(
+-    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+-    "voxtype", "config.toml")
+-
+-# voxtype's config has required fields with no serde default (max_duration_secs
+-# among them), and the set of them moves between releases — a hand-written seed
+-# that misses one produces a daemon that refuses to start. `voxtype setup` writes
+-# a complete, valid, commented config and downloads nothing, so seeding is
+-# delegated to it rather than duplicated here.
+-def seed_config():
+-    try:
+-        result = subprocess.run(
+-            ["voxtype", "setup", "--quiet", "--no-post-install"],
+-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+-    except FileNotFoundError:
+-        print("voxtype is not installed, cannot create a config", file=sys.stderr)
+-        return False
+-    except subprocess.TimeoutExpired:
+-        print("voxtype setup did not finish in time", file=sys.stderr)
+-        return False
+-    if not os.path.exists(CONFIG_PATH):
+-        print("voxtype setup did not write %s: %s"
+-              % (CONFIG_PATH, result.stderr.decode(errors="replace").strip()), file=sys.stderr)
+-        return False
+-    return True
+-
+-
+-# What `read` reports back, as (table, key) -> name in the emitted JSON.
+-READ_KEYS = {
+-    ("", "state_file"): "stateFile",
+-    ("hotkey", "enabled"): "hotkeyEnabled",
+-    ("whisper", "model"): "model",
+-    ("whisper", "language"): "language",
+-    ("whisper", "translate"): "translate",
+-    ("audio", "max_duration_secs"): "maxDurationSecs",
+-    ("audio", "pause_media"): "pauseMedia",
+-    ("audio.feedback", "enabled"): "soundFeedback",
+-    ("output", "mode"): "outputMode",
+-    ("output", "auto_submit"): "autoSubmit",
+-}
+-
+-
+-def quote(text):
+-    """A TOML basic string. Escapes what a basic string may not contain raw."""
+-    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+-    escaped = escaped.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+-    return '"%s"' % escaped
+-
+-
+-def format_value(raw):
+-    """
+-    TOML literal for a value given on the command line.
+-
+-    Arrays have to be asked for with brackets (`[en,fr]`). Inferring them from
+-    a comma instead is tempting and wrong: a prompt like "Bonjour, voici un
+-    texte" is prose, and turning it into an array of fragments produces a file
+-    that parses cleanly and that voxtype then rejects at load.
+-    """
+-    stripped = raw.strip()
+-    lowered = stripped.lower()
+-    if lowered in ("true", "false"):
+-        return lowered
+-    if re.fullmatch(r"-?\d+", stripped):
+-        return stripped
+-    if len(stripped) >= 2 and stripped[0] == "[" and stripped[-1] == "]":
+-        parts = [p.strip() for p in stripped[1:-1].split(",") if p.strip()]
+-        return "[" + ", ".join(quote(p) for p in parts) + "]"
+-    return quote(raw)
+-
+-
+-def table_of(line, current):
+-    """The table a line belongs to, given the table the previous line was in."""
+-    header = re.match(r"\s*\[([^\[\]]+)\]\s*(?:#.*)?$", line)
+-    if header:
+-        return header.group(1).strip()
+-    if re.match(r"\s*\[\[", line):
+-        return None  # array-of-tables: nothing we set lives in one
+-    return current
+-
+-
+-def trailing_comment(line):
+-    """The ` # ...` tail of an assignment, if it has one outside of a string."""
+-    in_string = False
+-    escaped = False
+-    for index, char in enumerate(line):
+-        if escaped:
+-            escaped = False
+-            continue
+-        if char == "\\":
+-            escaped = True
+-            continue
+-        if char == '"':
+-            in_string = not in_string
+-            continue
+-        if char == "#" and not in_string:
+-            return "  " + line[index:].strip()
+-    return ""
+-
+-
+-def apply_edit(lines, table, key, value):
+-    """Set one key, preferring the assignment already in the file."""
+-    active = re.compile(r"\s*%s\s*=" % re.escape(key))
+-    commented = re.compile(r"\s*#\s*%s\s*=" % re.escape(key))
+-    current = ""
+-    commented_at = None
+-    table_ends_at = None
+-
+-    for index, line in enumerate(lines):
+-        current = table_of(line, current)
+-        if current is None:
+-            continue
+-        if current != table:
+-            continue
+-        # Track the table's last real line so a missing key can be appended to
+-        # it rather than to the end of the file, where it would land in
+-        # whatever table happens to come last. Blank lines are skipped so the
+-        # new key lands against the existing ones instead of after the gap
+-        # that separates this table from the next.
+-        if line.strip() and not re.match(r"\s*\[", line):
+-            table_ends_at = index
+-        if active.match(line):
+-            lines[index] = "%s = %s%s" % (key, value, trailing_comment(line))
+-            return lines
+-        if commented_at is None and commented.match(line):
+-            commented_at = index
+-
+-    if commented_at is not None:
+-        # The upstream template documents most keys as commented-out examples.
+-        # Activating one directly below its comment keeps that documentation.
+-        lines.insert(commented_at + 1, "%s = %s" % (key, value))
+-        return lines
+-
+-    if table_ends_at is not None:
+-        lines.insert(table_ends_at + 1, "%s = %s" % (key, value))
+-        return lines
+-
+-    if table == "":
+-        # Top-level keys must precede the first table header, or TOML reads
+-        # them as belonging to that table.
+-        for index, line in enumerate(lines):
+-            if re.match(r"\s*\[", line):
+-                lines.insert(index, "%s = %s" % (key, value))
+-                lines.insert(index + 1, "")
+-                return lines
+-        lines.append("%s = %s" % (key, value))
+-        return lines
+-
+-    while lines and not lines[-1].strip():
+-        lines.pop()
+-    lines.extend(["", "[%s]" % table, "%s = %s" % (key, value)])
+-    return lines
+-
+-
+-def read_config():
+-    try:
+-        with open(CONFIG_PATH, "rb") as handle:
+-            return tomllib.load(handle)
+-    except FileNotFoundError:
+-        return None
+-    except tomllib.TOMLDecodeError as error:
+-        print("config.toml is not valid TOML: %s" % error, file=sys.stderr)
+-        return None
+-
+-
+-def lookup(data, table, key):
+-    node = data
+-    if table:
+-        for part in table.split("."):
+-            if not isinstance(node, dict) or part not in node:
+-                return None
+-            node = node[part]
+-    if not isinstance(node, dict):
+-        return None
+-    return node.get(key)
+-
+-
+-def command_read():
+-    data = read_config()
+-    result = {"exists": data is not None, "path": CONFIG_PATH}
+-    if data is not None:
+-        for (table, key), name in READ_KEYS.items():
+-            value = lookup(data, table, key)
+-            if value is not None:
+-                result[name] = value
+-    print(json.dumps(result))
+-    return 0
+-
+-
+-def command_set(pairs):
+-    if not os.path.exists(CONFIG_PATH) and not seed_config():
+-        return 1
+-
+-    with open(CONFIG_PATH, "r") as handle:
+-        lines = handle.read().split("\n")
+-
+-    for pair in pairs:
+-        if "=" not in pair:
+-            print("expected table.key=value, got %r" % pair, file=sys.stderr)
+-            return 2
+-        path, raw = pair.split("=", 1)
+-        path = path.strip()
+-        table, _, key = path.rpartition(".")
+-        if not key:
+-            print("expected table.key=value, got %r" % pair, file=sys.stderr)
+-            return 2
+-        lines = apply_edit(lines, table, key, format_value(raw))
+-
+-    text = "\n".join(lines)
+-    if not text.endswith("\n"):
+-        text += "\n"
+-
+-    # Parse the result before it replaces anything. A config the daemon cannot
+-    # read would take dictation down until someone edited the file by hand.
+-    try:
+-        tomllib.loads(text)
+-    except tomllib.TOMLDecodeError as error:
+-        print("refusing to write, edit produced invalid TOML: %s" % error, file=sys.stderr)
+-        return 1
+-
+-    directory = os.path.dirname(CONFIG_PATH)
+-    handle = tempfile.NamedTemporaryFile("w", dir=directory, delete=False)
+-    try:
+-        handle.write(text)
+-        handle.flush()
+-        os.fsync(handle.fileno())
+-        handle.close()
+-        os.chmod(handle.name, 0o600)
+-        os.replace(handle.name, CONFIG_PATH)
+-    except Exception:
+-        os.unlink(handle.name)
+-        raise
+-    print("ok")
+-    return 0
+-
+-
+-def main(argv):
+-    if len(argv) < 2 or argv[1] not in ("read", "set"):
+-        print(__doc__, file=sys.stderr)
+-        return 2
+-    if argv[1] == "read":
+-        return command_read()
+-    return command_set(argv[2:])
+-
+-
+-if __name__ == "__main__":
+-    sys.exit(main(sys.argv))
+diff --git a/dots/.config/quickshell/ii/services/DictationService.qml b/dots/.config/quickshell/ii/services/DictationService.qml
+index 99d4ba045ac7feac19b8b49020843fa927a60762..46665beb2b19b6c3a86d5c21eb2dd2fa507537eb 100644
+--- a/dots/.config/quickshell/ii/services/DictationService.qml
++++ b/dots/.config/quickshell/ii/services/DictationService.qml
+@@ -5,736 +5,217 @@ import QtQuick
+ import Quickshell
+ import Quickshell.Io
+ import Quickshell.Hyprland
++import Quickshell.Wayland
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ 
+ /**
+- * Speech typed straight into whatever window has focus, through voxtype.
++ * Dictation: the shortcut records, and what was said goes into the window that has the keyboard.
+  *
+- *     idle → recording → transcribing → (text typed into the focused app)
+- *
+- * Unlike `AiVoiceService`, which records into an editable draft the user still
+- * has to send, nothing here comes back to the shell: voxtype types the finished
+- * text where the cursor already is. The shell only presses the button and shows
+- * what is happening — the notch and the bar indicator both read the state below.
+- *
+- * The daemon is owned by the shell rather than by systemd. voxtype's own unit is
+- * `WantedBy=graphical-session.target`, a target plenty of Hyprland sessions never
+- * reach, so enabling it there is a switch that silently does nothing at the next
+- * login. A `Process` tied to `Config.options.dictation.enabled` starts with the
+- * shell, dies with it, and means "off" is actually off. A voxtype.service that is
+- * already running is left alone and simply used — see `externalDaemon`.
+- *
+- * State is read from the file the daemon rewrites on every transition
+- * (`$XDG_RUNTIME_DIR/voxtype/state`), watched rather than polled, so the notch
+- * reacts the moment recording starts instead of up to a second later.
++ * SpeechToText does the listening, with the mode, microphone and words chosen for the Transcribe
++ * tab; here is only what is dictation's own: putting the text in, and what its surfaces show
++ * (modules/ii/dictationPill, the bar's indicator, the island). Nothing runs between dictations.
+  */
+ Singleton {
+     id: root
+ 
+-    readonly property string runtimeDir: {
+-        const xdg = Quickshell.env("XDG_RUNTIME_DIR");
+-        if (xdg && xdg.length > 0)
+-            return `${xdg}/voxtype`;
+-        return `/run/user/1000/voxtype`;
+-    }
+-    readonly property string statePath: `${root.runtimeDir}/state`
+-    readonly property string configScript: FileUtils.trimFileProtocol(`${Directories.scriptPath}/dictation/voxtype_config.py`)
+-    /** Download bookkeeping: an in-flight marker, its log, and a failure flag. */
+-    readonly property string stateDir: FileUtils.trimFileProtocol(`${Directories.state}/user/dictation`)
+-
+-    // ── Options ───────────────────────────────────────────────────────────
+-    readonly property bool enabled: Config.options?.dictation?.enabled ?? false
+-    /** "fast" or "accurate" — a size/latency choice, not a language one. */
+-    readonly property string quality: Config.options?.dictation?.quality ?? "fast"
+-    /** "auto", a single code ("fr"), or several comma-separated ("en,fr"). */
+-    readonly property string language: Config.options?.dictation?.language ?? "en"
+-    readonly property bool translateToEnglish: Config.options?.dictation?.translateToEnglish ?? false
+-    readonly property string outputMode: Config.options?.dictation?.outputMode ?? "type"
+-    readonly property bool pauseMedia: Config.options?.dictation?.pauseMedia ?? true
+-    readonly property bool soundFeedback: Config.options?.dictation?.soundFeedback ?? false
+-    readonly property int maxDurationSecs: Config.options?.dictation?.maxDurationSecs ?? 60
+-    readonly property int typeDelayMs: Config.options?.dictation?.typeDelayMs ?? 5
+-    readonly property bool notifyOnTranscription: Config.options?.dictation?.notifyOnTranscription ?? true
+-    /** 0 asks for a sensible default; anything else is passed through as-is. */
+-    readonly property int threads: Config.options?.dictation?.threads ?? 0
+-    /** Overrides the built-in per-language punctuation sample when set. */
+-    readonly property string punctuationHint: Config.options?.dictation?.punctuationHint ?? ""
+-
+-    // ── Models ────────────────────────────────────────────────────────────
+-    /**
+-     * Whisper ships an English-only variant of the small models and a
+-     * multilingual one under the same size, so the language picked above — not
+-     * a separate "multilingual" switch — decides which file the quality choice
+-     * actually needs. `large-v3-turbo` is multilingual to begin with, which is
+-     * why the accurate preset needs no such split.
+-     */
+-    readonly property bool englishOnly: root.language === "en"
+-    readonly property string requiredModel: {
+-        if (root.quality === "accurate")
+-            return "large-v3-turbo";
+-        return root.englishOnly ? "base.en" : "base";
+-    }
+-    readonly property string requiredModelSize: root.quality === "accurate" ? "1.6 GB" : "142 MB"
+-    readonly property string qualityLabel: root.quality === "accurate"
+-        ? Translation.tr("Whisper — Accurate")
+-        : Translation.tr("Whisper — Fast")
+-
+-    property var installedModels: []
+-    /**
+-     * Models whose download was cut short. `voxtype setup --download` skips any
+-     * model file that merely exists — it prints "Model ready" and returns — so a
+-     * half-written file would never be re-fetched and would instead fail deep
+-     * inside the daemon at load time. These are therefore not installed.
+-     */
+-    property var incompleteModels: []
+-    readonly property bool modelReady: root.installedModels.indexOf(root.requiredModel) !== -1
+-    readonly property bool requiredModelIncomplete: root.incompleteModels.indexOf(root.requiredModel) !== -1
+-
+-    function modelInstalled(model: string): bool {
+-        return root.installedModels.indexOf(model) !== -1;
+-    }
+-
+-    // ── Performance ───────────────────────────────────────────────────────
+-    /** How voxtype is computing right now, e.g. "CPU (AVX2)" or "GPU (Vulkan)". */
+-    property string backend: ""
+-    /** A GPU build is installed and could be switched to, but is not active. */
+-    property bool gpuAvailable: false
+-    property int cpuCount: 4
+-    readonly property bool onGpu: root.backend.indexOf("GPU") === 0
+-
+-    /**
+-     * Whisper leaves this at `min(cores, 4)`, which on an eight-core machine
+-     * spends half of it idling through a transcription the user is waiting on.
+-     * One core is kept back so the rest of the session stays responsive.
+-     */
+-    readonly property int effectiveThreads: root.threads > 0
+-        ? root.threads
+-        : Math.max(2, root.cpuCount - 1)
+-
+-    /**
+-     * Whisper punctuates in the style of the text it is primed with, and its
+-     * multilingual models are noticeably worse at commas and accents outside
+-     * English without that nudge. Each sample is a short, ordinary sentence
+-     * carrying the punctuation the language actually uses — nothing topical,
+-     * so it cannot drag the transcription towards a subject.
+-     */
+-    readonly property var punctuationSamples: ({
+-        "fr": "Bonjour, voici un exemple : des virgules, des points, et des questions ?",
+-        "es": "Hola, aquí va un ejemplo: comas, puntos, y preguntas. ¿Verdad?",
+-        "de": "Guten Tag, hier ein Beispiel: Kommas, Punkte, und Fragen?",
+-        "it": "Buongiorno, ecco un esempio: virgole, punti, e domande?",
+-        "pt": "Olá, aqui está um exemplo: vírgulas, pontos, e perguntas?",
+-        "nl": "Goedendag, hier een voorbeeld: komma's, punten, en vragen?",
+-        "pl": "Dzień dobry, oto przykład: przecinki, kropki, i pytania?",
+-        "ru": "Здравствуйте, вот пример: запятые, точки и вопросы?",
+-        "ca": "Bon dia, aquí teniu un exemple: comes, punts, i preguntes?",
+-        "sv": "God dag, här är ett exempel: kommatecken, punkter, och frågor?",
+-        "en": "Hello, here is an example: commas, periods, and questions?"
+-    })
+-
+-    readonly property string effectiveHint: {
+-        if (root.punctuationHint.length > 0)
+-            return root.punctuationHint;
+-        // Auto-detection has no language to prime for, and priming with the
+-        // wrong one costs accuracy, so it deliberately gets no sample.
+-        const primary = root.language.split(",")[0].trim();
+-        return root.punctuationSamples[primary] ?? "";
+-    }
+-
+-    /**
+-     * Switches voxtype to its Vulkan build, which is a root-owned symlink swap —
+-     * hence pkexec, which the shell's own polkit agent answers. Worth offering
+-     * in the UI rather than leaving in the release notes: on an integrated Arc
+-     * GPU it took a five-second dictation from 45 s to under 2 s.
+-     */
+-    function enableGpu() {
+-        if (!root.gpuAvailable)
+-            return;
+-        gpuEnableProc.running = true;
+-    }
+-
+-    // ── Capability ────────────────────────────────────────────────────────
+-    property bool installed: false
+-    property bool bridgeInstalled: false
+-    property bool binaryChecked: false
+-    /** A voxtype.service someone else already runs; the shell then stays out of the way. */
+-    property bool externalDaemon: false
+-    /**
+-     * True once the shell's settings have actually reached voxtype's config
+-     * file. The daemon waits for this: started against the stock config it
+-     * would grab Scroll Lock for its own hotkey and spawn its own on-screen
+-     * display, both of which this shell replaces, and the user would see a
+-     * flash of the wrong behaviour on the very first run before the restart
+-     * that fixes it.
+-     */
+-    property bool configApplied: false
+-
+-    readonly property bool available: root.installed && root.enabled && root.modelReady
++    readonly property var options: Config.options.dictation
++    readonly property bool enabled: root.options.enabled
++    readonly property bool available: root.enabled && SpeechToText.problem.length === 0
++    readonly property string qualityLabel: SpeechToText.current.name
++    readonly property string languageBadge: SpeechToText.options.language === "auto"
++        ? Translation.tr("AUTO") : SpeechToText.options.language.toUpperCase()
+ 
+-    /** Why dictation cannot run right now, empty when it can. */
+-    function unavailableReason(): string {
+-        if (!root.binaryChecked)
+-            return Translation.tr("Looking for voxtype…");
+-        if (!root.installed)
+-            return Translation.tr("Voxtype is not installed.");
+-        if (!root.enabled)
+-            return Translation.tr("Dictation is turned off.");
+-        if (root.requiredModelIncomplete)
+-            return Translation.tr("The %1 speech model is still downloading.").arg(root.requiredModel);
+-        if (!root.modelReady)
+-            return Translation.tr("The %1 speech model has not been downloaded yet.").arg(root.requiredModel);
+-        return "";
+-    }
+-
+-    // ── Live state ────────────────────────────────────────────────────────
+-    /** stopped | idle | recording | streaming | transcribing */
+-    property string state: "stopped"
+-    readonly property bool recording: root.state === "recording" || root.state === "streaming"
+-    readonly property bool transcribing: root.state === "transcribing"
++    // ── State ─────────────────────────────────────────────────────────────
++    readonly property bool recording: SpeechToText.dictating && SpeechToText.listening
++    readonly property bool transcribing: SpeechToText.dictating && SpeechToText.state === "transcribing"
+     readonly property bool busy: root.recording || root.transcribing
+-    readonly property bool daemonUp: root.state !== "stopped"
+-
+-    property real recordingStartedAt: 0
+-    property int elapsedMs: 0
+-
+-    /** Latest mic level, 0..1, smoothed for the notch's meter. */
+-    property real level: 0
+-    /** Recent levels, oldest first — the notch draws this as a waveform. */
++    readonly property bool failed: SpeechToText.dictating && SpeechToText.state === "failed"
++    readonly property int elapsedMs: SpeechToText.seconds * 1000
++    /** The shortcut was pressed, and something has to be set up first (SpeechIssue says what). */
++    property bool blocked: false
++    /** A surface that explains itself is there; without one a notification has to. */
++    property bool hasPill: false
++
++    /** The words are there and on their way into the window. */
++    property bool inserting: false
++    /** What was written last, for as long as the pill shows it. */
++    property string written: ""
++    /** Where it went: "paste", "type" or "clipboard". */
++    property string writtenHow: ""
++
++    /** Levels of the last seconds, oldest first: the island's waveform. */
+     property var waveform: []
+     readonly property int waveformLength: 40
+-
+-    signal dictationStarted
+-    signal dictationFinished
++    readonly property bool bridgeInstalled: true
+ 
+     onRecordingChanged: {
+-        if (root.recording) {
+-            root.recordingStartedAt = Date.now();
+-            root.elapsedMs = 0;
+-            root.dictationStarted();
+-            return;
+-        }
+-        root.level = 0;
+         root.waveform = [];
++        if (root.options.soundFeedback && Config.options.sounds.enable)
++            SoundService.previewFile(Quickshell.shellPath(
++                `assets/sounds/aosp/stereo/screen-recording-${root.recording ? "start" : "stop"}.ogg`));
+     }
+ 
+-    onStateChanged: {
+-        if (root.state === "idle" || root.state === "stopped")
+-            root.dictationFinished();
++    onFailedChanged: {
++        if (root.failed && !root.hasPill)
++            root._complain(SpeechToText.errorText);
+     }
+ 
+-    // ── Actions ───────────────────────────────────────────────────────────
+-    /**
+-     * The one thing the keybind does. Refuses loudly rather than silently when
+-     * something is missing — a dictation key that does nothing at all reads as
+-     * a broken shell, not as an unconfigured feature.
+-     */
+-    function toggle() {
+-        if (!root.available) {
+-            root.complain();
+-            return;
+-        }
+-        if (!root.daemonUp) {
+-            // The daemon is still coming up (first toggle right after the
+-            // shell started, or straight after a config change restarted it).
+-            // Waiting for it beats dropping the keypress.
+-            pendingToggleTimer.restart();
+-            return;
++    Connections {
++        target: SpeechToText
++        enabled: root.recording && root.options.showInIsland
++        function onLevel(value: real): void {
++            root.waveform = [...root.waveform.slice(1 - root.waveformLength), value];
+         }
+-        recordProc.exec(["voxtype", "record", "toggle"]);
+     }
+ 
+-    function stop() {
+-        if (!root.busy)
+-            return;
+-        recordProc.exec(["voxtype", "record", "stop"]);
+-    }
+-
+-    /** Throws the recording away: nothing is transcribed and nothing is typed. */
+-    function discard() {
+-        if (!root.busy)
+-            return;
+-        recordProc.exec(["voxtype", "record", "cancel"]);
+-    }
+-
+-    /** Short label for the language in use, for the bar and the popup. */
+-    readonly property string languageBadge: root.language === "auto"
+-        ? Translation.tr("AUTO")
+-        : root.language.split(",")[0].trim().toUpperCase()
+-
+-    function complain() {
+-        const reason = root.unavailableReason();
+-        if (reason.length === 0)
+-            return;
+-        Quickshell.execDetached(["notify-send", Translation.tr("Dictation"), reason, "-a", "Shell", "-i", "mic"]);
+-    }
+-
+-    function redetect() {
+-        root.binaryChecked = false;
+-        binaryCheckProc.running = true;
+-        modelListProc.running = true;
+-        externalDaemonProc.running = true;
+-        backendCheckProc.running = true;
+-    }
+-
+-    /**
+-     * Pushes the shell's settings into voxtype's own config file and restarts
+-     * the daemon so they take effect. Debounced by the caller: every switch on
+-     * the settings page lands here, and a restart per keystroke in the language
+-     * field would make the page feel like it was fighting back.
+-     */
+-    function applySettings() {
+-        if (!root.installed)
+-            return;
+-        configProc.command = ["python3", root.configScript, "set",
+-            "state_file=auto",
+-            "hotkey.enabled=false",
+-            "osd.enabled=false",
+-            `whisper.model=${root.requiredModel}`,
+-            `whisper.language=${root.language.indexOf(",") === -1 ? root.language : `[${root.language}]`}`,
+-            `whisper.threads=${root.effectiveThreads}`,
+-            `whisper.initial_prompt=${root.effectiveHint}`,
+-            `whisper.translate=${root.translateToEnglish ? "true" : "false"}`,
+-            `output.mode=${root.outputMode}`,
+-            `output.type_delay_ms=${root.typeDelayMs}`,
+-            // Paste mode puts the transcription on the clipboard to paste it.
+-            // Off by default in voxtype, which means dictating quietly destroys
+-            // whatever the user had copied.
+-            "output.restore_clipboard=true",
+-            `output.notification.on_transcription=${root.notifyOnTranscription ? "true" : "false"}`,
+-            // Start and stop already have the bar pill and the notch; a
+-            // notification for each as well would be three announcements of the
+-            // same thing.
+-            "output.notification.on_recording_start=false",
+-            "output.notification.on_recording_stop=false",
+-            `audio.max_duration_secs=${root.maxDurationSecs}`,
+-            `audio.pause_media=${root.pauseMedia ? "true" : "false"}`,
+-            `audio.feedback.enabled=${root.soundFeedback ? "true" : "false"}`];
+-        configProc.running = true;
+-    }
++    // ── Actions ───────────────────────────────────────────────────────────
++    property bool _asked: false
+ 
+-    function scheduleApply() {
+-        if (!root.installed || !Config.ready)
++    function toggle(): void {
++        if (SpeechToText.busy || SpeechToText.tabFocused) {
++            SpeechToText.toggle();
+             return;
+-        applyTimer.restart();
++        }
++        root.dismiss();
++        if (!root.enabled) {
++            root._complain(Translation.tr("Dictation is turned off"));
++        } else if (SpeechToText.known && SpeechToText.problem.length === 0) {
++            root._begin();
++        } else { // a key or a model may have come since it was looked at
++            root._asked = true;
++            SpeechToText.refresh();
++        }
+     }
+ 
+-    /** Restarts our own daemon; a foreign systemd one is left for systemd to manage. */
+-    function restartDaemon() {
+-        if (root.externalDaemon) {
+-            Quickshell.execDetached(["systemctl", "--user", "restart", "voxtype.service"]);
++    function _begin(): void {
++        if (SpeechToText.problem.length > 0 || SpeechToText.muted) {
++            root.blocked = true;
++            if (!root.hasPill)
++                root._complain(SpeechToText.problem.length > 0 ? Translation.tr("Speech to text needs setting up in Settings")
++                    : Translation.tr("The microphone is muted"));
+             return;
+         }
+-        if (!daemonProc.running)
+-            return;
+-        daemonProc.restarting = true;
+-        daemonProc.running = false;
++        SpeechToText.dictate();
+     }
+ 
+-    // ── Model management ──────────────────────────────────────────────────
+-    property string downloadingModel: ""
+-    property real downloadProgress: 0
+-    property string lastError: ""
+-
+-    /**
+-     * Runs the download outside the shell's process tree, on purpose. A model is
+-     * up to 1.6 GB, and a `Process` owned by the shell dies with the next config
+-     * reload — which used to abandon the download half-written. Detached, the
+-     * transfer finishes regardless, and the marker file it leaves behind is what
+-     * this service watches; a reload simply reconnects to the progress.
+-     */
+-    function downloadModel(model: string) {
+-        if (root.downloadingModel.length > 0)
+-            return;
+-        root.lastError = "";
+-        root.downloadProgress = 0;
+-        root.downloadingModel = model;
+-        Quickshell.execDetached(["bash", "-c", root.downloadScript, "--", root.stateDir, model]);
+-        downloadWatchTimer.restart();
++    function stop(): void {
++        if (root.busy)
++            SpeechToText.stop();
+     }
+ 
+-    readonly property string downloadScript: [
+-        "set -u",
+-        "state=\"$1\"; model=\"$2\"",
+-        "models=\"${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models\"",
+-        "mkdir -p \"$state\"",
+-        "rm -f \"$state/failed-$model\" \"$state/log-$model\"",
+-        ": > \"$state/incomplete-$model\"",
+-        // Any leftover file has to go first: voxtype reports an existing one as
+-        // "Model ready" and downloads nothing, so a retry after a failure would
+-        // otherwise keep the broken file forever.
+-        "rm -f \"$models/ggml-$model.bin\"",
+-        "if voxtype setup --download --model \"$model\" --no-post-install > \"$state/log-$model\" 2>&1; then",
+-        "    rm -f \"$state/incomplete-$model\"",
+-        "else",
+-        "    rm -f \"$models/ggml-$model.bin\" \"$state/incomplete-$model\"",
+-        "    : > \"$state/failed-$model\"",
+-        "fi"
+-    ].join("\n")
+-
+-    function removeModel(model: string) {
+-        const dataHome = Quickshell.env("XDG_DATA_HOME");
+-        const base = (dataHome && dataHome.length > 0) ? dataHome : `${Quickshell.env("HOME")}/.local/share`;
+-        removeProc.command = ["bash", "-c",
+-            "rm -f \"$1/voxtype/models/ggml-$3.bin\" \"$2/incomplete-$3\" \"$2/log-$3\" \"$2/failed-$3\"",
+-            "--", base, root.stateDir, model];
+-        removeProc.running = true;
++    function discard(): void {
++        if (root.busy)
++            SpeechToText.cancel();
+     }
+ 
+-    // ── Detection ─────────────────────────────────────────────────────────
+-    Component.onCompleted: root.redetect()
+-
+-    Process {
+-        id: binaryCheckProc
+-        command: ["bash", "-c",
+-            "command -v voxtype >/dev/null 2>&1 && echo yes || echo no; " +
+-            "command -v voxtype-audio-bridge >/dev/null 2>&1 && echo yes || echo no"]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const lines = text.trim().split("\n");
+-                root.installed = (lines[0] ?? "no").trim() === "yes";
+-                root.bridgeInstalled = (lines[1] ?? "no").trim() === "yes";
+-                root.binaryChecked = true;
+-                if (root.installed && root.enabled)
+-                    root.scheduleApply();
+-            }
+-        }
++    /** Puts away what the pill says when nothing is running, and a recording that failed with it. */
++    function dismiss(): void {
++        root.blocked = false;
++        root.written = "";
++        if (root.failed)
++            SpeechToText.cancel();
+     }
+ 
+-    /**
+-     * Cores, the active compute backend, and whether a GPU build is sitting
+-     * there unused. `voxtype status` reports the backend even with no daemon
+-     * running, so this needs nothing to be up.
+-     */
+-    Process {
+-        id: backendCheckProc
+-        command: ["bash", "-c",
+-            "nproc; " +
+-            "voxtype status --format json --extended 2>/dev/null " +
+-            "| sed -n 's/.*\"backend\": *\"\\([^\"]*\\)\".*/\\1/p'; " +
+-            "voxtype setup gpu 2>/dev/null | grep -q 'GPU (Vulkan) - installed' && echo gpu-available || echo gpu-none"]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const lines = text.trim().split("\n").map(line => line.trim());
+-                const cores = parseInt(lines[0]);
+-                if (!isNaN(cores) && cores > 0)
+-                    root.cpuCount = cores;
+-                root.backend = lines[1] ?? "";
+-                root.gpuAvailable = lines.indexOf("gpu-available") !== -1;
+-            }
+-        }
++    function _complain(reason: string): void {
++        Quickshell.execDetached(["notify-send", Translation.tr("Dictation"), reason, "-a", "Shell", "-i", "mic"]);
+     }
+ 
+-    Process {
+-        id: gpuEnableProc
+-        command: ["pkexec", "voxtype", "setup", "gpu", "--enable"]
+-        stderr: SplitParser {
+-            onRead: data => {
+-                const line = data.trim();
+-                if (line.length > 0)
+-                    root.lastError = line;
+-            }
+-        }
+-        onExited: exitCode => {
+-            if (exitCode !== 0) {
+-                // 126/127 is the user dismissing the polkit prompt, which is an
+-                // answer rather than a failure worth shouting about.
+-                if (exitCode !== 126 && exitCode !== 127)
+-                    root.lastError = Translation.tr("Switching to the GPU backend failed.");
++    Connections {
++        target: SpeechToText
++        function onRefreshed(): void {
++            if (!root._asked)
+                 return;
+-            }
+-            root.lastError = "";
+-            backendCheckProc.running = true;
+-            root.restartDaemon();
+-        }
+-    }
+-
+-    Process {
+-        id: externalDaemonProc
+-        command: ["systemctl", "--user", "is-active", "--quiet", "voxtype.service"]
+-        onExited: exitCode => root.externalDaemon = (exitCode === 0)
+-    }
+-
+-    /**
+-     * Which models are on disk, and which are only partly there. `voxtype setup
+-     * model --list` prints a human table, so the file names are read directly
+-     * instead — one less output format to track across voxtype releases.
+-     */
+-    Process {
+-        id: modelListProc
+-        command: ["bash", "-c",
+-            "state=\"$1\"; dir=\"${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models\"; " +
+-            "if [ -d \"$dir\" ]; then for f in \"$dir\"/ggml-*.bin; do [ -e \"$f\" ] || continue; " +
+-            "b=$(basename \"$f\"); b=${b#ggml-}; echo \"ok:${b%.bin}\"; done; fi; " +
+-            "if [ -d \"$state\" ]; then for f in \"$state\"/incomplete-*; do [ -e \"$f\" ] || continue; " +
+-            "b=$(basename \"$f\"); echo \"partial:${b#incomplete-}\"; done; fi",
+-            "--", root.stateDir]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const lines = text.trim().split("\n").map(line => line.trim()).filter(line => line.length > 0);
+-                const partial = lines.filter(line => line.indexOf("partial:") === 0).map(line => line.substring(8));
+-                root.incompleteModels = partial;
+-                root.installedModels = lines.filter(line => line.indexOf("ok:") === 0)
+-                    .map(line => line.substring(3))
+-                    .filter(model => partial.indexOf(model) === -1);
+-                // A download still running from before this shell reloaded:
+-                // pick it back up rather than leaving the page on "Download".
+-                if (partial.length > 0 && root.downloadingModel.length === 0) {
+-                    root.downloadingModel = partial[0];
+-                    downloadWatchTimer.restart();
+-                }
+-            }
++            root._asked = false;
++            root._begin();
+         }
+-    }
+-
+-    // ── The daemon ────────────────────────────────────────────────────────
+-    Process {
+-        id: daemonProc
+-        property bool restarting: false
+-        running: Config.ready && root.enabled && root.installed && root.modelReady
+-            && root.configApplied && !root.externalDaemon
+-        // The model loads when a recording starts, while the audio is already being
+-        // captured, instead of holding ~60 MB of RAM and ~150 MB of VRAM all session.
+-        command: ProcUtils.pdeath(["voxtype", "--on-demand-loading", "daemon"])
+-        stderr: SplitParser {
+-            onRead: data => {
+-                // voxtype logs to stderr; only the failures are worth keeping.
+-                data.split("\n").forEach(line => {
+-                    if (line.indexOf("ERROR") !== -1)
+-                        root.lastError = line.trim();
+-                });
++        function onMutedChanged(): void {
++            if (root.blocked && !SpeechToText.muted && SpeechToText.problem.length === 0) {
++                root.blocked = false;
++                root._begin();
+             }
+         }
+-        onExited: {
+-            if (!daemonProc.restarting)
+-                return;
+-            daemonProc.restarting = false;
+-            daemonRestartTimer.restart();
+-        }
+-    }
+-
+-    Timer {
+-        id: daemonRestartTimer
+-        interval: 250
+-        onTriggered: daemonProc.running = Qt.binding(() => Config.ready && root.enabled && root.installed
+-            && root.modelReady && root.configApplied && !root.externalDaemon)
+-    }
+-
+-    // ── Live state file ───────────────────────────────────────────────────
+-    FileView {
+-        id: stateFile
+-        path: root.statePath
+-        watchChanges: true
+-        printErrors: false
+-        onFileChanged: reload()
+-        onLoaded: {
+-            const next = (text() || "").trim();
+-            root.state = next.length > 0 ? next : "idle";
++        function onProblemChanged(): void {
++            if (SpeechToText.problem.length === 0)
++                root.blocked = false;
+         }
+-        // The daemon deletes the file on the way out, so a failed load is how
+-        // "not running" arrives — not an error worth reporting.
+-        onLoadFailed: root.state = "stopped"
+-    }
+-
+-    /**
+-     * The state file only exists once a daemon has run, and FileView cannot
+-     * watch a path that was never there — so a shell that started before the
+-     * daemon would sit on "stopped" forever. Re-pointing the path is what makes
+-     * it pick the file up.
+-     */
+-    Timer {
+-        interval: 1000
+-        repeat: true
+-        running: root.enabled && root.installed && root.modelReady && root.state === "stopped"
+-        onTriggered: {
+-            stateFile.path = "";
+-            stateFile.path = root.statePath;
++        function onSpoken(text: string): void {
++            root._insert(text, root.options.outputMode);
+         }
+     }
+ 
+-    Timer {
+-        id: pendingToggleTimer
+-        interval: 400
+-        onTriggered: {
+-            if (!root.daemonUp) {
+-                root.lastError = Translation.tr("The dictation daemon did not start.");
++    // Nothing listens behind the lock screen, and nothing is typed into its password field.
++    Connections {
++        target: GlobalStates
++        function onScreenLockedChanged(): void {
++            if (!GlobalStates.screenLocked)
+                 return;
+-            }
+-            recordProc.exec(["voxtype", "record", "toggle"]);
++            root.discard();
++            root.dismiss();
+         }
+     }
+ 
+-    Timer {
+-        interval: 100
+-        repeat: true
+-        running: root.recording
+-        onTriggered: root.elapsedMs = Date.now() - root.recordingStartedAt
+-    }
+-
+-    Process {
+-        id: recordProc
+-        function exec(argv) {
+-            recordProc.running = false;
+-            recordProc.command = argv;
+-            recordProc.running = true;
+-        }
+-    }
++    // ── Putting the text in ───────────────────────────────────────────────
++    readonly property var terminals: /kitty|alacritty|\bfoot|wezterm|ghostty|konsole|yakuake|terminal|terminator|ptyxis|kgx|gnome\.console|tilix|xterm|urxvt/i
++    property var _waiting: []
+ 
+-    // ── Mic levels ────────────────────────────────────────────────────────
+-    /**
+-     * voxtype's own sidecar, reading the daemon's capture over its audio
+-     * socket. The alternative — pointing cava at the microphone — opens a
+-     * second capture stream on a device that is already being recorded, and
+-     * shows the room rather than what the daemon actually hears.
+-     */
+-    Process {
+-        id: bridgeProc
+-        running: root.recording && root.bridgeInstalled
+-        command: ProcUtils.pdeath(["voxtype-audio-bridge"])
+-        stdout: SplitParser {
+-            // One read can carry several frames at once, so never treat the
+-            // payload as a single line.
+-            onRead: data => data.split("\n").forEach(line => root.handleFrame(line))
+-        }
++    function copyWritten(): void {
++        root._insert(root.written, "clipboard");
+     }
+ 
+-    function handleFrame(line: string) {
+-        const trimmed = String(line ?? "").trim();
+-        if (trimmed.length === 0 || trimmed.charAt(0) !== "{")
+-            return;
+-        let frame;
+-        try {
+-            frame = JSON.parse(trimmed);
+-        } catch (e) {
+-            return;
+-        }
+-        if (frame.status !== undefined)
++    function _insert(text: string, how: string): void {
++        if (text.length === 0 || GlobalStates.screenLocked)
+             return;
+-        const rms = Math.max(0, Math.min(1, Number(frame.rms ?? 0)));
+-        const peak = Math.max(0, Math.min(1, Number(frame.peak ?? 0)));
+-        // Speech sits low in a linear 0..1 scale; the curve is what makes a
+-        // normal speaking voice fill the meter instead of nudging it.
+-        const shaped = Math.min(1, Math.pow(Math.max(rms, peak * 0.6), 0.55) * 1.4);
+-        root.level = root.level * 0.55 + shaped * 0.45;
+-        const next = root.waveform.slice(-(root.waveformLength - 1));
+-        next.push(root.level);
+-        root.waveform = next;
++        root.inserting = root.written.length === 0;
++        root._waiting = [...root._waiting, { text: text, how: how }];
++        if (!insertion.running)
++            root._next();
+     }
+ 
+-    // ── Settings → voxtype's config file ──────────────────────────────────
+-    Timer {
+-        id: applyTimer
+-        interval: 500
+-        onTriggered: root.applySettings()
++    function _next(): void {
++        if (root._waiting.length === 0)
++            return;
++        const job = root._waiting[0];
++        root._waiting = root._waiting.slice(1);
++        // Ctrl+V means something else to a terminal, unless the keyboard is in the shell's own field.
++        const terminal = Qt.application.state !== Qt.ApplicationActive
++            && root.terminals.test(ToplevelManager.activeToplevel?.appId ?? "");
++        insertion.job = job;
++        insertion.told = false;
++        insertion.command = [`${SpeechToText.scripts}/insert.sh`,
++            job.how === "type" ? "type" : job.how === "clipboard" ? "copy" : terminal ? "paste-shift" : "paste",
++            String(root.options.typeDelayMs)];
++        insertion.stdinEnabled = true;
++        insertion.running = true;
+     }
+ 
+     Process {
+-        id: configProc
+-        stdout: StdioCollector {}
+-        stderr: SplitParser {
+-            onRead: data => {
+-                const line = data.trim();
+-                if (line.length > 0)
+-                    root.lastError = line;
+-            }
+-        }
+-        onExited: exitCode => {
+-            if (exitCode !== 0)
+-                return;
+-            if (!root.configApplied) {
+-                // First write of the session: the binding above starts the
+-                // daemon on its own, so restarting here would only fight it.
+-                root.configApplied = true;
+-                return;
+-            }
+-            root.restartDaemon();
+-        }
+-    }
++        id: insertion
++        property var job: ({})
++        property bool told: false
+ 
+-    Connections {
+-        target: Config.options?.dictation ?? null
+-        enabled: target !== null
+-        function onQualityChanged() { root.scheduleApply(); }
+-        function onLanguageChanged() { root.scheduleApply(); }
+-        function onTranslateToEnglishChanged() { root.scheduleApply(); }
+-        function onOutputModeChanged() { root.scheduleApply(); }
+-        function onPauseMediaChanged() { root.scheduleApply(); }
+-        function onSoundFeedbackChanged() { root.scheduleApply(); }
+-        function onMaxDurationSecsChanged() { root.scheduleApply(); }
+-        function onThreadsChanged() { root.scheduleApply(); }
+-        function onTypeDelayMsChanged() { root.scheduleApply(); }
+-        function onNotifyOnTranscriptionChanged() { root.scheduleApply(); }
+-        function onPunctuationHintChanged() { root.scheduleApply(); }
+-        function onEnabledChanged() {
+-            if (Config.options.dictation.enabled)
+-                root.scheduleApply();
++        function tell(how: string): void {
++            insertion.told = true;
++            root.writtenHow = how;
++            // A paste that failed is always said: the text is somewhere else than expected.
++            root.written = root.options.notifyOnTranscription || how !== insertion.job.how ? insertion.job.text : "";
++            root.inserting = false;
+         }
+-    }
+ 
+-    // ── Downloads ─────────────────────────────────────────────────────────
+-    Timer {
+-        id: downloadWatchTimer
+-        interval: 900
+-        repeat: true
+-        running: false
+-        triggeredOnStart: true
+-        onTriggered: {
+-            if (root.downloadingModel.length === 0) {
+-                stop();
+-                return;
+-            }
+-            if (downloadWatchProc.running)
+-                return;
+-            downloadWatchProc.command = ["bash", "-c", root.downloadWatchScript,
+-                "--", root.stateDir, root.downloadingModel];
+-            downloadWatchProc.running = true;
++        // Said once the keys are pressed; the clipboard is put back after that.
++        stdout: SplitParser {
++            onRead: insertion.tell(insertion.job.how)
+         }
+-    }
+-
+-    /**
+-     * Prints the download's state on the first line and its latest percentage on
+-     * the second. The percentage comes out of the log the download writes: curl
+-     * puts its progress bar on stderr, carriage-returned rather than newlined,
+-     * which is why the log is folded before the last reading is picked out.
+-     */
+-    readonly property string downloadWatchScript: [
+-        "set -u",
+-        "state=\"$1\"; model=\"$2\"",
+-        "if [ -f \"$state/failed-$model\" ]; then echo failed",
+-        "elif [ -f \"$state/incomplete-$model\" ]; then echo running",
+-        "else echo done; fi",
+-        "tr '\\r' '\\n' < \"$state/log-$model\" 2>/dev/null | grep -o '[0-9][0-9.]*%' | tail -1"
+-    ].join("\n")
+-
+-    Process {
+-        id: downloadWatchProc
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const lines = text.trim().split("\n");
+-                const status = (lines[0] ?? "").trim();
+-                const percent = parseFloat((lines[1] ?? "").replace("%", ""));
+-                if (!isNaN(percent))
+-                    root.downloadProgress = Math.max(0, Math.min(100, percent)) / 100;
+-                if (status === "running")
+-                    return;
+-                const model = root.downloadingModel;
+-                downloadWatchTimer.stop();
+-                root.downloadingModel = "";
+-                root.downloadProgress = 0;
+-                if (status === "failed")
+-                    root.lastError = Translation.tr("Downloading the %1 model failed. See the log for what voxtype said.").arg(model);
+-                Quickshell.execDetached(["rm", "-f", `${root.stateDir}/failed-${model}`, `${root.stateDir}/log-${model}`]);
+-                modelListProc.running = true;
+-                // A finished download also repoints voxtype's config at whatever
+-                // was fetched, so the shell's own choice is written back over it.
+-                root.scheduleApply();
+-            }
++        onStarted: {
++            insertion.write(insertion.job.text);
++            insertion.stdinEnabled = false; // end of input
++        }
++        onExited: exitCode => {
++            if (!insertion.told)
++                insertion.tell(exitCode === 3 ? "clipboard" : insertion.job.how);
++            root._next();
+         }
+-    }
+-
+-    Process {
+-        id: removeProc
+-        onExited: modelListProc.running = true
+     }
+ 
+     // ── Keybind ───────────────────────────────────────────────────────────
+@@ -746,7 +227,13 @@ Singleton {
+ 
+     GlobalShortcut {
+         name: "dictationStop"
+-        description: "Stop dictation without transcribing further speech"
++        description: "Stop dictation and write what was said"
+         onPressed: root.stop()
+     }
++
++    GlobalShortcut {
++        name: "dictationDiscard"
++        description: "Stop dictation and throw it away"
++        onPressed: root.discard()
++    }
+ }

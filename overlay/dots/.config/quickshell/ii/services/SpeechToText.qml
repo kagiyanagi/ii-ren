@@ -11,9 +11,10 @@ import qs.modules.common.functions
 import "../modules/ii/sidebarPolicies/transcribe/dictation.js" as Dictation
 
 /**
- * Speech to text for the sidebar's Transcribe tab: idle → starting → recording (→ paused) →
- * transcribing → idle, or failed, where the recording is kept for another try. The text goes
- * in at the cursor, while it is spoken in the modes that are fast enough.
+ * Speech to text: idle → starting → recording (→ paused) → transcribing → idle, or failed,
+ * where the recording is kept for another try. For the sidebar's Transcribe tab the text goes in
+ * at its cursor, while it is spoken in the modes that are fast enough; for dictation
+ * (DictationService, the shortcut) it goes to spoken() in one piece.
  *
  * One helper (scripts/speechToText/session.py) runs per recording and holds the audio in its
  * memory; between recordings nothing runs. The models are models.py's.
@@ -62,6 +63,9 @@ Singleton {
         : root.current.whisper && !root.hasWhisper ? "whisper"
         : root.readyModels.includes(root.mode) ? "" : "model"
 
+    /** What is here was looked at again. */
+    signal refreshed()
+
     function refresh(): void {
         statusProc.running = true;
     }
@@ -77,6 +81,7 @@ Singleton {
                 root.groqKey = status.groq;
                 root.readyModels = status.ready;
                 root.known = true;
+                root.refreshed();
             }
         }
     }
@@ -212,6 +217,9 @@ Singleton {
     property bool _startAgain: false
     /** This recording is written along while it runs. */
     property bool live: false
+    /** This recording is for spoken(), and the tab's text is left alone. */
+    property bool dictating: false
+    readonly property bool listening: ["starting", "recording", "paused"].includes(root.state)
 
     function _request(): string {
         return JSON.stringify({
@@ -234,8 +242,20 @@ Singleton {
     }
 
     function start(): void {
+        root._start(false);
+    }
+
+    function dictate(): void {
+        root._start(true);
+    }
+
+    function _start(dictating: bool): void {
         if (root.busy || root.problem.length > 0)
             return;
+        root.state = "idle"; // a failure belongs to who recorded it, not to who records next
+        root.dictating = dictating;
+        root._heard = "";
+        root._continues = false;
         root._forget();
         root._levels = 0;
         root.seconds = 0;
@@ -250,6 +270,10 @@ Singleton {
             session.running = false;
             return;
         }
+        root._run();
+    }
+
+    function _run(): void {
         root.live = root.options.live && root.current.live === true;
         session.command = ["python3", "-B", `${root.scripts}/session.py`, root._request()];
         session.running = true;
@@ -257,7 +281,8 @@ Singleton {
 
     function stop(): void {
         if (root.state === "recording" || root.state === "paused")
-            session.write("stop\n");
+            // Dictation shows nothing until the end, so its mode may still change on the way.
+            session.write(root.dictating ? `stop ${root._request()}\n` : "stop\n");
     }
 
     /** The microphone is closed while paused; the state follows once it really is. */
@@ -274,7 +299,7 @@ Singleton {
         root._startAgain = false;
         root._waiting = [];
         root._forget();
-        if (recorded && !root._typed)
+        if (recorded && !root._typed && !root.dictating)
             root._replace(0, root.text.length, root._original, root._original.length);
         root._from = -1;
         root._shown = "";
@@ -294,6 +319,7 @@ Singleton {
         if (root._from >= 0)
             root._write("", true);
         root.live = false;
+        root._continues = false;
         root.state = "transcribing";
         session.write(`retry ${root._request()}\n`);
     }
@@ -348,6 +374,10 @@ Singleton {
             break;
         case "live":
         case "text":
+            if (root.dictating) {
+                root._hear(event);
+                break;
+            }
             // What was heard before the helper knew that the cursor moved comes again.
             if (root._cuts > 0)
                 break;
@@ -358,12 +388,17 @@ Singleton {
         case "cut":
             root._cuts -= 1;
             break;
+        case "anew":
+            root._heard = "";
+            break;
         case "transcribing":
             root.state = "transcribing";
             break;
         case "done":
             root._flush();
             root._settle();
+            if (root.dictating)
+                root.spoken(root._heard.trim());
             root.state = "idle";
             break;
         case "error":
@@ -382,13 +417,47 @@ Singleton {
             root._discarding = false;
             if (root._startAgain) {
                 root._startAgain = false;
-                root.state = "idle";
-                root.start();
+                root._run();
             } else if (root.busy) {
                 root._fail("engine", "", false);
             } else {
                 root.recordingKept = false;
             }
+        }
+    }
+
+    // ── Dictation ─────────────────────────────────────────────────────────
+    /** The Transcribe tab has the keyboard: the shortcut is for its own text then. */
+    property bool tabFocused: false
+
+    /** All that was said, once it is complete. */
+    signal spoken(string text)
+
+    property string _heard: ""
+    /** The next piece goes on where the last one stopped, maybe inside a word. */
+    property bool _continues: false
+
+    function _hear(event: var): void {
+        if (event.event === "live" && !event.final)
+            return;
+        root._heard += root._continues ? event.text : Dictation.fit(event.text, root._heard, "").text;
+        root._continues = event.event === "text";
+    }
+
+    // ── Music ─────────────────────────────────────────────────────────────
+    property var _hushed: []
+
+    onListeningChanged: {
+        if (root.listening) {
+            if (!Config.options.dictation.pauseMedia)
+                return;
+            root._hushed = Array.from(MprisController.players).filter(player => player.isPlaying && player.canPause);
+            root._hushed.forEach(player => player.pause());
+        } else {
+            const here = Array.from(MprisController.players);
+            root._hushed.filter(player => here.includes(player) && !player.isPlaying && player.canPlay)
+                .forEach(player => player.play());
+            root._hushed = [];
         }
     }
 

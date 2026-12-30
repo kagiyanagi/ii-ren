@@ -28,6 +28,13 @@ Item {
     // A key saved or a model removed elsewhere shows when the tab is looked at again.
     onShownChanged: if (root.shown) SpeechToText.refresh()
 
+    Binding {
+        target: SpeechToText
+        property: "tabFocused"
+        value: root.shown && Qt.application.state === Qt.ApplicationActive
+    }
+    Component.onDestruction: SpeechToText.tabFocused = false
+
     // From the text Esc only leaves the text: there it must not throw a recording away.
     Keys.onEscapePressed: event => {
         event.accepted = SpeechToText.busy;

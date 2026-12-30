@@ -5,23 +5,28 @@ import qs.modules.common.widgets
 import qs.modules.ii.clock.components
 
 /**
- * The one loud control of the tab: a circle that records, a rounded square that stops, and
+ * The one loud control of the tab and of the dictation pill: a circle that records, a rounded square that stops, and
  * the loading shape while the text is being made. Its size never changes.
  */
 RippleButton {
     id: root
 
     readonly property bool recording: ["starting", "recording", "paused"].includes(SpeechToText.state)
-    readonly property bool working: SpeechToText.state === "transcribing"
+    property bool working: SpeechToText.state === "transcribing"
+    property real size: ClockStyle.fabSizeLarge
+    readonly property bool small: root.size < ClockStyle.fabSize
+    property string stopTip: Translation.tr("Stop (Ctrl+Space)")
 
-    implicitWidth: ClockStyle.fabSizeLarge
-    implicitHeight: ClockStyle.fabSizeLarge
+    padding: 0
+    implicitWidth: root.size
+    implicitHeight: root.size
     enabled: root.working || root.recording || SpeechToText.problem.length === 0
     // Busy is not disabled: it keeps its colour and only stops answering.
     pointingHandCursor: !root.working
     rippleEnabled: !root.working
-    buttonRadius: root.recording ? ClockStyle.radiusLarge : root.height / 2
-    buttonRadiusPressed: root.working ? root.buttonRadius : ClockStyle.radiusLarge
+    buttonRadius: root.recording ? root.squared : root.height / 2
+    buttonRadiusPressed: root.working ? root.buttonRadius : root.squared
+    readonly property real squared: root.small ? ClockStyle.radiusSmall : ClockStyle.radiusLarge
     colBackground: root.working ? ClockStyle.colSecondaryContainer : ClockStyle.colPrimary
     colBackgroundHover: root.working ? root.colBackground : ClockStyle.colPrimaryHover
     colRipple: ClockStyle.colPrimaryActive
@@ -36,7 +41,7 @@ RippleButton {
             anchors.centerIn: parent
             visible: !root.working
             text: root.recording ? "stop" : "mic"
-            iconSize: ClockStyle.iconLarge + ClockStyle.gapSmall
+            iconSize: root.small ? ClockStyle.iconNormal : ClockStyle.iconLarge + ClockStyle.gapSmall
             fill: 1
             color: ClockStyle.colOnPrimary
         }
@@ -44,7 +49,7 @@ RippleButton {
             anchors.centerIn: parent
             active: root.working
             sourceComponent: MaterialLoadingIndicator {
-                implicitSize: ClockStyle.fabSize
+                implicitSize: root.small ? root.size - ClockStyle.gapSmall : ClockStyle.fabSize
                 color: "transparent"
                 shapeColor: ClockStyle.colPrimary
                 // Kept loaded, a closed sidebar still calls its items visible.
@@ -58,6 +63,6 @@ RippleButton {
 
     StyledToolTip {
         text: root.working ? Translation.tr("Turning speech into text")
-            : root.recording ? Translation.tr("Stop (Ctrl+Space)") : Translation.tr("Record (Ctrl+Space)")
+            : root.recording ? root.stopTip : Translation.tr("Record (Ctrl+Space)")
     }
 }

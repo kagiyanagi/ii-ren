@@ -6,7 +6,9 @@ import http.server
 import importlib.util
 import io
 import math
+import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import threading
@@ -105,6 +107,60 @@ class Phrases(unittest.TestCase):
         with mock.patch.object(session, "say"):
             live.cut(1)
         self.assertEqual(live.start, 20)
+
+    def test_what_another_mode_takes_over_says_nothing_more(self):
+        live = self.live((-20, 20), (-70, 7))
+        with mock.patch.object(session, "say") as say:
+            live.abandon()
+            self.assertIsNone(live.next())
+        self.assertEqual([call.args for call in say.call_args_list], [("anew",)])
+
+
+class Stopping(unittest.TestCase):
+    def test_stop_may_bring_another_mode(self):
+        ask = {"mode": "parakeet-v3"}
+        with subprocess.Popen(["head", "-c", "32000", "/dev/urandom"], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as sound:
+            commands = mock.Mock(read=lambda: ['stop {"mode": "groq-turbo"}'])
+            ready = iter([([sound.stdout.fileno()], [], []), ([0], [], [])])
+            with mock.patch.object(session, "open_microphone", return_value=sound), \
+                    mock.patch.object(session.select, "select", lambda *_: next(ready)), \
+                    mock.patch.object(session, "say"):
+                self.assertTrue(session.record(ask, commands, None))
+        self.assertEqual(ask["mode"], "groq-turbo")
+
+
+class Inserting(unittest.TestCase):
+    """insert.sh with stand-ins that write down what they were asked."""
+    def insert(self, how, dispatched="ok"):
+        with tempfile.TemporaryDirectory() as folder:
+            log = pathlib.Path(folder, "log")
+            stand_ins = {"wl-copy": 'echo "copy $* <$(cat)>" >> "$LOG"',
+                         "wl-paste": '[ "$1" = --list-types ] && echo text/plain || printf before',
+                         "hyprctl": f'echo "$2" >> "$LOG"; echo {dispatched}',
+                         "wtype": 'echo "wtype $* <$(cat)>" >> "$LOG"', "sleep": ":"}
+            for name, body in stand_ins.items():
+                pathlib.Path(folder, name).write_text(f"#!/bin/sh\n{body}\n")
+                os.chmod(pathlib.Path(folder, name), 0o755)
+            done = subprocess.run([str(FOLDER / "insert.sh"), how, "7"], input="$(id) `x`", text=True, capture_output=True,
+                                  env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "LOG": str(log), "XDG_RUNTIME_DIR": folder})
+            return done.returncode, log.read_text().splitlines()
+
+    def test_a_paste_keeps_out_of_the_history_and_puts_the_clipboard_back(self):
+        code, did = self.insert("paste")
+        self.assertEqual(code, 0)
+        self.assertEqual(did[0], "copy --type text/plain --sensitive <$(id) `x`>")
+        self.assertIn('mods = "CTRL", key = "V"', did[1])
+        self.assertEqual(did[2], "copy --sensitive --type text/plain <before>")
+
+    def test_a_terminal_pastes_with_shift(self):
+        self.assertIn('mods = "CTRL SHIFT"', self.insert("paste-shift")[1][1])
+
+    def test_a_paste_that_fails_leaves_the_text_on_the_clipboard(self):
+        code, did = self.insert("paste", dispatched="no")
+        self.assertEqual((code, did[-1]), (3, "copy --type text/plain <$(id) `x`>"))
+
+    def test_typing_takes_its_pace(self):
+        self.assertEqual(self.insert("type"), (0, ["wtype -d 7 - <$(id) `x`>"]))
 
 
 if __name__ == "__main__":
