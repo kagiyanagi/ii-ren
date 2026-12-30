@@ -1,0 +1,499 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:13:18 +0530
+Subject: [PATCH] features: the always-on display lowers the screen's
+ brightness
+
+- The backlight fades to its lowest once the way in is over, and back on waking
+- The user's level is kept apart: exact on return, no OSD, restored if the shell died meanwhile
+- The brightness keys move the Always On Display's own level
+- The idle dim stays off a screen that is low already
+- "Lowest brightness" in Settings and Edit Mode, on by default
+---
+ .../quickshell/ii/modules/common/Config.qml   |   1 +
+ .../ii/modules/common/Persistent.qml          |   3 +
+ .../ii/modules/common/idleDim/IdleDim.qml     |   5 +-
+ .../ii/modules/ii/editMode/EditAodPage.qml    |  12 ++
+ .../settings/configs/DisplaysConfig.qml       |  24 +++
+ .../configs/lockscreen/LockOledCard.qml       | 196 ++++++++++--------
+ .../quickshell/ii/services/Brightness.qml     |  92 +++++++-
+ 7 files changed, 243 insertions(+), 90 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 882f129a1565e10e90083f8b5907d75004506396..e256a16d88a61109294791e199169a112b27d2eb 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7458,6 +7458,7 @@ Singleton {
+                 property int lockTimeout: 10 // minutes without input on the lock screen before it turns into the Always On Display; 0 = never
+                 property string clockStyle: "widgets" // "widgets" (the lock's widgets in grey) | "flip" | "dial" | "expressive" | "dots" | "analog" | "info" | "almanac" | "petal" (AodClockFace)
+                 property bool wallpaperLens: true // the wallpaper shrinks into a turning glass ball (AodLens); off is plain black
++                property bool lowBrightness: true // the backlight at its lowest while the Always On Display is up
+             }
+ 
+             property JsonObject osd: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 62643254714658051f01a49b64a193e136f379f0..66f5366b5859eb84d3a95362149e019e4b22a5c1 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -363,6 +363,9 @@ Singleton {
+             property JsonObject background: JsonObject {
+                 property bool widgetsMigrated: false
+                 property bool lockBehaviorMigrated: false
++                // Screen name -> the brightness to go back to, while the Always On Display holds
++                // it low: a shell that ends meanwhile would leave the screen dark.
++                property var aodBrightness: ({})
+                 // The last wallpapers applied, newest first (see
+                 // Wallpapers.recordRecent). The desktop menu's strip.
+                 property list<string> recentWallpapers: []
+diff --git a/dots/.config/quickshell/ii/modules/common/idleDim/IdleDim.qml b/dots/.config/quickshell/ii/modules/common/idleDim/IdleDim.qml
+index 03b163eabfd0489a0078c0c0da62521e2035735e..22b52d46ec12659796086bef62732f6e6a307664 100644
+--- a/dots/.config/quickshell/ii/modules/common/idleDim/IdleDim.qml
++++ b/dots/.config/quickshell/ii/modules/common/idleDim/IdleDim.qml
+@@ -5,6 +5,7 @@ import Quickshell
+ import Quickshell.Io
+ import Quickshell.Wayland
+ import qs.modules.common
++import qs.services
+ 
+ /**
+  * Idle dim: a click-through 50 % black scrim over every output, driven by
+@@ -101,7 +102,9 @@ Scope {
+                 Rectangle {
+                     anchors.fill: parent
+                     color: "black"
+-                    opacity: root.dimmed && scrimWindow.revealed ? root.dimOpacity : 0
++                    // Not over an Always On Display that is at the lowest brightness already.
++                    readonly property bool lowAlready: Brightness.getMonitorForScreen(scrimWindow.modelData)?.aodLow ?? false
++                    opacity: root.dimmed && scrimWindow.revealed && !lowAlready ? root.dimOpacity : 0
+ 
+                     Behavior on opacity {
+                         NumberAnimation {
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
+index ea9dd852292147acc1c0324f6502d7ee9ec162a8..87146b92f1aefaee4082975e85dd0e57eaec56b0 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditAodPage.qml
+@@ -133,6 +133,18 @@ StyledFlickable {
+             switchChecked: root.aod.wallpaperLens ?? true
+             onActivated: root.aod.wallpaperLens = !(root.aod.wallpaperLens ?? true)
+         }
++        EditPanelRow {
++            Layout.fillWidth: true
++            first: false
++            last: false
++            rowEnabled: root.aodOn
++            symbol: "brightness_low"
++            title: Translation.tr("Lowest brightness")
++            subtitle: Translation.tr("Back to your level when it wakes")
++            trailingKind: "switch"
++            switchChecked: root.aod.lowBrightness ?? true
++            onActivated: root.aod.lowBrightness = !(root.aod.lowBrightness ?? true)
++        }
+         EditPanelRow {
+             Layout.fillWidth: true
+             first: false
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
+index fe3a198da919bfdfac8704250aced39cb2be6f71..a877dd549843377eaf4c4abc66aa441e5f0d5b7c 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/DisplaysConfig.qml
+@@ -1690,6 +1690,30 @@ ContentPage {
+                 }
+             }
+ 
++            ConfigSwitch {
++                id: aodLowSwitch
++                enabled: aodEnabledSwitch.checked
++                opacity: enabled ? 1.0 : 0.5
++                buttonIcon: "brightness_low"
++                text: Translation.tr("Lowest brightness")
++                checked: Config.options.oledSaver.lowBrightness ?? true
++
++                Binding {
++                    target: aodLowSwitch
++                    property: "checked"
++                    value: Config.options.oledSaver.lowBrightness ?? true
++                }
++
++                onCheckedChanged: {
++                    if (Config.ready && Config.options.oledSaver)
++                        Config.options.oledSaver.lowBrightness = checked;
++                }
++
++                StyledToolTip {
++                    text: Translation.tr("Dims the display all the way down, and back to your level when it wakes")
++                }
++            }
++
+             ConfigSwitch {
+                 id: aodAntiBurnInSwitch
+                 enabled: aodEnabledSwitch.checked
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+index 0092a461aad88356ea9d9d847af6fa51a9c21cdd..a7ff9041f6a4d660a42aab3943d6bd1f0c3f3bc1 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
+@@ -20,6 +20,7 @@ Rectangle {
+     readonly property bool enabledAod: Config.options.oledSaver?.enable ?? true
+     readonly property bool antiBurnIn: Config.options.oledSaver?.antiBurnIn ?? true
+     readonly property bool wallpaperLens: Config.options.oledSaver?.wallpaperLens ?? true
++    readonly property bool lowBrightness: Config.options.oledSaver?.lowBrightness ?? true
+     readonly property int lockTimeout: Config.options.oledSaver?.lockTimeout ?? 10
+     readonly property int cursorHideDelay: Config.options.oledSaver?.cursorHideDelay ?? 5
+     readonly property string clockStyle: Config.options.oledSaver?.clockStyle ?? "widgets"
+@@ -37,6 +38,101 @@ Rectangle {
+     ]
+     readonly property string clockStyleLabel: (root.styleOptions.find(o => o.value === root.clockStyle) ?? root.styleOptions[0]).label
+ 
++    // A switch that is the whole row.
++    component SwitchRow: Rectangle {
++        id: switchRow
++        property string symbol
++        property string title
++        property string subtitle
++        property bool on
++        signal toggled
++        Layout.fillWidth: true
++        implicitHeight: Math.max(64, rowLayout.implicitHeight + 24)
++        radius: Appearance.rounding.large
++        color: rowTap.pressed ? Appearance.colors.colLayer2Active
++            : rowHover.hovered ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
++
++        Behavior on color {
++            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++        }
++
++        HoverHandler {
++            id: rowHover
++            cursorShape: root.enabledAod ? Qt.PointingHandCursor : Qt.ArrowCursor
++        }
++
++        TapHandler {
++            id: rowTap
++            enabled: root.enabledAod
++            onTapped: {
++                if (Config.ready && Config.options.oledSaver)
++                    switchRow.toggled();
++            }
++        }
++
++        RowLayout {
++            id: rowLayout
++            anchors {
++                fill: parent
++                leftMargin: 16
++                rightMargin: 16
++                topMargin: 12
++                bottomMargin: 12
++            }
++            spacing: 14
++
++            MaterialShapeWrappedMaterialSymbol {
++                text: switchRow.symbol
++                iconSize: 20
++                padding: 8
++                fill: switchRow.on ? 1 : 0
++                shape: switchRow.on ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Circle
++                color: switchRow.on ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
++                colSymbol: switchRow.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
++                Behavior on color {
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                }
++            }
++
++            ColumnLayout {
++                Layout.fillWidth: true
++                spacing: 2
++
++                StyledText {
++                    text: switchRow.title
++                    font.pixelSize: Appearance.font.pixelSize.normal
++                    font.weight: Font.DemiBold
++                    color: Appearance.colors.colOnLayer2
++                }
++                StyledText {
++                    Layout.fillWidth: true
++                    text: switchRow.subtitle
++                    font.pixelSize: Appearance.font.pixelSize.smaller
++                    color: Appearance.colors.colSubtext
++                    wrapMode: Text.WordWrap
++                }
++            }
++
++            StyledSwitch {
++                id: rowSwitch
++                Layout.alignment: Qt.AlignVCenter
++                sizeScale: 0.85
++                checked: switchRow.on
++                enabled: false
++                opacity: 1 // shows the row's state; it is not disabled
++                activeColor: Appearance.colors.colPrimary
++                activeThumbColor: Appearance.colors.colOnPrimary
++                inactiveColor: Appearance.colors.colSurfaceContainerHighest
++
++                Binding {
++                    target: rowSwitch
++                    property: "checked"
++                    value: switchRow.on
++                }
++            }
++        }
++    }
++
+     readonly property int padding: 20
+     radius: Appearance.rounding.verylarge
+     color: Appearance.colors.colLayer1
+@@ -214,93 +310,19 @@ Rectangle {
+                 }
+             }
+ 
+-            // The wallpaper as a glass ball (AodLens)
+-            Rectangle {
+-                Layout.fillWidth: true
+-                implicitHeight: Math.max(64, lensLayout.implicitHeight + 24)
+-                radius: Appearance.rounding.large
+-                color: lensTap.pressed ? Appearance.colors.colLayer2Active
+-                    : lensHover.hovered ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+-
+-                Behavior on color {
+-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+-                }
+-
+-                HoverHandler {
+-                    id: lensHover
+-                    cursorShape: root.enabledAod ? Qt.PointingHandCursor : Qt.ArrowCursor
+-                }
+-
+-                TapHandler {
+-                    id: lensTap
+-                    enabled: root.enabledAod
+-                    onTapped: {
+-                        if (Config.ready && Config.options.oledSaver)
+-                            Config.options.oledSaver.wallpaperLens = !root.wallpaperLens;
+-                    }
+-                }
+-
+-                RowLayout {
+-                    id: lensLayout
+-                    anchors {
+-                        fill: parent
+-                        leftMargin: 16
+-                        rightMargin: 16
+-                        topMargin: 12
+-                        bottomMargin: 12
+-                    }
+-                    spacing: 14
+-
+-                    MaterialShapeWrappedMaterialSymbol {
+-                        text: "lens_blur"
+-                        iconSize: 20
+-                        padding: 8
+-                        fill: root.wallpaperLens ? 1 : 0
+-                        shape: root.wallpaperLens ? MaterialShape.Shape.Cookie12Sided : MaterialShape.Shape.Circle
+-                        color: root.wallpaperLens ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
+-                        colSymbol: root.wallpaperLens ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
+-                        Behavior on color {
+-                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+-                        }
+-                    }
+-
+-                    ColumnLayout {
+-                        Layout.fillWidth: true
+-                        spacing: 2
+-
+-                        StyledText {
+-                            text: Translation.tr("Wallpaper ball")
+-                            font.pixelSize: Appearance.font.pixelSize.normal
+-                            font.weight: Font.DemiBold
+-                            color: Appearance.colors.colOnLayer2
+-                        }
+-                        StyledText {
+-                            Layout.fillWidth: true
+-                            text: Translation.tr("The wallpaper shrinks into a turning glass ball")
+-                            font.pixelSize: Appearance.font.pixelSize.smaller
+-                            color: Appearance.colors.colSubtext
+-                            wrapMode: Text.WordWrap
+-                        }
+-                    }
+-
+-                    StyledSwitch {
+-                        id: lensSwitch
+-                        Layout.alignment: Qt.AlignVCenter
+-                        sizeScale: 0.85
+-                        checked: root.wallpaperLens
+-                        enabled: false
+-                        opacity: 1 // shows the row's state; it is not disabled
+-                        activeColor: Appearance.colors.colPrimary
+-                        activeThumbColor: Appearance.colors.colOnPrimary
+-                        inactiveColor: Appearance.colors.colSurfaceContainerHighest
+-
+-                        Binding {
+-                            target: lensSwitch
+-                            property: "checked"
+-                            value: root.wallpaperLens
+-                        }
+-                    }
+-                }
++            SwitchRow {
++                symbol: "lens_blur"
++                title: Translation.tr("Wallpaper ball")
++                subtitle: Translation.tr("The wallpaper shrinks into a turning glass ball")
++                on: root.wallpaperLens
++                onToggled: Config.options.oledSaver.wallpaperLens = !root.wallpaperLens
++            }
++            SwitchRow {
++                symbol: "brightness_low"
++                title: Translation.tr("Lowest brightness")
++                subtitle: Translation.tr("Dims the display all the way down, and back to your level when it wakes")
++                on: root.lowBrightness
++                onToggled: Config.options.oledSaver.lowBrightness = !root.lowBrightness
+             }
+ 
+             // Anti Burn-in (Pixel shift) Row
+diff --git a/dots/.config/quickshell/ii/services/Brightness.qml b/dots/.config/quickshell/ii/services/Brightness.qml
+index ebf8fedff5c2487cfc0fd6855708f8dead987143..9de9f714fbb79f2ad985f0ff3a73a59824159c0c 100755
+--- a/dots/.config/quickshell/ii/services/Brightness.qml
++++ b/dots/.config/quickshell/ii/services/Brightness.qml
+@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
+ // From https://github.com/caelestia-dots/shell with modifications.
+ // License: GPLv3
+ 
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import Quickshell
+@@ -37,7 +38,18 @@ Singleton {
+     // Dimming below the backlight minimum by lowering gamma is opt-out
+     readonly property bool gammaDimming: Config.options?.light?.gamma?.dimBelowMinimum ?? true
+ 
++    // While the Always On Display is up the steps move its own level, not the user's.
++    function stepAod(by: real): bool {
++        const monitor = root.getTargetMonitor();
++        if (!monitor?.aodLow)
++            return false;
++        monitor.aodLevel = Math.max(monitor.floorBrightness, Math.min(1, monitor.aodLevel + by));
++        return true;
++    }
++
+     function increaseBrightness(): void {
++        if (root.stepAod(0.05))
++            return;
+         // if gamma is not yet 100, first increase gamma
+         if (root.gammaDimming && Hyprsunset.gamma !== 100) {
+             Hyprsunset.setGamma(Hyprsunset.gamma + 5);
+@@ -50,6 +62,8 @@ Singleton {
+     }
+ 
+     function decreaseBrightness(): void {
++        if (root.stepAod(-0.05))
++            return;
+         const monitor = root.getTargetMonitor();
+         if (monitor && monitor.brightness > monitor.floorBrightness) {
+             monitor.setBrightness(monitor.brightness - 0.05);
+@@ -141,7 +155,7 @@ Singleton {
+         property int rawMaxBrightness: 100
+         property real brightness
+         property real brightnessMultiplier: 1.0
+-        property real multipliedBrightness: Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
++        property real multipliedBrightness: monitor.aodLow ? monitor.aodLevel : Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
+         property bool ready: false
+         property bool animateChanges: !monitor.isDdc
+         // The sysfs name brightnessctl drives (non-DDC monitors only).
+@@ -163,7 +177,8 @@ Singleton {
+         Behavior on multipliedBrightness {
+             enabled: monitor.animateChanges && !monitor.adopting
+             NumberAnimation {
+-                duration: 200
++                id: fade
++                duration: monitor.fadeMs
+                 easing.type: Easing.BezierSpline
+                 easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+             }
+@@ -177,6 +192,67 @@ Singleton {
+                 setTimer.restart();
+         }
+ 
++        // ── Always On Display ──
++        // The panel goes to its lowest and `brightness` keeps the user's level, so waking
++        // lands exactly on it and no OSD shows.
++        readonly property bool aodShown: (Config.options?.oledSaver?.enable ?? false)
++            && (Config.options?.oledSaver?.lowBrightness ?? true)
++            && GlobalStates.oledSaverMonitors.includes(monitor.screen?.name ?? "")
++        property bool aodLow: false
++        property real aodLevel: 0.01
++        // Written before `aodLow`: a Behavior cannot tell which way it is going.
++        property int fadeMs: 200
++
++        // Once the way in is over: darker, it would not be seen, and each step of the
++        // fade starts a program.
++        readonly property Timer aodTimer: Timer {
++            interval: 750
++            running: monitor.aodShown && monitor.ready && !monitor.aodLow
++            onTriggered: {
++                monitor.keepForAod(monitor.brightness);
++                monitor.aodLevel = Math.min(monitor.floorBrightness, monitor.multipliedBrightness);
++                monitor.fadeMs = Appearance.animation.elementMoveSlow.duration;
++                monitor.aodLow = true;
++            }
++        }
++        onAodShownChanged: {
++            if (monitor.aodShown || !monitor.aodLow)
++                return;
++            monitor.fadeMs = 200;
++            monitor.aodLow = false;
++            forgetTimer.restart();
++        }
++        // Saving is left until the ball has opened.
++        readonly property Timer forgetTimer: Timer {
++            id: forgetTimer
++            interval: 2000
++            onTriggered: if (!monitor.aodLow)
++                monitor.keepForAod(-1)
++        }
++
++        function keepForAod(level: real): void {
++            const kept = Object.assign({}, Persistent.states.background.aodBrightness);
++            if (level < 0 && kept[monitor.screen.name] === undefined)
++                return;
++            if (level < 0)
++                delete kept[monitor.screen.name];
++            else
++                kept[monitor.screen.name] = level;
++            Persistent.states.background.aodBrightness = kept;
++        }
++
++        // The last shell ended under an Always On Display: back to the user's level, unless
++        // something has already moved it.
++        readonly property bool recoverable: monitor.ready && Persistent.ready
++        onRecoverableChanged: {
++            const kept = monitor.recoverable ? Persistent.states.background.aodBrightness?.[monitor.screen.name] : undefined;
++            if (kept === undefined)
++                return;
++            if (monitor.brightness <= monitor.floorBrightness + 0.01)
++                monitor.setBrightness(kept);
++            monitor.keepForAod(-1);
++        }
++
+         function initialize() {
+             monitor.ready = false;
+             const match = root.ddcMonitors.find(m => m.name === screen.name && !root.monitors.slice(0, root.monitors.indexOf(this)).some(mon => mon.busNum === m.busNum));
+@@ -246,10 +322,22 @@ Singleton {
+         function adoptHardware(raw: int): void {
+             if (!monitor.ready || monitor.isDdc || isNaN(raw) || monitor.rawMaxBrightness <= 0)
+                 return;
++            // Halfway through the shell's own fade, seen late by a busy shell: not a change.
++            if (fade.running) {
++                settleTimer.restart();
++                return;
++            }
+             const hardware = raw / monitor.rawMaxBrightness;
+             // Within rounding of what the shell last wrote: nothing changed behind its back.
+             if (Math.abs(hardware - monitor.multipliedBrightness) <= 0.01 + 1 / monitor.rawMaxBrightness)
+                 return;
++            // The brightness keys, over the Always On Display: its level, for this once.
++            if (monitor.aodLow) {
++                monitor.adopting = true;
++                monitor.aodLevel = hardware;
++                monitor.adopting = false;
++                return;
++            }
+             const multiplier = Config.options.light.antiFlashbang.enable ? monitor.brightnessMultiplier : 1;
+             monitor.adopting = true;
+             monitor.brightness = Math.max(0, Math.min(1, multiplier > 0 ? hardware / multiplier : hardware));
