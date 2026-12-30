@@ -97,6 +97,8 @@ A big tree that is let go calls `MemoryTrim.request()`. Anything made ahead or k
    (`widthLimit`, `heightLimit` in `modules/ii/overview/SearchPanelHost.qml`).
 3. A big panel moves as one picture: `layer.enabled: root.sliding`, off at rest
    (`SidebarDashboardContent.qml`).
+   A change of the whole screen does too: a still over everything, the change under it at once,
+   one shader to uncover it on the render thread (`LockReveal.qml`).
 4. Endless motion redraws its window for as long as it is on. Tie it to `visible`, draw it in a
    fragment shader instead of a `Canvas` or `Shape` (`widgets/shaders/wavyProgress.frag`), and
    step it slower than 60 fps where nobody sees the difference (`clockRim.frag`: 25).
@@ -231,6 +233,8 @@ Each of these was a real bug, and most were found only by comparing pictures.
 - Making it must start nothing, and `Component.onDestruction` gives back only what was taken.
 - A window replaced under a `HyprlandFocusGrab` ends the grab, and the popup closes at once.
 - A `ScreencopyView` refused once is dead until its `captureSource` changes.
+- On a still screen Hyprland draws no frame: a capture, `frameSwapped` and `FrameAnimation` wait for
+  the next change, a caret's blink. Keep one pixel changing meanwhile (`LockRevealPicture.qml`).
 
 **QML that bites anywhere**
 - `PropertyAction` takes its value when the animation starts; for a later one use `ScriptAction`.

@@ -26,6 +26,8 @@ Scope {
     // AuthRippleView.setLockScreenColor: wallpaperTextColorAccent (system
     // primary90 on the dark keyguard) at alpha 62.
     readonly property color color: Qt.alpha(Appearance.m3colors.m3primaryFixed, 62 / 255)
+    // LockReveal's circle has sparkles of its own.
+    readonly property bool wanted: !GlobalStates.lockReveals && (Config.options.lock.rippleEffect ?? true)
 
     // At the release, not at the start of the fade: the compositor hands out no frames
     // under a session lock, so a ripple begun there appears already a fifth grown.
@@ -34,7 +36,7 @@ Scope {
         function onScreenLockedChanged() {
             if (GlobalStates.screenLocked)
                 life.stop();
-            else if (GlobalStates.screenLockExiting && (Config.options.lock.rippleEffect ?? true))
+            else if (GlobalStates.screenLockExiting && root.wanted)
                 life.start();
         }
     }
@@ -49,7 +51,7 @@ Scope {
     // Mapped, and drawing nothing, from the lock on: made at the unlock, the window
     // came 250ms into the ripple.
     LazyLoader {
-        active: life.running || ((GlobalStates.screenLocked || GlobalStates.screenLockExiting) && (Config.options.lock.rippleEffect ?? true))
+        active: life.running || ((GlobalStates.screenLocked || GlobalStates.screenLockExiting) && root.wanted)
 
         Variants {
             model: Quickshell.screens

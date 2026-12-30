@@ -363,6 +363,9 @@ The tokens are in `DESIGN.md`. These are the calls about when to use which.
 - **The Always On Display's glass ball keeps Flyme's own numbers** (2026-12-30): sizes,
   curves and durations are the effect's exact ones, not our tokens. Only what a phone does
   not have is ours: windows fading behind it, clocks moving up off it [ii-oledSaver].
+- **Lock and unlock are Android's fingerprint circle** (2026-12-30): chosen from twelve moving
+  demos. It opens from the password field and closes into it. p3's zoom, Gnome and Material Shape
+  stay in Settings [ii-lock].
 - **A closed lid locks and goes dark** (2026-12-30): Keep awake changes nothing about it, and
   nothing animates on a screen under the lid, the Always On Display least of all.
   Opening it shows the Always On Display first, already in place; input brings the lock.

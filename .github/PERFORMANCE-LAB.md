@@ -44,6 +44,7 @@ them). Ideas after the goal was met (§6).
 | building on the click | Settings: 130 without a picture; a settings page up to 180; a tile's dialog 40-140; a bar popup 28-100, for a pointer that only crossed it |
 | the first picture of a window | its render thread loads fonts, glyphs and shaders while the interface waits: Settings 160, the cheat sheet 115, sidebars and launcher 200 |
 | one long block | `gc()` during a closing motion 50; the settings search index 75; a text with terminal icons 250; the clipboard list read again at every panel 22; a saved setting 8-17; one list copied out of the config ten times per key 12 |
+| recolouring | the lock's palette crossfade re-read every coloured binding per step: 40-200 a frame, for 8 frames |
 | GPU | a blur pass while blur was off, 2.9 → 1.4 a frame; a software cursor, 12x; five passes for the clock popup, now one shader; a loading bar painted by the CPU |
 
 ## 3. Tools
@@ -87,6 +88,8 @@ the rest. `perf` was removed again after the job (`pacman -S perf`, `kernel.perf
 - PSS, not RSS: the shared font files count 93 times in RSS.
 - `wtype` brings its own keymap with every call, which typing does not. Send key events. In that
   keymap `v` sits where Escape is: its Ctrl+Shift+V opened the task manager.
+- The test desktop reads the real lid switch: with the laptop shut, the lock skips its animation.
+- An older shell resets a setting whose value it does not know, for the newer one as well.
 - A test copy run with `qs -p` needs its own `XDG_CACHE_HOME`, and `QS_DISABLE_FILE_WATCHER=1`.
 - Editing a file under the running shell reloads it and pins it for 25-100 s. An install
   restarts it in about 6 s.

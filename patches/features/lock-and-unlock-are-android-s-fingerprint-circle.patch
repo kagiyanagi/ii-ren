@@ -1,0 +1,659 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 18:58:30 +0530
+Subject: [PATCH] features: lock and unlock are Android's fingerprint circle
+
+- A soft circle with sparkles on its edge opens from the password field, and closes into it on locking
+- It uncovers a still picture in one shader, on the render thread; what is under it lands at once
+- The blur, zoom and palette that moved for up to 860 ms were the lag on battery
+- The lock's cards are built while the circle runs, and its field menu by the first right click
+- Settings > Lock screen > Lock animation has it next to p3's three
+---
+ dots/.config/hypr/hyprland/rules.lua          |   1 +
+ dots/.config/quickshell/ii/GlobalStates.qml   |  16 ++
+ .../quickshell/ii/modules/common/Config.qml   |  10 +-
+ .../common/TouchGestureActionRegistry.qml     |   2 +-
+ .../ii/modules/common/functions/Session.qml   |   2 +-
+ .../modules/common/panels/lock/LockScreen.qml | 156 +++++++++++++++---
+ .../modules/ii/background/BackgroundRoot.qml  |  10 +-
+ .../ii/background/BackgroundWidgetsWindow.qml |   1 +
+ .../modules/ii/background/blur/LockBlur.qml   |   5 +
+ .../ii/background/blur/LockColorWash.qml      |   1 +
+ .../ii/background/blur/LockDesaturate.qml     |   6 +-
+ .../ii/background/blur/LockVignette.qml       |   1 +
+ .../lockscreen/LockAnimController.qml         |   4 +-
+ .../background/wallpaper/WallpaperImage.qml   |   4 +
+ .../widgets/system/SessionGridWidget.qml      |   2 +-
+ .../ii/modules/ii/lock/LockSurface.qml        |  52 +++++-
+ .../settings/configs/LockScreenConfig.qml     |  12 +-
+ .../ii/services/MaterialThemeLoader.qml       |   4 +-
+ 18 files changed, 243 insertions(+), 46 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
+index 9132fd87f8bad6f8dcd0f6427b7795ea1317f1ba..15db34f7fe84b1bd384a9b9e98ca91a33d6f152a 100644
+--- a/dots/.config/hypr/hyprland/rules.lua
++++ b/dots/.config/hypr/hyprland/rules.lua
+@@ -213,6 +213,7 @@ hl.layer_rule({ match = { namespace = "quickshell:screenCorners" }, animation =
+ hl.layer_rule({ match = { namespace = "quickshell:lockWindowPusher" }, no_anim = true})
+ -- The ripples are their own animation; the layer's fade would only dim their first frames.
+ hl.layer_rule({ match = { namespace = "quickshell:unlockRipple" }, no_anim = true, blur = false})
++hl.layer_rule({ match = { namespace = "quickshell:lockReveal" }, no_anim = true, blur = false})
+ hl.layer_rule({ match = { namespace = "quickshell:chargingRipple" }, no_anim = true, blur = false})
+ -- Lower order is drawn on top: keeps the popup over the dock, bar and corner surfaces during its slide.
+ hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, animation = "fade", order = -2})
+diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
+index 835d19b7aa22ca9ff3d28988a6c5029ba9f16df2..6ae9a5cc29b0549d7129673cc45e195b88bde1b6 100755
+--- a/dots/.config/quickshell/ii/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/GlobalStates.qml
+@@ -714,6 +714,21 @@ Singleton {
+     property bool regionSelectorOpen: false
+     property bool searchOpen: false
+     property bool screenLocked: false
++    // The change between lock and desktop is LockReveal's one shader over a still picture...
++    readonly property bool lockReveals: (Config.options.lock.zoomAnimation?.style ?? "reveal") === "reveal"
++        && !Appearance.reducedMotion
++    // ...and while this is set, whatever changes under it lands at once instead of animating.
++    property bool lockSnap: false
++    // The lock's own clock and cards wait for the circle to have closed around them.
++    property bool lockUiHeld: false
++    signal lockRequested()
++    /// Lock from anywhere. LockScreen answers, and may take a picture of the desktop first.
++    function lockScreen(): void {
++        if (root.activeLockContext)
++            root.lockRequested();
++        else
++            root.screenLocked = true;
++    }
+     // Shared transition clock for the bar and wrapped-frame visuals. Their
+     // PanelWindows stay mapped while this runs; each layer chooses fade or
+     // slide based on whether the wrapped frame is active.
+@@ -721,6 +736,7 @@ Singleton {
+     // it does on a real lock instead of being torn down per tab switch.
+     property real lockBarTransitionProgress: lockLookActive ? 1.0 : 0.0
+     Behavior on lockBarTransitionProgress {
++        enabled: !root.lockSnap
+         // Use the non-overshooting effects curve for opacity. Spatial curves
+         // overshoot and make a fade look like an abrupt blink.
+         animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(root)
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index d4dd47efd2e4f183697c675bca2aba4ace2144d2..22f2857a7a703cd5d50616dada3aa6f97cc0cf0e 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2189,7 +2189,7 @@ Singleton {
+             "lock.visualizer.colorMode": ["solid", "gradient", "lava", "spectrum"],
+             "lock.visualizer.framerate": [30, 60],
+             "lock.touchKeyboard.show": ["auto", "always", "never"],
+-            "lock.zoomAnimation.style": ["default", "gnome", "material-shape"],
++            "lock.zoomAnimation.style": ["reveal", "default", "gnome", "material-shape"],
+             "tablet.gestures.sideEdges": ["back", "policies", "none"],
+             "tablet.gestures.bottomEdge": ["android", "drawer"],
+             "tablet.dock.backgroundStyle": ["none", "translucent", "solid"],
+@@ -7368,10 +7368,10 @@ Singleton {
+                 property bool showWeather: true
+                 property JsonObject zoomAnimation: JsonObject {
+                     property bool enabled: true
+-                    // "default" | "gnome" | "material-shape". The two named designs
+-                    // reuse the overview background's own animations on lock; the
+-                    // default keeps the legacy centre-and-zoom.
+-                    property string style: "default"
++                    // "reveal" | "default" | "gnome" | "material-shape". Reveal is
++                    // LockReveal's circle; the last two reuse the overview background's
++                    // own animations; the default keeps the legacy centre-and-zoom.
++                    property string style: "reveal"
+                 }
+                 property JsonObject notifications: JsonObject {
+                     property bool enable: true // Off by default: showing notifications on the lock screen is a privacy trade-off
+diff --git a/dots/.config/quickshell/ii/modules/common/TouchGestureActionRegistry.qml b/dots/.config/quickshell/ii/modules/common/TouchGestureActionRegistry.qml
+index c6a9ab6d6dbf3c622bc5608a58555f3f9e88f1e8..7af68fd124c149efff7b3ca84b10360a7873cd93 100644
+--- a/dots/.config/quickshell/ii/modules/common/TouchGestureActionRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/TouchGestureActionRegistry.qml
+@@ -256,7 +256,7 @@ Singleton {
+ 
+         case "lock":
+             GlobalStates.noteLock(`shell action "lock" on ${screenName || "?"} (gesture, search, desktop shortcut, ii link…)`);
+-            GlobalStates.screenLocked = true;
++            GlobalStates.lockScreen();
+             Quickshell.execDetached(["bash", "-c", "loginctl lock-session 2>/dev/null || true"]);
+             break;
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/functions/Session.qml b/dots/.config/quickshell/ii/modules/common/functions/Session.qml
+index 80c26956d4b22cdf61ccb5379b7bd4d008b07bbb..ce48f10f5f99fb017c77fee5303fa30b0c012e9a 100755
+--- a/dots/.config/quickshell/ii/modules/common/functions/Session.qml
++++ b/dots/.config/quickshell/ii/modules/common/functions/Session.qml
+@@ -23,7 +23,7 @@ Singleton {
+         if (Config.options.lock.useHyprlock) {
+             Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
+         } else {
+-            GlobalStates.screenLocked = true;
++            GlobalStates.lockScreen();
+         }
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+index 836080d107485b9e4b2a0fe1810ecf88bd64e906..0dc5d7446bbb8f47fb35972308922fd13c7b247f 100755
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
+@@ -30,14 +30,15 @@ Scope {
+         Loader {
+             id: lockSurfaceLoader
+             property bool wasLockedOnce: false
+-            active: wasLockedOnce || GlobalStates.screenLocked
++            active: wasLockedOnce || (GlobalStates.screenLocked && !root.surfaceHeld)
+             onActiveChanged: {
+                 if (active) wasLockedOnce = true;
+             }
+             visible: GlobalStates.screenLocked || opacity > 0.01
+             anchors.fill: parent
+-            // The exit runs while the session is still locked: the surface goes with the lock
+-            opacity: GlobalStates.screenLocked && !GlobalStates.screenLockExiting ? 1 : 0
++            // The exit runs while the session is still locked: the surface goes with the lock.
++            // Not under a reveal, whose picture has the lock on it.
++            opacity: GlobalStates.screenLocked && (!GlobalStates.screenLockExiting || root.revealing) ? 1 : 0
+             Behavior on opacity {
+                 animation: Appearance.animation.elementMoveExit.numberAnimation.createObject(this)
+             }
+@@ -63,6 +64,17 @@ Scope {
+             }
+         }
+ 
++        Loader {
++            anchors.fill: parent
++            active: reveal.up && !reveal.closing
++            sourceComponent: LockRevealPicture {
++                captureSource: sessionLockSurface.screen
++                waiting: reveal.waiting
++                shown: hasContent
++                onReached: reveal.noteLockReady(sessionLockSurface.screen?.name ?? "")
++            }
++        }
++
+         // The lock hides ChargingRipple's own overlay, so it plays here.
+         Loader {
+             anchors.fill: parent
+@@ -207,36 +219,109 @@ Scope {
+             if (Config.options.lock.security.unlockKeyring)
+                 root.unlockKeyring(); // Async
+ 
++            root.revealing = GlobalStates.lockReveals && reveal.screens.length > 0;
+             GlobalStates.screenLockExiting = true;
+-            unlockExitTimer.restart();
++            if (root.revealing)
++                reveal.cover(false);
++            else
++                unlockExitTimer.restart();
+         }
+     }
+ 
+-    // Dead time between a right password and the desktop: the surface's exit, nothing more.
++    // ── The circle between lock and desktop ─────────────────────────────────
++    // From the right password, or the wish to lock, until its picture is up.
++    property bool revealing: false
++
++    LockReveal {
++        id: reveal
++        context: lockContext
++        onCovered: {
++            if (reveal.closing) {
++                GlobalStates.lockUiHeld = true;
++                root.surfaceHeld = true;
++                root.engage();
++                closeTimer.restart();
++            } else {
++                root.release();
++                root.revealing = false;
++                reveal.play();
++            }
++        }
++    }
++
++    // Building the clock and cards holds the interface up for longer than the circle takes to
++    // start. So: two frames for the wallpaper, two for the circle to get going on the render
++    // thread, and then nobody sees the standstill.
++    property bool surfaceHeld: false
+     Timer {
+-        id: unlockExitTimer
+-        interval: Appearance.animation.elementMoveExit.duration
++        id: closeTimer
++        interval: 32
+         onTriggered: {
+-            // Unlock the screen before exiting, or the compositor will display a
+-            // fallback lock you can't interact with.
+-            // Suppress workspace numbers before screenLocked changes so the
+-            // temporary lock workspace ID cannot flash during unlock.
+-            GlobalStates.workspaceRestoreInProgress = true;
+-            GlobalStates.screenLocked = false;
+-            GlobalStates.screenLockExiting = false;
+-            root.clearSleepShade("unlock");
++            reveal.play();
++            uiEnterTimer.restart();
++            surfaceTimer.restart();
++        }
++    }
++    Timer {
++        id: surfaceTimer
++        interval: 32
++        onTriggered: root.surfaceHeld = false
++    }
+ 
+-            // Reset
+-            lockContext.reset();
++    // The clock and cards come in while the circle's last half closes on the field.
++    Timer {
++        id: uiEnterTimer
++        interval: reveal.closeDuration / 2
++        onTriggered: GlobalStates.lockUiHeld = false
++    }
+ 
+-            // Post-unlock actions
+-            if (lockContext.alsoInhibitIdle) {
+-                lockContext.alsoInhibitIdle = false;
+-                Idle.toggleInhibit(true);
+-            }
++    // Outlasts whatever the change sets off late: the workspaces' return, the widgets' layout.
++    Timer {
++        id: snapTimer
++        interval: reveal.openDuration + 200
++        onTriggered: GlobalStates.lockSnap = false
++    }
++    function snap(): void {
++        if (!GlobalStates.lockReveals)
++            return;
++        GlobalStates.lockSnap = true;
++        snapTimer.restart();
++    }
++
++    function engage(): void {
++        root.revealing = false;
++        root.snap();
++        GlobalStates.screenLocked = true;
++    }
++
++    function release(): void {
++        // Unlock the screen before exiting, or the compositor will display a
++        // fallback lock you can't interact with.
++        // Suppress workspace numbers before screenLocked changes so the
++        // temporary lock workspace ID cannot flash during unlock.
++        root.snap();
++        GlobalStates.workspaceRestoreInProgress = true;
++        GlobalStates.screenLocked = false;
++        GlobalStates.screenLockExiting = false;
++        root.clearSleepShade("unlock");
++
++        // Reset
++        lockContext.reset();
++
++        // Post-unlock actions
++        if (lockContext.alsoInhibitIdle) {
++            lockContext.alsoInhibitIdle = false;
++            Idle.toggleInhibit(true);
+         }
+     }
+ 
++    // Dead time between a right password and the desktop: the surface's exit, nothing more.
++    Timer {
++        id: unlockExitTimer
++        interval: Appearance.animation.elementMoveExit.duration
++        onTriggered: root.release()
++    }
++
+     UnlockRipple {
+         context: lockContext
+     }
+@@ -271,14 +356,37 @@ Scope {
+             Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
+             return;
+         }
+-        // Asked to lock during an unlock's fade (the lid closing): the lock wins.
++        // Asked to lock while an unlock is on its way out (the lid closing): the lock wins.
+         if (GlobalStates.screenLockExiting) {
+             unlockExitTimer.stop();
++            reveal.drop();
++            root.revealing = false;
+             GlobalStates.screenLockExiting = false;
+             lockContext.reset();
+             lockContext.tryFingerUnlock();
+         }
+-        GlobalStates.screenLocked = true;
++        root.beginLock();
++    }
++
++    // With nobody to see it, or an Always On Display already up, the lock is just there.
++    function beginLock(): void {
++        const seen = !root.sleepShade && reveal.screens.length > 0 && GlobalStates.oledSaverMonitors.length === 0;
++        if (GlobalStates.screenLocked)
++            return;
++        if (!GlobalStates.lockReveals || !seen) {
++            reveal.drop();
++            root.engage();
++        } else if (!root.revealing) {
++            root.revealing = true;
++            reveal.cover(true);
++        }
++    }
++
++    Connections {
++        target: GlobalStates
++        function onLockRequested() {
++            root.beginLock();
++        }
+     }
+ 
+     Binding {
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+index 713b779f8d38c94eae4e85f79bc1331b55ff7a20..a8e099cb8d1cc0e032768b2442fba50792741c63 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+@@ -940,8 +940,12 @@ PanelWindow {
+         readonly property bool aodLensWanted: contentRoot.lockAod && contentRoot.aodLens
+         // Until the ball has opened again.
+         property bool aodLensUp: false
+-        onAodLensWantedChanged: if (contentRoot.aodLensWanted)
+-            contentRoot.aodLensUp = true
++        onAodLensWantedChanged: {
++            if (contentRoot.aodLensWanted)
++                contentRoot.aodLensUp = true;
++            else if (GlobalStates.lockSnap)
++                contentRoot.aodLensUp = false; // the reveal's picture has the ball
++        }
+ 
+         // Always On Display over the lock: pure black in place of the wallpaper, under
+         // the widgets window (which keeps the widgets, in grey) and the lock surface
+@@ -956,7 +960,7 @@ PanelWindow {
+             visible: opacity > 0
+             // The tab's scalar is already animated.
+             Behavior on opacity {
+-                enabled: !GlobalStates.editMode
++                enabled: !GlobalStates.editMode && !GlobalStates.lockSnap
+                 animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(this)
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+index 046adb33b99ea00a005e343847d70bba31541134..230be1d3248e4294eb73e654546e7be49a6ca4c8 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+@@ -613,6 +613,7 @@ PanelWindow {
+     // Always On Display over the lock on this screen (see OledSaver.qml).
+     property real lockAodProgress: GlobalStates.screenLocked && GlobalStates.oledSaverMonitors.includes(bgWidgetsWindow.editScreenName) ? 1 : 0
+     Behavior on lockAodProgress {
++        enabled: !GlobalStates.lockSnap
+         animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(bgWidgetsWindow)
+     }
+     // Edit Mode's AOD tab drains the card the same way, at the tab's own pace.
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
+index 39831e3db117613f4b9971dd6b933e4ce12ceebc..bc14b5dc45ba9808a3720c8aedd992328b03b154 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
+@@ -36,6 +36,10 @@ Item {
+ 
+     function startBlurEntrance() {
+         blurInAnimation.stop();
++        if (GlobalStates.lockSnap) {
++            blurProgress = 1.0;
++            return;
++        }
+         blurProgress = 0.0;
+         blurInAnimation.start();
+     }
+@@ -104,6 +108,7 @@ Item {
+         anchors.fill: parent
+         opacity: lockBlurRoot.blurWanted ? 1.0 : 0.0
+         Behavior on opacity {
++            enabled: !GlobalStates.lockSnap
+             SequentialAnimation {
+                 id: opacityAnim
+                 PauseAnimation { duration: lockBlurRoot.blurWanted ? Math.round(150 * Appearance.animMultiplier) : 0 }
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockColorWash.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockColorWash.qml
+index 00e94187c7601fc89ccdd915bc1f88749fff1929..f3aa4e70e201d7b250db7f648bb4fe4ace3fd4c5 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockColorWash.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockColorWash.qml
+@@ -23,6 +23,7 @@ Item {
+         anchors.fill: parent
+         opacity: lockColorWashRoot.lockLook ? Config.options.lock.colorWash.amount : 0.0
+         Behavior on opacity {
++            enabled: !GlobalStates.lockSnap
+             NumberAnimation {
+                 id: opacityAnim
+                 duration: Math.round(600 * Appearance.animMultiplier)
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockDesaturate.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockDesaturate.qml
+index e32863a03bd1171f48ae23ce4442f6ec5e73175d..e2f5aab8eaa13d7d4044b26ef9e567dea7583a73 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockDesaturate.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockDesaturate.qml
+@@ -39,7 +39,10 @@ Item {
+                 lockDesatRoot.holdLoaded = true;
+                 return;
+             }
+-            unlockReleaseTimer.restart();
++            if (GlobalStates.lockSnap)
++                lockDesatRoot.holdLoaded = false;
++            else
++                unlockReleaseTimer.restart();
+         }
+     }
+ 
+@@ -59,6 +62,7 @@ Item {
+             source: lockDesatRoot.sourceItem
+             saturation: lockDesatRoot.lockLook ? lockDesatRoot.targetSaturation : 0.0
+             Behavior on saturation {
++                enabled: !GlobalStates.lockSnap
+                 NumberAnimation {
+                     id: desaturationAnim
+                     duration: Math.round(600 * Appearance.animMultiplier)
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockVignette.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockVignette.qml
+index e0a6d651519e06dce610301a33a5ec09db876cff..09a253f5c7d39d8d1b8078e4eeeee5649456dab7 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockVignette.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockVignette.qml
+@@ -28,6 +28,7 @@ Item {
+                 anchors.fill: parent
+                 opacity: lockVignetteRoot.lockLook ? Config.options.lock.vignette.amount : 0.0
+                 Behavior on opacity {
++                    enabled: !GlobalStates.lockSnap
+                     NumberAnimation {
+                         id: vignetteAnim
+                         duration: Math.round(700 * Appearance.animMultiplier)
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml b/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
+index 314270045fd9773e929ae5292b3c2f7e63fbdc79..eff1e5e2a0ed44e1a7c65c30c4441b534a1ec2fb 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/lockscreen/LockAnimController.qml
+@@ -57,7 +57,7 @@ Item {
+     // directly, keep the animation.
+     property bool snapScale: false
+     Behavior on effectiveWallpaperScale {
+-        enabled: !controller.adoptingLockedState && !controller.snapScale
++        enabled: !controller.adoptingLockedState && !controller.snapScale && !GlobalStates.lockSnap
+         NumberAnimation {
+             duration: Math.round(860 * Appearance.animMultiplier)
+             easing.type: Easing.OutCubic
+@@ -97,7 +97,7 @@ Item {
+         target: GlobalStates
+         function onScreenLockedChanged() {
+             if (GlobalStates.screenLocked) {
+-                delayLockAnimationTimer.interval = controller.hasWindowsInActiveWorkspace ? 250 : 0;
++                delayLockAnimationTimer.interval = controller.hasWindowsInActiveWorkspace && !GlobalStates.lockSnap ? 250 : 0;
+                 delayLockAnimationTimer.start();
+             } else {
+                 delayLockAnimationTimer.stop();
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+index bf4b853e67ac9db9391e387467dd46ed845b624b..ee7d603aee30bf1858e7bfac11a9ec9f4848169a 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+@@ -1062,6 +1062,7 @@ Item {
+                                 && !wallpaperImageRoot.wallpaperSettling
+                                 && !GlobalStates.presetHoldMotion
+                                 && !wallpaper.transitioning
++                                && !GlobalStates.lockSnap
+                                 && !GlobalStates.sidebarParallaxAnimating
+                             NumberAnimation {
+                                 duration: Math.round(450 * Appearance.animMultiplier)
+@@ -1076,6 +1077,7 @@ Item {
+                                 && !wallpaperImageRoot.wallpaperSettling
+                                 && !GlobalStates.presetHoldMotion
+                                 && !wallpaper.transitioning
++                                && !GlobalStates.lockSnap
+                             NumberAnimation {
+                                 duration: Math.round(450 * Appearance.animMultiplier)
+                                 easing.type: Easing.OutCubic
+@@ -1232,6 +1234,7 @@ Item {
+                         visible: active && opacity > 0
+                         opacity: active ? 1 : 0
+                         Behavior on opacity {
++                            enabled: !GlobalStates.lockSnap
+                             NumberAnimation {
+                                 duration: Math.round(750 * Appearance.animMultiplier)
+                                 easing.type: Easing.InOutCubic
+@@ -1251,6 +1254,7 @@ Item {
+                         opacity: (isActive && wallpaperImageRoot.lockLook) ? 1.0 : 0.0
+ 
+                         Behavior on opacity {
++                            enabled: !GlobalStates.lockSnap
+                             NumberAnimation {
+                                 duration: Math.round(750 * Appearance.animMultiplier)
+                                 easing.type: Easing.InOutCubic
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/system/SessionGridWidget.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/system/SessionGridWidget.qml
+index cbcbc2965b92b70e19ad2d7e3bb2b0cace6c1401..ae145837767d34e468551f8ff4b2b8ef84b8e71b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/system/SessionGridWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/system/SessionGridWidget.qml
+@@ -49,7 +49,7 @@ ExpressiveCardWidget {
+         switch (id) {
+         case "lock":
+             GlobalStates.noteLock("desktop session widget");
+-            GlobalStates.screenLocked = true;
++            GlobalStates.lockScreen();
+             break;
+         case "poweroff":
+             Session.poweroff();
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index f0dec80ae9ecca667c5962b5bd04f30884e922e3..2a54ed481e6fc036c378841357114d5d26434a7b 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -235,7 +235,14 @@ MouseArea {
+ 
+     // Toolbar appearing animation
+     property real toolbarScale: 0.9
+-    property real toolbarOpacity: 0
++    // Not quite 0: the window's first picture, which takes several frames to make, then has all
++    // the glyphs and shaders in it, and the fade starts from a picture that is ready.
++    property real toolbarOpacity: 0.004
++    // The dimming does not wait for the clock: under a closing circle it is the lights going out.
++    property real dimProgress: 0
++    Behavior on dimProgress {
++        animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(this)
++    }
+     Behavior on toolbarScale {
+         NumberAnimation {
+             duration: Appearance.animation.elementMove.duration
+@@ -258,9 +265,32 @@ MouseArea {
+         root.applyIslandOrder("left");
+         root.applyIslandOrder("right");
+         forceFieldFocus();
++        if (!root.interactive)
++            root.enter();
++    }
++    property bool drawn: !root.interactive
++    Connections {
++        target: root.drawn ? null : root.Window.window
++        function onFrameSwapped() {
++            root.drawn = true;
++            root.enter();
++        }
++    }
++    function enter() {
++        if (!root.drawn)
++            return;
++        dimProgress = 1;
++        if (root.interactive && GlobalStates.lockUiHeld)
++            return;
+         toolbarScale = 1;
+         toolbarOpacity = 1;
+     }
++    Connections {
++        target: GlobalStates
++        function onLockUiHeldChanged() {
++            root.enter();
++        }
++    }
+ 
+     // Key presses
+     property bool ctrlHeld: false
+@@ -326,7 +356,7 @@ MouseArea {
+         readonly property real amount: Config.options.lock.dim
+         visible: opacity > 0
+         color: Appearance.m3colors.m3scrim
+-        opacity: dimmer.amount * root.toolbarOpacity * (1 - root.aodProgress)
++        opacity: dimmer.amount * root.dimProgress * (1 - root.aodProgress)
+     }
+ 
+     Loader {
+@@ -1666,10 +1696,22 @@ MouseArea {
+         }
+     }
+ 
+-    LockContextMenu {
++    // Made by the first right click: every lock paid a fifth of its build for it.
++    Loader {
+         id: lockContextMenu
+-        targetField: passwordBox
+-        lockContext: root.context
++        active: false
++        onLoaded: item.parent = root // it places itself on the whole surface
++        sourceComponent: LockContextMenu {
++            targetField: passwordBox
++            lockContext: root.context
++        }
++        function openAt(x: real, y: real): void {
++            lockContextMenu.active = true;
++            lockContextMenu.item.openAt(x, y);
++        }
++        function close(): void {
++            lockContextMenu.item?.close();
++        }
+     }
+ 
+     Connections {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index c6836da3040ed9434a82fcffba6bf7842918d0ab..1e0d0a356b53da20c9bd0fe062a0eedc83a71bb1 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -185,6 +185,8 @@ Item {
+                     ConfigSwitch {
+                         buttonIcon: "waves"
+                         text: Translation.tr("Unlock ripple")
++                        // The circle reveal brings its own sparkles
++                        visible: (Config.options.lock.zoomAnimation?.style ?? "reveal") !== "reveal"
+                         checked: Config.options.lock.rippleEffect ?? true
+                         onCheckedChanged: Config.options.lock.rippleEffect = checked
+                         StyledToolTip {
+@@ -387,11 +389,17 @@ Item {
+ 
+                     ConfigSelectionArray {
+                         currentValue: {
+-                            const style = Config.options.lock.zoomAnimation?.style ?? "default";
+-                            return (style === "gnome" || style === "material-shape") ? style : "default";
++                            const style = Config.options.lock.zoomAnimation?.style ?? "reveal";
++                            return ["default", "gnome", "material-shape"].includes(style) ? style : "reveal";
+                         }
+                         onSelected: newValue => Config.options.lock.zoomAnimation.style = newValue
+                         options: [
++                            {
++                                displayName: Translation.tr("Circle reveal"),
++                                icon: "fingerprint",
++                                tooltip: Translation.tr("Android's fingerprint unlock: a soft circle with sparkles on its edge opens from the password field, and closes into it on locking. The lightest one on the graphics."),
++                                value: "reveal"
++                            },
+                             {
+                                 displayName: Translation.tr("Default zoom"),
+                                 icon: "zoom_in",
+diff --git a/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml b/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
+index ae8a9dd9bba2e86059d5c79dadbbf7e62c5b9d6d..39e27c8fa0d72389e8c821ad17ed74914f7663b3 100644
+--- a/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
++++ b/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
+@@ -187,7 +187,9 @@ Singleton {
+     Connections {
+         target: root
+         function onLockThemeActiveChanged() {
+-            root.applyCurrentPalette(true);
++            // Under LockReveal's picture nobody sees the crossfade, which holds up the
++            // interface for 40 ms and more a step.
++            root.applyCurrentPalette(!GlobalStates.lockSnap);
+         }
+     }
+ 
