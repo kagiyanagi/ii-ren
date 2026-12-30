@@ -9,10 +9,10 @@ Subject: [PATCH] features: tap the About logo three times for Android's easter
  1 file changed, 26 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
-index 50b1ef51d417ba95efee1678e2ed497ffa0ecc5e..9246c9e9f560e4e62783a1620ead0a922b67e1fd 100644
+index aaddd3473c4f8c48f168c0a4bb609425bf925b57..1bf7d80da8bb8cfe0837e93645dc662800b6647b 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/AboutConfig.qml
-@@ -9,6 +9,7 @@ import qs.services
+@@ -10,6 +10,7 @@ import qs.services.maintenance
  import qs.modules.common
  import qs.modules.common.functions
  import qs.modules.common.widgets
@@ -20,7 +20,7 @@ index 50b1ef51d417ba95efee1678e2ed497ffa0ecc5e..9246c9e9f560e4e62783a1620ead0a92
  
  /**
   * About & Updates.
-@@ -325,6 +326,10 @@ Item {
+@@ -326,6 +327,10 @@ Item {
          }
      }
  
@@ -31,7 +31,7 @@ index 50b1ef51d417ba95efee1678e2ed497ffa0ecc5e..9246c9e9f560e4e62783a1620ead0a92
      ContentPage {
          id: page
          anchors.fill: parent
-@@ -363,6 +368,27 @@ Item {
+@@ -364,6 +369,27 @@ Item {
                      Layout.preferredHeight: hero.logoSize
                      Layout.alignment: Qt.AlignVCenter
  

@@ -49,10 +49,10 @@ index 6ed7fdfc9e1192b736d9922f7f58871905a65d83..902ea3e2a664855a146408ed0018a995
                  else HyprlandAntiFlashbangShader.disable()
              }
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 48ba3930ec5ca7768698dd1eaaa7e75089ce33b2..87903b4663ddbeb250c32592438142d9e954a733 100755
+index c569a56161c4af55ea5e83c44f08abcb303be6dc..755a3492eb3c4d6a860734ef00015da0bccd75d7 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-@@ -92,7 +92,7 @@ StyledFlickable {
+@@ -102,7 +102,7 @@ StyledFlickable {
  
      Process {
          id: unavailableDevicesProc
@@ -62,11 +62,11 @@ index 48ba3930ec5ca7768698dd1eaaa7e75089ce33b2..87903b4663ddbeb250c32592438142d9
          stdout: SplitParser {
              onRead: data => {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-index 8b4a2df26bb011fd665a86eb14dbbb1586753ba6..8049adb69cad8b7abe125d78cc9ae1d650b1a059 100755
+index ac71e3cd2156ab9b29eff2d7cb64bb7bd1425896..44cd254b110883197ea725815afbb5db9f78ffb2 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-@@ -38,8 +38,14 @@ WindowDialog {
-             NetworkSpeed.stop();
+@@ -90,8 +90,14 @@ WindowDialog {
+         }
      }
  
 -    // A dialog torn down while open would otherwise hold the scan for good.
@@ -80,8 +80,8 @@ index 8b4a2df26bb011fd665a86eb14dbbb1586753ba6..8049adb69cad8b7abe125d78cc9ae1d6
 +        NetworkSpeed.stop();
 +    }
  
-     // ── Header ────────────────────────────────────────────
-     RowLayout {
+     // Escape steps back from the share page before it closes the dialog.
+     Keys.onPressed: event => {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
 index 3164c497e30393f436755a38aad1fe848f381f44..e5c1cc00051c5731cee46dc6737a58015d1cfd43 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AbstractQuickPanel.qml
@@ -94,10 +94,10 @@ index 3164c497e30393f436755a38aad1fe848f381f44..e5c1cc00051c5731cee46dc6737a5801
 +    signal tilePointed(string type, bool pointed)
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
-index ce4cb85e80475b80318da001732f64068d72fee0..d57a0f8d2911f80b989693884211b8dd00f62960 100755
+index 3b5299e76efb543e26f90bf6f5da7b03f8fb15e8..bca0688da0ecdcbc80e0acb1e622ab3b255f296e 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
-@@ -106,6 +106,10 @@ Item {
+@@ -110,6 +110,10 @@ Item {
      property bool hovered: (visualButton.hovered || visualButton.mouseArea.containsMouse)
                             || (root.editMode && editableItem.containsMouse)
  
@@ -109,7 +109,7 @@ index ce4cb85e80475b80318da001732f64068d72fee0..d57a0f8d2911f80b989693884211b8dd
      signal openMenu
  
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
-index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f20582a14 100644
+index 501f10f9a9ca5b89c139c68d69fb10728662725d..71a7d07b23f2ce1007b28d5fbe10a6f78c9be0d7 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/DialogHostLoader.qml
 @@ -20,6 +20,9 @@ Loader {
@@ -120,16 +120,19 @@ index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f
 +    readonly property bool ahead: root.owner?.dialogAhead === root.shownPropertyString
 +    property bool wasShown: false
      property alias dialog: root.sourceComponent
- 
-     readonly property bool shown: root.owner ? Boolean(root.owner[root.shownPropertyString]) : false
-@@ -27,11 +30,13 @@ Loader {
-     signal dialogClosed()
+     property url dialogUrl: ""
+     property var dialogProperties: ({})
+@@ -30,7 +33,8 @@ Loader {
+     signal itemActivated()
  
      anchors.fill: parent
 -    active: shown || closing
 +    asynchronous: ahead && !shown // above active: bindings follow in this order, and it starts the load
 +    active: shown || closing || (ahead && !wasShown) // a used one is never shown again
  
+     function syncUrlSource() {
+         if (root.dialogUrl.toString() === "")
+@@ -45,6 +49,7 @@ Loader {
      function activateDialog() {
          if (!root.item)
              return;
@@ -137,7 +140,7 @@ index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f
          root.item.show = true;
          root.item.forceActiveFocus();
      }
-@@ -58,12 +63,14 @@ Loader {
+@@ -72,8 +77,9 @@ Loader {
          if (active) {
              if (root.shown)
                  root.activateDialog();
@@ -148,6 +151,10 @@ index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f
          }
      }
  
+@@ -82,7 +88,8 @@ Loader {
+             root.syncUrlSource();
+     }
+ 
 -    onLoaded: root.activateDialog()
 +    onShownChanged: if (root.shown) root.activateDialog()
 +    onLoaded: if (root.shown) root.activateDialog()
@@ -155,10 +162,10 @@ index 2abc02f636a0515be1314943358ac9b3de2c57f0..57549c0e8e6b60cfff2ecc51da5cf10f
      Binding {
          target: root.item
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 34bad60c53480124c95e881bf3eea32a0c4fd72f..926f887393f7b063dd3107b47b4180dda5166b6c 100755
+index a46f291c0b100c3f12712457f63292ded8dfdc7e..b972f70f02963187aa505ebdddcbdb9b95bb6703 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-@@ -194,6 +194,30 @@ Item {
+@@ -195,6 +195,30 @@ Item {
      onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
      onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
      readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showComfortViewDialog || showCustomToggleDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
@@ -188,8 +195,8 @@ index 34bad60c53480124c95e881bf3eea32a0c4fd72f..926f887393f7b063dd3107b47b4180dd
 +
      property bool editMode: false
      property bool isLoadedOnLeft: false
-     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
-@@ -331,6 +355,7 @@ Item {
+     /// Hosted by the control center (ControlCenter.qml): the header buttons and the quick
+@@ -372,6 +396,7 @@ Item {
                  root.showModesDialog = false;
                  root.showEasyEffectsDialog = false;
                  root.showTrayDialog = false;
@@ -197,7 +204,7 @@ index 34bad60c53480124c95e881bf3eea32a0c4fd72f..926f887393f7b063dd3107b47b4180dd
                  pomodoroTimePicker.close();
                  // In connect mode the SidebarDashboardContent lives inside the always-present
                  // topPanel, so the Loader is never torn down automatically when the sidebar
-@@ -1444,6 +1469,13 @@ Item {
+@@ -1553,6 +1578,13 @@ Item {
  
          Connections {
              target: quickPanelImplLoader.item

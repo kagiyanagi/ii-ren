@@ -20,7 +20,7 @@ Subject: [PATCH] features: scan a QR code from search or the region selector,
  7 files changed, 84 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
-index c2d4f24469ce9b92b2dfab940b8719588f08e695..2f1fbdaba266868bbe6ba2a19927904fef999bbf 100755
+index 4624a74605b91a7ddf22c7563032efd28b18333c..4f3cfdc1374a82aa74cce4467adc4ae57cfe5927 100755
 --- a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
 +++ b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
 @@ -21,7 +21,8 @@ Singleton {
@@ -33,7 +33,7 @@ index c2d4f24469ce9b92b2dfab940b8719588f08e695..2f1fbdaba266868bbe6ba2a19927904f
      }
  
      property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-@@ -107,6 +108,23 @@ Singleton {
+@@ -118,6 +119,23 @@ Singleton {
          case ScreenshotAction.Action.RecordWithSound:
              return ["bash", "-c", `${Directories.recordScriptPath} --force-record --region '${slurpRegion}' --sound`];
              break;
@@ -58,7 +58,7 @@ index c2d4f24469ce9b92b2dfab940b8719588f08e695..2f1fbdaba266868bbe6ba2a19927904f
              console.warn("[Region Selector] Unknown snip action, skipping snip.");
              return;
 diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
-index a31e771122b428f6b9b050cdec5ed90003be1238..e04913863f68d33f719909bbd0acb87e8070b321 100755
+index ab445387f2a31453d68931b8c20c590a460b25b9..f9d938a8d2826bea1fd686e33c9ca0aaa85f00cb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/CursorGuide.qml
 @@ -19,6 +19,8 @@ Item {
@@ -80,7 +80,7 @@ index a31e771122b428f6b9b050cdec5ed90003be1238..e04913863f68d33f719909bbd0acb87e
      case RegionSelection.SnipAction.RecordWithSound:
          return "videocam";
 diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
-index b9370d031472ea75cb501d0a4ed39660d830c5bc..7b06bdd8db37e4c895acb6c842423eb018f46e55 100755
+index f2322957c0950dd31835a1fbe82a698fd1c21a9e..bddf80cfdbdbf1769b21f16511568b77838a95a5 100755
 --- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
 @@ -40,7 +40,8 @@ PanelWindow {
@@ -93,7 +93,7 @@ index b9370d031472ea75cb501d0a4ed39660d830c5bc..7b06bdd8db37e4c895acb6c842423eb0
      }
      enum SelectionMode {
          RectCorners,
-@@ -898,6 +899,8 @@ PanelWindow {
+@@ -904,6 +905,8 @@ PanelWindow {
              return ScreenshotAction.Action.RecordWithSound;
          case RegionSelection.SnipAction.AskAI:
              return ScreenshotAction.Action.AskAI;
@@ -102,7 +102,7 @@ index b9370d031472ea75cb501d0a4ed39660d830c5bc..7b06bdd8db37e4c895acb6c842423eb0
          default:
              console.warn("[Region Selector] Unknown snip action, skipping snip.");
              root.dismiss();
-@@ -975,9 +978,10 @@ PanelWindow {
+@@ -981,9 +984,10 @@ PanelWindow {
              });
          }
          // Trigger screenshot overlay
@@ -218,10 +218,10 @@ index c462f9e7b16a8e2038e2ef3a41aeb1128415761e..a9f1527d62b705d6f799086c77d5525f
          name: "regionRecord"
          description: "Records the selected region"
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 5097eee0e8c1a3de99a68430e37973812c10dd45..f3c5ae06ee2f9df812ec3f7fe6dd5f83154596df 100755
+index 746c1ad28b620f1165757bbf841abc9b6eaffb9b..cc8d41c872026786c8d7478868cb69718bd4cfb8 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -3614,6 +3614,19 @@ Singleton {
+@@ -3799,6 +3799,19 @@ Singleton {
              result = result.concat(systemControlResults);
          }
  
@@ -241,7 +241,7 @@ index 5097eee0e8c1a3de99a68430e37973812c10dd45..f3c5ae06ee2f9df812ec3f7fe6dd5f83
          if (isMath && mathResultObject) {
              result.push(mathResultObject);
          } else if (startsWithShellCommandPrefix) {
-@@ -3911,6 +3924,14 @@ Singleton {
+@@ -4138,6 +4151,14 @@ Singleton {
          }
      }
  

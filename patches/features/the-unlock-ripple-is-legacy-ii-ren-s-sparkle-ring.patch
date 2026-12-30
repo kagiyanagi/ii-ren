@@ -19,12 +19,12 @@ Subject: [PATCH] features: the unlock ripple is legacy ii-ren's sparkle ring
  8 files changed, 49 insertions(+), 47 deletions(-)
 
 diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
-index 33854da7ed018353241729e753ffee2c52ccee03..c824692bd2cc46dda8cc0dc8dfb431dade43a21c 100644
+index 82a0273d8436139c6ad8bac3b0fa409203ffb0ba..9d329f9657effd968ab7ac3c0783f4be49fe15e6 100644
 --- a/dots/.config/hypr/hyprland/rules.lua
 +++ b/dots/.config/hypr/hyprland/rules.lua
-@@ -201,6 +201,8 @@ hl.layer_rule({ match = { namespace = "quickshell:notes" }, animation = "slide b
+@@ -211,6 +211,8 @@ hl.layer_rule({ match = { namespace = "quickshell:notes" }, animation = "slide b
  hl.layer_rule({ match = { namespace = "quickshell:dock" }, animation = "slide bottom"})
- hl.layer_rule({ match = { namespace = "quickshell:screenCorners" }, animation = "popin 120%", order = 10})
+ hl.layer_rule({ match = { namespace = "quickshell:screenCorners" }, animation = "fade", order = 10})
  hl.layer_rule({ match = { namespace = "quickshell:lockWindowPusher" }, no_anim = true})
 +-- The ripple is its own animation; the layer's fade would only dim its first frames.
 +hl.layer_rule({ match = { namespace = "quickshell:unlockRipple" }, no_anim = true, blur = false})
@@ -32,12 +32,12 @@ index 33854da7ed018353241729e753ffee2c52ccee03..c824692bd2cc46dda8cc0dc8dfb431da
  hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, animation = "fade", order = -2})
  hl.layer_rule({ match = { namespace = "quickshell:idleDim" }, above_lock = 1, no_anim = true, blur = false})
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
-index 1188da55bb769f8f4ef7713c0e45604d44da2935..d09971040a0519893f8bc5f9b404970ed5466c87 100755
+index 05f858ceed692c15e6922876421cdc48ffe60215..dc2c72100d9101c1958fad8daa64968e4f4f7334 100755
 --- a/dots/.config/quickshell/ii/GlobalStates.qml
 +++ b/dots/.config/quickshell/ii/GlobalStates.qml
-@@ -480,9 +480,8 @@ Singleton {
-     property bool screenLockContainsCharacters: false
-     property bool screenUnlockFailed: false
+@@ -841,9 +841,8 @@ Singleton {
+     property var activeLockContext: null
+     signal remoteUnlockFinished(bool ok, string code)
      property bool screenTranslatorOpen: false
 -    // Ripple signal: emitted by LockSurface on click, received by Background.qml
 -    // (WlSessionLock and WlrLayershell panels can't directly share children)
@@ -48,10 +48,10 @@ index 1188da55bb769f8f4ef7713c0e45604d44da2935..d09971040a0519893f8bc5f9b404970e
      // selector. The composer has no way of reaching it otherwise: it is a
      // Scope in the shell tree, not a singleton.
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
-index 6215fb79047bd4b550faad242d09a8dddf60633b..47f0ca533dc463c7214dd5b103b35f50904417cf 100755
+index df309e871130b014f59fe697f17a9aeca6fc64b9..d1ad8ece86649f7f83d2e7eab13f2f87cc08ef7e 100755
 --- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
 +++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
-@@ -43,6 +43,8 @@ Scope {
+@@ -45,6 +45,8 @@ Scope {
      readonly property int fingerMaxRetries: 5
      property var targetAction: LockContext.ActionEnum.Unlock
      property bool alsoInhibitIdle: false
@@ -61,7 +61,7 @@ index 6215fb79047bd4b550faad242d09a8dddf60633b..47f0ca533dc463c7214dd5b103b35f50
      function resetTargetAction() {
          root.targetAction = LockContext.ActionEnum.Unlock;
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
-index 8d2447ea7078f730dd375394794b1954ef434cd3..b615a23eac862715d8e3c47a14d620051a13a22d 100755
+index abb242ed8192c19e4165727b2c95c45a3f5f8cbe..5d319f668024435e10c66cb350e05fc2c1b590c7 100755
 --- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
 +++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
 @@ -36,9 +36,10 @@ Scope {
@@ -130,7 +130,7 @@ index 8d2447ea7078f730dd375394794b1954ef434cd3..b615a23eac862715d8e3c47a14d62005
      WlSessionLock {
          id: lock
          locked: GlobalStates.screenLocked
-@@ -216,6 +243,13 @@ Scope {
+@@ -231,6 +258,13 @@ Scope {
              Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
              return;
          }
@@ -145,10 +145,10 @@ index 8d2447ea7078f730dd375394794b1954ef434cd3..b615a23eac862715d8e3c47a14d62005
      }
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
-index 6df290438b17c02bec472157746a7ee66f2c1c19..dcc76990bf97deeb7d130e62112cf63faa326fea 100644
+index 4b1b6fa93318669575f5a7beba6a630c883e4af8..5bad5f64073c8e0ecc0c7927e9ce40261aaf2c1d 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
-@@ -143,9 +143,6 @@ PanelWindow {
+@@ -165,9 +165,6 @@ PanelWindow {
          baseScale: bgRoot.baseWallpaperScale
          hasWindowsInActiveWorkspace: bgRoot.hasWindowsInActiveWorkspace
          effectDriven: bgRoot.lockEffectStyle !== "default"
@@ -158,7 +158,7 @@ index 6df290438b17c02bec472157746a7ee66f2c1c19..dcc76990bf97deeb7d130e62112cf63f
      }
  
      ParallaxController {
-@@ -230,7 +227,6 @@ PanelWindow {
+@@ -252,7 +249,6 @@ PanelWindow {
      // Expose properties from controllers for internal bindings
      readonly property bool lockAnimationActive: lockAnim.lockAnimationActive
      readonly property bool parallaxFrozen: lockAnim.parallaxFrozen
@@ -166,7 +166,7 @@ index 6df290438b17c02bec472157746a7ee66f2c1c19..dcc76990bf97deeb7d130e62112cf63f
      readonly property real effectiveWallpaperScale: lockAnim.effectiveWallpaperScale
      readonly property real overviewCoverScale: overviewController.overviewCoverScale
  
-@@ -745,10 +741,6 @@ PanelWindow {
+@@ -798,10 +794,6 @@ PanelWindow {
          DepthEffect.unregisterPlane(bgRoot.screen ? bgRoot.screen.name : "", wallpaperImage);
      }
  
@@ -237,7 +237,7 @@ index 8f43c08022de157f25cbe9bda5513f8d3379e421..314270045fd9773e929ae5292b3c2f7e
          id: lockAnimResetTimer
          interval: Math.round(650 * Appearance.animMultiplier)
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-index 823b42f2ca31b2b3755180f8b0c87fede6f47345..1ab442c01ce29e030b707421a1e69f2948110ae5 100755
+index 91a0550983a4a74278c78861a646c603fa398191..3931f2b106488983dd75f3d21d8274b10ad6ed7f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 @@ -134,6 +134,11 @@ MouseArea {
@@ -265,20 +265,20 @@ index 823b42f2ca31b2b3755180f8b0c87fede6f47345..1ab442c01ce29e030b707421a1e69f29
      onPositionChanged: mouse => {
          forceFieldFocus();
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
-index db80ed4f84d34313beade0aa44a3ccff5fcfb37b..e2fe3c43048bfc29771663b0149faf4bb9ef3a77 100644
+index 661299b3fc4d6fe1ac3aab7d759c26e32936e114..8cf64048f03c3e150e3c315510df4ed512b3cff8 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
-@@ -144,11 +144,11 @@ Item {
-                 }
-                 ConfigSwitch {
-                     buttonIcon: "waves"
--                    text: Translation.tr("Ripple effect on touch")
-+                    text: Translation.tr("Unlock ripple")
-                     checked: Config.options.lock.rippleEffect ?? true
-                     onCheckedChanged: Config.options.lock.rippleEffect = checked
-                     StyledToolTip {
--                        text: Translation.tr("Send a ripple across the wallpaper where the lock screen is touched or clicked.")
-+                        text: Translation.tr("A ring of sparkles spreads out of the password field as the screen unlocks.")
+@@ -146,11 +146,11 @@ Item {
+                     }
+                     ConfigSwitch {
+                         buttonIcon: "waves"
+-                        text: Translation.tr("Ripple effect on touch")
++                        text: Translation.tr("Unlock ripple")
+                         checked: Config.options.lock.rippleEffect ?? true
+                         onCheckedChanged: Config.options.lock.rippleEffect = checked
+                         StyledToolTip {
+-                            text: Translation.tr("Send a ripple across the wallpaper where the lock screen is touched or clicked.")
++                            text: Translation.tr("A ring of sparkles spreads out of the password field as the screen unlocks.")
+                         }
                      }
                  }
-             }

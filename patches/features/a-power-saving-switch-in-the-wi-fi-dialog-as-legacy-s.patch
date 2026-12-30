@@ -14,10 +14,10 @@ Subject: [PATCH] features: a power saving switch in the Wi-Fi dialog, as
  4 files changed, 67 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 569cd6f71ceca95447059f5a8766ce0d019c06da..c4888bc45cba5069b41bccb30542c44bfdbd6bc6 100644
+index d6b4b30c53d2d707ff9e3f64ace08f3a6979f338..aac96b5e2c193ba96cacf34c9bdbacf51ea92ba8 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6638,6 +6638,11 @@ Singleton {
+@@ -7241,6 +7241,11 @@ Singleton {
  
              property JsonObject networking: JsonObject {
                  property string userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
@@ -30,10 +30,10 @@ index 569cd6f71ceca95447059f5a8766ce0d019c06da..c4888bc45cba5069b41bccb30542c44b
                  property JsonObject dns: JsonObject {
                      property string provider: "cloudflare" // A services/dns.js provider id, or "custom"
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-index 1a1af29d84bd2a76c93d5742192d0e31e7d734e3..8b4a2df26bb011fd665a86eb14dbbb1586753ba6 100755
+index 85fbc790011db97e8f7700b82599cc7f7da102fe..ac71e3cd2156ab9b29eff2d7cb64bb7bd1425896 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-@@ -24,6 +24,8 @@ WindowDialog {
+@@ -74,6 +74,8 @@ WindowDialog {
          Network.enableWifi();
          Network.rescanWifi();
          NetworkSpeed.start();
@@ -42,8 +42,8 @@ index 1a1af29d84bd2a76c93d5742192d0e31e7d734e3..8b4a2df26bb011fd665a86eb14dbbb15
      }
  
      onShowChanged: {
-@@ -69,6 +71,28 @@ WindowDialog {
-         Layout.topMargin: -4
+@@ -359,6 +361,28 @@ WindowDialog {
+         }
      }
  
 +    // The radio's setting rather than a network's, so under the list, not in it.
@@ -72,13 +72,14 @@ index 1a1af29d84bd2a76c93d5742192d0e31e7d734e3..8b4a2df26bb011fd665a86eb14dbbb15
      WindowDialogButtonRow {
          Layout.leftMargin: 0
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
-index bad9fc08cdb6892716c24f36f8495e254784a37b..3e911f01034e2c6b15a80d0104d0f139ab67ebb1 100644
+index 4b69b82a98c123471195ecbfe30f23bd4122e494..23a6b5e9f9ffb27e814cbccb168f96e1f06a5c6f 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/network/WifiTab.qml
-@@ -110,6 +110,14 @@ ContentPage {
+@@ -262,6 +262,14 @@ ContentPage {
+                 }
              }
          }
- 
++
 +        ConfigSwitch {
 +            buttonIcon: "energy_savings_leaf"
 +            text: Translation.tr("Power saving switch in the Wi-Fi dialog")
@@ -86,12 +87,11 @@ index bad9fc08cdb6892716c24f36f8495e254784a37b..3e911f01034e2c6b15a80d0104d0f139
 +            checked: Config.options.networking.wifiPowerSave.enable
 +            onCheckedChanged: Config.options.networking.wifiPowerSave.enable = checked
 +        }
-+
-         InfoRow {
-             label: Translation.tr("Adapter")
-             value: NetworkState.wifiInterface
+     }
+ 
+     // ── what is in range, and what is remembered: side by side when there is room ──
 diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
-index 29dfc9e8a0549d42c8c9b7dae6632c6bdbf2f64d..1bf4e9ba0d774197207cfa70207a10dc33353538 100755
+index 1eae5d005b2b72b228704c03f7691a5ce8675204..aa0ed459a2f027785fedf8515de50a250e2b8e32 100755
 --- a/dots/.config/quickshell/ii/services/Network.qml
 +++ b/dots/.config/quickshell/ii/services/Network.qml
 @@ -111,6 +111,11 @@ Singleton {

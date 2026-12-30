@@ -65,10 +65,10 @@ index ac2bf7fbd3cb70062394019b170132569173f87f..4a08dad651708354d290a438ca7864b4
  
          Item {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index cdf5729903c6d144736c87b8bb2d960d4fb1df3d..449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc 100644
+index 84cbfcdc0d36dafb6547010544ff6be21c5f5567..a5f838e03d6b9471a9dfbebebfe886c9155cdd25 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -108,7 +108,6 @@ StyledFlickable {
+@@ -116,7 +116,6 @@ StyledFlickable {
      StyledIndeterminateProgressBar {
          id: scanBar
          readonly property bool shown: Network.wifiScanning
@@ -93,10 +93,10 @@ index 77240a5be2cf4fe40eff366150060c2cdf73afbc..2017e7c2d1e0739bdb2e297115a0d1a2
      // IndeterminateActiveWaveWavelength (drifting one a second), TrackActiveSpace.
      readonly property real waveHeight: 10
 diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-index ead3fb5fde5b0f174992829dfd743c4e0f16c706..9a050aa2c6b5c1bcf75e195ba0fc60c40c56b415 100755
+index edcf112add10493de1c02201843b13bc6698eba2..35dbb4d51465819e226b224bb6132d1c2f9b1662 100755
 --- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-@@ -1411,13 +1411,14 @@ function moveToTrashFile(modelData) {
+@@ -1412,13 +1412,14 @@ function moveToTrashFile(modelData) {
                      StyledProgressBar {
                          visible: wallpaperSelectorContent.colorCacheProgress > 0 && wallpaperSelectorContent.colorCacheProgress < 1
                          value: wallpaperSelectorContent.colorCacheProgress

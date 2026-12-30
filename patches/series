@@ -17,7 +17,6 @@ design/inputs-show-all-four-states.patch
 design/tabs-and-rail-on-the-motion-tokens.patch
 design/dialogs-on-the-material-recipe.patch
 design/progress-indicators-on-aosp-timings.patch
-fixes/spin-boxes-keep-following-their-setting.patch
 design/notification-stacks-close-faster-than-they-open.patch
 design/notification-actions-are-material-text-buttons.patch
 design/reorderable-rows-show-hover-press-and-drag.patch
@@ -30,7 +29,6 @@ design/the-workspace-widget-is-legacy-ii-ren-s.patch
 design/the-clock-and-weather-pills-are-legacy-ii-ren-s-colours.patch
 design/the-forecast-row-fades-at-its-ends-and-grabs-on-drag.patch
 design/the-docker-header-lines-up-with-its-status-card.patch
-design/the-default-resources-widget-clears-its-chip-s-round-ends.patch
 features/the-cookie-resources-style.patch
 features/the-active-indicator-is-a-circle-behind-app-icons.patch
 fixes/the-installer-starts-the-shell-through-hyprland.patch
@@ -153,7 +151,8 @@ performance/the-pointer-moves-on-the-display-s-cursor-plane.patch
 performance/popups-skip-the-blur-pass-while-blur-is-off.patch
 performance/still-windows-sit-out-other-windows-frames.patch
 performance/garbage-is-collected-once-the-shell-is-at-rest.patch
-fixes/colors-themes-keeps-the-previews-it-has.patch
+fixes/a-colour-swatch-made-between-frames-still-gets-its-colours.patch
+performance/settings-opens-inside-the-shell.patch
 performance/settings-builds-between-a-closing-sidebar-s-frames.patch
 performance/quickshell-starts-faster-and-keeps-its-windows.patch
 performance/launcher-only-data-is-gathered-while-a-launcher-is-open.patch
@@ -162,7 +161,6 @@ fixes/the-file-browser-lists-what-a-prefixed-search-found.patch
 performance/typing-in-the-launcher-keeps-its-file-rows.patch
 performance/a-key-typed-in-the-launcher-reaches-the-field-at-once.patch
 performance/wi-fi-rows-build-the-password-pages-when-asked.patch
-performance/wallpaper-birth-times-take-one-stat-call.patch
 performance/the-smart-device-check-rests-while-there-are-none.patch
 performance/a-terminal-icon-no-longer-stops-the-shell-for-a-frame.patch
 performance/window-and-workspace-data-comes-without-a-program-start.patch
@@ -203,7 +201,6 @@ performance/a-saved-setting-does-not-hold-up-a-frame.patch
 performance/a-tile-s-dialog-is-made-while-the-pointer-rests-on-it.patch
 performance/the-workspace-grid-is-kept-between-openings.patch
 performance/the-region-selector-is-made-at-rest.patch
-performance/a-dock-icon-makes-its-menu-on-the-first-right-click.patch
 performance/new-notification-cards-are-made-before-the-sidebar-opens.patch
 fixes/a-touchpad-swipe-turns-one-page-of-the-quick-toggles.patch
 design/the-android-media-popup-reads-on-any-cover.patch
@@ -232,9 +229,12 @@ features/settings-has-pages-for-every-part-of-the-lock-screen.patch
 fixes/the-lock-screen-s-previews-in-settings-no-longer-come-up-bla.patch
 fixes/the-password-prompt-closes-once-instead-of-coming-back.patch
 fixes/the-compact-clock-popup-has-no-blank-row.patch
-fixes/image-search-sends-the-picture-straight-to-google-lens.patch
+fixes/image-search-opens-in-the-browser-s-own-window-and-sooner.patch
 fixes/the-wallpaper-picker-makes-the-previews-it-is-missing.patch
 fixes/a-song-is-recognized-in-seconds-and-a-failure-says-why.patch
 features/song-recognition-can-listen-to-the-microphone-chosen-where-i.patch
 design/the-lock-screen-s-media-card-is-the-android-one.patch
 features/the-emoji-panel-finds-text-faces-and-combinations-as-emojidb.patch
+design/the-standalone-apps-take-our-tokens.patch
+fixes/calculator-and-files-find-their-pages-and-icons.patch
+fixes/controls-reach-the-shell-state-they-use.patch

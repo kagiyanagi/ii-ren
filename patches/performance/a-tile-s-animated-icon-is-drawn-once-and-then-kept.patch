@@ -12,7 +12,7 @@ Subject: [PATCH] performance: a tile's animated icon is drawn once and then
  1 file changed, 25 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
-index 3d6222278eb356476ff642a426c05635fac1299f..dc3ef53e75bb56bbaec734f0fa9ddf25dfc6aa0c 100644
+index ca8dace266f3ad10a5e50403f48cfe74dc7b591b..99c8f996d640cd9c7008aeacfe65bdff051cb7df 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 @@ -57,13 +57,23 @@ Item {

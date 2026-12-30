@@ -1,0 +1,252 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:52:51 +0530
+Subject: [PATCH] fixes: controls reach the shell state they use
+
+- 20 of p3's files use GlobalStates without importing it: the on-screen keyboard switch,
+  the launcher's mail, a volume button and others did nothing
+---
+ .../ii/modules/common/dashboardWidgets/todo/TodoWidget.qml       | 1 +
+ .../quickToggles/classicStyle/ClassicToggleDelegateChooser.qml   | 1 +
+ .../ii/modules/common/widgets/RemoteNotificationItem.qml         | 1 +
+ .../ii/background/widgets/media/ExpressiveMediaWidget.qml        | 1 +
+ .../ii/bar/popups/bluetooth/ExpressiveBluetoothDevicesPopup.qml  | 1 +
+ .../ii/modules/ii/bar/widgets/media/ExpressiveMediaCard.qml      | 1 +
+ .../quickshell/ii/modules/ii/cheatsheet/CheatsheetWorkspaces.qml | 1 +
+ .../ii/modules/ii/cheatsheet/timetable/EventSidebar.qml          | 1 +
+ .../ii/modules/ii/onScreenDisplay/components/OsdTopButton.qml    | 1 +
+ .../ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml | 1 +
+ dots/.config/quickshell/ii/modules/ii/overview/AppGridWidget.qml | 1 +
+ dots/.config/quickshell/ii/modules/ii/overview/GmailPanel.qml    | 1 +
+ .../ii/modules/ii/phoneFilePopup/PhoneFilePopupContent.qml       | 1 +
+ .../quickshell/ii/modules/ii/topLayer/osd/OsdProgramSlider.qml   | 1 +
+ .../ii/modules/settings/configs/widgets/ConfigBannerSelector.qml | 1 +
+ .../modules/settings/configs/widgets/OnScreenKeyboardConfig.qml  | 1 +
+ .../ii/modules/settings/configs/widgets/OsdPositionPicker.qml    | 1 +
+ .../ii/modules/waffle/notificationCenter/WSingleNotification.qml | 1 +
+ dots/.config/quickshell/ii/services/CalendarNotifier.qml         | 1 +
+ dots/.config/quickshell/ii/services/StudyAutomations.qml         | 1 +
+ 20 files changed, 20 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/todo/TodoWidget.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/todo/TodoWidget.qml
+index 6b812cb5579857594fb9380ca1475544fc93d83f..191084d3a2ab42525c18a08fae7f3a33b2bcd62c 100644
+--- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/todo/TodoWidget.qml
++++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/todo/TodoWidget.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Controls
+ import QtQuick.Window
+ import QtQuick.Layouts
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.models
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml
+index 6a8b0b747db21e4aaabee35637cf2ce7766fa6d0..c5996ac4fc58f34e95d654411b218d3cd13b5e67 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml
+@@ -1,4 +1,5 @@
+ pragma ComponentBehavior: Bound
++import qs
+ import qs.modules.common
+ import QtQuick
+ import Quickshell
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
+index 7932e46dd018fca34aa63f480d3d34bd5ee2146a..51255a60ad6b993813e8fd2332d3f86e278a155f 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
+@@ -1,5 +1,6 @@
+ pragma ComponentBehavior: Bound
+ 
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/media/ExpressiveMediaWidget.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/media/ExpressiveMediaWidget.qml
+index 2c4d61d4a41a169cde2a54d2d335c386ae325828..5c2650719a3b7d7e5e3df979f3ce2caa56228097 100755
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/media/ExpressiveMediaWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/media/ExpressiveMediaWidget.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import QtQuick.Effects
+ import Qt5Compat.GraphicalEffects
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/bluetooth/ExpressiveBluetoothDevicesPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/bluetooth/ExpressiveBluetoothDevicesPopup.qml
+index 22e61a6c60bfc4a14ad26b2ae03fce95dbc003fc..a02148ff9f33932404a539ca200f524e64f34a74 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/popups/bluetooth/ExpressiveBluetoothDevicesPopup.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/bluetooth/ExpressiveBluetoothDevicesPopup.qml
+@@ -1,3 +1,4 @@
++import qs
+ import qs.modules.ii.bar.shared
+ import qs.modules.common
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMediaCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMediaCard.qml
+index b634e0a780499c426ccc1accefcd6c88811def88..7ef48cac183298cd46c3607c8a1573ad1276c750 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMediaCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMediaCard.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import QtQuick.Effects
+ import Qt5Compat.GraphicalEffects
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetWorkspaces.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetWorkspaces.qml
+index 70c4418ff66c511c6f525af6b55f27cac6354a36..f68e4e519718f4f02c6c1876019a884aa40e294e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetWorkspaces.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetWorkspaces.qml
+@@ -6,6 +6,7 @@ import QtQuick.Window
+ import QtQuick.Controls
+ import Qt5Compat.GraphicalEffects
+ import Quickshell
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.widgets
+diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/EventSidebar.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/EventSidebar.qml
+index e3814959e9ceb4a86121b0a6a672f1f9b9d8c3da..265fb717b323a2353d944b139e9ebd314a5a3f04 100644
+--- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/EventSidebar.qml
++++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/timetable/EventSidebar.qml
+@@ -1,3 +1,4 @@
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdTopButton.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdTopButton.qml
+index b3b43cf52aae43ad826a35264f05d865e27bb2d0..9dcf3ef4ef75029709d29c328164d357a02d5e91 100644
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdTopButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/components/OsdTopButton.qml
+@@ -1,3 +1,4 @@
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
+index 883f75bd563eda5bf57bc4f321d2bd1843bf179f..0e762a0912fdfd1bbf06fce49e91abbee074504e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/popups/OsdDeviceOutputItem.qml
+@@ -1,3 +1,4 @@
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/AppGridWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/AppGridWidget.qml
+index cd7b52df5151dba180f1b2ae91f4f140c80c335d..b76b80d896d5140a84af16127351060df0a665b4 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/AppGridWidget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/AppGridWidget.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Widgets
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
+diff --git a/dots/.config/quickshell/ii/modules/ii/overview/GmailPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/GmailPanel.qml
+index 656c3fba8c938fa335fac4ff27902d10cca0ed97..9bec3a787de3b9cec625004a697d97c3b4cb752e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/overview/GmailPanel.qml
++++ b/dots/.config/quickshell/ii/modules/ii/overview/GmailPanel.qml
+@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import QtQuick.Layouts
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/modules/ii/phoneFilePopup/PhoneFilePopupContent.qml b/dots/.config/quickshell/ii/modules/ii/phoneFilePopup/PhoneFilePopupContent.qml
+index b77096c7cc6fc43c390a7c360a597037c4774d59..dd38e36dde0b56b9bf30a86ee1d0bd5e30a806fe 100644
+--- a/dots/.config/quickshell/ii/modules/ii/phoneFilePopup/PhoneFilePopupContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/phoneFilePopup/PhoneFilePopupContent.qml
+@@ -1,5 +1,6 @@
+ pragma ComponentBehavior: Bound
+ 
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.modules.common.widgets
+diff --git a/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdProgramSlider.qml b/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdProgramSlider.qml
+index c4bf46698268b692b88aefb5ef10b5f606ccabe9..ae59ca1773d8e85bc45c704f9801688be7a6fa05 100644
+--- a/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdProgramSlider.qml
++++ b/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdProgramSlider.qml
+@@ -3,6 +3,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Services.Pipewire
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/ConfigBannerSelector.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/ConfigBannerSelector.qml
+index 3a4cb627a661e2d3f510aad8292be92bd5aaec02..42844398c67b436c9d3d2b7bafa88750b0891d2d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/ConfigBannerSelector.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/ConfigBannerSelector.qml
+@@ -3,6 +3,7 @@ import QtQuick.Layouts
+ import Quickshell.Io
+ import Qt5Compat.GraphicalEffects
+ import Quickshell
++import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OnScreenKeyboardConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OnScreenKeyboardConfig.qml
+index 16074669adef24eac93ae453435b2320a00206d2..76b459e1a055f9a3f14f4947d0cd7294b83f6a3b 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OnScreenKeyboardConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OnScreenKeyboardConfig.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import QtQuick.Layouts
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPositionPicker.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPositionPicker.qml
+index 885a850b1cf372e5055e65c3f453e9b1000626fa..a8936728c79f2a9bf39ce94aaf3556e8f67dc014 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPositionPicker.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/OsdPositionPicker.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import QtQuick.Layouts
++import qs
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/modules/waffle/notificationCenter/WSingleNotification.qml b/dots/.config/quickshell/ii/modules/waffle/notificationCenter/WSingleNotification.qml
+index 0f5e5a9e4256a1295a7c7305a0a2a97abb2e1d55..6ece4519c95323ccbebdfb16334939f6764ec0bf 100755
+--- a/dots/.config/quickshell/ii/modules/waffle/notificationCenter/WSingleNotification.qml
++++ b/dots/.config/quickshell/ii/modules/waffle/notificationCenter/WSingleNotification.qml
+@@ -3,6 +3,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Services.Notifications
++import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+diff --git a/dots/.config/quickshell/ii/services/CalendarNotifier.qml b/dots/.config/quickshell/ii/services/CalendarNotifier.qml
+index a9edabea47fe79ecbb550815ffdbd758b11131e6..5ef9ff6b30c678717cd0a5ca18ae882406027e37 100644
+--- a/dots/.config/quickshell/ii/services/CalendarNotifier.qml
++++ b/dots/.config/quickshell/ii/services/CalendarNotifier.qml
+@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import Quickshell
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.services
+diff --git a/dots/.config/quickshell/ii/services/StudyAutomations.qml b/dots/.config/quickshell/ii/services/StudyAutomations.qml
+index b559563b6588c45ed70d5007892edff592730226..e2b1d47fc62bfa01b96a0e297f0d158baa29f10a 100644
+--- a/dots/.config/quickshell/ii/services/StudyAutomations.qml
++++ b/dots/.config/quickshell/ii/services/StudyAutomations.qml
+@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import Quickshell
+ import Quickshell.Io
++import qs
+ import qs.modules.common
+ import qs.modules.common.functions
+ import qs.services

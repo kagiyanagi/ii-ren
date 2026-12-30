@@ -10,23 +10,23 @@ Subject: [PATCH] features: the floating windows tile, with title bars and side
 - Reinstalls when p3's startup config reload wipes the Lua before the shell hears of it
 - Alt+Tab and the rails bring a minimized window back
 ---
- dots/.config/hypr/hyprland/keybinds.lua       |  1 +
- dots/.config/hypr/hyprland/rules.lua          |  6 ++++++
- .../quickshell/ii/modules/common/Config.qml   |  5 +++++
- .../ii/modules/common/Persistent.qml          |  4 ++++
- .../AndroidToggleDelegateChooser.qml          | 21 +++++++++++++++++++
- .../androidStyle/QuickToggleCatalog.js        |  1 +
- .../panelFamilies/IllogicalImpulseFamily.qml  |  7 +++++++
- .../ii/services/QuickToggleRegistry.qml       |  3 +++
- .../quickshell/ii/services/WindowSwitcher.qml |  3 ++-
- 9 files changed, 50 insertions(+), 1 deletion(-)
+ dots/.config/hypr/hyprland/keybinds.lua                    | 1 +
+ dots/.config/hypr/hyprland/rules.lua                       | 6 ++++++
+ dots/.config/quickshell/ii/modules/common/Config.qml       | 5 +++++
+ dots/.config/quickshell/ii/modules/common/Persistent.qml   | 4 ++++
+ .../androidStyle/AndroidToggleDelegateChooser.qml          | 1 +
+ .../common/quickToggles/androidStyle/QuickToggleCatalog.js | 1 +
+ .../quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml | 7 +++++++
+ .../.config/quickshell/ii/services/QuickToggleRegistry.qml | 2 ++
+ dots/.config/quickshell/ii/services/WindowSwitcher.qml     | 3 ++-
+ 9 files changed, 29 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
-index dc57172ca1b17c8ddf44543da76ac9db906b1d54..95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4 100644
+index beede6ab095c95dcb8e0d9455ba74d7e5627779a..70705298caf38bf114376ebe31d6c96a013e1ffa 100644
 --- a/dots/.config/hypr/hyprland/keybinds.lua
 +++ b/dots/.config/hypr/hyprland/keybinds.lua
-@@ -238,6 +238,7 @@ hl.bind("SUPER + Semicolon", hl.dsp.layout("splitratio -0.1"), { repeating = tru
- hl.bind("SUPER + Apostrophe", hl.dsp.layout("splitratio +0.1"), { repeating = true })
+@@ -240,6 +240,7 @@ hl.bind("SUPER + Apostrophe", hl.dsp.layout("splitratio +0.1"), { repeating = tr
+ hl.bind("SUPER + dead_acute", hl.dsp.layout("splitratio +0.1"), { repeating = true })
  --# Positioning mode
  hl.bind("SUPER + ALT + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Window: Float/Tile" })
 +hl.bind("CTRL + SUPER + Space", hl.dsp.global("quickshell:floatingModeToggle"), { description = "Window: Floating mode (all windows)" })
@@ -34,10 +34,10 @@ index dc57172ca1b17c8ddf44543da76ac9db906b1d54..95fc228489e287ec8bf28a0ce6bf8f6f
      { description = "Window: Maximize" })
  hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),
 diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
-index bd50c9fc45eebd0b158f42dbff6653682339b306..33854da7ed018353241729e753ffee2c52ccee03 100644
+index 4754b599482f37887bef28f68b1c85686da4d096..82a0273d8436139c6ad8bac3b0fa409203ffb0ba 100644
 --- a/dots/.config/hypr/hyprland/rules.lua
 +++ b/dots/.config/hypr/hyprland/rules.lua
-@@ -237,6 +237,12 @@ hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_anim = true}
+@@ -252,6 +252,12 @@ hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_anim = true}
  hl.layer_rule({ match = { namespace = "quickshell:session" }, blur = true})
  hl.layer_rule({ match = { namespace = "quickshell:session" }, no_anim = true})
  hl.layer_rule({ match = { namespace = "quickshell:session" }, ignore_alpha = 0})
@@ -51,10 +51,10 @@ index bd50c9fc45eebd0b158f42dbff6653682339b306..33854da7ed018353241729e753ffee2c
  hl.layer_rule({ match = { namespace = "quickshell:windowSwitcher" }, blur = true})
  hl.layer_rule({ match = { namespace = "quickshell:windowSwitcher" }, ignore_alpha = 0.6})
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 017cacb4aef5b78802f8b3868adfc2c2f55d12f7..946992492c78f8373b85c14eee689225e95e55b9 100644
+index 06a679802b9de73db5bd80eeff3e41430bd45ffe..924cdcbe2f68c3ee61aaecebabdb4f5bf193368d 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -8430,6 +8430,11 @@ Singleton {
+@@ -9205,6 +9205,11 @@ Singleton {
              property JsonObject windows: JsonObject {
                  property bool showTitlebar: true // Client-side decoration for shell apps
                  property bool centerTitle: true
@@ -67,10 +67,10 @@ index 017cacb4aef5b78802f8b3868adfc2c2f55d12f7..946992492c78f8373b85c14eee689225
  
              property JsonObject hacks: JsonObject {
 diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-index 952002c70ccbc38fb44e4ce1e1000acbe95fa1e0..7eec9422ced971347e59546e316153551bf49cc0 100755
+index 420b39396b2e390ce471547f3f05ea648cc0d5fc..a8e9cb04fe16cfe9d9897b24407491f083611a1b 100755
 --- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-@@ -563,6 +563,10 @@ Singleton {
+@@ -584,6 +584,10 @@ Singleton {
  
              property JsonObject hyprland: JsonObject {
                  property string layout: "dwindle"
@@ -82,39 +82,19 @@ index 952002c70ccbc38fb44e4ce1e1000acbe95fa1e0..7eec9422ced971347e59546e31615355
  
              property JsonObject overview: JsonObject {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-index 799e6a8f99ac795282c5e3fbb0879283e4ba6a95..e0d42248877ef171f010f349ce57fec9623f49a2 100755
+index b462c48f9aec58961bdb2908ac81e4c2f60e46a7..7a6392a7c3708427133fadd426385592cc7b4033 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-@@ -299,6 +299,27 @@ DelegateChooser {
-         }
-     }
- 
-+    DelegateChoice {
-+        roleValue: "floatingMode"
-+        AndroidFloatingModeToggle {
-+            required property int index
-+            required property var modelData
-+            buttonIndex: index
-+            isUnused: root.isUnused
-+            buttonData: modelData
-+            editMode: root.editMode
-+            baseCellWidth: root.baseCellWidth
-+            baseCellHeight: root.baseCellHeight
-+            cellSpacing: root.spacing
-+            cellSize: modelData.sizeW
-+            pageIndex: root.pageIndex
-+            gridColumns: root.gridColumns
-+            panel: root.panel
-+            gridRef: root.gridRef
-+            entranceTrigger: root.entranceTrigger
-+        }
-+    }
-+
-     DelegateChoice {
-         roleValue: "modes"
-         AndroidModesToggle {
+@@ -87,6 +87,7 @@ Loader {
+     readonly property var toggleRegistry: ({
+         "screenShader": { file: "AndroidScreenShaderToggle.qml", menu: "openScreenShaderDialog" },
+         "readingMode": { file: "AndroidReadingModeToggle.qml", menu: "openScreenShaderDialog" },
++        "floatingMode": { file: "AndroidFloatingModeToggle.qml" },
+         "antiFlashbang": { file: "AndroidAntiFlashbangToggle.qml", menu: "openNightLightDialog" },
+         "audio": { file: "AndroidAudioToggle.qml", menu: "openAudioOutputDialog" },
+         "bluetooth": { file: "AndroidBluetoothToggle.qml", menu: "openBluetoothDialog" },
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
-index 9018bf4da227ab6c3ff6d27a450b47c8bdb71059..46cd9152b81d2f7caade1d930d26b9c05159c229 100644
+index dc67e0aceb60d11560b18922f99cffbeaefa3e06..49943a361b802ae7c8981d3f1f076548ff6807e7 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 @@ -66,6 +66,7 @@ var TOGGLE_TYPES = {
@@ -126,18 +106,18 @@ index 9018bf4da227ab6c3ff6d27a450b47c8bdb71059..46cd9152b81d2f7caade1d930d26b9c0
      screenRecord: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
      liveDraw: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index 6bee77c49a039c6348caff098898811d86bed3a3..d2f75970e8e28c4209e01fc3dbcf566a976dbc9d 100755
+index d132d48688d11458d63c5c0bcf0366f29930e50c..5d2da9806202475e5b8b1b9003ae5d00aa325ac8 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-@@ -46,6 +46,7 @@ import qs.modules.ii.keypressDisplay
- import qs.modules.ii.liveDraw
+@@ -47,6 +47,7 @@ import qs.modules.ii.liveDraw
+ import qs.modules.ii.presenter
  import qs.modules.ii.topLayer
  import qs.modules.ii.tilingAssistant
 +import qs.modules.ii.floatingRails
  import qs.modules.ii.usage
  import qs.modules.ii.modes
  import qs.modules.ii.modeFlashPopup
-@@ -350,6 +351,12 @@ Scope {
+@@ -385,6 +386,12 @@ Scope {
          extraCondition: Config.options.tiling.enable && Config.options.tiling.overlay.stackIndicator
          panelUrl: Qt.resolvedUrl("../modules/ii/tilingAssistant/TilingStackBadges.qml")
      }
@@ -151,38 +131,30 @@ index 6bee77c49a039c6348caff098898811d86bed3a3..d2f75970e8e28c4209e01fc3dbcf566a
          extraCondition: GlobalStates.connectModeActive
          panelUrl: Qt.resolvedUrl("../modules/ii/topLayer/TopLayer.qml")
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index c02dada944d647924195cc864f5b67bdeca4fa25..b6274d1818586c75652c7810c328ae81d4024c48 100644
+index d0c94b23c1eee5c85d49eaf8d89cfccd3635e9f4..88dd89beb207ebf35316a50bc2051d19156cbe8f 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -62,6 +62,7 @@ Singleton {
-         "darkMode": darkModeComp,
-         "cloudflareWarp": cloudflareWarpComp,
-         "gameMode": gameModeComp,
-+        "floatingMode": floatingModeComp,
-         "screenSnip": screenSnipComp,
-         "screenRecord": screenRecordComp,
-         "liveDraw": liveDrawComp,
-@@ -108,6 +109,7 @@ Singleton {
-         { id: "darkMode", keywords: ["dark", "light", "tema escuro"], get model() { return root.getModel("darkMode"); } },
-         { id: "cloudflareWarp", keywords: ["warp", "cloudflare", "vpn"], get model() { return root.getModel("cloudflareWarp"); } },
-         { id: "gameMode", keywords: ["game", "gaming", "jogo"], get model() { return root.getModel("gameMode"); } },
+@@ -131,6 +131,7 @@ Singleton {
+         "antiFlashbang": "../modules/common/models/quickToggles/AntiFlashbangToggle.qml",
+         "screenShader": "../modules/common/models/quickToggles/ScreenShaderToggle.qml",
+         "readingMode": "../modules/common/models/quickToggles/ReadingModeToggle.qml",
++        "floatingMode": "../modules/common/models/quickToggles/FloatingModeToggle.qml",
+         "soundcoreAnc": "../modules/common/models/quickToggles/SoundcoreAncToggle.qml",
+         "systemSounds": "../modules/common/models/quickToggles/SystemSoundsToggle.qml",
+         "localSend": "../modules/common/models/quickToggles/LocalSendToggle.qml",
+@@ -177,6 +178,7 @@ Singleton {
+         { id: "antiFlashbang", keywords: ["flash", "anti-flashbang", "antiflashbang", "brightness", "brilho"], get model() { return root.getModel("antiFlashbang"); } },
+         { id: "screenShader", keywords: ["shader", "screen shader", "screen", "tela"], get model() { return root.getModel("screenShader"); } },
+         { id: "readingMode", keywords: ["reading", "grayscale", "greyscale", "monochrome", "leitura"], get model() { return root.getModel("readingMode"); } },
 +        { id: "floatingMode", keywords: ["floating", "float", "windows", "title bar", "desktop"], get model() { return root.getModel("floatingMode"); } },
-         { id: "screenSnip", keywords: ["screenshot", "snip", "captura"], get model() { return root.getModel("screenSnip"); } },
-         { id: "screenRecord", keywords: ["record", "gravar", "screen"], get model() { return root.getModel("screenRecord"); } },
-         { id: "liveDraw", keywords: ["draw", "desenhar", "annotate", "anotar", "pen", "caneta"], get model() { return root.getModel("liveDraw"); } },
-@@ -159,6 +161,7 @@ Singleton {
-     Component { id: darkModeComp; DarkModeToggle {} }
-     Component { id: cloudflareWarpComp; CloudflareWarpToggle {} }
-     Component { id: gameModeComp; GameModeToggle {} }
-+    Component { id: floatingModeComp; FloatingModeToggle {} }
-     Component { id: screenSnipComp; ScreenSnipToggle {} }
-     Component { id: screenRecordComp; ScreenRecordToggle {} }
-     Component { id: liveDrawComp; LiveDrawToggle {} }
+         { id: "soundcoreAnc", keywords: ["anc", "soundcore", "noise", "cancelamento"], get model() { return root.getModel("soundcoreAnc"); } },
+         { id: "systemSounds", keywords: ["system sounds", "sons", "sistema"], get model() { return root.getModel("systemSounds"); } },
+         { id: "localSend", keywords: ["localsend", "local send", "send", "enviar"], get model() { return root.getModel("localSend"); } },
 diff --git a/dots/.config/quickshell/ii/services/WindowSwitcher.qml b/dots/.config/quickshell/ii/services/WindowSwitcher.qml
-index 6917837834eb0f5cb711cd904326fe4af531c80c..19499a0321329cfcae0130e72269cd977a5292bb 100644
+index ae80cd6e036770f8c8f65c3723a105f72c2824be..c00d994d74cd9c16a95f28b93ec0c08bdad728bc 100644
 --- a/dots/.config/quickshell/ii/services/WindowSwitcher.qml
 +++ b/dots/.config/quickshell/ii/services/WindowSwitcher.qml
-@@ -522,7 +522,8 @@ end, { timeout = ${root.instantSwitchMs}, type = "oneshot" })`]);
+@@ -528,7 +528,8 @@ end, { timeout = ${root.instantSwitchMs}, type = "oneshot" })`]);
          const y0 = Math.round(entry.y);
          const x1 = Math.round(entry.x + entry.width);
          const y1 = Math.round(entry.y + entry.height);

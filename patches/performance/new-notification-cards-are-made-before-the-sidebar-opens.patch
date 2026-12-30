@@ -14,7 +14,7 @@ Subject: [PATCH] performance: new notification cards are made before the
  3 files changed, 13 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
-index c11655ab3d8741607fbb510fad2ebc8e2d3077ed..5efbdf5b0e01003bda67b08508676dc32a6f09d6 100644
+index 46e785ec437f71456619fc9c33b4750d195c305a..f7e3be83805c9901c4cb849f5044d083ac400793 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
 @@ -126,7 +126,7 @@ ColumnLayout {
@@ -27,10 +27,10 @@ index c11655ab3d8741607fbb510fad2ebc8e2d3077ed..5efbdf5b0e01003bda67b08508676dc3
                  color: ColorUtils.transparentize(root.colFg, 0.3)
              }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index 30c8ec16d453bdb82d9995a4648d2d84200f3c93..95675bc97edba5f33e9cd2ad5f7f6581d731dd37 100755
+index 3d6b6898cc8a947bbd0548a400a770cd79b71f2b..26086aec289ded68a87dc00b04ba1c085c5efa0b 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-@@ -447,7 +447,7 @@ MouseArea { // Notification group area
+@@ -547,7 +547,7 @@ MouseArea { // Notification group area
                  }
                  StyledText {
                      id: timeText
@@ -40,10 +40,10 @@ index 30c8ec16d453bdb82d9995a4648d2d84200f3c93..95675bc97edba5f33e9cd2ad5f7f6581
                      color: Appearance.colors.colSubtext
                  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
-index cde3ad8886e2bd7a810ae20d914b1714de1ef6c9..8c45633e56d106d7235e2ece159b491456a4da85 100755
+index 5c52dea4eb77e69ea14aea76969ddb3c2d56dc6b..7d2463132ea40f070247c82fa53fc0ef32bb1ccb 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
-@@ -35,8 +35,18 @@ StyledListView { // Scrollable window
+@@ -41,8 +41,18 @@ StyledListView { // Scrollable window
      // Separate cards, 8 apart on the 4dp grid.
      spacing: 8
  

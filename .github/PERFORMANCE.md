@@ -195,6 +195,8 @@ Each of these was a real bug, and most were found only by comparing pictures.
   bindings run in the file's order.
 - `TabBar` and `SwipeView` shift `currentIndex` when a tab is inserted in front: trust it once
   all tabs are there.
+- A page loaded by path finds no type beside it while the shell or an app starts, unless a file
+  that is itself imported imports its folder (p3's Calculator opened empty).
 - Do not destroy a `Loader` that is still loading; it has crashed the shell
   (`SettingsPageAhead.letGo()`).
 

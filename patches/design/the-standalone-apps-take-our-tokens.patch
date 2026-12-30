@@ -1,0 +1,280 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:32:37 +0530
+Subject: [PATCH] design: the standalone apps take our tokens
+
+- p3's apps draw with our widgets but with tokens generated from Appearance.qml; regenerated
+- the generator keeps windowColor, which p3 had added to its output by hand
+---
+ .../ii/apps/modules/common/Appearance.qml     | 114 +++++++++++++-----
+ .../ii/scripts/apps/sync_app_appearance.py    |   8 ++
+ 2 files changed, 92 insertions(+), 30 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/apps/modules/common/Appearance.qml b/dots/.config/quickshell/ii/apps/modules/common/Appearance.qml
+index 8d9c2431bc9a8df59255b4036d130160a918f2ce..7e597f6456ea4e5021e82b91cb465e1138f69d8b 100644
+--- a/dots/.config/quickshell/ii/apps/modules/common/Appearance.qml
++++ b/dots/.config/quickshell/ii/apps/modules/common/Appearance.qml
+@@ -65,7 +65,7 @@ Singleton {
+         let rv = Config.options.appearance.roundingValue;
+         if (rv <= 0)
+             return 0;
+-        return Math.round(18 * rv / 24.0);
++        return Math.round(18 * rv / 28.0);
+     }
+     readonly property real animMultiplier: Config.options?.appearance?.animationMultiplier ?? 1.0
+     readonly property bool reducedMotion: root.animMultiplier <= 0.25
+@@ -150,35 +150,36 @@ Singleton {
+         property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
+         property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
+         property color colOnLayer0: m3colors.m3onBackground
+-        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9, root.contentTransparency))
+-        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.8, root.contentTransparency))
++        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0Base, colOnLayer0, 0.92), root.backgroundTransparency)
++        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0Base, colOnLayer0, 0.90), root.backgroundTransparency)
+         property color colLayer0Border: ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)
+         // Layer 1
+         property color colLayer1Base: m3colors.m3surfaceContainerLow
+         property color colLayer1: ColorUtils.solveOverlayColor(colLayer0Base, colLayer1Base, 1 - root.contentTransparency)
+         property color colOnLayer1: m3colors.m3onSurfaceVariant
+         property color colOnLayer1Inactive: ColorUtils.mix(colOnLayer1, colLayer1, 0.45)
+-        property color colLayer1Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.92), root.contentTransparency)
+-        property color colLayer1Active: ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.85), root.contentTransparency)
++        // Solved over layer 0 like colLayer1 itself, so the film stays 8%/10% with transparency on.
++        property color colLayer1Hover: ColorUtils.solveOverlayColor(colLayer0Base, ColorUtils.mix(colLayer1Base, colOnLayer1, 0.92), 1 - root.contentTransparency)
++        property color colLayer1Active: ColorUtils.solveOverlayColor(colLayer0Base, ColorUtils.mix(colLayer1Base, colOnLayer1, 0.90), 1 - root.contentTransparency)
+         // Layer 2
+         property color colLayer2Base: m3colors.m3surfaceContainer
+         property color colLayer2: ColorUtils.solveOverlayColor(colLayer1Base, colLayer2Base, 1 - root.contentTransparency)
+-        property color colLayer2Hover: ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.90), 1 - root.contentTransparency)
+-        property color colLayer2Active: ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.80), 1 - root.contentTransparency)
++        property color colLayer2Hover: ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.92), 1 - root.contentTransparency)
++        property color colLayer2Active: ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.90), 1 - root.contentTransparency)
+         property color colLayer2Disabled: ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, m3colors.m3background, 0.8), 1 - root.contentTransparency)
+         property color colOnLayer2: m3colors.m3onSurface
+         property color colOnLayer2Disabled: ColorUtils.mix(colOnLayer2, m3colors.m3background, 0.4)
+         // Layer 3
+         property color colLayer3Base: m3colors.m3surfaceContainerHigh
+         property color colLayer3: ColorUtils.solveOverlayColor(colLayer2Base, colLayer3Base, 1 - root.contentTransparency)
+-        property color colLayer3Hover: ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.90), 1 - root.contentTransparency)
+-        property color colLayer3Active: ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.80), 1 - root.contentTransparency)
++        property color colLayer3Hover: ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.92), 1 - root.contentTransparency)
++        property color colLayer3Active: ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.90), 1 - root.contentTransparency)
+         property color colOnLayer3: m3colors.m3onSurface
+         // Layer 4
+         property color colLayer4Base: m3colors.m3surfaceContainerHighest
+         property color colLayer4: ColorUtils.solveOverlayColor(colLayer3Base, colLayer4Base, 1 - root.contentTransparency)
+-        property color colLayer4Hover: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.90), 1 - root.contentTransparency)
+-        property color colLayer4Active: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.80), 1 - root.contentTransparency)
++        property color colLayer4Hover: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.92), 1 - root.contentTransparency)
++        property color colLayer4Active: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.90), 1 - root.contentTransparency)
+         property color colOnLayer4: m3colors.m3onSurface
+         // Primary
+         property color colPrimary: m3colors.m3primary
+@@ -186,8 +187,8 @@ Singleton {
+         property color colPrimaryHover: ColorUtils.mix(colors.colPrimary, colLayer1Hover, 0.87)
+         property color colPrimaryActive: ColorUtils.mix(colors.colPrimary, colLayer1Active, 0.7)
+         property color colPrimaryContainer: m3colors.m3primaryContainer
+-        property color colPrimaryContainerHover: ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.9)
+-        property color colPrimaryContainerActive: ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.8)
++        property color colPrimaryContainerHover: ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.92)
++        property color colPrimaryContainerActive: ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.90)
+         property color colOnPrimaryContainer: m3colors.m3onPrimaryContainer
+         // Secondary
+         property color colSecondary: m3colors.m3secondary
+@@ -217,13 +218,14 @@ Singleton {
+         property color colSurfaceContainer: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerLow, m3colors.m3surfaceContainer, 1 - root.contentTransparency)
+         property color colSurfaceContainerHigh: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainer, m3colors.m3surfaceContainerHigh, 1 - root.contentTransparency)
+         property color colSurfaceContainerHighest: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerHigh, m3colors.m3surfaceContainerHighest, 1 - root.contentTransparency)
+-        property color colSurfaceContainerHighestHover: ColorUtils.mix(m3colors.m3surfaceContainerHighest, m3colors.m3onSurface, 0.95)
++        property color colSurfaceContainerHighestHover: ColorUtils.mix(m3colors.m3surfaceContainerHighest, m3colors.m3onSurface, 0.92)
+         property color colSurfaceContainerHighestActive: ColorUtils.mix(m3colors.m3surfaceContainerHighest, m3colors.m3onSurface, 0.85)
+         property color colOnSurface: m3colors.m3onSurface
+         property color colOnSurfaceVariant: m3colors.m3onSurfaceVariant
+         // Misc
+-        property color colTooltip: m3colors.m3surfaceContainerHigh
+-        property color colOnTooltip: m3colors.m3onSurface
++        // M3's plain tooltip is the inverse surface (DESIGN.md 6.1).
++        property color colTooltip: m3colors.m3inverseSurface
++        property color colOnTooltip: m3colors.m3inverseOnSurface
+         property color colScrim: ColorUtils.transparentize(m3colors.m3scrim, 0.5)
+         property color colShadow: ColorUtils.transparentize(m3colors.m3shadow, 0.7)
+         property color colOutline: m3colors.m3outline
+@@ -236,13 +238,29 @@ Singleton {
+         property color colErrorContainerHover: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.90)
+         property color colErrorContainerActive: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.70)
+         property color colOnErrorContainer: m3colors.m3onErrorContainer
++        // The Android record chip's red: Google red 700 under white, the pair legacy ii-ren
++        // used. Fixed on purpose, so it reads as "recording" whatever the wallpaper.
++        property color colRecordChip: "#C5221F"
++        property color colRecordChipHover: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.92)
++        property color colRecordChipActive: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.90)
++        property color colOnRecordChip: "#FFFFFF"
++        // Android's privacy chips, fixed like the record chip: green for what records you,
++        // blue for location (legacy ii-ren's values).
++        property color colPrivacyChip: "#10DB5C"
++        property color colPrivacyChipHover: ColorUtils.mix(colPrivacyChip, colOnPrivacyChip, 0.92)
++        property color colOnPrivacyChip: "#00450E"
++        property color colPrivacyLocationChip: "#1589FA"
++        property color colPrivacyLocationChipHover: ColorUtils.mix(colPrivacyLocationChip, colOnPrivacyLocationChip, 0.92)
++        property color colOnPrivacyLocationChip: "#00136E"
+     }
+ 
+     rounding: QtObject {
++        // The slider's default, 28, is AOSP's own corner scale (ShapeTokens.kt, DESIGN.md 4.1);
++        // any other value scales it.
+         property real scale: {
+             let rv = Config.options.appearance.roundingValue;
+             if (rv > 0)
+-                return rv / 24.0;
++                return rv / 28.0;
+             if (rv < 0)
+                 return 1.0; // not yet migrated, default to large
+             return 0.0; // roundingValue === 0 → sharp
+@@ -250,11 +268,12 @@ Singleton {
+ 
+         property int unsharpen: Math.round(2 * scale)
+         property int unsharpenmore: Math.round(6 * scale)
+-        property int verysmall: Math.round(8 * scale)
+-        property int small: Math.round(12 * scale)
+-        property int normal: Math.round(17 * scale)
+-        property int large: Math.round(24 * scale)
+-        property int verylarge: Math.round(32 * scale)
++        property int verysmall: Math.round(8 * scale) // CornerSmall
++        property int small: Math.round(12 * scale) // CornerMedium
++        property int normal: Math.round(16 * scale) // CornerLarge
++        property int largeIncreased: Math.round(20 * scale) // CornerLargeIncreased
++        property int large: Math.round(28 * scale) // CornerExtraLarge
++        property int verylarge: Math.round(32 * scale) // CornerExtraLargeIncreased
+         property int full: scale === 0 ? 0 : 9999
+         property int screenRounding: {
+             if (scale === 0)
+@@ -365,6 +384,18 @@ Singleton {
+         readonly property real expressiveDefaultSpatialDuration: 500
+         readonly property real expressiveSlowSpatialDuration: 650
+         readonly property real expressiveEffectsDuration: 200
++        // AOSP gives fast/slow effects no fit; scaled off 200ms by 1/sqrt(stiffness).
++        readonly property real expressiveFastEffectsDuration: 130
++        readonly property real expressiveSlowEffectsDuration: 280
++        // Launcher3 ArrowPopup (DESIGN.md 9): open 0.5 -> 1.02 -> 1, close back to 0.5,
++        // alpha linear; the close fade waits out most of the shrink.
++        readonly property list<real> arrowPopupSettle: [0.3, 0, 0.33, 1, 1, 1]
++        readonly property real arrowPopupOvershoot: 1.02
++        readonly property real arrowPopupScale: 0.5
++        readonly property int arrowPopupScaleDuration: 200
++        readonly property int arrowPopupCloseDuration: 233
++        readonly property int arrowPopupFadeDuration: 83
++        readonly property int arrowPopupFadeHold: 150
+     }
+ 
+     animation: QtObject {
+@@ -397,9 +428,9 @@ Singleton {
+         }
+ 
+         property QtObject elementMoveEnter: QtObject {
+-            property int duration: Math.round(400 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveDefaultSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasizedDecel
++            property list<real> bezierCurve: animationCurves.expressiveDefaultSpatial
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -412,9 +443,9 @@ Singleton {
+         }
+ 
+         property QtObject elementMoveExit: QtObject {
+-            property int duration: Math.round(200 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastEffectsDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasizedAccel
++            property list<real> bezierCurve: animationCurves.expressiveEffects
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -449,6 +480,18 @@ Singleton {
+             property int duration: Math.round(150 * root.animMultiplier)
+         }
+ 
++        // M3's pair for a surface that enters and then leaves for good, a dialog (DESIGN.md 2.4).
++        property QtObject surfaceEnter: QtObject {
++            property int duration: Math.round(400 * root.animMultiplier)
++            property int type: Easing.BezierSpline
++            property list<real> bezierCurve: animationCurves.emphasizedDecel
++        }
++        property QtObject surfaceExit: QtObject {
++            property int duration: Math.round(200 * root.animMultiplier)
++            property int type: Easing.BezierSpline
++            property list<real> bezierCurve: animationCurves.emphasizedAccel
++        }
++
+         property QtObject elementMoveSlow: QtObject {
+             property int duration: Math.round(animationCurves.expressiveEffectsDuration * 2.5 * root.animMultiplier)
+             property int type: Easing.BezierSpline
+@@ -513,9 +556,9 @@ Singleton {
+         }
+ 
+         property QtObject elementResize: QtObject {
+-            property int duration: Math.round(300 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.emphasized
++            property list<real> bezierCurve: animationCurves.expressiveFastSpatial
+             property int velocity: 650
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -601,9 +644,9 @@ Singleton {
+         }
+ 
+         property QtObject clickBounce: QtObject {
+-            property int duration: Math.round(400 * root.animMultiplier)
++            property int duration: Math.round(animationCurves.expressiveFastSpatialDuration * root.animMultiplier)
+             property int type: Easing.BezierSpline
+-            property list<real> bezierCurve: animationCurves.expressiveDefaultSpatial
++            property list<real> bezierCurve: animationCurves.expressiveFastSpatial
+             property int velocity: 850
+             property Component numberAnimation: Component {
+                 NumberAnimation {
+@@ -615,6 +658,14 @@ Singleton {
+             }
+         }
+ 
++        // Legacy ii-ren's dock click squish: short and decelerating, so the
++        // clickBounce leg after it is what the eye reads.
++        property QtObject iconPressSquish: QtObject {
++            property int duration: Math.round(90 * root.animMultiplier)
++            property int type: Easing.BezierSpline
++            property list<real> bezierCurve: animationCurves.standardDecel
++        }
++
+         // One lens shared by every dock icon. pointerLag smooths the pointer the
+         // lens follows (critically damped, never overshoots); strengthDuration
+         // is how long the lens takes to grow in on enter. Past the window edge
+@@ -759,6 +810,9 @@ Singleton {
+         property real wallpaperSelectorItemMargins: 8
+         property real wallpaperSelectorItemPadding: 6
+         property int dockButtonSize: Math.round((Config.options?.dock.height ?? 60) * 0.85)
++        // An app icon with no plate behind it sits inside its button: 35px in
++        // legacy ii-ren's 39px button (height 46), the owner's pick (2026-12-21).
++        property int dockIconSize: Math.round(dockButtonSize * 0.9)
+     }
+ 
+     syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"
+diff --git a/dots/.config/quickshell/ii/scripts/apps/sync_app_appearance.py b/dots/.config/quickshell/ii/scripts/apps/sync_app_appearance.py
+index 608c16e19b65fb3a776d99da04fab893efffb3ec..f5ef13aaaa1c42b66d811ceb16e5822f2175b8e8 100644
+--- a/dots/.config/quickshell/ii/scripts/apps/sync_app_appearance.py
++++ b/dots/.config/quickshell/ii/scripts/apps/sync_app_appearance.py
+@@ -83,6 +83,14 @@ Singleton {
+         else if (json.background ?? json.surface)
+             root.m3colors.darkmode = Qt.color(json.background ?? json.surface).hslLightness < 0.5;
+     }
++
++    // ApplicationWindow.color goes to the clear pass as-is, but the compositor reads the
++    // buffer as premultiplied: out = color + (1 - a) * backdrop. A translucent light colour
++    // then saturates to white and hides the blur (dark ones barely show it). Quickshell's
++    // FloatingWindow premultiplies for us; app roots must pass their colour through here.
++    function windowColor(c: color): color {
++        return Qt.rgba(c.r * c.a, c.g * c.a, c.b * c.a, c.a);
++    }
+ """
+ 
+ 

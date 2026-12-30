@@ -8,10 +8,10 @@ Subject: [PATCH] design: a dragged dock item shows the grabbing cursor
  1 file changed, 11 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-index 5def7671e5903fec2ad4efc2e558f916196d6192..6fd7462359ec5231377fa7367956bb8a6229c6db 100755
+index 74a0c4167ded18d88303263868a03719457c4465..10ef55c679d9c5b4ad3f07eb1f237400823215c6 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-@@ -929,6 +929,17 @@ Scope {
+@@ -951,6 +951,17 @@ Scope {
                      }
                  }
              }

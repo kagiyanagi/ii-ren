@@ -12,10 +12,10 @@ Subject: [PATCH] performance: a sidebar slides as one picture
  3 files changed, 6 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
-index bbc2da1c380b8b9da1d668e6bfa75c8d583c96ff..7f60a1e6b8c2c3e41a953a74776afc672fdc71f9 100644
+index d941cbf604583714ad4bc0ca0d62bdc069cdded2..971e3bbd52b2c4dd7ff15b550abd3e99fa35e907 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboard.qml
-@@ -143,6 +143,7 @@ Scope {
+@@ -160,6 +160,7 @@ Scope {
                  asynchronous: false
                  sourceComponent: SidebarDashboardContent {
                      keepWarm: root.keepContentLoaded
@@ -24,7 +24,7 @@ index bbc2da1c380b8b9da1d668e6bfa75c8d583c96ff..7f60a1e6b8c2c3e41a953a74776afc67
                  
                  readonly property real surfaceHeight: parent.height > 0 ? parent.height : (panelWindow.screen?.height ?? Screen.height)
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 779bc0c2cecb7ab544c864202bd4da94bcef6c50..ce8744ae1cbc995bad697fb66fa12d7316d603f7 100755
+index 2a1b3ffb83b22935cf2853098bb0aebf495aac10..96aadc0beb7fdd618bfb8d7f4164a995ead8525b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 @@ -50,6 +50,8 @@ Item {
@@ -36,19 +36,19 @@ index 779bc0c2cecb7ab544c864202bd4da94bcef6c50..ce8744ae1cbc995bad697fb66fa12d73
      property bool showAudioOutputDialog: false
      property bool showAudioInputDialog: false
      property bool showBluetoothDialog: false
-@@ -402,6 +404,7 @@ Item {
+@@ -449,6 +451,7 @@ Item {
  
          anchors.fill: parent
          clip: true
 +        layer.enabled: root.sliding
-         implicitHeight: Math.max(0, parent.height - Appearance.sizes.hyprlandGapsOut * 2)
+         implicitHeight: root.controlCenter ? root.controlCenterHeight : Math.max(0, parent.height - Appearance.sizes.hyprlandGapsOut * 2)
          implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
          color: (GlobalStates.connectModeActive && !GlobalStates.connectSidebarsSeparate) ? "transparent" : (Config.options.bar.expressiveColors ? activeTheme.barBackground : Appearance.colors.colLayer0)
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
-index 8f017b7f1b8b03183cb030b5f13c3e655dd9d979..ad3f7af765c6f078cbcdc81ebfc43c402e280de0 100755
+index a135313bc5b8c0e1d3be65db27b845347535048c..4265e65b635dc7b95c7eab00f938a04ad3c0a918 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPolicies.qml
-@@ -452,6 +452,8 @@ Scope { // Scope
+@@ -455,6 +455,8 @@ Scope { // Scope
              Rectangle {
                  id: sidebarLeftBackground
                  transform: Translate { x: panelWindow.slideOffset }

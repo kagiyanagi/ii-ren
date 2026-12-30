@@ -9,10 +9,10 @@ Subject: [PATCH] design: the bar's tray resizes smoothly and a new icon grows
  1 file changed, 42 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-index 4b7969f14ecb2f573405305f8973cf144014cd45..bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912 100755
+index cb8168396f4eda2c5fc96eeb49b8f6fa04502470..c85cee247865f4b124623d103ba6ef79baa86c10 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-@@ -30,6 +30,20 @@ Item {
+@@ -42,6 +42,20 @@ Item {
      readonly property bool hasItems: pinnedItems.length > 0 || unpinnedItems.length > 0
      visible: hasItems
  
@@ -33,7 +33,7 @@ index 4b7969f14ecb2f573405305f8973cf144014cd45..bb42a05cce4628a54f3a9e0c3eb8f6a3
      onUnpinnedItemsChanged: {
          if (unpinnedItems.length === 0)
              closeOverflowMenu();
-@@ -208,6 +222,34 @@ Item {
+@@ -226,6 +240,34 @@ Item {
                  implicitWidth: useCircle ? 26 : trayItem.implicitWidth
                  implicitHeight: useCircle ? 26 : trayItem.implicitHeight
  

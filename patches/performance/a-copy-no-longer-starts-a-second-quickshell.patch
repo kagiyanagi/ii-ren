@@ -13,13 +13,13 @@ Subject: [PATCH] performance: a copy no longer starts a second Quickshell
  2 files changed, 24 insertions(+), 11 deletions(-)
 
 diff --git a/dots/.config/hypr/hyprland/execs.lua b/dots/.config/hypr/hyprland/execs.lua
-index 3f302a1dec366af5230a1a7372f8b86d5a8e31f8..ab5f035e36815e76e13d4ff04cf96a4ac7ec6534 100644
+index 92fdd5edcd26ce5673d0450c723d0e4510957b8f..03c81a4d928d8109a7843b1ffba6301cef45bb33 100644
 --- a/dots/.config/hypr/hyprland/execs.lua
 +++ b/dots/.config/hypr/hyprland/execs.lua
-@@ -49,13 +49,13 @@ hl.on("hyprland.start", function()
-     hl.exec_cmd("killall wl-paste wl-clip-persist 2>/dev/null")
-     -- Start wl-clip-persist to retain clipboard contents after apps exit (with delay for Wayland display readiness)
-     hl.exec_cmd("sleep 1.5 && wl-clip-persist --clipboard both")
+@@ -55,13 +55,13 @@ hl.on("hyprland.start", function()
+         "sleep 1.5 && if wl-clip-persist --help 2>&1 | grep -q -- '--all-mime-type-regex'; then "
+         .. "wl-clip-persist --clipboard both --all-mime-type-regex '^(?!x-kde-passwordManagerHint).+'; "
+         .. "else wl-clip-persist --clipboard both; fi")
 -    -- Start cliphist watchers with quickshell integration
 -    hl.exec_cmd(
 -        "sleep 1.5 && wl-paste --type text --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")

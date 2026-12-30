@@ -12,10 +12,10 @@ Subject: [PATCH] performance: a text entry in the clipboard panel decodes no
  1 file changed, 8 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index 2531e4c620694888079b1671a9f50e571c4e06b0..19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c 100644
+index dc2bc63d179efb285ef6b4ad3a4c043965df2f9d..66c1e68db11df8bf32e08f2fbcae0f3a0644a6c1 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-@@ -884,11 +884,15 @@ Item {
+@@ -878,11 +878,15 @@ Item {
                                      color: Appearance.colors.colSurfaceContainerHighest
                                      clip: true
  

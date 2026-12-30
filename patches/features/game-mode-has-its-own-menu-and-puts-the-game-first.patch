@@ -15,28 +15,28 @@ Subject: [PATCH] features: game mode has its own menu and puts the game first
  .../quickToggles/AbstractQuickPanel.qml       |  1 +
  .../common/quickToggles/AndroidQuickPanel.qml |  2 +
  .../common/quickToggles/ClassicQuickPanel.qml |  1 +
- .../AndroidToggleDelegateChooser.qml          |  4 ++
+ .../AndroidToggleDelegateChooser.qml          |  4 +-
  .../ClassicToggleDelegateChooser.qml          |  4 ++
  .../quickToggles/classicStyle/GameMode.qml    | 29 +++-------
  .../dashboard/icons/DashboardIconDriver.qml   | 10 +---
  .../quickshell/ii/modules/ii/dock/Dock.qml    |  2 +-
- .../dashboard/IslandDashboard.qml             |  4 ++
- .../ii/screenCorners/ScreenCorners.qml        |  1 +
- .../SidebarDashboardContent.qml               | 16 +++++-
+ .../dashboard/IslandDashboard.qml             |  2 +
+ .../ii/screenCorners/ScreenCorners.qml        |  3 +-
+ .../SidebarDashboardContent.qml               | 18 ++++++-
  .../TabletDashboardContent.qml                | 13 ++++-
  .../quickshell/ii/services/FullGameMode.qml   | 15 ++----
  .../quickshell/ii/services/GameDetector.qml   |  5 +-
  dots/.config/quickshell/ii/services/Idle.qml  |  3 ++
  .../ii/services/modes/ModeActions.qml         | 17 ++----
  .../ii/services/modes/ModeSchema.js           | 23 ++------
- 20 files changed, 95 insertions(+), 129 deletions(-)
+ 20 files changed, 95 insertions(+), 131 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index f57e936ab90966ff4af748d2e21bff31ffd3c773..9f117edcf796986de3ad5d37ff888fb6032f7265 100644
+index 8e4e26427c163951d29c75d8ae310a7e8031b91d..50663545290d4ca180cf874cb906cc893fc14222 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6333,6 +6333,20 @@ Singleton {
-                 property bool advancedSettings: false
+@@ -6934,6 +6934,20 @@ Singleton {
+                 }
              }
  
 +            property JsonObject gameMode: JsonObject {
@@ -57,10 +57,10 @@ index f57e936ab90966ff4af748d2e21bff31ffd3c773..9f117edcf796986de3ad5d37ff888fb6
                  // How long the "Keep awake" inhibitor should survive:
                  // "never" (always off at startup), "session" (until logout/reboot), "always"
 diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-index e37a331e3b3572bbab50e3f1ff79a8e63ce522d7..c478b79baaa92563fe67b57c7aa959e10400f1a2 100755
+index e6a7b933b105c3675100250275d112fed5b44e90..62643254714658051f01a49b64a193e136f379f0 100755
 --- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-@@ -576,6 +576,13 @@ Singleton {
+@@ -597,6 +597,13 @@ Singleton {
                  property var realGnomeAreas: ({})
              }
  
@@ -153,10 +153,10 @@ index e5c1cc00051c5731cee46dc6737a58015d1cfd43..a922642166194ee0e88f6ee139206397
      signal openCustomToggleDialog(string toggleId)
      signal openIdleInhibitorDialog
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index 6760a3bf4fb3bb429f35b3342134b910c03fefee..6df1d639a984eb6e9baec019389c277c048b32b1 100755
+index ecf0a0c546310258c9336c8e37e14a46fa340697..5fda1283cb7f5c11f58c82d4411d47beec4716a9 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -638,6 +638,7 @@ AbstractQuickPanel {
+@@ -649,6 +649,7 @@ AbstractQuickPanel {
                      onOpenLocationDialog: root.openLocationDialog()
                      onOpenHotspotDialog: root.openHotspotDialog()
                      onOpenComfortViewDialog: root.openComfortViewDialog()
@@ -164,14 +164,14 @@ index 6760a3bf4fb3bb429f35b3342134b910c03fefee..6df1d639a984eb6e9baec019389c277c
                      onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
                      onOpenScreenShaderDialog: root.openScreenShaderDialog()
                      onOpenModesDialog: root.openModesDialog()
-@@ -768,6 +769,7 @@ AbstractQuickPanel {
-                                         onOpenLocationDialog: root.openLocationDialog()
-                                         onOpenHotspotDialog: root.openHotspotDialog()
-                                         onOpenComfortViewDialog: root.openComfortViewDialog()
-+                                        onOpenGameModeDialog: root.openGameModeDialog()
-                                         onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
-                                         onOpenScreenShaderDialog: root.openScreenShaderDialog()
-                                         onOpenModesDialog: root.openModesDialog()
+@@ -789,6 +790,7 @@ AbstractQuickPanel {
+                                             onOpenLocationDialog: root.openLocationDialog()
+                                             onOpenHotspotDialog: root.openHotspotDialog()
+                                             onOpenComfortViewDialog: root.openComfortViewDialog()
++                                            onOpenGameModeDialog: root.openGameModeDialog()
+                                             onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
+                                             onOpenScreenShaderDialog: root.openScreenShaderDialog()
+                                             onOpenModesDialog: root.openModesDialog()
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/ClassicQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/ClassicQuickPanel.qml
 index faffee5dcbe0e550b780576024d3d11595fc5ab8..a2aea1b920da1e0d220e76645d8d5d5f35fdcd6c 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/ClassicQuickPanel.qml
@@ -185,10 +185,10 @@ index faffee5dcbe0e550b780576024d3d11595fc5ab8..a2aea1b920da1e0d220e76645d8d5d5f
                  onOpenEasyEffectsDialog: grid.panel.openEasyEffectsDialog()
                  onOpenSmartDevicesDialog: grid.panel.openSmartDevicesDialog()
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-index e0d42248877ef171f010f349ce57fec9623f49a2..d19a4252608bc94b4c2b2ec305b7316cc8fa3416 100755
+index 7a6392a7c3708427133fadd426385592cc7b4033..1f5cf4fed40ab0c106d9e8f92067c01d9cc94830 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-@@ -39,6 +39,7 @@ DelegateChooser {
+@@ -46,6 +46,7 @@ Loader {
      signal openLocationDialog
      signal openHotspotDialog
      signal openComfortViewDialog
@@ -196,16 +196,23 @@ index e0d42248877ef171f010f349ce57fec9623f49a2..d19a4252608bc94b4c2b2ec305b7316c
      signal openIdleInhibitorDialog
      signal openScreenShaderDialog
      signal openModesDialog
-@@ -296,6 +297,9 @@ DelegateChooser {
-             panel: root.panel
-             gridRef: root.gridRef
-             entranceTrigger: root.entranceTrigger
-+            onOpenMenu: {
-+                root.openGameModeDialog();
-+            }
-         }
-     }
- 
+@@ -96,7 +97,7 @@ Loader {
+         "videoEditor": { file: "AndroidVideoEditorToggle.qml" },
+         "darkMode": { file: "AndroidDarkModeToggle.qml", menu: "openDarkModeDialog" },
+         "easyEffects": { file: "AndroidEasyEffectsToggle.qml", menu: "openEasyEffectsDialog" },
+-        "gameMode": { file: "AndroidGameModeToggle.qml" },
++        "gameMode": { file: "AndroidGameModeToggle.qml", menu: "openGameModeDialog" },
+         "modes": { file: "AndroidModesToggle.qml", menu: "openModesDialog" },
+         "notes": { file: "AndroidNotesToggle.qml" },
+         "idleInhibitor": { file: "AndroidIdleInhibitorToggle.qml", menu: "openIdleInhibitorDialog" },
+@@ -219,6 +220,7 @@ Loader {
+         case "openTailscaleDialog": root.openTailscaleDialog(); break;
+         case "openKdeConnectDialog": root.openKdeConnectDialog(); break;
+         case "openDnsOverTlsDialog": root.openDnsOverTlsDialog(); break;
++        case "openGameModeDialog": root.openGameModeDialog(); break;
+         case "openComfortViewDialog": root.openComfortViewDialog(); break;
+         case "openHotspotDialog": root.openHotspotDialog(); break;
+         case "openLocationDialog": root.openLocationDialog(); break;
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml
 index 7a9b448a829d6dd5f6c2615cb7f036f99d0b47d4..6a8b0b747db21e4aaabee35637cf2ce7766fa6d0 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/classicStyle/ClassicToggleDelegateChooser.qml
@@ -273,7 +280,7 @@ index 760a03756c181cc6a8c539594991ca0f568bbd95..60b28c540203b33d58a065b2ae5780b0
 \ No newline at end of file
 +}
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/DashboardIconDriver.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/DashboardIconDriver.qml
-index b9643cfdadfc9743e47ec4ca2d1534798aa2385a..bc8fe4215260afb4fb212863f25eb694e9d2317f 100644
+index bea69296d3c4c44511bbf951956dc01dbb4684e2..ba965aa103d7c902beb055a6761109d8d715e620 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/DashboardIconDriver.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/DashboardIconDriver.qml
 @@ -460,15 +460,7 @@ Item {
@@ -294,39 +301,31 @@ index b9643cfdadfc9743e47ec4ca2d1534798aa2385a..bc8fe4215260afb4fb212863f25eb694
          if (root.driverReady && root.gameModeIcon)
              root.playIconCue(root.gameModeIcon, root.gameModeOn ? "on" : "off");
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-index 51fa4d8e0ddd32695736609e71499b4f8c73062e..3ac76ec3b7deafa8f5b91afff2ce13facb46ec2d 100755
+index ca9b3c3b64d51ef9b6fa4197f5f0dd571792862e..acd953942dda2ea11b1cc7c3f1ee671a69e8e1c7 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-@@ -129,7 +129,7 @@ Scope {
+@@ -136,7 +136,7 @@ Scope {
              required property var modelData
              screen: modelData
              
--            visible: !GlobalStates.lockLookActive && !positionChanging && !GlobalStates.oledSaverMonitors.includes(modelData.name) && !GlobalStates.isMediaModeActiveForScreen(modelData ? modelData.name : "")
-+            visible: !GlobalStates.lockLookActive && !positionChanging && !GlobalStates.oledSaverMonitors.includes(modelData.name) && !GlobalStates.isMediaModeActiveForScreen(modelData ? modelData.name : "") && !GameMode.clears(modelData?.name ?? "")
+-            visible: !GlobalStates.lockLookFor(modelData ? modelData.name : "") && !positionChanging && !GlobalStates.oledSaverMonitors.includes(modelData.name) && !GlobalStates.isMediaModeActiveForScreen(modelData ? modelData.name : "")
++            visible: !GlobalStates.lockLookFor(modelData ? modelData.name : "") && !positionChanging && !GlobalStates.oledSaverMonitors.includes(modelData.name) && !GlobalStates.isMediaModeActiveForScreen(modelData ? modelData.name : "") && !GameMode.clears(modelData?.name ?? "")
              // using a flag for positionChanging is not really necessary, but it prevents some graphical issues caused by qml when the dock is moving
  
              // The main axis is anchored at both ends, so its length is the
 diff --git a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/dashboard/IslandDashboard.qml b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/dashboard/IslandDashboard.qml
-index 28a100bec66b21bcd834053fd6d0c984c75bfb11..a278f882d18383b80ee2c22d26011ef9fa170b12 100644
+index a79eb64a4fa7f380e5a69f9e8f78a8ee0efe8f5f..4444863a69330938875afbe755ac50265e42abdf 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dynamicIsland/dashboard/IslandDashboard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dynamicIsland/dashboard/IslandDashboard.qml
-@@ -18,6 +18,7 @@ import qs.modules.common.quickToggleDialogs.tailscale
- import qs.modules.common.quickToggleDialogs.kdeConnect
- import qs.modules.common.quickToggleDialogs.dnsOverTls
- import qs.modules.common.quickToggleDialogs.easyEffects
-+import qs.modules.common.quickToggleDialogs.gameMode
- import qs.modules.common.quickToggleDialogs.idleInhibitor
- import qs.modules.common.quickToggleDialogs.screenShader
- import qs.modules.ii.sidebarDashboard.modes
-@@ -123,6 +124,7 @@ Item {
-         audioInput: audioInputPage, nightLight: nightLightPage, darkMode: darkModePage,
-         localSend: localSendPage, vpn: vpnPage, tailscale: tailscalePage,
-         kdeConnect: kdeConnectPage, dnsOverTls: dnsOverTlsPage,
-+        gameMode: gameModePage,
-         idleInhibitor: idleInhibitorPage, screenShader: screenShaderPage, modes: modesPage,
-         easyEffects: easyEffectsPage, tray: trayPage
-     })
-@@ -281,6 +283,7 @@ Item {
+@@ -116,6 +116,7 @@ Item {
+         tailscale: { path: "modules/common/quickToggleDialogs/tailscale/TailscaleDialog.qml", props: { pageMode: true } },
+         kdeConnect: { path: "modules/common/quickToggleDialogs/kdeConnect/KdeConnectDialog.qml", props: { pageMode: true } },
+         dnsOverTls: { path: "modules/common/quickToggleDialogs/dnsOverTls/DnsOverTlsDialog.qml", props: { pageMode: true } },
++        gameMode: { path: "modules/common/quickToggleDialogs/gameMode/GameModeDialog.qml", props: { pageMode: true } },
+         idleInhibitor: { path: "modules/common/quickToggleDialogs/idleInhibitor/IdleInhibitorDialog.qml", props: { pageMode: true } },
+         screenShader: { path: "modules/common/quickToggleDialogs/screenShader/ScreenShaderDialog.qml", props: { pageMode: true } },
+         modes: { path: "modules/ii/sidebarDashboard/modes/ModesDialog.qml", props: { pageMode: true } },
+@@ -277,6 +278,7 @@ Item {
          onOpenTailscaleDialog: dashboard.showPage("tailscale")
          onOpenKdeConnectDialog: dashboard.showPage("kdeConnect")
          onOpenDnsOverTlsDialog: dashboard.showPage("dnsOverTls")
@@ -334,28 +333,29 @@ index 28a100bec66b21bcd834053fd6d0c984c75bfb11..a278f882d18383b80ee2c22d26011ef9
          onOpenIdleInhibitorDialog: dashboard.showPage("idleInhibitor")
          onOpenScreenShaderDialog: dashboard.showPage("screenShader")
          onOpenModesDialog: dashboard.showPage("modes")
-@@ -400,6 +403,7 @@ Item {
-     Component { id: tailscalePage; TailscaleDialog { pageMode: true } }
-     Component { id: kdeConnectPage; KdeConnectDialog { pageMode: true } }
-     Component { id: dnsOverTlsPage; DnsOverTlsDialog { pageMode: true } }
-+    Component { id: gameModePage; GameModeDialog { pageMode: true } }
-     Component { id: idleInhibitorPage; IdleInhibitorDialog { pageMode: true } }
-     Component { id: screenShaderPage; ScreenShaderDialog { pageMode: true } }
-     Component { id: modesPage; ModesDialog { pageMode: true } }
 diff --git a/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml b/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
-index 892277a3eb658dc62bdb9397c27d69e3b6b472d8..5fa27546b39e9eb2c250ada3ec86bf02ee753b2f 100755
+index c7c88decd2a454e29cd5a9dcf44bb55f8af8a980..4c240a30b4119744e7643addd8f78d559d8bb28b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
-@@ -30,6 +30,7 @@ Scope {
-         property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
+@@ -35,6 +35,7 @@ Scope {
          property bool fullscreen
+         property bool isBottom
          visible: Config.ready && ((Config.options.appearance.fakeScreenRounding === 1 || Config.options.appearance.fakeScreenRounding === 2) || Config.options.sidebar.cornerOpen.enable)
-+            && !GameMode.clears(cornerPanelWindow.screen?.name ?? "")
-         property var corner
++            && !GameMode.clears(stripWindow.screen?.name ?? "")
  
-         readonly property bool isTopLeft: corner === RoundCorner.CornerEnum.TopLeft
+         readonly property bool isCornerOpenActive: Config.ready && Config.options.sidebar.cornerOpen.enable && (Config.options.sidebar.cornerOpen.bottom == stripWindow.isBottom)
+         readonly property bool deadPixelWorkaround: Config.options.interactions.deadPixelWorkaround.enable
+@@ -262,7 +263,7 @@ Scope {
+             // QQuickWindow, GL context or render thread). Otherwise, two strip windows.
+             readonly property bool useNative: PanelSchedule.hasWlrCornerSurface
+                 && !(Config.ready && Config.options.sidebar.cornerOpen.enable)
+-            readonly property bool cornersShown: Config.ready
++            readonly property bool cornersShown: Config.ready && !GameMode.clears(monitorScope.modelData.name)
+                 && (Config.options.appearance.fakeScreenRounding === 1
+                     || (Config.options.appearance.fakeScreenRounding === 2 && !monitorScope.deferredFullscreen))
+ 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 926f887393f7b063dd3107b47b4180dda5166b6c..e6049bbb07e459733432083145771723f740d4d0 100755
+index b972f70f02963187aa505ebdddcbdb9b95bb6703..2c2bb98f4e38947696b7376cb9a0f3a69d66888f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 @@ -33,6 +33,7 @@ import qs.modules.common.quickToggleDialogs.dns
@@ -374,7 +374,7 @@ index 926f887393f7b063dd3107b47b4180dda5166b6c..e6049bbb07e459733432083145771723
      property bool showCustomToggleDialog: false
      property string customToggleDialogId: ""
      property bool showIdleInhibitorDialog: false
-@@ -193,7 +195,7 @@ Item {
+@@ -194,7 +196,7 @@ Item {
  
      onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
      onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
@@ -383,7 +383,7 @@ index 926f887393f7b063dd3107b47b4180dda5166b6c..e6049bbb07e459733432083145771723
  
      // The dialog behind the tile under the pointer is made ahead of the press. Only those that
      // start nothing as they are made; one that nobody opens is let go a little later.
-@@ -206,6 +208,7 @@ Item {
+@@ -207,6 +209,7 @@ Item {
          antiFlashbang: "showNightLightDialog",
          darkMode: "showDarkModeDialog",
          comfortView: "showComfortViewDialog",
@@ -391,7 +391,7 @@ index 926f887393f7b063dd3107b47b4180dda5166b6c..e6049bbb07e459733432083145771723
          kdeConnect: "showKdeConnectDialog",
          idleInhibitor: "showIdleInhibitorDialog"
      })
-@@ -349,6 +352,7 @@ Item {
+@@ -390,6 +393,7 @@ Item {
                  root.showLocationDialog = false;
                  root.showHotspotDialog = false;
                  root.showComfortViewDialog = false;
@@ -399,21 +399,23 @@ index 926f887393f7b063dd3107b47b4180dda5166b6c..e6049bbb07e459733432083145771723
                  root.showCustomToggleDialog = false;
                  root.showIdleInhibitorDialog = false;
                  root.showScreenShaderDialog = false;
-@@ -756,6 +760,13 @@ Item {
-         dialog: ComfortViewDialog {}
+@@ -852,6 +856,15 @@ Item {
+         dialogProperties: ({ pageMode: root.controlCenter })
      }
  
 +    DialogHostLoader {
 +        owner: root
 +        shownPropertyString: "showGameModeDialog"
 +        dialogRadius: sidebarRightBackground.defaultRadius
-+        dialog: GameModeDialog {}
++        anchors.margins: root.controlCenter ? root.sidebarPadding : 0
++        dialogUrl: Qt.resolvedUrl("../../common/quickToggleDialogs/gameMode/GameModeDialog.qml")
++        dialogProperties: ({ pageMode: root.controlCenter })
 +    }
 +
      DialogHostLoader {
          owner: root
          shownPropertyString: "showCustomToggleDialog"
-@@ -1512,6 +1523,9 @@ Item {
+@@ -1621,6 +1634,9 @@ Item {
              function onOpenComfortViewDialog() {
                  root.showComfortViewDialog = true;
              }
@@ -529,7 +531,7 @@ index 265e83ae5b59add986afadb43bee74bb891bb29f..f7bd2ed3c638295df8abc4e2ff9789e6
          }
      }
 diff --git a/dots/.config/quickshell/ii/services/GameDetector.qml b/dots/.config/quickshell/ii/services/GameDetector.qml
-index e658fdbec80071e26f8017fa17228a9fdd0fe00b..528af42f5a32af7aaaf5de2bfdf41fb48e70b659 100644
+index a5d047f606ac95d94b80ec6bb75bad2257fb8ccf..3ebebe1c1366e3f6d1cb1bbeeeab50ad8cdc9dc1 100644
 --- a/dots/.config/quickshell/ii/services/GameDetector.qml
 +++ b/dots/.config/quickshell/ii/services/GameDetector.qml
 @@ -41,6 +41,9 @@ Singleton {
@@ -552,24 +554,24 @@ index e658fdbec80071e26f8017fa17228a9fdd0fe00b..528af42f5a32af7aaaf5de2bfdf41fb4
          const all = root.windowPidKey.length ? root.windowPidKey.split(" ") : [];
          const keep = {};
 diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
-index f90b5fdd916dcc8591b0ed50a402139a4dad6251..fd3ba11923a8838223014167dc65f690bf6f4df7 100755
+index 4653db02197053c3a60fbf7fd1dbb29e03a5cf2e..45c24c520815fa8eae0d774c036b53222f1ea33c 100755
 --- a/dots/.config/quickshell/ii/services/Idle.qml
 +++ b/dots/.config/quickshell/ii/services/Idle.qml
-@@ -347,6 +347,9 @@ Singleton {
-             implicitWidth: 0
-             implicitHeight: 0
-             color: "transparent"
-+            // Off a game's screen, unless Keep awake has only this window to work through.
-+            visible: GameMode.cleared.length === 0 || (root.inhibit && !GameMode.options.keepAwake)
-+            onVisibleChanged: if (visible) root._reassertsLeft = 2 // mapped anew: see _surfaceReady
-             // Hyprland only counts a layer surface's inhibitor while its alpha is non-zero, and
-             // re-evaluates that only on window map/unmap and fullscreen changes. A fullscreen
-             // window fades the Top layer to 0, so leaving fullscreen re-checked a still-faded
+@@ -365,6 +365,9 @@ Singleton {
+                 implicitWidth: 0
+                 implicitHeight: 0
+                 color: "transparent"
++                // Off a game's screen, unless Keep awake has only this window to work through.
++                visible: GameMode.cleared.length === 0 || (root.inhibit && !GameMode.options.keepAwake)
++                onVisibleChanged: if (visible) root._reassertsLeft = 2 // mapped anew: see _surfaceReady
+                 // Hyprland only counts a layer surface's inhibitor while its alpha is non-zero, and
+                 // re-evaluates that only on window map/unmap and fullscreen changes. A fullscreen
+                 // window fades the Top layer to 0, so leaving fullscreen re-checked a still-faded
 diff --git a/dots/.config/quickshell/ii/services/modes/ModeActions.qml b/dots/.config/quickshell/ii/services/modes/ModeActions.qml
-index cc6d4ce2abb58ce1311bd27717bf4de58ec43b11..6e8c1cc2de8f4a9337c593f425cbcfa06442844a 100644
+index 7f9b71398ea0d36b8c87c90b9613040d58499b21..e5277e37a0a78d870f6592d58ef1181d7387835a 100644
 --- a/dots/.config/quickshell/ii/services/modes/ModeActions.qml
 +++ b/dots/.config/quickshell/ii/services/modes/ModeActions.qml
-@@ -148,21 +148,10 @@ QtObject {
+@@ -149,21 +149,10 @@ QtObject {
          return out;
      }
  
@@ -593,7 +595,7 @@ index cc6d4ce2abb58ce1311bd27717bf4de58ec43b11..6e8c1cc2de8f4a9337c593f425cbcfa0
      }
  
      function closeWindowsByClass(classes) {
-@@ -1014,7 +1003,7 @@ QtObject {
+@@ -1063,7 +1052,7 @@ QtObject {
              revert: (was, action) => {
                  let keys = Object.keys(root.hyprlandOptions(action?.value));
                  if (root.gameModeOn)
@@ -603,10 +605,10 @@ index cc6d4ce2abb58ce1311bd27717bf4de58ec43b11..6e8c1cc2de8f4a9337c593f425cbcfa0
                  if (keys.length || markers.length)
                      HyprlandConfig.resetMany(keys, markers.length ? { removeMatching: markers } : null);
 diff --git a/dots/.config/quickshell/ii/services/modes/ModeSchema.js b/dots/.config/quickshell/ii/services/modes/ModeSchema.js
-index 4069b3d8f3481d12057f1f67ee2b333ed18ab32e..3c62df95b20ae06d28e162b08e043af7d5387ca2 100644
+index f9c4b4dad9dced9d810c61af6fa0fa918a9849f4..44965a5caf2c11ed76b9c183dd3096821c00c083 100644
 --- a/dots/.config/quickshell/ii/services/modes/ModeSchema.js
 +++ b/dots/.config/quickshell/ii/services/modes/ModeSchema.js
-@@ -210,7 +210,9 @@ var GAME_CLIENT_PATTERNS = [
+@@ -220,7 +220,9 @@ var GAME_CLIENT_PATTERNS = [
      "^steam$",
      "^steamwebhelper$",
      "^steam-runtime",
@@ -617,7 +619,7 @@ index 4069b3d8f3481d12057f1f67ee2b333ed18ab32e..3c62df95b20ae06d28e162b08e043af7
  ];
  
  // Emulator front-ends that are one window for both the library and the game.
-@@ -220,25 +222,6 @@ var GAME_CLIENT_TITLE_RULES = [
+@@ -230,25 +232,6 @@ var GAME_CLIENT_TITLE_RULES = [
      { cls: "^ryujinx$", playing: " - .+ \\([0-9a-f]{16}\\) \\((32|64)-bit\\)$" }
  ];
  

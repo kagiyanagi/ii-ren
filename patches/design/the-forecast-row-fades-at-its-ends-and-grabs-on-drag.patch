@@ -10,10 +10,10 @@ Subject: [PATCH] design: the forecast row fades at its ends and grabs on drag
  1 file changed, 12 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
-index 13513d7bbcdb6e91dffc29d9c3f957c83baa01ef..36f481d8c2c92f90333b20bb09f670f56ac4d832 100755
+index 510e718d85d89363c705d4430bfa6af1477db5ae..6cb1486aece139c4ffcfaeb47639d00eeab819ce 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
-@@ -50,6 +50,10 @@ SectionCard {
+@@ -50,11 +50,23 @@ SectionCard {
          flickableDirection: Flickable.HorizontalFlick
          visible: !root.forecastLoading && root.forecastData.length > 0
  
@@ -21,11 +21,9 @@ index 13513d7bbcdb6e91dffc29d9c3f957c83baa01ef..36f481d8c2c92f90333b20bb09f670f5
 +            cursorShape: flickable.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 +        }
 +
-         WheelHandler {
-             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-             onWheel: (event) => {
-@@ -58,6 +62,14 @@ SectionCard {
-             }
+         TouchpadScrollHandler {
+             flickable: flickable
+             orientation: Qt.Horizontal
          }
  
 +        // On the Flickable itself, not its contentItem, so it stays put while the row scrolls.

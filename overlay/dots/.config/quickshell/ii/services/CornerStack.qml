@@ -67,7 +67,7 @@ Singleton {
         const barVertical = Config.options.bar.vertical ?? false;
         const barSide = barVertical ? (Config.options.bar.bottom ? "right" : "left") : (Config.options.bar.bottom ? "bottom" : "top");
         if (GlobalStates.barOpen && side === barSide)
-            margin += barVertical ? (Config.options.bar.sizes.width ?? Appearance.sizes.verticalBarWidth) : (Config.options.bar.sizes.height ?? Appearance.sizes.barHeight);
+            margin += barVertical ? GlobalStates.verticalBarVisibleWidthFor(screenName) : GlobalStates.horizontalBarVisibleHeightFor(screenName);
         else if (Config.options.appearance.fakeScreenRounding === 3)
             margin += Config.options.appearance.wrappedFrameThickness;
         const dock = (Config.options.dock?.enable ?? true) ? (GlobalStates.dockInsets[screenName] ?? null) : null;

@@ -7,35 +7,18 @@ Subject: [PATCH] performance: hidden windows are laid out at rest
   showing: up to 50 ms in one piece for the launcher, 160 for the cheat sheet
 - our Quickshell gets a call for it; with another one the first showing does it, as before
 ---
- dots/.config/quickshell/ii/SettingsWindow.qml          |  5 +++++
  .../quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml |  5 +++++
  .../quickshell/ii/modules/ii/overview/Overview.qml     |  5 +++++
  .../ii/modules/ii/regionSelector/RegionSelection.qml   |  5 +++++
- .../modules/ii/wallpaperSelector/WallpaperSelector.qml |  4 ++++
+ .../ii/wallpaperSelector/WallpaperSelectorWindow.qml   |  5 +++++
  .../illogical-impulse-quickshell-git/PKGBUILD          | 10 ++++++----
- 6 files changed, 30 insertions(+), 4 deletions(-)
+ 5 files changed, 26 insertions(+), 4 deletions(-)
 
-diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
-index b6132b574c9cfb2bcaa651169d509abc587bad5d..fc30d9a179fd592294ef03b04095a802230f172d 100644
---- a/dots/.config/quickshell/ii/SettingsWindow.qml
-+++ b/dots/.config/quickshell/ii/SettingsWindow.qml
-@@ -648,6 +648,11 @@ FloatingWindow {
-     // page loads after and is revealed whole (see pageLoader).
-     readonly property bool readyToShow: sidebarV2.built
- 
-+    LayOutAhead {
-+        window: root
-+        ready: root.pageReady
-+    }
-+
-     onReadyToShowChanged: {
-         if (root.readyToShow && GlobalStates.settingsOpen && !root.visible)
-             root.visible = true;
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
-index e2d6cb3628ceb249de6ec24b8def7eeab468f08c..fbb7f996c09b575b4a3972377aeec54c7e8844ba 100755
+index 51b30a6bf76fb7cc700eea76c803d97f98a09391..5e4dc729dfd36137d00b438deacf00e4cbbfd557 100755
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
-@@ -235,6 +235,11 @@ Scope {
+@@ -199,6 +199,11 @@ Scope {
              }
              readonly property bool pageReady: swipeView.selectionReady && swipeView.currentItem?.isCurrent === true && swipeView.currentItem?.status === Loader.Ready && (swipeView.currentItem.item?.lookupReady ?? true)
  
@@ -48,10 +31,10 @@ index e2d6cb3628ceb249de6ec24b8def7eeab468f08c..fbb7f996c09b575b4a3972377aeec54c
                  return Math.max(0, Math.min(root.tabButtonList.length - 1, Number(index) || 0));
              }
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-index d4c7d93347a8b97e9f5d44ccf2b8f98b67c3df47..646055a1d3aa11280b246b87351c6de8c98fd027 100755
+index 14f9402b4b7771a9d9323f363503a65df6c879bf..fb9591aa4b8f599a56c4b99ef0afcb2e81aea1cb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-@@ -105,6 +105,11 @@ Scope {
+@@ -102,6 +102,11 @@ Scope {
                      component: PanelWindow {
                          id: root
  
@@ -64,7 +47,7 @@ index d4c7d93347a8b97e9f5d44ccf2b8f98b67c3df47..646055a1d3aa11280b246b87351c6de8
                          readonly property bool monitorIsFocused: realOverviewLoader.monitorIsFocused
                          readonly property int monitorIndex: realOverviewLoader.monitorIndex
 diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
-index a3d0aba3b97e559cc4f7edd7a6c9237afdc3ad78..932bace1ec850155f6c8b52e8acc49b296032659 100755
+index 3b8eef4fcf5293b1d8741c129d15b0d9175ce250..49817a0c5d4182e2876bf1be54b6cf37e610ee44 100755
 --- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
 @@ -20,6 +20,11 @@ import Quickshell.Hyprland
@@ -79,21 +62,29 @@ index a3d0aba3b97e559cc4f7edd7a6c9237afdc3ad78..932bace1ec850155f6c8b52e8acc49b2
      visible: GlobalStates.regionSelectorOpen && root.preparationDone
      color: "transparent"
      WlrLayershell.namespace: "quickshell:regionSelector"
-diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-index 773dc182d75c0ba88efc99c480c6a82580c4912f..414f3c697f56426212fbbf8a1d151ddd6186c17f 100755
---- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-@@ -32,6 +32,10 @@ Scope {
-             readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
-             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
+index 19e2a4d235c978898783350104fe6c1098377309..664bd23ae963e502a025d1e3b6d8ac96d46e3875 100644
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
+@@ -6,6 +6,7 @@ import Quickshell.Hyprland
+ import Quickshell.Wayland
+ import qs
+ import qs.modules.common
++import qs.modules.common.widgets
+ import qs.services
  
-+            LayOutAhead {
-+                window: panelWindow
-+            }
+ PanelWindow {
+@@ -15,6 +16,10 @@ PanelWindow {
+     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
+     property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
+ 
++    LayOutAhead {
++        window: panelWindow
++    }
 +
-             exclusionMode: ExclusionMode.Ignore
-             WlrLayershell.namespace: "quickshell:wallpaperSelector"
-             WlrLayershell.layer: WlrLayer.Overlay
+     exclusionMode: ExclusionMode.Ignore
+     WlrLayershell.namespace: "quickshell:wallpaperSelector"
+     WlrLayershell.layer: WlrLayer.Overlay
 diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
 index 6d2e43e2ed0f26ab1337b6a6ae9047f3b7f468db..6dc52cd74a56f62972fd6b0fb5f628669a86be30 100644
 --- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD

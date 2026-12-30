@@ -3,55 +3,26 @@ From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 13:23:05 +0530
 Subject: [PATCH] performance: the launcher's window waits for the next opening
 
-- it was built anew each time: 1,372 objects, now 620 (the workspace grid)
+- p3 keeps a window warm for the first opening; it also waits after each closing now
 - shown again it enters as a new one: grid in place, empty field, keyboard from the compositor
 ---
- .../ii/modules/ii/overview/Overview.qml       | 47 +++++++++++++++----
- 1 file changed, 37 insertions(+), 10 deletions(-)
+ .../ii/modules/ii/overview/Overview.qml       | 37 +++++++++++++++----
+ 1 file changed, 29 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-index dc346f37f19a4ab9f28da6199b606b81ad228c50..7dab47082f4aa0049930ab2a7ef084e8b34c145c 100755
+index 5904c64003dc04532893cde2c55b3613620bfb6b..113a7f3726b03a12f876883a235ce32b4ec53afc 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-@@ -49,9 +49,10 @@ Scope {
-                     property bool contentKeepAlive: false
-                     // Keep the focused window alive while it is visible or
-                     // while its closing animation still has pixels on screen.
--                    // The Scope and IPC shortcuts remain loaded, but this
--                    // expensive per-monitor PanelWindow is destroyed otherwise.
-                     property bool visualActive: false
-+                    // Building the window is most of what an opening costs, so the focused
-+                    // monitor's waits hidden for the next one.
-+                    property bool retained: false
- 
-                     // The loaded window flips these from inside its own creation and destruction,
-                     // which run inside the write of `active` itself; a synchronous write there is
-@@ -61,6 +62,11 @@ Scope {
-                             if (realOverviewLoader) realOverviewLoader.visualActive = value;
-                         });
-                     }
-+                    function retainLater() {
-+                        Qt.callLater(() => {
-+                            if (realOverviewLoader) realOverviewLoader.retained = realOverviewLoader.monitorIsFocused;
-+                        });
-+                    }
-                     function setContentKeepAliveLater(value) {
-                         Qt.callLater(() => {
-                             if (realOverviewLoader) realOverviewLoader.contentKeepAlive = value;
-@@ -70,10 +76,11 @@ Scope {
-                     onMonitorIsFocusedChanged: {
-                         if (!monitorIsFocused) {
-                             visualActive = false;
-+                            retained = false;
-                         }
+@@ -80,7 +80,7 @@ Scope {
                      }
  
--                    active: monitorIsFocused && (contentKeepAlive || GlobalStates.overviewOpen || visualActive)
-+                    active: monitorIsFocused && (retained || contentKeepAlive || GlobalStates.overviewOpen || visualActive)
+                     active: monitorIsFocused && (contentKeepAlive || GlobalStates.overviewOpen
+-                        || visualActive || (warm && !GlobalStates.screenLocked))
++                        || visualActive || warm)
  
                      onItemChanged: {
                          // Close-time cleanup runs before the exit animation ends.
-@@ -308,6 +315,13 @@ Scope {
+@@ -316,6 +316,13 @@ Scope {
                              }
                          }
  
@@ -65,7 +36,7 @@ index dc346f37f19a4ab9f28da6199b606b81ad228c50..7dab47082f4aa0049930ab2a7ef084e8
                          function syncOverviewReveal() {
                              if (!root._overviewRevealInitialized)
                                  return;
-@@ -410,6 +424,10 @@ Scope {
+@@ -418,6 +425,10 @@ Scope {
                                      overviewExitAnim.stop();
                                      overviewReturnAnim.stop();
                                      root.overviewExitProgress = 0.0;
@@ -76,18 +47,20 @@ index dc346f37f19a4ab9f28da6199b606b81ad228c50..7dab47082f4aa0049930ab2a7ef084e8
                                  }
                                  // The reveal is decided while the surface is open;
                                  // every change that led up to the open was rejected
-@@ -420,8 +438,8 @@ Scope {
- 
-                         Component.onCompleted: {
-                             realOverviewLoader.setVisualActiveLater(true);
+@@ -431,9 +442,10 @@ Scope {
+                                 realOverviewLoader.setVisualActiveLater(true);
+                                 root.consumePendingSearchQuery();
+                                 delayedGrabTimer.start();
++                            } else {
++                                root.waitedHidden = true;
+                             }
 -                            root.overviewRevealProgress = root.evaluateOverviewShouldShow() ? 1.0 : 0.0;
 -                            root.overviewFadeProgress = root.overviewRevealProgress;
-+                            realOverviewLoader.retainLater();
 +                            root.presetOverviewReveal();
                              root._overviewRevealInitialized = true;
-                             root.consumePendingSearchQuery();
                          }
-@@ -431,10 +449,18 @@ Scope {
+ 
+@@ -442,10 +454,18 @@ Scope {
  
                          visible: root.monitorIsFocused
                              && (GlobalStates.overviewOpen || searchWidgetWrapper.slideOpacity > 0)
@@ -108,7 +81,7 @@ index dc346f37f19a4ab9f28da6199b606b81ad228c50..7dab47082f4aa0049930ab2a7ef084e8
                                  realOverviewLoader.setVisualActiveLater(false);
                          }
  
-@@ -483,7 +509,8 @@ Scope {
+@@ -496,7 +516,8 @@ Scope {
                                          overviewScope.dontAutoCancelSearch = false;
                                      }
                                      root.consumePendingSearchQuery();
@@ -118,21 +91,21 @@ index dc346f37f19a4ab9f28da6199b606b81ad228c50..7dab47082f4aa0049930ab2a7ef084e8
                                  }
                              }
                          }
-@@ -549,7 +576,7 @@ Scope {
-                             Loader { // Real Gnome window picker input and affordances
+@@ -563,7 +584,7 @@ Scope {
+                                 id: realGnomePickerLoader
                                  anchors.fill: parent
                                  // The Dynamic Island hosts the picker when it owns search.
 -                                active: root.realGnome && root.monitorIsFocused && !GlobalStates.islandOwnsSearch
 +                                active: root.realGnome && root.monitorIsFocused && !GlobalStates.islandOwnsSearch && root.visible
-                                 sourceComponent: RealGnomeWindowPicker {
-                                     screenName: root.screen?.name ?? ""
-                                     offsetX: root.screenOffsetX
-@@ -560,7 +587,7 @@ Scope {
-                             }
+                                 source: active ? Qt.resolvedUrl("RealGnomeWindowPicker.qml") : ""
+                                 Binding { target: realGnomePickerLoader.item; property: "screenName"; value: root.screen?.name ?? ""; when: realGnomePickerLoader.status === Loader.Ready }
+                                 Binding { target: realGnomePickerLoader.item; property: "offsetX"; value: root.screenOffsetX; when: realGnomePickerLoader.status === Loader.Ready }
+@@ -573,7 +594,7 @@ Scope {
  
                              Loader { // Real Gnome workspace indicator
+                                 id: realGnomeIndicatorLoader
 -                                active: root.realGnome && root.monitorIsFocused && !GlobalStates.islandOwnsSearch
 +                                active: root.realGnome && root.monitorIsFocused && !GlobalStates.islandOwnsSearch && root.visible
                                  x: root.screenOffsetX + ((root.screen?.width ?? 0) - (item ? item.width : 0)) / 2
                                  y: root.screenOffsetY + (root.screen?.height ?? 0) - root.monitorReserved[3] - 20 - (item ? item.height / 2 : 0)
-                                 sourceComponent: RealGnomeWorkspaceIndicator {
+                                 source: active ? Qt.resolvedUrl("RealGnomeWorkspaceIndicator.qml") : ""

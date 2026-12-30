@@ -187,7 +187,7 @@ index e794fbac5a53b0f31d9943f08146b9a0f9a1d703..834fba757ed2e0c2ece63ac078b9b6b3
      def test_backup_overview_policy_text_is_not_a_live_search_control(self):
          sections = ai_settings_index.extract_blocks(TASKS, "ContentSection")
 diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
-index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac24909794 100755
+index 5926bba9c20a9867db81fc8299fa03b52436f371..008f3c8d4536ad6ebcfd8bc42a42ee6a3c5b21b8 100755
 --- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
 @@ -9,27 +9,30 @@ import Quickshell.Io
@@ -1129,7 +1129,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
                      continue;
                  if (root.editDistanceWithin(word, t, budget))
                      hits[t] = 120;
-@@ -890,63 +436,83 @@ Item {
+@@ -894,63 +440,83 @@ Item {
          return root.queryWords(query).map(w => ({ word: w, hits: root.wordHits(w) }));
      }
  
@@ -1262,7 +1262,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
      }
  
      // A section ranks by its best control. Summing them let the biggest
-@@ -967,29 +533,28 @@ Item {
+@@ -971,29 +537,28 @@ Item {
       * A query that names a page offers the page itself, a few at most:
       * "network" opens Network even where no control on it says the word.
       */
@@ -1303,7 +1303,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
              const best = Math.max(nameScore * 2 + (whole ? 4000 : 0), Math.round(aliasScore / 2));
              out.push({
                  page: true,
-@@ -1013,9 +578,10 @@ Item {
+@@ -1017,9 +582,10 @@ Item {
              return root._memoResults;
          let queryTokens = prepareQuery(query);
          if (queryTokens.length === 0) return [];
@@ -1315,7 +1315,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
              let sectionScore = 0;
  
              let matchedItems = [];
-@@ -1023,14 +589,10 @@ Item {
+@@ -1027,14 +593,10 @@ Item {
              let itemScores = [];
              let subTitleBest = 0;
  
@@ -1333,7 +1333,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
  
              // Page names and aliases are context for ranking, not identity for
              // every control on that page. Treating them as a direct match made
-@@ -1040,9 +602,8 @@ Item {
+@@ -1044,9 +606,8 @@ Item {
                  sectionScore += sectionTitleScore;
              }
  
@@ -1344,7 +1344,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
                  if (itemScore > 0 || sectionTitleMatched) {
                      matchedItems.push(item);
                      itemScores.push(itemScore);
-@@ -1050,14 +611,14 @@ Item {
+@@ -1054,14 +615,14 @@ Item {
              }
  
              for (let sub of section.subsections) {
@@ -1361,7 +1361,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
                      if (itemScore > 0 || subTitleScore > 0 || sectionTitleMatched) {
                          subMatchedItems.push(item);
                          itemScores.push(itemScore);
-@@ -1096,16 +657,15 @@ Item {
+@@ -1100,16 +661,15 @@ Item {
              }
          }
          
@@ -1382,7 +1382,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
                  r.score += 5000;
          }
          results.sort((a, b) => b.score - a.score);
-@@ -1115,17 +675,12 @@ Item {
+@@ -1119,17 +679,12 @@ Item {
          return results;
      }
      
@@ -1401,7 +1401,7 @@ index e4a9dbdcdb2f4564b8b4a9e13e75bf8546335b73..322f87bc49ef0fd64136804934bc60ac
          let shown = {};
          // Headings and control labels a clone already shows on that page (or sub-page).
          for (let r of sectionResults) {
-@@ -1139,30 +694,26 @@ Item {
+@@ -1143,30 +698,26 @@ Item {
  
          let groups = {};
          let order = [];

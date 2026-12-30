@@ -17,17 +17,17 @@ Subject: [PATCH] features: the emoji panel finds text faces and combinations,
  5 files changed, 237 insertions(+), 117 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index e934fa8a6a2ebfb5108af1b37e14b09c740a3689..f0272be9a320425adae456418911f459436f50e0 100644
+index 8d1ecad6b2faa07b9c0066d6b99e91d9c854a3e4..a005a09a8134ee6b006ac0b1f5a3baa1e963215b 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -7855,6 +7855,7 @@ Singleton {
+@@ -8617,6 +8617,7 @@ Singleton {
                          property int gridColumns: 8
                          property bool showRecents: true
                          property string defaultCategory: "all"
 +                        property bool online: true // combinations from emojidb.org for a searched word
                      }
-                     property bool windowSearch: true
-                     property bool fileBrowser: true
+                     property JsonObject symbols: JsonObject {
+                         property bool enable: true
 diff --git a/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js b/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js
 index 15bf78073b0be11c338cfcb8ff5e55ef5cd3a5dd..e0ae1e2779e8c318ab9c00e8846d03b46cbd59d8 100644
 --- a/dots/.config/quickshell/ii/modules/common/functions/emojiHues.js
@@ -586,17 +586,17 @@ index 25bfa1e94ab698fd02639f3c219c9f5a475ed707..227ef8535c4fd0fc23e28b979d82bd7f
                  }
              }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
-index 15625d70d8d291b49650823cd3edaa5ea2b4123a..be6946b1ea0179a7a3e9710cdff281d079d77c71 100644
+index 7042cd42eaf4ba39cc2feaa40544a1079975dc6d..1db597368b5052ae350e2c095c6e50fed60aa4d8 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LauncherModulesConfig.qml
-@@ -57,6 +57,7 @@ Item {
-                 ConfigSwitch { buttonIcon: "splitscreen"; text: Translation.tr("Window management"); description: Translation.tr("Search for ‘window’, ‘tiling’, ‘move’, ‘janela’, or ‘mover’ to act on the window that opened Search."); checked: Config.options.search.modules.windowManagement.enable; onCheckedChanged: Config.options.search.modules.windowManagement.enable = checked }
-                 ConfigSwitch { buttonIcon: "screenshot"; text: Translation.tr("Screenshots"); description: Translation.tr("Search for ‘screenshot’, ‘print’, ‘captura’, or ‘imagem’ to browse clipboard images."); checked: Config.options.search.modules.screenshots.enable; onCheckedChanged: Config.options.search.modules.screenshots.enable = checked }
-                 ConfigSwitch { buttonIcon: "mood"; text: Translation.tr("Emojis"); description: Translation.tr("Search for ‘emoji’ or type the configured emoji prefix to open the grid."); checked: Config.options.search.modules.emojis.enable; onCheckedChanged: Config.options.search.modules.emojis.enable = checked }
-+                ConfigSwitch { buttonIcon: "cloud_download"; text: Translation.tr("Emoji combinations from emojidb.org"); description: Translation.tr("Words searched in the emoji panel are sent to the site. Without it the panel has its own text faces."); enabled: Config.options.search.modules.emojis.enable; checked: Config.options.search.modules.emojis.online; onCheckedChanged: Config.options.search.modules.emojis.online = checked }
-                 ConfigSwitch { buttonIcon: "settings"; text: Translation.tr("Settings in Search"); description: Translation.tr("Type the name of a setting, such as ‘dark mode’, ‘night light’, or ‘Wi-Fi’, to change it from Search."); checked: Config.options.search.modules.settingsToggles.enable; onCheckedChanged: Config.options.search.modules.settingsToggles.enable = checked }
-                 ConfigSwitch { buttonIcon: "keyboard"; text: Translation.tr("Keybinds"); description: Translation.tr("Search for ‘keybind’, ‘shortcut’, ‘atalho’, or the action name."); checked: Config.options.search.modules.keybinds.enable; onCheckedChanged: Config.options.search.modules.keybinds.enable = checked }
-                 ConfigSwitch { buttonIcon: "toggle_on"; text: Translation.tr("Quick toggles"); description: Translation.tr("Shows matching system toggles directly among regular Search results."); checked: Config.options.search.modules.quickToggles.enable; onCheckedChanged: Config.options.search.modules.quickToggles.enable = checked }
+@@ -62,6 +62,7 @@ Item {
+                         ConfigSwitch { buttonIcon: "screenshot"; text: Translation.tr("Screenshots"); description: Translation.tr("Search for ‘screenshot’, ‘print’, ‘captura’, or ‘imagem’ to browse clipboard images."); checked: Config.options.search.modules.screenshots.enable; onCheckedChanged: Config.options.search.modules.screenshots.enable = checked }
+                         ConfigSwitch { buttonIcon: "mood"; text: Translation.tr("Emojis"); description: Translation.tr("Search for ‘emoji’ or type the configured emoji prefix to open the grid."); checked: Config.options.search.modules.emojis.enable; onCheckedChanged: Config.options.search.modules.emojis.enable = checked }
+                         ConfigSwitch { buttonIcon: "emoji_symbols"; text: Translation.tr("Symbols"); description: Translation.tr("Search for ‘symbols’, ‘ascii’ or ‘kaomoji’ to browse typographic, math, arrow and box-drawing symbols plus text faces and text art."); checked: Config.options.search.modules.symbols.enable; onCheckedChanged: Config.options.search.modules.symbols.enable = checked }
++                        ConfigSwitch { buttonIcon: "cloud_download"; text: Translation.tr("Emoji combinations from emojidb.org"); description: Translation.tr("Words searched in the emoji panel are sent to the site. Without it the panel has its own text faces."); enabled: Config.options.search.modules.emojis.enable; checked: Config.options.search.modules.emojis.online; onCheckedChanged: Config.options.search.modules.emojis.online = checked }
+                         ConfigSwitch { buttonIcon: "settings"; text: Translation.tr("Settings in Search"); description: Translation.tr("Type the name of a setting, such as ‘dark mode’, ‘night light’, or ‘Wi-Fi’, to change it from Search."); checked: Config.options.search.modules.settingsToggles.enable; onCheckedChanged: Config.options.search.modules.settingsToggles.enable = checked }
+                         ConfigSwitch { buttonIcon: "keyboard"; text: Translation.tr("Keybinds"); description: Translation.tr("Search for ‘keybind’, ‘shortcut’, ‘atalho’, or the action name."); checked: Config.options.search.modules.keybinds.enable; onCheckedChanged: Config.options.search.modules.keybinds.enable = checked }
+                         ConfigSwitch { buttonIcon: "toggle_on"; text: Translation.tr("Quick toggles"); description: Translation.tr("Shows matching system toggles directly among regular Search results."); checked: Config.options.search.modules.quickToggles.enable; onCheckedChanged: Config.options.search.modules.quickToggles.enable = checked }
 diff --git a/dots/.config/quickshell/ii/services/Emojis.qml b/dots/.config/quickshell/ii/services/Emojis.qml
 index e0d1603d24ec0c44c3dc3d585b3259210e82c0f3..97c419ae1ddc3f00508ac2dba40bd51922cd4aa6 100755
 --- a/dots/.config/quickshell/ii/services/Emojis.qml

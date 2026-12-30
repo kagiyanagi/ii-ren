@@ -8,17 +8,21 @@ Subject: [PATCH] fixes: blur off stops the sidebar dialog blur
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index ff01738ba885bbc4f0aadeb32f6bc3591ea080d9..5419b6020d85c37f99c40a13b172a6ac98aa56a1 100755
+index 0c6baa14b1b79d7e4f57d205d17127069c527acc..59f6cd7ecd71510812ae036f688b1809ef968b93 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-@@ -412,8 +412,8 @@ Item {
+@@ -465,12 +465,12 @@ Item {
              // is animating in/out (dialogBlurProgress above the threshold) and released
              // as soon as the close animation settles back to zero. The 0.05 threshold
              // avoids allocating the full-column FBO during the first frames of the
 -            // opening animation.
--            layer.enabled: sidebarRightBackground.dialogBlurProgress > 0.05
 +            // opening animation. Blur "off" in Settings > Windows drops it too.
-+            layer.enabled: !Appearance.compositorBlurOff && sidebarRightBackground.dialogBlurProgress > 0.05
+             // The control center swaps the toggles for the page instead of blurring them.
+             opacity: root.controlCenter ? 1 - root.controlCenterDialogLift : 1
+             visible: opacity > 0
+             enabled: !(root.controlCenter && root.anyDialogVisible)
+-            layer.enabled: !root.controlCenter && sidebarRightBackground.dialogBlurProgress > 0.05
++            layer.enabled: !Appearance.compositorBlurOff && !root.controlCenter && sidebarRightBackground.dialogBlurProgress > 0.05
              layer.effect: MultiEffect {
                  blurEnabled: true
                  blurMax: 32

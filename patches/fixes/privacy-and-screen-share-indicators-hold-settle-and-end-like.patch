@@ -11,10 +11,10 @@ Subject: [PATCH] fixes: privacy and screen-share indicators hold, settle and
 - The shell's own video consumers are not a screen share
 ---
  .../ii/bar/popups/privacy/PrivacyPopup.qml    | 44 ++++++++++++----
- .../ii/bar/widgets/privacy/PrivacyPill.qml    | 27 ++++++----
+ .../ii/bar/widgets/privacy/PrivacyPill.qml    | 32 ++++++++----
  .../scripts/screenShare/screensharestate.sh   | 24 +++++++--
  .../quickshell/ii/services/Privacy.qml        | 52 ++++++++++++++++++-
- 4 files changed, 124 insertions(+), 23 deletions(-)
+ 4 files changed, 127 insertions(+), 25 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/privacy/PrivacyPopup.qml
 index ea5c8a84aaaa8851d0dd5065f801bf9f5c28a309..2831f717612624f218669c36fa432649829a342e 100644
@@ -104,10 +104,10 @@ index ea5c8a84aaaa8851d0dd5065f801bf9f5c28a309..2831f717612624f218669c36fa432649
          }
      }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-index 345dffa9b0ae1bc1de7dde1ed92c243757333717..cf0fee972278587871abaebd0fe30d71241dc960 100644
+index 1dcce5959fa40949ba10e0659e0b70914e9b8e1f..1965c97e0b0b8ab034f7aaeea2fa684bc7edf0b9 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-@@ -94,23 +94,32 @@ MouseArea {
+@@ -94,24 +94,31 @@ MouseArea {
          collapseTimer.restart();
      }
  
@@ -144,11 +144,23 @@ index 345dffa9b0ae1bc1de7dde1ed92c243757333717..cf0fee972278587871abaebd0fe30d71
 -        root.kinds = Privacy.activeKinds;
 -        root.announce();
 -    }
-+    Component.onCompleted: root.kinds = Privacy.activeKinds
- 
+-
      Timer {
          id: collapseTimer
-@@ -211,7 +220,7 @@ MouseArea {
+         interval: root.expandDuration
+@@ -129,7 +136,10 @@ MouseArea {
+             rootItem.toggleVisible(root.shown);
+     }
+ 
+-    Component.onCompleted: root.reportVisibility()
++    Component.onCompleted: {
++        root.kinds = Privacy.activeKinds;
++        root.reportVisibility();
++    }
+     onShownChanged: root.reportVisibility()
+ 
+     Rectangle {
+@@ -221,7 +231,7 @@ MouseArea {
      // Lazy: popup controller is only built on approach (same as ExpressiveSports).
      PopupLoader {
          id: popupLoader
@@ -220,10 +232,10 @@ index 45346ab07bd55303c2bb002631ec526f44244af2..2fde220aec14de0a4786fe9aeff43b71
      # Orphan guard: parent changed means the shell that owned us died.
      [ "$(awk '{print $4}' /proc/self/stat)" != "$ORIG_PPID" ] && exit 0
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 8b588c3c55744177cf186aef2c99d40eafc73bd5..9cd5236fa827ce751b9cc318b2b52ddc9719d62d 100755
+index 2703331e9e008303c353ea1fc3857ba865de48cf..037b013e5a1ed1a97fc59a755d3f0d7643d0d174 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
-@@ -69,12 +69,62 @@ Singleton {
+@@ -72,12 +72,62 @@ Singleton {
      // because the probe happened to list a stream first this time.
      readonly property var kindOrder: ["camera", "microphone", "screen", "location"]
  

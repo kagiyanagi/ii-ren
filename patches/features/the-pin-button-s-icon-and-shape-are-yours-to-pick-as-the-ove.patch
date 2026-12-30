@@ -20,10 +20,10 @@ Subject: [PATCH] features: the pin button's icon and shape are yours to pick,
  8 files changed, 45 insertions(+), 20 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index a20941b0377e9f0679e52e170456d6f2a8c70e47..428cd8baccdbf6b47d21b145ca3774d379bce487 100644
+index a252a2aa6b1b2293218fb0183b161628e0af8246..99df2a7bf491d15965f4513b569ece13395005b8 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6176,6 +6176,14 @@ Singleton {
+@@ -6761,6 +6761,14 @@ Singleton {
                      property string shape: "SoftBurst"
                      property bool alwaysShowShape: false
                  }
@@ -39,7 +39,7 @@ index a20941b0377e9f0679e52e170456d6f2a8c70e47..428cd8baccdbf6b47d21b145ca3774d3
                  property JsonObject utilities: JsonObject {
                      property JsonObject stopwatch: JsonObject {
 diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
-index c9bb8a7d3fe8fa5102a9a11dd83306f515f6c2f7..3da9839967746c2fc5ade5d1040e55d28a96c334 100644
+index a248cee339edde7c6f2dea6b9984185862227a89..e0a09a3b43cfb1878adca61eee8c4485b5162ca7 100644
 --- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
 @@ -128,6 +128,7 @@ Singleton {
@@ -84,10 +84,10 @@ index 28eeb9a06205d2f96b84ce6e57838d8fb47e97bf..f0cb9dd4587c62c3502f9fbd97d8e938
                      : root._pressed ? Appearance.colors.colPrimaryActive
                      : root.hovered ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimary
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index a20c85400b6488c3455b76a34441aae6e0ca5879..c3547188d0e277c67a6c5695560e27ddcbf5f2f2 100755
+index c52592ce1333a1058670528563ab9088f069873a..56b568ed3402502ec74030d7daf7d3b072cc894f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-@@ -3648,8 +3648,10 @@ Item {
+@@ -3728,8 +3728,10 @@ Item {
                  actionId: actionItemRoot._itemData.actionId ?? ""
                  symbolName: {
                      switch (actionItemRoot._itemData.actionId) {
@@ -100,7 +100,7 @@ index a20c85400b6488c3455b76a34441aae6e0ca5879..c3547188d0e277c67a6c5695560e27dd
                      case "trash":
                          return "delete";
                      case "overview": {
-@@ -3677,14 +3679,15 @@ Item {
+@@ -3757,14 +3759,15 @@ Item {
                          GlobalStates.toggleOverview();
                  }
                  customImageSource: actionItemRoot._itemData.actionId === "trash" ? ("file://" + Directories.assetsPath + "/icons/" + (Appearance.m3colors.darkmode ? "macos-trash-dark.png" : "macos-trash.png")) : ""
@@ -208,20 +208,20 @@ index 40986e825c95827be9912f4c41e409fcd054ab8d..0489f3fd8763886592d1a6b6d71726aa
                          color: defaultIcon.chosen ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
                      }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
-index 2621a15b0397fa581a6ba3adc3b1305db6cf8a91..837fafdc0c7cec28dc7173ee5e33a157a6d12435 100644
+index ed4a4add2257a2a7c81d65fc3881ef61d6525b15..2feb6001524cf2f789ab6f4cbb75d8844605175e 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DockUtilitiesConfig.qml
-@@ -271,6 +271,8 @@ Item {
-                 summary: Translation.tr("Keeps the dock on screen, or lets it hide again")
-                 stateText: Translation.tr("On the dock")
-                 checked: subPageRoot.dock.showPinButton
+@@ -292,6 +292,8 @@ Item {
+                     summary: Translation.tr("Keeps the dock on screen, or lets it hide again")
+                     stateText: Translation.tr("On the dock")
+                     checked: subPageRoot.dock.showPinButton
 +                configurable: true
-+                onConfigureRequested: subPageRoot.activeSubPage = Qt.resolvedUrl("DockPinButtonConfig.qml")
-                 onToggled: value => Config.options.dock.showPinButton = value
-             }
-             DockWidgetCard {
++                    onConfigureRequested: subPageRoot.activeSubPage = Qt.resolvedUrl("DockPinButtonConfig.qml")
+                     onToggled: value => Config.options.dock.showPinButton = value
+                 }
+                 DockWidgetCard {
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
-index 4110d113b0551e0f582a24c44fe8ded3dfb772aa..39288d5a7cb47080995455e0456fe90c486d72a9 100644
+index 9ba7b8488413642cee91ce8c49b4300bc201acaf..7fffe0fcf0f7dab461ec981ec08fc5a6ed12f33e 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/qmldir
 @@ -6,6 +6,7 @@ CoreGoogleTasksConfig 1.0 CoreGoogleTasksConfig.qml

@@ -12,7 +12,7 @@ Subject: [PATCH] fixes: the volume slider's icon follows the slider
  2 files changed, 93 insertions(+), 9 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
-index a5f4cfa02c5934fa8dd8c69737b256e5c76f4a0e..2ec85e55e40e5e2723849ff0ea3ade0958e3b44f 100644
+index 6b3034275f32d5f120c36c86c0bd67b7f2b6c08b..39e91b1adfc48668f056e977cc548cd3cb881b3b 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 @@ -140,7 +140,10 @@ Item {
@@ -28,7 +28,7 @@ index a5f4cfa02c5934fa8dd8c69737b256e5c76f4a0e..2ec85e55e40e5e2723849ff0ea3ade09
      Component {
          id: micComponent
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
-index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a50120adbce3 100644
+index a9d2fe9b6a2f687845dcadbb82cbeaba7a369f2f..7c6956f43a7a8e6d4b30da02eb9c88c7eae95eae 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
 @@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
@@ -39,7 +39,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
  
  /**
   * Volume, split into the speaker body and two sound waves.
-@@ -30,7 +31,14 @@ AnimatedIcon {
+@@ -34,7 +35,14 @@ AnimatedIcon {
  
      /** Waves lit at rest: 0 (muted), 1 (low), 2 (full). */
      property int waves: 2
@@ -54,7 +54,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
      property real slashProgress: 0
  
      readonly property real dimmed: 0.4
-@@ -67,6 +75,8 @@ AnimatedIcon {
+@@ -71,6 +79,8 @@ AnimatedIcon {
          property real rest: 8.0
          property real shrunk: 5.4
          property real radius: rest
@@ -63,7 +63,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
          anchors.fill: parent
          preferredRendererType: Shape.CurveRenderer
          ShapePath {
-@@ -77,8 +87,8 @@ AnimatedIcon {
+@@ -81,8 +91,8 @@ AnimatedIcon {
              PathAngleArc {
                  centerX: fw.centerX
                  centerY: 12
@@ -74,7 +74,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
                  startAngle: -74
                  sweepAngle: 148
              }
-@@ -93,10 +103,25 @@ AnimatedIcon {
+@@ -97,10 +107,25 @@ AnimatedIcon {
          wave2.radius = root.muted ? wave2.shrunk : wave2.rest;
          body.opacity = root.muted ? root.dimmed : 1;
          wave1.opacity = root.muted ? root.dimmed : (root.waves >= 1 ? 1 : 0);
@@ -101,7 +101,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
      function stopAll(): void {
          upAnim.stop();
          downAnim.stop();
-@@ -105,6 +130,12 @@ AnimatedIcon {
+@@ -109,6 +134,12 @@ AnimatedIcon {
      }
  
      function play(cue: string): void {
@@ -114,7 +114,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
          root.stopAll();
          root.busy = true;
          switch (cue) {
-@@ -127,11 +158,17 @@ AnimatedIcon {
+@@ -131,11 +162,17 @@ AnimatedIcon {
      }
  
      onWavesChanged: {
@@ -133,7 +133,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
  
      // ── Parts ────────────────────────────────────────────────────────────────
      Shape {
-@@ -152,8 +189,12 @@ AnimatedIcon {
+@@ -156,8 +193,12 @@ AnimatedIcon {
      NearWave {
          id: wave1
      }
@@ -148,7 +148,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
      }
  
      Shape {
-@@ -174,6 +215,46 @@ AnimatedIcon {
+@@ -178,6 +219,46 @@ AnimatedIcon {
          }
      }
  
@@ -195,7 +195,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
      // ── Louder: the waves are pushed out and the cone recoils into them ─────
      SequentialAnimation {
          id: upAnim
-@@ -198,7 +279,7 @@ AnimatedIcon {
+@@ -202,7 +283,7 @@ AnimatedIcon {
                  PauseAnimation { duration: 100 }
                  ParallelAnimation {
                      NumberAnimation { target: wave2; property: "radius"; from: wave2.rest - 2.0; to: wave2.rest; duration: 400; easing.type: Easing.OutBack }
@@ -204,7 +204,7 @@ index 1e5a484ac07b50024be53c1ec503be0652e118e7..6b240e062bf43524fadba7a61cf0a501
                  }
              }
          }
-@@ -222,7 +303,7 @@ AnimatedIcon {
+@@ -226,7 +307,7 @@ AnimatedIcon {
              }
              ParallelAnimation {
                  NumberAnimation { target: wave2; property: "radius"; from: wave2.rest + 2.0; to: wave2.rest; duration: 400; easing.type: Easing.OutBack }

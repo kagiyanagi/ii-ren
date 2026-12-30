@@ -20,7 +20,7 @@ Subject: [PATCH] design: buttons answer with a tint and a ripple
  8 files changed, 58 insertions(+), 81 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
-index 2dae48e8a34fa8bd20b2e1ffdd8f7a6093c16434..c6a889cd6a1d40808d289b44a042a3b9b4221eb6 100644
+index 40cc769826e439b3abee1ffd28f9ec913ef9168f..3de65b04ce5e14dfcc0d6498ddb3384d33fea3c4 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
 @@ -100,8 +100,8 @@ RippleButton {
@@ -35,7 +35,7 @@ index 2dae48e8a34fa8bd20b2e1ffdd8f7a6093c16434..c6a889cd6a1d40808d289b44a042a3b9
      Layout.fillWidth: true
      implicitHeight: 64
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
-index 0e3452e979fae72a93069da7e40c927ff74ac9c8..1aeac908a5f59f65427b51537616a047c3306e32 100644
+index 6915ce453a30183be8bd7c00ddf02ff3c982473d..31d9d890ebe823761bcbcae0d1b9eaecce047af1 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigPresetsView.qml
 @@ -232,14 +232,6 @@ ColumnLayout {
@@ -101,7 +101,7 @@ index 0f7186379f219ab45d01aa1da1dcb079240a4cb9..efa9c2cfaa5173fc93135eb1e9c09001
      property alias mouseArea: buttonMouseArea
      MouseArea {
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
-index c990bd5d02b198db0cbbc8aff448540052fe4c6a..35754a2b6b1ac1aa08fb09f7cb3a2cb114bc98f3 100755
+index 22a567cca3601a82195c90e843301b438d82a9c9..64ca5e954f8cfe6f7e3565ee4a25207a26c36cce 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
 @@ -21,7 +21,7 @@ Button {
@@ -113,51 +113,53 @@ index c990bd5d02b198db0cbbc8aff448540052fe4c6a..35754a2b6b1ac1aa08fb09f7cb3a2cb1
      property bool rippleEnabled: true
      // Some dense, static widgets do not need any motion. Keep the animated
      // Material behavior as the default, while allowing those widgets to opt
-@@ -96,71 +96,77 @@ Button {
-     Behavior on topLeftRadius {
-         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
-         NumberAnimation {
--            duration: Appearance.animation.elementMoveFast.duration
--            easing.type: Appearance.animation.elementMoveFast.type
--            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
-+            duration: Appearance.animation.elementMoveSmall.duration
-+            easing.type: Appearance.animation.elementMoveSmall.type
-+            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+@@ -87,33 +87,33 @@ Button {
+             Behavior on topLeft {
+                 enabled: motion.animate
+                 NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    duration: Appearance.animation.elementMoveSmall.duration
++                    easing.type: Appearance.animation.elementMoveSmall.type
++                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                 }
+             }
+             Behavior on topRight {
+                 enabled: motion.animate
+                 NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    duration: Appearance.animation.elementMoveSmall.duration
++                    easing.type: Appearance.animation.elementMoveSmall.type
++                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                 }
+             }
+             Behavior on bottomLeft {
+                 enabled: motion.animate
+                 NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    duration: Appearance.animation.elementMoveSmall.duration
++                    easing.type: Appearance.animation.elementMoveSmall.type
++                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                 }
+             }
+             Behavior on bottomRight {
+                 enabled: motion.animate
+                 NumberAnimation {
+-                    duration: Appearance.animation.elementMoveFast.duration
+-                    easing.type: Appearance.animation.elementMoveFast.type
+-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
++                    duration: Appearance.animation.elementMoveSmall.duration
++                    easing.type: Appearance.animation.elementMoveSmall.type
++                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                 }
+             }
          }
-     }
-     Behavior on topRightRadius {
-         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
-         NumberAnimation {
--            duration: Appearance.animation.elementMoveFast.duration
--            easing.type: Appearance.animation.elementMoveFast.type
--            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
-+            duration: Appearance.animation.elementMoveSmall.duration
-+            easing.type: Appearance.animation.elementMoveSmall.type
-+            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
-         }
-     }
-     Behavior on bottomLeftRadius {
-         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
-         NumberAnimation {
--            duration: Appearance.animation.elementMoveFast.duration
--            easing.type: Appearance.animation.elementMoveFast.type
--            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
-+            duration: Appearance.animation.elementMoveSmall.duration
-+            easing.type: Appearance.animation.elementMoveSmall.type
-+            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
-         }
-     }
-     Behavior on bottomRightRadius {
-         enabled: root.animationsEnabled && root.useDynamicRadius && root.groupSettled
-         NumberAnimation {
--            duration: Appearance.animation.elementMoveFast.duration
--            easing.type: Appearance.animation.elementMoveFast.type
--            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
-+            duration: Appearance.animation.elementMoveSmall.duration
-+            easing.type: Appearance.animation.elementMoveSmall.type
-+            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
-         }
-     }
+@@ -142,39 +142,45 @@ Button {
  
      property color colBackground: ColorUtils.transparentize(Appearance?.colors.colLayer1Hover, 1) || "transparent"
      property color colBackgroundHover: Appearance?.colors.colLayer1Hover ?? "#E5DFED"
@@ -214,40 +216,40 @@ index c990bd5d02b198db0cbbc8aff448540052fe4c6a..35754a2b6b1ac1aa08fb09f7cb3a2cb1
 +        animation: Appearance.animation.clickBounce.numberAnimation.createObject(this)
      }
  
-     property bool rippleEverStarted: false
-@@ -313,7 +319,8 @@ Button {
+     // Everything the ripple needs (the growing gradient, its two animations and
+@@ -384,7 +390,8 @@ Button {
  
-     RippleAnim {
-         id: rippleFadeAnim
--        duration: rippleDuration * 2
-+        duration: 150 // Compose RippleAnimation.FadeOutDuration
-+        easing.type: Easing.Linear
-         target: ripple
-         property: "opacity"
-         to: 0
-@@ -343,7 +350,7 @@ Button {
-             RippleAnim {
-                 target: ripple
-                 properties: "implicitWidth,implicitHeight"
--                from: 0
-+                from: rippleAnim.radius * 2 * 0.6
-                 to: rippleAnim.radius * 2
-             }
-         }
-@@ -393,7 +400,10 @@ Button {
-             property real implicitHeight: 0
-             Behavior on opacity {
-                 enabled: root.animationsEnabled
--                animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
-+                NumberAnimation {
-+                    duration: 75 // Compose RippleAnimation.FadeInDuration
+                 RippleAnim {
+                     id: rippleFadeAnim
+-                    duration: rippleDuration * 2
++                    duration: 150 // Compose RippleAnimation.FadeOutDuration
 +                    easing.type: Easing.Linear
-+                }
-             }
-             // Built on the first press instead of with the button: a settings
-             // page holds hundreds of these and most are never clicked.
-@@ -422,6 +432,23 @@ Button {
-                 y: -ripple.height / 2
+                     target: ripple
+                     property: "opacity"
+                     to: 0
+@@ -413,7 +420,7 @@ Button {
+                     RippleAnim {
+                         target: ripple
+                         properties: "implicitWidth,implicitHeight"
+-                        from: 0
++                        from: rippleAnim.radius * 2 * 0.6
+                         to: rippleAnim.radius * 2
+                     }
+                 }
+@@ -429,7 +436,10 @@ Button {
+                     property real implicitHeight: 0
+                     Behavior on opacity {
+                         enabled: root.animationsEnabled
+-                        animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
++                        NumberAnimation {
++                            duration: 75 // Compose RippleAnimation.FadeInDuration
++                            easing.type: Easing.Linear
++                        }
+                     }
+                     RadialGradient {
+                         anchors.fill: parent
+@@ -455,6 +465,23 @@ Button {
+                 }
              }
          }
 +
@@ -271,10 +273,10 @@ index c990bd5d02b198db0cbbc8aff448540052fe4c6a..35754a2b6b1ac1aa08fb09f7cb3a2cb1
  
      contentItem: StyledText {
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
-index f7d4df5d465de2a5c52f8b947cea9855b1a5c87a..6fcc9bec3e26af617eb06d2d1658cc556fe83b4a 100755
+index 7154cdcc1981f592296602a1c3b438de41d6676a..27fe49a312dc41222930296e5c549e3034d7a9a5 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
-@@ -64,10 +64,6 @@ SpinBox {
+@@ -68,10 +68,6 @@ SpinBox {
              animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(downIndicatorRect)
          }
  
@@ -285,7 +287,7 @@ index f7d4df5d465de2a5c52f8b947cea9855b1a5c87a..6fcc9bec3e26af617eb06d2d1658cc55
  
          StyledText {
              anchors.centerIn: parent
-@@ -100,10 +96,6 @@ SpinBox {
+@@ -104,10 +100,6 @@ SpinBox {
              animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(upIndicatorRect)
          }
  

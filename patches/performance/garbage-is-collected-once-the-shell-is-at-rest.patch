@@ -3,23 +3,21 @@ From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 06:12:29 +0530
 Subject: [PATCH] performance: garbage is collected once the shell is at rest
 
-- A forced collection stops the GUI thread for about 50 ms on power-saver; the launcher, Settings,
-  notes and Hyprland's settings each ran one while their window was still closing
+- A forced collection stops the GUI thread for about 50 ms on power-saver; the launcher, Settings
+  and Hyprland's settings each ran one while their window was still closing
 - They ask MemoryTrim, which runs one collection for all of them 5 s later, when nothing is open
 - Closing the launcher: GUI thread 138 to 48 ms, 2 dropped frames to 0; Settings 140 to 60, 3 to 0
 ---
- .../ii/modules/common/widgets/RetainedLoader.qml  | 11 +++--------
- .../quickshell/ii/modules/ii/notes/NotesApp.qml   |  4 ++--
- .../ii/modules/ii/overview/SearchWidget.qml       |  3 +--
- .../ii/scripts/tests/run_cheatsheet_tabs_smoke.py |  3 ++-
- .../ii/scripts/tests/run_keyboard_editor_smoke.py |  1 +
- .../quickshell/ii/services/HyprlandGui.qml        |  2 +-
- .../quickshell/ii/services/LauncherSearch.qml     |  4 ++--
- dots/.config/quickshell/ii/shell.qml              | 15 ++-------------
- 8 files changed, 14 insertions(+), 29 deletions(-)
+ .../ii/modules/common/widgets/RetainedLoader.qml      | 11 +++--------
+ .../ii/modules/ii/overview/SearchWidget.qml           |  3 +--
+ .../ii/scripts/tests/run_cheatsheet_tabs_smoke.py     |  3 ++-
+ .../ii/scripts/tests/run_keyboard_editor_smoke.py     |  1 +
+ dots/.config/quickshell/ii/services/HyprlandGui.qml   |  5 +----
+ .../.config/quickshell/ii/services/LauncherSearch.qml |  4 ++--
+ 6 files changed, 10 insertions(+), 17 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml b/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
-index a9102e61a49aa59a235f827316fca2d1a9c09152..ec1aec3305d6a6e4e522bed883e30eb718fe830c 100644
+index 07e7a23d2fdbb0ef36b6eef4b5a3bf60f067eded..f045a58da31f073e4e2484611eae31d8d040bd04 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RetainedLoader.qml
 @@ -1,5 +1,6 @@
@@ -29,7 +27,7 @@ index a9102e61a49aa59a235f827316fca2d1a9c09152..ec1aec3305d6a6e4e522bed883e30eb7
  
  // Reuse a recently opened surface without retaining an unbounded set of pages.
  // Visibility/focus belong to the caller; keeping the object does not show it.
-@@ -26,21 +27,15 @@ Loader {
+@@ -23,21 +24,15 @@ Loader {
          }
      }
      // A released surface leaves its JS objects for a GC that may not come
@@ -52,27 +50,12 @@ index a9102e61a49aa59a235f827316fca2d1a9c09152..ec1aec3305d6a6e4e522bed883e30eb7
 -    }
      Timer {
          id: expiry
-         interval: Math.max(0, root.retainFor)
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
-index d0124b7e603170397ad5e08679cae99db4be2248..ba7f1e64f34b8323a74c4e5ab04319cf72f4818b 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesApp.qml
-@@ -27,8 +27,8 @@ Scope {
-     readonly property bool windowWanted: GlobalStates.notesAppOpen || root.aiBusy
- 
-     function collectClosedWindow(): void {
--        if (!root.windowWanted && !windowLoader.item && typeof gc === "function")
--            gc();
-+        if (!root.windowWanted && !windowLoader.item)
-+            MemoryTrim.request();
-     }
- 
-     function releaseClosedWindow(): void {
+         interval: root.effectiveRetainFor
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-index 3322332be1c203607adaaa8d824bf1eeae845084..0085005d7565a496ae3c31e6b7a2a42c39a5be46 100755
+index 67c146a27e3e0dc3be52d8b91077e85685e9e42b..245911d816a9f6b3caa6dd00ac738ac267ce0228 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-@@ -551,8 +551,7 @@ Item {
+@@ -584,8 +584,7 @@ Item {
              resultModel.clear();
              if (appResults)
                  appResults.rowRefs = [];
@@ -109,23 +92,26 @@ index 3695ec1736cb8b1e7d607473228a9eb249c18269..ee5078fe34668036c575132d8363eef4
  import QtQuick
  QtObject {
 diff --git a/dots/.config/quickshell/ii/services/HyprlandGui.qml b/dots/.config/quickshell/ii/services/HyprlandGui.qml
-index 42fd07829d3ab42a3dc04d81c8c634a72171c72d..3c37bfaf9416f1d83bc6bbe962cdb264bfcabe77 100644
+index a6139bf5a2a910c365d020b140c53a18a3de5e7f..3c37bfaf9416f1d83bc6bbe962cdb264bfcabe77 100644
 --- a/dots/.config/quickshell/ii/services/HyprlandGui.qml
 +++ b/dots/.config/quickshell/ii/services/HyprlandGui.qml
-@@ -253,7 +253,7 @@ Singleton {
+@@ -253,10 +253,7 @@ Singleton {
          writeProc.result = null;
          writeProc.payload = "";
          writeProc.stderrText = "";
--        gc();
+-        // A full collection here stalls the next Settings page on every
+-        // departure. The standalone engine collects its discarded objects.
+-        if (Quickshell.env("II_SETTINGS_APP") !== "1")
+-            gc();
 +        MemoryTrim.request();
      }
  
      Timer {
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index f3c5ae06ee2f9df812ec3f7fe6dd5f83154596df..1cbd5a784e4eb907490c56f5d29bc021968d66ae 100755
+index cc8d41c872026786c8d7478868cb69718bd4cfb8..c62b16b9745fdaf9ba2685bcfcc67b53af5dbaa5 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -189,8 +189,8 @@ Singleton {
+@@ -196,8 +196,8 @@ Singleton {
      }
  
      function collectReleasedResults(): void {
@@ -136,36 +122,3 @@ index f3c5ae06ee2f9df812ec3f7fe6dd5f83154596df..1cbd5a784e4eb907490c56f5d29bc021
      }
  
      Component.onCompleted: Qt.callLater(() => {
-diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
-index 4ae92de9943a877a50300622e2ec9472f61d4d2a..82a30fa29a7fe1fbd0bcdd20fdfaefabf2897094 100755
---- a/dots/.config/quickshell/ii/shell.qml
-+++ b/dots/.config/quickshell/ii/shell.qml
-@@ -262,8 +262,8 @@ ShellRoot {
-         asynchronous: false
-         source: "SettingsWindow.qml"
-         onActiveChanged: {
--            if (!active && settingsGarbageCollect)
--                settingsGarbageCollect.restart();
-+            if (!active)
-+                MemoryTrim.request();
-         }
-         onUnloadDelayChanged: {
-             settingsUnloadTimer.stop();
-@@ -313,17 +313,6 @@ ShellRoot {
-         }
-     }
- 
--    // Loader deletion is deferred. Collect only after its tree and the
--    // window-owned search data have been released, never inside destruction.
--    Timer {
--        id: settingsGarbageCollect
--        interval: 0
--        onTriggered: {
--            if (!settingsLoader.active)
--                gc();
--        }
--    }
--
-     // Welcome runs in-process so it shares Config, GlobalStates and the same
-     // Quickshell lifecycle as Settings and is also destroyed on close.
-     Loader {

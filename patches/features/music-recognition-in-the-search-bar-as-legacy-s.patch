@@ -4,17 +4,18 @@ Date: Tue, 22 Dec 2026 11:24:20 +0530
 Subject: [PATCH] features: music recognition in the search bar, as legacy's
 
 ---
- .../ii/modules/ii/overview/SearchBar.qml      | 35 +++++++++++++++++++
- 1 file changed, 35 insertions(+)
+ .../ii/modules/ii/overview/SearchBar.qml      | 36 +++++++++++++++++++
+ 1 file changed, 36 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
-index d0e66eadd58b7c26d37ec31cd43bad711ffef88d..cc9452d13996a70ecf14b79a1f711aedab3317c6 100755
+index 0390ad746b9d0eecb8be19fe973beb095767964a..a6f9432b421d5cb925363a53097376be19546db0 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
-@@ -790,5 +790,40 @@ RowLayout {
+@@ -732,4 +732,40 @@ RowLayout {
+             }
          }
      }
- 
++
 +    // Legacy's music recognition, at the end of the field: spins while SongRec listens.
 +    IconToolbarButton {
 +        id: songRecButton
@@ -50,5 +51,4 @@ index d0e66eadd58b7c26d37ec31cd43bad711ffef88d..cc9452d13996a70ecf14b79a1f711aed
 +            }
 +        }
 +    }
- 
  }

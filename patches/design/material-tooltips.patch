@@ -15,10 +15,10 @@ Subject: [PATCH] design: Material tooltips
  4 files changed, 71 insertions(+), 48 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 447232f23e575a9fe3e704ca6010cba252c1e748..eb66a0130aef8f790dd0892582b155c1ad485e9e 100755
+index fad1350b59a76db43a981d114c41756f0362916d..448e3a4259e46a2d168bae857b60998732b30dc3 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -202,8 +202,9 @@ Singleton {
+@@ -204,8 +204,9 @@ Singleton {
          property color colOnSurface: m3colors.m3onSurface
          property color colOnSurfaceVariant: m3colors.m3onSurfaceVariant
          // Misc
@@ -31,7 +31,7 @@ index 447232f23e575a9fe3e704ca6010cba252c1e748..eb66a0130aef8f790dd0892582b155c1
          property color colShadow: ColorUtils.transparentize(m3colors.m3shadow, 0.7)
          property color colOutline: m3colors.m3outline
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
-index 0ae98b63083cd151eac853f73e0c3260c533a211..ff4a0137598c3b01de031db895ba492913d23efc 100755
+index aff7aa2960d043d804d82bedbaf469a3c8120ff9..106540ef74beb765dd789ec2f0abc7f60079db09 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/PopupToolTip.qml
 @@ -12,7 +12,7 @@ Item {
@@ -69,10 +69,10 @@ index 0ae98b63083cd151eac853f73e0c3260c533a211..ff4a0137598c3b01de031db895ba4929
      // PopupAnchor dereferences whatever it is handed without a null check, so the tooltip
      // window must not exist at all while we have nothing valid to anchor it to. That happens
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
-index b78864a09fa57858cb50c94e39191bd2c0ec0ce2..8441b6c5fcd441e0b82f453c56e19177a739a125 100755
+index 3d0d0cb7ac32c573760d12f42c52b9b34aef721b..1b0c8713c807be94a467bc8d230434be7f60a4cc 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
-@@ -29,7 +29,7 @@ ToolTip {
+@@ -31,7 +31,7 @@ ToolTip {
          && ((extraVisibleCondition && root.parentHovered) || alternativeVisibleCondition)
          && parent?.visible !== false
          && (!requireOverlay || sidebarOpen)
@@ -81,7 +81,7 @@ index b78864a09fa57858cb50c94e39191bd2c0ec0ce2..8441b6c5fcd441e0b82f453c56e19177
      horizontalPadding: 10
      background: null
      font {
-@@ -40,37 +40,43 @@ ToolTip {
+@@ -42,37 +42,43 @@ ToolTip {
      }
      
  
@@ -148,12 +148,12 @@ index b78864a09fa57858cb50c94e39191bd2c0ec0ce2..8441b6c5fcd441e0b82f453c56e19177
 +            shown: true
              horizontalPadding: root.horizontalPadding
              verticalPadding: root.verticalPadding
-         }
+             maxTextWidth: root.maxTextWidth
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
-index 62d0a3da2e77d66666f7c6949207b737fe47efcd..ac42ab516e5799bab2d47fd04a25ed2db7445acb 100755
+index 4f4fad0d23fcaeb0a68a4014e2fca79ede93cbea..90982fb6db11aa4eeba4335ff78b450669b6f7a6 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTipContent.qml
-@@ -4,39 +4,41 @@ import QtQuick
+@@ -4,12 +4,17 @@ import QtQuick
  import QtQuick.Controls
  import QtQuick.Layouts
  
@@ -169,9 +169,12 @@ index 62d0a3da2e77d66666f7c6949207b737fe47efcd..ac42ab516e5799bab2d47fd04a25ed2d
      property real horizontalPadding: 10
 -    property real verticalPadding: 5
 +    property real verticalPadding: 6
-     property alias font: tooltipTextObject.font
-     implicitWidth: tooltipTextObject.implicitWidth + 2 * root.horizontalPadding
-     implicitHeight: tooltipTextObject.implicitHeight + 2 * root.verticalPadding
+     /** Widest the text may run before it wraps; 0 = one line, however long. */
+     property real maxTextWidth: 0
+     readonly property real textWidth: root.maxTextWidth > 0
+@@ -18,29 +23,26 @@ Item {
+     implicitWidth: root.textWidth + 2 * root.horizontalPadding
+     implicitHeight: tooltipTextObject.height + 2 * root.verticalPadding
  
 -    property bool isVisible: backgroundRectangle.implicitHeight > 0
 +    property bool isVisible: backgroundRectangle.opacity > 0
@@ -186,8 +189,8 @@ index 62d0a3da2e77d66666f7c6949207b737fe47efcd..ac42ab516e5799bab2d47fd04a25ed2d
          color: Appearance?.colors.colTooltip ?? "#3C4043"
          radius: Appearance?.rounding.verysmall ?? 7
 -        opacity: shown ? 1 : 0
--        implicitWidth: shown ? (tooltipTextObject.implicitWidth + 2 * root.horizontalPadding) : 0
--        implicitHeight: shown ? (tooltipTextObject.implicitHeight + 2 * root.verticalPadding) : 0
+-        implicitWidth: shown ? (root.textWidth + 2 * root.horizontalPadding) : 0
+-        implicitHeight: shown ? (tooltipTextObject.height + 2 * root.verticalPadding) : 0
 -        clip: true
 -
 -        Behavior on implicitWidth {
@@ -212,7 +215,7 @@ index 62d0a3da2e77d66666f7c6949207b737fe47efcd..ac42ab516e5799bab2d47fd04a25ed2d
          }
  
          StyledText {
-@@ -48,6 +50,5 @@ Item {
+@@ -53,6 +55,5 @@ Item {
              color: Appearance?.colors.colOnTooltip ?? "#FFFFFF"
              wrapMode: Text.Wrap
          }

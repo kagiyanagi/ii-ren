@@ -11,7 +11,7 @@ Subject: [PATCH] performance: the pointer moves on the display's cursor plane
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/dots/.config/hypr/hyprland/general.lua b/dots/.config/hypr/hyprland/general.lua
-index 8e853bae9bfe930b1b81f733ae780750b23acbde..326a5cbd5068ac43533d347dd27905203d93c442 100644
+index 1994c16845141d56a1a98df4ba9336f7681cb1e0..97f5718e5ac0d2dce06defba82b8fbc96d95c4eb 100644
 --- a/dots/.config/hypr/hyprland/general.lua
 +++ b/dots/.config/hypr/hyprland/general.lua
 @@ -311,7 +311,7 @@ hl.config({

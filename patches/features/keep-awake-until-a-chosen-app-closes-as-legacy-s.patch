@@ -14,10 +14,10 @@ Subject: [PATCH] features: keep awake until a chosen app closes, as legacy's
  4 files changed, 200 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-index 7eec9422ced971347e59546e316153551bf49cc0..e37a331e3b3572bbab50e3f1ff79a8e63ce522d7 100755
+index a8e9cb04fe16cfe9d9897b24407491f083611a1b..e6a7b933b105c3675100250275d112fed5b44e90 100755
 --- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-@@ -581,6 +581,7 @@ Singleton {
+@@ -602,6 +602,7 @@ Singleton {
                  property real expiresAt: 0 // Epoch ms; 0 means indefinite. Must be real, not int
                  property real durationMinutes: 0 // Preset the timed session started from, 0 if none
                  property real startedAt: 0 // Epoch ms the timed session began, for the share left
@@ -209,7 +209,7 @@ index 06931ee93d3b184a13d36a70556500d2cf049093..23e1b68c7038c9ed0b2982899971d450
          Layout.fillWidth: true
          Layout.topMargin: 4
 diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
-index cba33ae75d7ff49d581c976737ff18dd35e6523f..b76c0f1365c5e6cc0f401951bb6727ba022d592d 100755
+index df611e57d23b7579640350be890c2bcae7988bf5..d597b8e9fb3cd5926a2fcb5b3c8074ca2efbd907 100755
 --- a/dots/.config/quickshell/ii/services/Idle.qml
 +++ b/dots/.config/quickshell/ii/services/Idle.qml
 @@ -2,6 +2,7 @@ pragma Singleton

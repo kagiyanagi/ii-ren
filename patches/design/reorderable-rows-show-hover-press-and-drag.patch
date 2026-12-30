@@ -11,7 +11,7 @@ Subject: [PATCH] design: reorderable rows show hover, press and drag
  1 file changed, 27 insertions(+), 13 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
-index 5b8c5a4fe703203c4576f2a458dfffef661d9497..15572e45b6cc55c57949edbc819d13ae991dd856 100755
+index 85951df25eb9dc486c3ef184f07430e762aa1115..90c505e517298ddbe49246c216600450f29e475c 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigListViewEntry.qml
 @@ -12,12 +12,15 @@ Item {
@@ -82,7 +82,7 @@ index 5b8c5a4fe703203c4576f2a458dfffef661d9497..15572e45b6cc55c57949edbc819d13ae
          Drag.active: dragArea.held
          Drag.source: dragArea
          Drag.hotSpot.x: width / 2
-@@ -241,7 +253,9 @@ Item {
+@@ -239,7 +251,9 @@ Item {
          id: dragArea
  
          property bool held: false

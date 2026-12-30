@@ -3,22 +3,22 @@ From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 18:26:00 +0530
 Subject: [PATCH] performance: base widgets build only what shows
 
-- a button's ripple and press film, a row's search highlight, a section's arrow, link and
+- a button's press film (p3 has the ripple), a row's search highlight, a section's arrow, link and
   info icon are made when first needed, not with every copy
 - building a button takes 26 % fewer instructions, a settings row 17 %, a section 53 %
 ---
  .../common/widgets/CachedShapeCanvas.qml      |   2 +-
- .../modules/common/widgets/ConfigSlider.qml   |  30 ++-
- .../modules/common/widgets/ConfigSpinBox.qml  |  30 ++-
- .../modules/common/widgets/ContentSection.qml | 151 ++++++-----
- .../common/widgets/ContentSubsection.qml      |  64 +++--
- .../common/widgets/HighlightOverlay.qml       |  44 ++--
- .../modules/common/widgets/MaterialShape.qml  |  46 +---
- .../modules/common/widgets/RippleButton.qml   | 239 ++++++++++--------
+ .../modules/common/widgets/ConfigSlider.qml   |  30 ++--
+ .../modules/common/widgets/ConfigSpinBox.qml  |  30 ++--
+ .../modules/common/widgets/ContentSection.qml | 151 ++++++++++--------
+ .../common/widgets/ContentSubsection.qml      |  64 ++++----
+ .../common/widgets/HighlightOverlay.qml       |  44 ++---
+ .../modules/common/widgets/MaterialShape.qml  |  46 +-----
+ .../modules/common/widgets/RippleButton.qml   |  40 +++--
  .../common/widgets/RippleButtonWithIcon.qml   |   8 +-
- .../modules/common/widgets/ShapeMorphCache.js |   9 +
- .../modules/common/widgets/StyledSwitch.qml   |  41 ++-
- 11 files changed, 364 insertions(+), 300 deletions(-)
+ .../modules/common/widgets/ShapeMorphCache.js |   9 ++
+ .../modules/common/widgets/StyledSwitch.qml   |  41 +++--
+ 11 files changed, 254 insertions(+), 211 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml b/dots/.config/quickshell/ii/modules/common/widgets/CachedShapeCanvas.qml
 index c792e604dae6e74d41d76a9431b776d3fa33ce5d..083228560704b199c509aa8b8575bc39ec27d66d 100644
@@ -118,10 +118,10 @@ index a1ab6cca75cedbd0d2b52bcbabce38fafd184556..56f10fd4c96844a6440490769c226e69
          }
  
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml b/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
-index 805afc033bad4e09175c30411d2d2eb61a46eac3..f03f1fcdea174a1b811f646cce74b18c3bd5c58f 100755
+index ae00307900f7ea54db2ada4bd09fa518d1243715..8304fff1b80c77d2205bd5dd967f04b57ba357a1 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/ContentSection.qml
-@@ -129,6 +129,8 @@ ColumnLayout {
+@@ -117,6 +117,8 @@ ColumnLayout {
          });
      }
  
@@ -130,7 +130,7 @@ index 805afc033bad4e09175c30411d2d2eb61a46eac3..f03f1fcdea174a1b811f646cce74b18c
      function doScrollAndHighlight() {
          var sectionRef = root;
          Qt.callLater(() => {
-@@ -143,7 +145,9 @@ ColumnLayout {
+@@ -131,7 +133,9 @@ ColumnLayout {
                  root.flickable.contentY = Math.max(0, Math.min(targetY, maxContentY));
              }
              highlightOverlay.startAnimation();
@@ -141,7 +141,7 @@ index 805afc033bad4e09175c30411d2d2eb61a46eac3..f03f1fcdea174a1b811f646cce74b18c
          });
      }
  
-@@ -233,70 +237,84 @@ ColumnLayout {
+@@ -221,70 +225,84 @@ ColumnLayout {
                          }
                      }
  
@@ -275,7 +275,7 @@ index 805afc033bad4e09175c30411d2d2eb61a46eac3..f03f1fcdea174a1b811f646cce74b18c
                              }
                          }
                      }
-@@ -345,21 +363,24 @@ ColumnLayout {
+@@ -333,21 +351,24 @@ ColumnLayout {
              visible: opacity > 0
          }
  
@@ -515,323 +515,73 @@ index 2caedc0f76fa597158dbd1cc63b02bf284d16dc3..d4254c83b0aee3b778fe12afdb3828eb
  
      property string shapeString
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
-index f49b6157674ad7ef51b447771c7c8e045f4ce43c..00846c1007f8cb565d6ccbe8d7a61bec23ae601b 100755
+index 41fefd66b056d986fcb88e22f8668db0972e78f2..75f222104d8c4d07ae324ad01e96dbd6fe0c503a 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
-@@ -169,20 +169,30 @@ Button {
-         animation: Appearance.animation.clickBounce.numberAnimation.createObject(this)
-     }
- 
--    property bool rippleEverStarted: false
-+    // Built on the first press or focus instead of with the button: a settings page holds
-+    // hundreds of these and most are never touched.
-+    property Item rippleItem: null
-+    property Item stateFilm: null
+@@ -187,9 +187,16 @@ Button {
+     // the rounded-corner mask) is built on the first press: ~28 KB per button,
+     // and most buttons are never pressed.
+     property bool rippleEverStarted: false
++    // So is the focus and press film.
 +    readonly property bool filmWanted: root.visualFocus || (root.down && !root.ownPressColor)
++    property bool filmEverWanted: false
 +    onFilmWantedChanged: {
-+        if (root.filmWanted && !root.stateFilm && buttonBackground)
-+            root.stateFilm = filmComponent.createObject(buttonBackground);
++        if (root.filmWanted)
++            root.filmEverWanted = true;
 +    }
  
      function startRipple(x, y) {
 -        if (!root.animationsEnabled)
 +        if (!root.animationsEnabled || !buttonBackground)
              return;
--        root.rippleEverStarted = true;
-+        if (!root.rippleItem)
-+            root.rippleItem = rippleComponent.createObject(buttonBackground);
-         const stateY = buttonBackground.y;
--        rippleAnim.x = x;
--        rippleAnim.y = y - stateY;
-         const dist = (ox, oy) => ox * ox + oy * oy;
-         const stateEndY = stateY + buttonBackground.height;
--        rippleAnim.radius = Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(width, stateY), dist(width, stateEndY)));
--        rippleFadeAnim.complete();
--        rippleAnim.restart();
-+        root.rippleItem.start(x, y - stateY, Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(width, stateY), dist(width, stateEndY))));
-+    }
-+
-+    function fadeRipple() {
-+        if (root.rippleItem)
-+            root.rippleItem.fade();
+         root.rippleEverStarted = true;
+         const layer = rippleLoader.item;
+@@ -202,8 +209,7 @@ Button {
+     }
+ 
+     function fadeRipple() {
+-        if (rippleLoader.item)
+-            rippleLoader.item.fade();
++        rippleLoader?.item?.fade();
      }
  
      component RippleAnim: NumberAnimation {
-@@ -256,7 +266,7 @@ Button {
-                 if (root.altAction)
-                     root.altAction();
-                 if (root.rippleEnabled && root.animationsEnabled)
--                    rippleFadeAnim.restart();
-+                    root.fadeRipple();
-                 return;
-             }
-             if (root.releaseAction)
-@@ -264,7 +274,7 @@ Button {
-             root.click();
-             if (!root.rippleEnabled || !root.animationsEnabled)
-                 return;
--            rippleFadeAnim.restart();
-+            root.fadeRipple();
-         }
-         // A finger has no right button. Everywhere the desktop shell says "right-click to
-         // configure" — a quick toggle's settings dialog, most of all — a touch-first family
-@@ -300,82 +310,13 @@ Button {
-                 root.canceledAction(event);
-             if (!root.rippleEnabled)
-                 return;
--            rippleFadeAnim.restart();
-+            root.fadeRipple();
-         }
-     }
+@@ -455,18 +461,24 @@ Button {
  
--    RippleAnim {
--        id: rippleFadeAnim
--        duration: 150 // Compose RippleAnimation.FadeOutDuration
--        easing.type: Easing.Linear
--        target: ripple
--        property: "opacity"
--        to: 0
--    }
--
--    SequentialAnimation {
--        id: rippleAnim
--        property real x
--        property real y
--        property real radius
--        PropertyAction {
--            target: ripple
--            property: "x"
--            value: rippleAnim.x
--        }
--        PropertyAction {
--            target: ripple
--            property: "y"
--            value: rippleAnim.y
--        }
--        PropertyAction {
--            target: ripple
--            property: "opacity"
--            value: 1
--        }
--        ParallelAnimation {
--            RippleAnim {
--                target: ripple
--                properties: "implicitWidth,implicitHeight"
--                from: rippleAnim.radius * 2 * 0.6
--                to: rippleAnim.radius * 2
--            }
--        }
--    }
-+    Component {
-+        id: rippleComponent
- 
--    background: Rectangle {
--        id: buttonBackground
--        topLeftRadius: root.topLeftRadius
--        topRightRadius: root.topRightRadius
--        bottomLeftRadius: root.bottomLeftRadius
--        bottomRightRadius: root.bottomRightRadius
--        implicitHeight: 30
--        color: root.buttonColor
--        // The layer below no longer runs permanently, so the corners are drawn
--        // by the rectangle itself most of the time.
--        antialiasing: true
--        border.width: root.borderWidth
--        border.color: root.borderColor
--        Behavior on color {
--            enabled: root.animationsEnabled
--            animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
--        }
--        // The mask exists only to clip the ripple to the rounded corners, so
--        // the layer is worth its cost only while a ripple is actually painted.
--        layer.enabled: root.animationsEnabled && root.rippleEnabled && ripple.rippling
--        layer.samples: 8
--        layer.smooth: true
--        layer.effect: OpacityMask {
--            maskSource: Rectangle {
--                width: buttonBackground.width
--                height: buttonBackground.height
--                topLeftRadius: root.topLeftRadius
--                topRightRadius: root.topRightRadius
--                bottomLeftRadius: root.bottomLeftRadius
--                bottomRightRadius: root.bottomRightRadius
--                antialiasing: true
--            }
--        }
-         Item {
-             id: ripple
-             width: ripple.implicitWidth
-@@ -385,6 +326,19 @@ Button {
-             readonly property bool rippling: opacity > 0 && width > 0 && height > 0
-             property real implicitWidth: 0
-             property real implicitHeight: 0
-+
-+            function start(x, y, radius) {
-+                rippleAnim.x = x;
-+                rippleAnim.y = y;
-+                rippleAnim.radius = radius;
-+                rippleFadeAnim.complete();
-+                rippleAnim.restart();
-+            }
-+
-+            function fade() {
-+                rippleFadeAnim.restart();
-+            }
-+
-             Behavior on opacity {
-                 enabled: root.animationsEnabled
-                 NumberAnimation {
-@@ -392,25 +346,60 @@ Button {
-                     easing.type: Easing.Linear
-                 }
-             }
--            // Built on the first press instead of with the button: a settings
--            // page holds hundreds of these and most are never clicked.
--            Loader {
-+
-+            RippleAnim {
-+                id: rippleFadeAnim
-+                duration: 150 // Compose RippleAnimation.FadeOutDuration
-+                easing.type: Easing.Linear
-+                target: ripple
-+                property: "opacity"
-+                to: 0
-+            }
-+
-+            SequentialAnimation {
-+                id: rippleAnim
-+                property real x
-+                property real y
-+                property real radius
-+                PropertyAction {
-+                    target: ripple
-+                    property: "x"
-+                    value: rippleAnim.x
-+                }
-+                PropertyAction {
-+                    target: ripple
-+                    property: "y"
-+                    value: rippleAnim.y
-+                }
-+                PropertyAction {
-+                    target: ripple
-+                    property: "opacity"
-+                    value: 1
-+                }
-+                ParallelAnimation {
-+                    RippleAnim {
-+                        target: ripple
-+                        properties: "implicitWidth,implicitHeight"
-+                        from: rippleAnim.radius * 2 * 0.6
-+                        to: rippleAnim.radius * 2
-+                    }
-+                }
-+            }
-+
-+            RadialGradient {
-                 anchors.fill: parent
--                active: root.rippleEverStarted
--                sourceComponent: RadialGradient {
--                    gradient: Gradient {
--                        GradientStop {
--                            position: 0.0
--                            color: root.rippleColor
--                        }
--                        GradientStop {
--                            position: 0.3
--                            color: root.rippleColor
--                        }
--                        GradientStop {
--                            position: 0.5
--                            color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0)
--                        }
-+                gradient: Gradient {
-+                    GradientStop {
-+                        position: 0.0
-+                        color: root.rippleColor
-+                    }
-+                    GradientStop {
-+                        position: 0.3
-+                        color: root.rippleColor
-+                    }
-+                    GradientStop {
-+                        position: 0.5
-+                        color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0)
-                     }
-                 }
-             }
-@@ -419,17 +408,26 @@ Button {
-                 y: -ripple.height / 2
-             }
-         }
-+    }
-+
-+    // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
-+    // press lands here when the caller left its colour to the tokens. One film at a time.
-+    Component {
-+        id: filmComponent
- 
--        // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
--        // press lands here when the caller left its colour to the tokens. One film at a time.
-         Rectangle {
-+            // Over the ripple, whichever was built first.
-+            z: 1
+         // Focus and press films (0.10 each, DESIGN.md 3.1): focus is the fourth state, and a
+         // press lands here when the caller left its colour to the tokens. One film at a time.
+-        Rectangle {
++        Loader {
              anchors.fill: parent
-             topLeftRadius: root.topLeftRadius
-             topRightRadius: root.topRightRadius
-             bottomLeftRadius: root.bottomLeftRadius
-             bottomRightRadius: root.bottomRightRadius
-             color: root.colStateLayer
+-            topLeftRadius: root.topLeftRadius
+-            topRightRadius: root.topRightRadius
+-            bottomLeftRadius: root.bottomLeftRadius
+-            bottomRightRadius: root.bottomRightRadius
+-            color: root.colStateLayer
 -            opacity: (root.visualFocus || (root.down && !root.ownPressColor)) ? 0.1 : 0
-+            // Clear at first, so that the film that built it fades in as well.
-+            property bool built: false
-+            Component.onCompleted: built = true
-+            opacity: built && root.filmWanted ? 0.1 : 0
-             visible: opacity > 0
-             Behavior on opacity {
-                 enabled: root.animationsEnabled
-@@ -438,6 +436,41 @@ Button {
-         }
-     }
- 
-+    background: Rectangle {
-+        id: buttonBackground
-+        topLeftRadius: root.topLeftRadius
-+        topRightRadius: root.topRightRadius
-+        bottomLeftRadius: root.bottomLeftRadius
-+        bottomRightRadius: root.bottomRightRadius
-+        implicitHeight: 30
-+        color: root.buttonColor
-+        // The layer below no longer runs permanently, so the corners are drawn
-+        // by the rectangle itself most of the time.
-+        antialiasing: true
-+        border.width: root.borderWidth
-+        border.color: root.borderColor
-+        Behavior on color {
-+            enabled: root.animationsEnabled
-+            animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
-+        }
-+        // The mask exists only to clip the ripple to the rounded corners, so
-+        // the layer is worth its cost only while a ripple is actually painted.
-+        layer.enabled: root.animationsEnabled && root.rippleEnabled && (root.rippleItem?.rippling ?? false)
-+        layer.samples: 8
-+        layer.smooth: true
-+        layer.effect: OpacityMask {
-+            maskSource: Rectangle {
-+                width: buttonBackground.width
-+                height: buttonBackground.height
+-            visible: opacity > 0
+-            Behavior on opacity {
+-                enabled: root.animationsEnabled
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++            active: root.filmEverWanted
++            sourceComponent: Rectangle {
 +                topLeftRadius: root.topLeftRadius
 +                topRightRadius: root.topRightRadius
 +                bottomLeftRadius: root.bottomLeftRadius
 +                bottomRightRadius: root.bottomRightRadius
-+                antialiasing: true
-+            }
-+        }
-+    }
-+
-     contentItem: StyledText {
-         text: root.buttonText
-         horizontalAlignment: Text.AlignHCenter
++                color: root.colStateLayer
++                // Clear at first, so that the film that built it fades in as well.
++                property bool built: false
++                Component.onCompleted: built = true
++                opacity: built && root.filmWanted ? 0.1 : 0
++                visible: opacity > 0
++                Behavior on opacity {
++                    enabled: root.animationsEnabled
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                }
+             }
+         }
+     }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml
 index b4e2c56a0e96f222aa116edc4d822fb1362a7333..a13cf9d27996699375d538f6ee2bad3b70e291c7 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButtonWithIcon.qml

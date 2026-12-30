@@ -8,15 +8,16 @@ Subject: [PATCH] fixes: a dialog opening dismisses the tooltip under it
 - WindowDialog asks showing tooltips to give way; each comes back on its next hover
 ---
  dots/.config/quickshell/ii/GlobalStates.qml         |  2 ++
+ dots/.config/quickshell/ii/apps/GlobalStates.qml    |  1 +
  .../ii/modules/common/widgets/StyledToolTip.qml     | 13 ++++++++++++-
  .../ii/modules/common/widgets/WindowDialog.qml      |  4 ++++
- 3 files changed, 18 insertions(+), 1 deletion(-)
+ 4 files changed, 19 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
-index 60fcd1c3774b0879cead67d5053ee94cb00686d1..ff75fd40a2acb050be31b871cca547da4e4d4475 100755
+index 07191c0958a3dd091a82bee03ea26ac9bc34b9b3..fbd69f24ce41c7785998c1d3efbde64c1ab10d14 100755
 --- a/dots/.config/quickshell/ii/GlobalStates.qml
 +++ b/dots/.config/quickshell/ii/GlobalStates.qml
-@@ -485,6 +485,8 @@ Singleton {
+@@ -846,6 +846,8 @@ Singleton {
      // selector. The composer has no way of reaching it otherwise: it is a
      // Scope in the shell tree, not a singleton.
      signal snipForAiRequested
@@ -25,11 +26,23 @@ index 60fcd1c3774b0879cead67d5053ee94cb00686d1..ff75fd40a2acb050be31b871cca547da
      property bool sessionOpen: false
      // The panel-family chooser. Every family loads it, because a family with no way out of
      // itself is a family the user can be stuck in — and until this existed, the only ways
+diff --git a/dots/.config/quickshell/ii/apps/GlobalStates.qml b/dots/.config/quickshell/ii/apps/GlobalStates.qml
+index 0153a3bb7845eb399242e493e9548c2bb1fb0c57..9c87d80c8083cf2577a26801452628cdc5ff6136 100644
+--- a/dots/.config/quickshell/ii/apps/GlobalStates.qml
++++ b/dots/.config/quickshell/ii/apps/GlobalStates.qml
+@@ -58,6 +58,7 @@ Singleton {
+     signal editBarDragCancel()
+     signal editSearchFocusRequested()
+     signal editSearchReleaseRequested()
++    signal dismissTooltips()
+     function closeDesktopMenu() {}
+     function closeEditBarMenu() {}
+     function closeEditWidgetMenu() {}
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
-index 8441b6c5fcd441e0b82f453c56e19177a739a125..85396afcbd57a3d489e6ccc0ac8eda76feff5ace 100755
+index 1b0c8713c807be94a467bc8d230434be7f60a4cc..110a2c8ac05a3b718a0c15e769a202928616cc27 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledToolTip.qml
-@@ -25,8 +25,19 @@ ToolTip {
+@@ -27,8 +27,19 @@ ToolTip {
          return true;
      }
  

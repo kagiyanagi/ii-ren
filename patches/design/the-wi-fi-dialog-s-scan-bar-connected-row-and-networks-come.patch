@@ -5,14 +5,14 @@ Subject: [PATCH] design: the Wi-Fi dialog's scan bar, connected row and
  networks come and go with motion
 
 ---
- .../wifiNetworks/WifiDialogContent.qml        | 675 +++++++++---------
- 1 file changed, 351 insertions(+), 324 deletions(-)
+ .../wifiNetworks/WifiDialogContent.qml        | 774 +++++++++---------
+ 1 file changed, 401 insertions(+), 373 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb4779c152e6 100644
+index e0e0c5b7b10e6749b7876bad70c7d8cbf74f7832..a7532cea61992e04bcec5eecb446fb166f98d8b5 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -103,6 +103,30 @@ StyledFlickable {
+@@ -111,6 +111,30 @@ StyledFlickable {
          }
      }
  
@@ -43,7 +43,7 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
      ColumnLayout {
          id: mainLayout
          width: root.width
-@@ -111,364 +135,363 @@ StyledFlickable {
+@@ -119,14 +143,6 @@ StyledFlickable {
          anchors.topMargin: 4
          spacing: 6
  
@@ -55,9 +55,10 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 -            Layout.bottomMargin: 12
 -        }
 -
-         WiredConnectionSection {
+         HotspotSection {
              Layout.bottomMargin: 10
-             wiredConnected: root.wiredOnline
+         }
+@@ -137,429 +153,436 @@ StyledFlickable {
          }
  
          // ── Section: connected ────────────────────────────
@@ -146,34 +147,21 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 -
 -                property bool showActions: false
 -                contentX: showActions ? (connectedFlick.width + 8) : 0
- 
+-
 -                Behavior on contentX {
 -                    animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
 -                }
-+                        Connections {
-+                            target: Network
-+                            function onActiveChanged() {
-+                                if (Network.active !== null) {
-+                                    slideInAnim.start();
-+                                }
-+                            }
-+                        }
- 
+-
 -                Row {
 -                    height: connectedFlick.height
 -                    spacing: 8
-+                        property bool showActions: false
-+                        contentX: showActions ? (connectedFlick.width + 8) : 0
- 
+-
 -                    // PAGE 1: Connected Info & Action toggle
 -                    RowLayout {
 -                        width: connectedFlick.width
 -                        height: connectedFlick.height
 -                        spacing: 8
-+                        Behavior on contentX {
-+                            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-+                        }
- 
+-
 -                        // Connected pill (wide)
 -                        Rectangle {
 -                            id: connectedRect
@@ -181,20 +169,132 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 -                            Layout.fillHeight: true
 -                            radius: height / 2
 -                            color: Appearance.colors.colPrimary
-+                        Row {
-+                            height: connectedFlick.height
-+                            spacing: 8
- 
-+                            // PAGE 1: Connected Info & Action toggle
-                             RowLayout {
+-
+-                            RowLayout {
 -                                anchors {
 -                                    fill: parent
 -                                    leftMargin: 20
 -                                    rightMargin: 16
+-                                }
+-                                spacing: 10
+-
+-                                Item {
+-                                    Layout.preferredWidth: 22
+-                                    Layout.preferredHeight: 22
+-
+-                                    property int strength: Network.active?.strength ?? 0
+-                                    readonly property string fullWifiIcon: "wifi"
+-
+-                                    MaterialSymbol {
+-                                        anchors.centerIn: parent
+-                                        text: parent.fullWifiIcon
+-                                        iconSize: 22
+-                                        opacity: 0.3
+-                                        color: Appearance.colors.colOnPrimary
+-                                    }
+-
+-                                    MaterialSymbol {
+-                                        anchors.centerIn: parent
+-                                        text: parent.strength > 80 ? "android_wifi_4_bar"
+-                                            : parent.strength > 60 ? "android_wifi_3_bar"
+-                                            : parent.strength > 40 ? "wifi_2_bar"
+-                                            : parent.strength > 20 ? "wifi_1_bar"
+-                                            : "signal_wifi_0_bar"
+-                                        fill: 1
+-                                        iconSize: 22
+-                                        color: Appearance.colors.colOnPrimary
+-                                    }
+-                                }
+ 
+-                                StyledText {
+-                                    Layout.fillWidth: true
+-                                    elide: Text.ElideRight
+-                                    text: Network.active?.ssid ?? ""
+-                                    font.pixelSize: Appearance.font.pixelSize.small
+-                                    font.bold: true
+-                                    color: Appearance.colors.colOnPrimary
++                        Connections {
++                            target: Network
++                            function onActiveChanged() {
++                                if (Network.active !== null) {
++                                    slideInAnim.start();
+                                 }
+                             }
+                         }
+ 
+-                        // Action Button (Slide to Quick Settings, or Cancel if connecting)
+-                        Rectangle {
+-                            id: wifiActionBtn
+-                            Layout.preferredWidth: 56
+-                            Layout.fillHeight: true
+-                            radius: height / 2
+-                            color: wifiActionMouse.containsPress ? Appearance.colors.colPrimaryActive
+-                                   : wifiActionMouse.containsMouse ? Appearance.colors.colPrimaryHover
+-                                   : Appearance.colors.colPrimary
+-
+-                            Behavior on color {
+-                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+-                            }
++                        property bool showActions: false
++                        contentX: showActions ? (connectedFlick.width + 8) : 0
+ 
+-                            MouseArea {
+-                                id: wifiActionMouse
+-                                anchors.fill: parent
+-                                hoverEnabled: true
+-                                cursorShape: Qt.PointingHandCursor
+-                                onClicked: {
+-                                    if (Network.active !== null) {
+-                                        connectedFlick.showActions = true;
+-                                    } else {
+-                                        Network.disconnectWifiNetwork();
+-                                    }
+-                                }
+-                            }
++                        Behavior on contentX {
++                            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
++                        }
+ 
+-                            StyledToolTip {
+-                                text: Network.active !== null ? Translation.tr("Quick Actions") : Translation.tr("Cancel Connection")
+-                                alternativeVisibleCondition: wifiActionMouse.containsMouse
+-                                extraVisibleCondition: false
+-                            }
++                        Row {
++                            height: connectedFlick.height
++                            spacing: 8
+ 
+-                            Item {
+-                                anchors.centerIn: parent
+-                                width: 24
+-                                height: 24
+-
+-                                MaterialSymbol {
+-                                    anchors.centerIn: parent
+-                                    text: "check"
+-                                    iconSize: 22
+-                                    color: Appearance.colors.colOnPrimary
+-                                    opacity: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0
+-                                    scale: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+-                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-                                }
++                            // PAGE 1: Connected Info & Action toggle
++                            RowLayout {
 +                                width: connectedFlick.width
 +                                height: connectedFlick.height
 +                                spacing: 8
-+
+ 
+-                                MaterialSymbol {
+-                                    anchors.centerIn: parent
+-                                    text: "arrow_back"
+-                                    iconSize: 22
+-                                    color: Appearance.colors.colOnPrimary
+-                                    opacity: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0
+-                                    scale: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+-                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-                                }
 +                                // Connected pill (wide)
 +                                Rectangle {
 +                                    id: connectedRect
@@ -202,7 +302,25 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                    Layout.fillHeight: true
 +                                    radius: height / 2
 +                                    color: Appearance.colors.colPrimary
-+
+ 
+-                                MaterialShape {
+-                                    anchors.centerIn: parent
+-                                    width: 22
+-                                    height: 22
+-                                    shape: MaterialShape.Shape.Cookie7Sided
+-                                    color: Appearance.colors.colOnPrimary
+-                                    opacity: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0
+-                                    scale: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+-                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-                                    RotationAnimator on rotation {
+-                                        from: 0
+-                                        to: 360
+-                                        duration: 2000
+-                                        loops: Animation.Infinite
+-                                        running: (Network.active === null && !wifiActionMouse.containsMouse)
+-                                    }
+-                                }
 +                                    RowLayout {
 +                                        anchors {
 +                                            fill: parent
@@ -210,14 +328,53 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                            rightMargin: 16
 +                                        }
 +                                        spacing: 10
-+
+ 
+-                                MaterialSymbol {
+-                                    anchors.centerIn: parent
+-                                    text: "close"
+-                                    iconSize: 22
+-                                    color: Appearance.colors.colOnPrimary
+-                                    opacity: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0
+-                                    scale: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0.5
+-                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
+-                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-                                }
+-                            }
+-                        }
+-                    }
 +                                        Item {
 +                                            Layout.preferredWidth: 22
 +                                            Layout.preferredHeight: 22
-+
+ 
+-                    // PAGE 2: Quick Settings buttons
+-                    RowLayout {
+-                        width: connectedFlick.width
+-                        height: connectedFlick.height
+-                        spacing: 8
+-
+-                        // Back Button (arrow_forward)
+-                        Rectangle {
+-                            id: wifiBackBtn
+-                            Layout.preferredWidth: 56
+-                            Layout.fillHeight: true
+-                            radius: height / 2
+-                            color: wifiBackMouse.containsPress ? Appearance.colors.colPrimaryActive
+-                                   : wifiBackMouse.containsMouse ? Appearance.colors.colPrimaryHover
+-                                   : Appearance.colors.colPrimary
+-
+-                            Behavior on color {
+-                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+-                            }
 +                                            property int strength: Network.active?.strength ?? 0
 +                                            readonly property string fullWifiIcon: "wifi"
-+
+ 
+-                            MouseArea {
+-                                id: wifiBackMouse
+-                                anchors.fill: parent
+-                                hoverEnabled: true
+-                                cursorShape: Qt.PointingHandCursor
+-                                onClicked: connectedFlick.showActions = false
+-                            }
 +                                            MaterialSymbol {
 +                                                anchors.centerIn: parent
 +                                                text: parent.fullWifiIcon
@@ -225,7 +382,14 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                                opacity: 0.3
 +                                                color: Appearance.colors.colOnPrimary
 +                                            }
-+
+ 
+-                            MaterialSymbol {
+-                                anchors.centerIn: parent
+-                                text: "arrow_forward"
+-                                iconSize: 24
+-                                color: Appearance.colors.colOnPrimary
+-                            }
+-                        }
 +                                            MaterialSymbol {
 +                                                anchors.centerIn: parent
 +                                                text: parent.strength > 80 ? "android_wifi_4_bar"
@@ -238,7 +402,25 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                                color: Appearance.colors.colOnPrimary
 +                                            }
 +                                        }
-+
+ 
+-                        // Horizontal scroll for action buttons so narrower widths or long translations never overflow
+-                        Flickable {
+-                            id: actionsFlick
+-                            Layout.fillWidth: true
+-                            Layout.fillHeight: true
+-                            contentWidth: actionsRow.width
+-                            contentHeight: height
+-                            flickableDirection: Flickable.HorizontalFlick
+-                            boundsBehavior: Flickable.StopAtBounds
+-                            interactive: actionsFlick.contentWidth > actionsFlick.width
+-                            clip: true
+-
+-                            Connections {
+-                                target: connectedFlick
+-                                function onShowActionsChanged() {
+-                                    if (!connectedFlick.showActions) {
+-                                        actionsScroll.stop();
+-                                        actionsFlick.contentX = 0;
 +                                        StyledText {
 +                                            Layout.fillWidth: true
 +                                            elide: Text.ElideRight
@@ -247,66 +429,77 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                            font.bold: true
 +                                            color: Appearance.colors.colOnPrimary
 +                                        }
-+                                    }
+                                     }
                                  }
--                                spacing: 10
+-                            }
+-
+-                            TouchpadScrollHandler {
+-                                id: actionsScroll
+-                                flickable: actionsFlick
+-                                orientation: Qt.Horizontal
+-                            }
  
--                                Item {
--                                    Layout.preferredWidth: 22
--                                    Layout.preferredHeight: 22
+-                            RowLayout {
+-                                id: actionsRow
+-                                width: Math.max(actionsFlick.width, implicitWidth)
+-                                height: actionsFlick.height
+-                                spacing: 8
+-
+-                                // Share Button (QR code, tonal circle like Android's)
 +                                // Action Button (Slide to Quick Settings, or Cancel if connecting)
-+                                Rectangle {
+                                 Rectangle {
+-                                    id: wifiShareBtn
 +                                    id: wifiActionBtn
-+                                    Layout.preferredWidth: 56
-+                                    Layout.fillHeight: true
-+                                    radius: height / 2
+                                     Layout.preferredWidth: 56
+-                                    Layout.minimumWidth: 56
+                                     Layout.fillHeight: true
+                                     radius: height / 2
+-                                    enabled: !(Network.active?.enterprise ?? false)
+-                                    opacity: enabled ? 1 : 0.4
+-                                    color: wifiShareMouse.containsPress ? Appearance.colors.colSecondaryContainerActive
+-                                           : wifiShareMouse.containsMouse ? Appearance.colors.colSecondaryContainerHover
+-                                           : Appearance.colors.colSecondaryContainer
 +                                    color: wifiActionMouse.containsPress ? Appearance.colors.colPrimaryActive
-+                                           : wifiActionMouse.containsMouse ? Appearance.colors.colPrimaryHover
-+                                           : Appearance.colors.colPrimary
-+
-+                                    Behavior on color {
-+                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-+                                    }
++                                        : wifiActionMouse.containsMouse ? Appearance.colors.colPrimaryHover
++                                        : Appearance.colors.colPrimary
  
--                                    property int strength: Network.active?.strength ?? 0
--                                    readonly property string fullWifiIcon: "wifi"
-+                                    MouseArea {
+                                     Behavior on color {
+-                                        ColorAnimation { duration: 150 }
++                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                                     }
+ 
+                                     MouseArea {
+-                                        id: wifiShareMouse
 +                                        id: wifiActionMouse
-+                                        anchors.fill: parent
-+                                        hoverEnabled: true
-+                                        cursorShape: Qt.PointingHandCursor
-+                                        onClicked: {
+                                         anchors.fill: parent
+                                         hoverEnabled: true
+                                         cursorShape: Qt.PointingHandCursor
+                                         onClicked: {
+-                                            if (Network.active)
+-                                                root.shareRequested(Network.active.ssid);
 +                                            if (Network.active !== null) {
 +                                                connectedFlick.showActions = true;
 +                                            } else {
 +                                                Network.disconnectWifiNetwork();
 +                                            }
-+                                        }
-+                                    }
+                                         }
+                                     }
  
--                                    MaterialSymbol {
--                                        anchors.centerIn: parent
--                                        text: parent.fullWifiIcon
--                                        iconSize: 22
--                                        opacity: 0.3
--                                        color: Appearance.colors.colOnPrimary
-+                                    StyledToolTip {
+                                     StyledToolTip {
+-                                        text: wifiShareBtn.enabled ? Translation.tr("Share")
+-                                            : Translation.tr("Enterprise networks can't be shared as a QR code")
+-                                        alternativeVisibleCondition: wifiShareMouse.containsMouse
 +                                        text: Network.active !== null ? Translation.tr("Quick Actions") : Translation.tr("Cancel Connection")
 +                                        alternativeVisibleCondition: wifiActionMouse.containsMouse
-+                                        extraVisibleCondition: false
+                                         extraVisibleCondition: false
                                      }
  
 -                                    MaterialSymbol {
 +                                    Item {
                                          anchors.centerIn: parent
--                                        text: parent.strength > 80 ? "android_wifi_4_bar"
--                                            : parent.strength > 60 ? "android_wifi_3_bar"
--                                            : parent.strength > 40 ? "wifi_2_bar"
--                                            : parent.strength > 20 ? "wifi_1_bar"
--                                            : "signal_wifi_0_bar"
--                                        fill: 1
+-                                        text: "qr_code_2"
 -                                        iconSize: 22
--                                        color: Appearance.colors.colOnPrimary
+-                                        color: Appearance.colors.colOnSecondaryContainer
 +                                        width: 24
 +                                        height: 24
 +
@@ -363,361 +556,303 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 +                                        }
                                      }
                                  }
--
--                                StyledText {
--                                    Layout.fillWidth: true
--                                    elide: Text.ElideRight
--                                    text: Network.active?.ssid ?? ""
--                                    font.pixelSize: Appearance.font.pixelSize.small
--                                    font.bold: true
--                                    color: Appearance.colors.colOnPrimary
--                                }
-                             }
--                        }
- 
--                        // Action Button (Slide to Quick Settings, or Cancel if connecting)
--                        Rectangle {
--                            id: wifiActionBtn
--                            Layout.preferredWidth: 56
--                            Layout.fillHeight: true
--                            radius: height / 2
--                            color: wifiActionMouse.containsPress ? Appearance.colors.colPrimaryActive
--                                   : wifiActionMouse.containsMouse ? Appearance.colors.colPrimaryHover
--                                   : Appearance.colors.colPrimary
--
--                            Behavior on color {
--                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
--                            }
--
--                            MouseArea {
--                                id: wifiActionMouse
--                                anchors.fill: parent
--                                hoverEnabled: true
--                                cursorShape: Qt.PointingHandCursor
--                                onClicked: {
--                                    if (Network.active !== null) {
--                                        connectedFlick.showActions = true;
--                                    } else {
--                                        Network.disconnectWifiNetwork();
++                            }
++
 +                            // PAGE 2: Quick Settings buttons
 +                            RowLayout {
 +                                width: connectedFlick.width
 +                                height: connectedFlick.height
 +                                spacing: 8
-+
+ 
+-                                // Disconnect Button (outline / border and no fill)
 +                                // Back Button (arrow_forward)
-+                                Rectangle {
+                                 Rectangle {
+-                                    id: wifiDisconnectBtn
+-                                    Layout.fillWidth: true
+-                                    Layout.minimumWidth: wifiDisconnectRow.implicitWidth + 32
+-                                    Layout.preferredWidth: wifiDisconnectRow.implicitWidth + 32
 +                                    id: wifiBackBtn
 +                                    Layout.preferredWidth: 56
-+                                    Layout.fillHeight: true
-+                                    radius: height / 2
+                                     Layout.fillHeight: true
+                                     radius: height / 2
+-                                    color: "transparent"
+-
+-                                    border.width: 2
+-                                    border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
 +                                    color: wifiBackMouse.containsPress ? Appearance.colors.colPrimaryActive
-+                                           : wifiBackMouse.containsMouse ? Appearance.colors.colPrimaryHover
-+                                           : Appearance.colors.colPrimary
-+
-+                                    Behavior on color {
-+                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                                     }
--                                }
--                            }
--
--                            StyledToolTip {
--                                text: Network.active !== null ? Translation.tr("Quick Actions") : Translation.tr("Cancel Connection")
--                                alternativeVisibleCondition: wifiActionMouse.containsMouse
--                                extraVisibleCondition: false
--                            }
--
--                            Item {
--                                anchors.centerIn: parent
--                                width: 24
--                                height: 24
--
--                                MaterialSymbol {
--                                    anchors.centerIn: parent
--                                    text: "check"
--                                    iconSize: 22
--                                    color: Appearance.colors.colOnPrimary
--                                    opacity: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0
--                                    scale: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0.5
--                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
--                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
--                                }
++                                        : wifiBackMouse.containsMouse ? Appearance.colors.colPrimaryHover
++                                        : Appearance.colors.colPrimary
  
--                                MaterialSymbol {
--                                    anchors.centerIn: parent
--                                    text: "arrow_back"
--                                    iconSize: 22
--                                    color: Appearance.colors.colOnPrimary
--                                    opacity: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0
--                                    scale: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0.5
--                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
--                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
--                                }
--
--                                MaterialShape {
--                                    anchors.centerIn: parent
--                                    width: 22
--                                    height: 22
--                                    shape: MaterialShape.Shape.Cookie7Sided
--                                    color: Appearance.colors.colOnPrimary
--                                    opacity: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0
--                                    scale: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0.5
--                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
--                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
--                                    RotationAnimator on rotation {
--                                        from: 0
--                                        to: 360
--                                        duration: 2000
--                                        loops: Animation.Infinite
--                                        running: (Network.active === null && !wifiActionMouse.containsMouse)
-+                                    MouseArea {
+-                                    Behavior on border.color {
++                                    Behavior on color {
+                                         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                                     }
+ 
+                                     MouseArea {
+-                                        id: wifiDisconnectMouse
 +                                        id: wifiBackMouse
-+                                        anchors.fill: parent
-+                                        hoverEnabled: true
-+                                        cursorShape: Qt.PointingHandCursor
+                                         anchors.fill: parent
+                                         hoverEnabled: true
+                                         cursorShape: Qt.PointingHandCursor
+-                                        onClicked: {
+-                                            Network.disconnectWifiNetwork();
+-                                            connectedFlick.showActions = false;
+-                                        }
 +                                        onClicked: connectedFlick.showActions = false
                                      }
--                                }
  
--                                MaterialSymbol {
--                                    anchors.centerIn: parent
--                                    text: "close"
--                                    iconSize: 22
--                                    color: Appearance.colors.colOnPrimary
--                                    opacity: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0
--                                    scale: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0.5
--                                    Behavior on opacity { animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this) }
--                                    Behavior on scale { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-                                    RowLayout {
+-                                        id: wifiDisconnectRow
 +                                    MaterialSymbol {
-+                                        anchors.centerIn: parent
+                                         anchors.centerIn: parent
+-                                        spacing: 6
+-
+-                                        MaterialSymbol {
+-                                            text: "wifi_off"
+-                                            iconSize: 18
+-                                            color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+-                                        }
+-
+-                                        StyledText {
+-                                            text: Translation.tr("Disconnect")
+-                                            font.pixelSize: Appearance.font.pixelSize.small
+-                                            font.bold: true
+-                                            color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                                            elide: Text.ElideRight
+-                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+-                                        }
 +                                        text: "arrow_forward"
 +                                        iconSize: 24
 +                                        color: Appearance.colors.colOnPrimary
-+                                    }
-                                 }
--                            }
--                        }
--                    }
--
--                    // PAGE 2: Quick Settings buttons
--                    RowLayout {
--                        width: connectedFlick.width
--                        height: connectedFlick.height
--                        spacing: 8
--
--                        // Back Button (arrow_forward)
--                        Rectangle {
--                            id: wifiBackBtn
--                            Layout.preferredWidth: 56
--                            Layout.fillHeight: true
--                            radius: height / 2
--                            color: wifiBackMouse.containsPress ? Appearance.colors.colPrimaryActive
--                                   : wifiBackMouse.containsMouse ? Appearance.colors.colPrimaryHover
--                                   : Appearance.colors.colPrimary
--
--                            Behavior on color {
--                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
--                            }
--
--                            MouseArea {
--                                id: wifiBackMouse
--                                anchors.fill: parent
--                                hoverEnabled: true
--                                cursorShape: Qt.PointingHandCursor
--                                onClicked: connectedFlick.showActions = false
--                            }
- 
--                            MaterialSymbol {
--                                anchors.centerIn: parent
--                                text: "arrow_forward"
--                                iconSize: 24
--                                color: Appearance.colors.colOnPrimary
--                            }
--                        }
--
--                        // Disconnect Button (outline / border and no fill)
--                        Rectangle {
--                            id: wifiDisconnectBtn
--                            Layout.fillWidth: true
--                            Layout.preferredWidth: wifiDisconnectRow.implicitWidth + 32
--                            Layout.fillHeight: true
--                            radius: height / 2
--                            color: "transparent"
-+                                // Disconnect Button (outline / border and no fill)
-+                                Rectangle {
-+                                    id: wifiDisconnectBtn
-+                                    Layout.fillWidth: true
-+                                    Layout.preferredWidth: wifiDisconnectRow.implicitWidth + 32
-+                                    Layout.fillHeight: true
-+                                    radius: height / 2
-+                                    color: "transparent"
-                             
--                            border.width: 2
--                            border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
-+                                    border.width: 2
-+                                    border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
- 
--                            Behavior on border.color {
--                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
--                            }
-+                                    Behavior on border.color {
-+                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-+                                    }
- 
--                            MouseArea {
--                                id: wifiDisconnectMouse
--                                anchors.fill: parent
--                                hoverEnabled: true
--                                cursorShape: Qt.PointingHandCursor
--                                onClicked: {
--                                    Network.disconnectWifiNetwork();
--                                    connectedFlick.showActions = false;
--                                }
--                            }
-+                                    MouseArea {
-+                                        id: wifiDisconnectMouse
-+                                        anchors.fill: parent
-+                                        hoverEnabled: true
-+                                        cursorShape: Qt.PointingHandCursor
-+                                        onClicked: {
-+                                            Network.disconnectWifiNetwork();
-+                                            connectedFlick.showActions = false;
-+                                        }
-+                                    }
- 
--                            RowLayout {
--                                id: wifiDisconnectRow
--                                anchors.centerIn: parent
--                                spacing: 6
-+                                    RowLayout {
-+                                        id: wifiDisconnectRow
-+                                        anchors.centerIn: parent
-+                                        spacing: 6
-                                 
--                                MaterialSymbol {
--                                    text: "wifi_off"
--                                    iconSize: 18
--                                    color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
--                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
--                                }
-+                                        MaterialSymbol {
-+                                            text: "wifi_off"
-+                                            iconSize: 18
-+                                            color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
-+                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
-+                                        }
-                                 
--                                StyledText {
--                                    text: Translation.tr("Disconnect")
--                                    font.pixelSize: Appearance.font.pixelSize.small
--                                    font.bold: true
--                                    color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
--                                    elide: Text.ElideRight
--                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
-+                                        StyledText {
-+                                            text: Translation.tr("Disconnect")
-+                                            font.pixelSize: Appearance.font.pixelSize.small
-+                                            font.bold: true
-+                                            color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
-+                                            elide: Text.ElideRight
-+                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
-+                                        }
-+                                    }
-                                 }
--                            }
--                        }
- 
--                        // Forget Button (filled colErrorContainer)
--                        Rectangle {
--                            id: wifiForgetBtn
--                            Layout.fillWidth: true
--                            Layout.preferredWidth: wifiForgetRow.implicitWidth + 32
--                            Layout.fillHeight: true
--                            radius: height / 2
-+                                // Forget Button (filled colErrorContainer)
-+                                Rectangle {
-+                                    id: wifiForgetBtn
-+                                    Layout.fillWidth: true
-+                                    Layout.preferredWidth: wifiForgetRow.implicitWidth + 32
-+                                    Layout.fillHeight: true
-+                                    radius: height / 2
-                             
--                            color: wifiForgetMouse.containsPress ? Appearance.colors.colErrorContainerActive
--                                   : wifiForgetMouse.containsMouse ? Appearance.colors.colErrorContainerHover
--                                   : Appearance.colors.colErrorContainer
-+                                    color: wifiForgetMouse.containsPress ? Appearance.colors.colErrorContainerActive
-+                                           : wifiForgetMouse.containsMouse ? Appearance.colors.colErrorContainerHover
-+                                           : Appearance.colors.colErrorContainer
- 
--                            Behavior on color {
--                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
--                            }
-+                                    Behavior on color {
-+                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-+                                    }
- 
--                            MouseArea {
--                                id: wifiForgetMouse
--                                anchors.fill: parent
--                                hoverEnabled: true
--                                cursorShape: Qt.PointingHandCursor
--                                onClicked: {
--                                    if (Network.active) {
--                                        Network.forgetWifiNetwork(Network.active.ssid);
-+                                    MouseArea {
-+                                        id: wifiForgetMouse
-+                                        anchors.fill: parent
-+                                        hoverEnabled: true
-+                                        cursorShape: Qt.PointingHandCursor
-+                                        onClicked: {
-+                                            if (Network.active) {
-+                                                Network.forgetWifiNetwork(Network.active.ssid);
-+                                            }
-+                                            connectedFlick.showActions = false;
-+                                        }
                                      }
--                                    connectedFlick.showActions = false;
--                                }
--                            }
+                                 }
  
--                            RowLayout {
--                                id: wifiForgetRow
--                                anchors.centerIn: parent
--                                spacing: 6
-+                                    RowLayout {
-+                                        id: wifiForgetRow
-+                                        anchors.centerIn: parent
-+                                        spacing: 6
-                                 
--                                MaterialSymbol {
--                                    text: "delete"
--                                    iconSize: 18
--                                    color: Appearance.colors.colOnErrorContainer
--                                }
-+                                        MaterialSymbol {
-+                                            text: "delete"
-+                                            iconSize: 18
-+                                            color: Appearance.colors.colOnErrorContainer
-+                                        }
-                                 
--                                StyledText {
--                                    text: Translation.tr("Forget")
--                                    font.pixelSize: Appearance.font.pixelSize.small
--                                    font.bold: true
--                                    color: Appearance.colors.colOnErrorContainer
--                                    elide: Text.ElideRight
-+                                        StyledText {
-+                                            text: Translation.tr("Forget")
-+                                            font.pixelSize: Appearance.font.pixelSize.small
-+                                            font.bold: true
-+                                            color: Appearance.colors.colOnErrorContainer
-+                                            elide: Text.ElideRight
+-                                // Forget Button (filled colErrorContainer)
+-                                Rectangle {
+-                                    id: wifiForgetBtn
++                                // Horizontal scroll for action buttons so narrower widths or long translations never overflow
++                                Flickable {
++                                    id: actionsFlick
+                                     Layout.fillWidth: true
+-                                    Layout.minimumWidth: wifiForgetRow.implicitWidth + 32
+-                                    Layout.preferredWidth: wifiForgetRow.implicitWidth + 32
+                                     Layout.fillHeight: true
+-                                    radius: height / 2
+-
+-                                    color: wifiForgetMouse.containsPress ? Appearance.colors.colErrorContainerActive
+-                                           : wifiForgetMouse.containsMouse ? Appearance.colors.colErrorContainerHover
+-                                           : Appearance.colors.colErrorContainer
++                                    contentWidth: actionsRow.width
++                                    contentHeight: height
++                                    flickableDirection: Flickable.HorizontalFlick
++                                    boundsBehavior: Flickable.StopAtBounds
++                                    interactive: actionsFlick.contentWidth > actionsFlick.width
++                                    clip: true
++
++                                    Connections {
++                                        target: connectedFlick
++                                        function onShowActionsChanged() {
++                                            if (!connectedFlick.showActions) {
++                                                actionsScroll.stop();
++                                                actionsFlick.contentX = 0;
++                                            }
 +                                        }
 +                                    }
+ 
+-                                    Behavior on color {
+-                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                    TouchpadScrollHandler {
++                                        id: actionsScroll
++                                        flickable: actionsFlick
++                                        orientation: Qt.Horizontal
+                                     }
+ 
+-                                    MouseArea {
+-                                        id: wifiForgetMouse
+-                                        anchors.fill: parent
+-                                        hoverEnabled: true
+-                                        cursorShape: Qt.PointingHandCursor
+-                                        onClicked: {
+-                                            if (Network.active) {
+-                                                Network.forgetWifiNetwork(Network.active.ssid);
++                                    RowLayout {
++                                        id: actionsRow
++                                        width: Math.max(actionsFlick.width, implicitWidth)
++                                        height: actionsFlick.height
++                                        spacing: 8
++
++                                        // Share Button (QR code, tonal circle like Android's)
++                                        Rectangle {
++                                            id: wifiShareBtn
++                                            Layout.preferredWidth: 56
++                                            Layout.minimumWidth: 56
++                                            Layout.fillHeight: true
++                                            radius: height / 2
++                                            enabled: !(Network.active?.enterprise ?? false)
++                                            opacity: enabled ? 1 : 0.4
++                                            color: wifiShareMouse.containsPress ? Appearance.colors.colSecondaryContainerActive
++                                                : wifiShareMouse.containsMouse ? Appearance.colors.colSecondaryContainerHover
++                                                : Appearance.colors.colSecondaryContainer
++
++                                            Behavior on color {
++                                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                            }
++
++                                            MouseArea {
++                                                id: wifiShareMouse
++                                                anchors.fill: parent
++                                                hoverEnabled: true
++                                                cursorShape: Qt.PointingHandCursor
++                                                onClicked: {
++                                                    if (Network.active)
++                                                        root.shareRequested(Network.active.ssid);
++                                                }
++                                            }
++
++                                            StyledToolTip {
++                                                text: wifiShareBtn.enabled ? Translation.tr("Share")
++                                                    : Translation.tr("Enterprise networks can't be shared as a QR code")
++                                                alternativeVisibleCondition: wifiShareMouse.containsMouse
++                                                extraVisibleCondition: false
++                                            }
++
++                                            MaterialSymbol {
++                                                anchors.centerIn: parent
++                                                text: "qr_code_2"
++                                                iconSize: 22
++                                                color: Appearance.colors.colOnSecondaryContainer
+                                             }
+-                                            connectedFlick.showActions = false;
+                                         }
+-                                    }
+ 
+-                                    RowLayout {
+-                                        id: wifiForgetRow
+-                                        anchors.centerIn: parent
+-                                        spacing: 6
++                                        // Disconnect Button (outline / border and no fill)
++                                        Rectangle {
++                                            id: wifiDisconnectBtn
++                                            Layout.fillWidth: true
++                                            Layout.minimumWidth: wifiDisconnectRow.implicitWidth + 32
++                                            Layout.preferredWidth: wifiDisconnectRow.implicitWidth + 32
++                                            Layout.fillHeight: true
++                                            radius: height / 2
++                                            color: "transparent"
++
++                                            border.width: 2
++                                            border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
++
++                                            Behavior on border.color {
++                                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                            }
+ 
+-                                        MaterialSymbol {
+-                                            text: "delete"
+-                                            iconSize: 18
+-                                            color: Appearance.colors.colOnErrorContainer
++                                            MouseArea {
++                                                id: wifiDisconnectMouse
++                                                anchors.fill: parent
++                                                hoverEnabled: true
++                                                cursorShape: Qt.PointingHandCursor
++                                                onClicked: {
++                                                    Network.disconnectWifiNetwork();
++                                                    connectedFlick.showActions = false;
++                                                }
++                                            }
++
++                                            RowLayout {
++                                                id: wifiDisconnectRow
++                                                anchors.centerIn: parent
++                                                spacing: 6
++
++                                                MaterialSymbol {
++                                                    text: "wifi_off"
++                                                    iconSize: 18
++                                                    color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
++                                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
++                                                }
++
++                                                StyledText {
++                                                    text: Translation.tr("Disconnect")
++                                                    font.pixelSize: Appearance.font.pixelSize.small
++                                                    font.bold: true
++                                                    color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
++                                                    elide: Text.ElideRight
++                                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
++                                                }
++                                            }
+                                         }
+ 
+-                                        StyledText {
+-                                            text: Translation.tr("Forget")
+-                                            font.pixelSize: Appearance.font.pixelSize.small
+-                                            font.bold: true
+-                                            color: Appearance.colors.colOnErrorContainer
+-                                            elide: Text.ElideRight
++                                        // Forget Button (filled colErrorContainer)
++                                        Rectangle {
++                                            id: wifiForgetBtn
++                                            Layout.fillWidth: true
++                                            Layout.minimumWidth: wifiForgetRow.implicitWidth + 32
++                                            Layout.preferredWidth: wifiForgetRow.implicitWidth + 32
++                                            Layout.fillHeight: true
++                                            radius: height / 2
++
++                                            color: wifiForgetMouse.containsPress ? Appearance.colors.colErrorContainerActive
++                                                : wifiForgetMouse.containsMouse ? Appearance.colors.colErrorContainerHover
++                                                : Appearance.colors.colErrorContainer
++
++                                            Behavior on color {
++                                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                                            }
++
++                                            MouseArea {
++                                                id: wifiForgetMouse
++                                                anchors.fill: parent
++                                                hoverEnabled: true
++                                                cursorShape: Qt.PointingHandCursor
++                                                onClicked: {
++                                                    if (Network.active) {
++                                                        Network.forgetWifiNetwork(Network.active.ssid);
++                                                    }
++                                                    connectedFlick.showActions = false;
++                                                }
++                                            }
++
++                                            RowLayout {
++                                                id: wifiForgetRow
++                                                anchors.centerIn: parent
++                                                spacing: 6
++
++                                                MaterialSymbol {
++                                                    text: "delete"
++                                                    iconSize: 18
++                                                    color: Appearance.colors.colOnErrorContainer
++                                                }
++
++                                                StyledText {
++                                                    text: Translation.tr("Forget")
++                                                    font.pixelSize: Appearance.font.pixelSize.small
++                                                    font.bold: true
++                                                    color: Appearance.colors.colOnErrorContainer
++                                                    elide: Text.ElideRight
++                                                }
++                                            }
+                                         }
+                                     }
                                  }
-                             }
+@@ -567,6 +590,7 @@ StyledFlickable {
                          }
-@@ -482,36 +505,40 @@ StyledFlickable {
+                     }
+                 }
++
+             }
+         }
+ 
+@@ -575,36 +599,40 @@ StyledFlickable {
          // the repeater count (already O(1)): the list itself filters out the
          // active AP, so a scan that only knows the connected network would
          // otherwise leave this section blank with no empty state.
@@ -732,7 +867,7 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
 -            visible: root.inlineWifiState || (!root.wifiOff && root.wifiCount > 0)
 -            text: !root.wifiOff && root.wifiCount > 0 ? Translation.tr("Available Wi-Fi") : Translation.tr("Wi-Fi")
 +            shown: root.inlineWifiState || (!root.wifiOff && root.wifiCount > 0)
-+            StyledText {
++            AnimatedStyledText {
 +                topPadding: 16
 +                font.pixelSize: Appearance.font.pixelSize.normal
 +                font.bold: true
@@ -772,3 +907,15 @@ index ea821091884db82a0a5bed76df445768f2a18020..377d2087caae2edc29aadbe5fa77fb47
              }
          }
  
+@@ -683,9 +711,9 @@ StyledFlickable {
+                     colRipple: Appearance.colors.colSecondaryContainerActive
+                     onClicked: {
+                         if (inlineWifiCard.wifiState === "off")
+-                            Network.enableWifi();
++                        Network.enableWifi();
+                         else
+-                            Network.rescanWifi();
++                        Network.rescanWifi();
+                     }
+ 
+                     contentItem: RowLayout {

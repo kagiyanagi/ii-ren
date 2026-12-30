@@ -11,10 +11,10 @@ Subject: [PATCH] performance: a tile's covered face is out of sight
  2 files changed, 5 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
-index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f64068d72fee0 100755
+index 6805f8254cac3d69f3a4e363e59dc8450d802824..3b5299e76efb543e26f90bf6f5da7b03f8fb15e8 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidQuickToggleButton.qml
-@@ -324,9 +324,11 @@ Item {
+@@ -330,9 +330,11 @@ Item {
                  ? (root.isWide ? root.wide2x2OverrideComponent : root.tall1x2OverrideComponent) : null
              readonly property real sliderReveal: root.threeWayProgress
  
@@ -27,7 +27,7 @@ index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f6406
                  reveal: parent.overrideComponent ? 0 : 1 - parent.sliderReveal
                  directionX: root.resizeDirectionX
                  directionY: root.resizeDirectionY
-@@ -342,7 +344,7 @@ Item {
+@@ -348,7 +350,7 @@ Item {
              }
              QuickToggleMorphLayer {
                  anchors.fill: parent
@@ -37,10 +37,10 @@ index 9189191c37b8c6765ff8f56bde4c14f31eb927e5..ce4cb85e80475b80318da001732f6406
                  directionX: root.resizeDirectionX
                  directionY: root.resizeDirectionY
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
-index cbdf4ef32c0c713921da7264805f1cb0a980f584..10cea79bbb30ff5576c572387f471a3f1f8ff7c3 100644
+index d1bbe275a8bc2dbd7023e3c92badb8fc0d5f4652..a6abccbddaa6d85f2959ff54f4a749c545168310 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/AnimatedIcon.qml
-@@ -55,6 +55,7 @@ Item {
+@@ -63,6 +63,7 @@ Item {
  
      Connections {
          target: DashboardIconCues

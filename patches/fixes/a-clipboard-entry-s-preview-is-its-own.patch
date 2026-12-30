@@ -10,7 +10,7 @@ Subject: [PATCH] fixes: a clipboard entry's preview is its own
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index f035414e0e40f4bd7d001f47db79b515ec16a19a..2f27689cf961006dc57c2afbb6b06d8ed6be7cea 100644
+index cd8ae4941b1bf254c4ccfe2be5ee7089d3edd16e..ea82411bbde7141faecfd0ae49464633b154fd98 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 @@ -364,6 +364,13 @@ Item {

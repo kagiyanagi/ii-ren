@@ -14,19 +14,19 @@ Subject: [PATCH] design: dock app icons cast a soft shadow
  3 files changed, 33 insertions(+), 7 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-index a64615a51b423666e069bde93947caa6aee8d69e..f470dba20554f27d9e9b63b4aa805700e31fc0c6 100644
+index fdb28b3638c3423258f20cf7bbabf980d55cfb61..4dc7cf3ea261ac6b6102ff3187b4fd7115f7bf37 100644
 --- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-@@ -28,6 +28,8 @@ Item {
-     property real renderScale: 1
+@@ -29,6 +29,8 @@ Item {
      // How big the icon is drawn when no adaptive plate sits behind it.
      property real bareSize: width
+     readonly property real bareInset: Math.max(0, (width - bareSize) / 2)
 +    // An Android-style shadow under the glyph, for the ii dock.
 +    property bool shadowed: false
      property real iconOpacity: isRunning ? 1.0 : (Config.options.dock.dimInactiveIcons ? 0.55 : 1.0)
  
-     readonly property string iconPath: {
-@@ -95,7 +97,7 @@ Item {
+     readonly property bool isShellApp: root.desktopEntry?.isShellApp === true
+@@ -202,7 +204,7 @@ Item {
              id: baseIcon
              anchors.fill: parent
              source: root.iconPath
@@ -35,7 +35,7 @@ index a64615a51b423666e069bde93947caa6aee8d69e..f470dba20554f27d9e9b63b4aa805700
              opacity: root.iconOpacity
              asynchronous: false
              backer.cache: false
-@@ -123,17 +125,39 @@ Item {
+@@ -233,17 +235,39 @@ Item {
          }
      }
  
@@ -43,12 +43,12 @@ index a64615a51b423666e069bde93947caa6aee8d69e..f470dba20554f27d9e9b63b4aa805700
 +    // primary cast. The shadow is a soft halo picked by eye on the dark dock
 +    // (2026-12-21): wider than the shell's elevation blur, a little below the icon.
      Loader {
--        active: Config.options.dock.monochromeIcons
-+        active: Config.options.dock.monochromeIcons || root.shadowed
+-        active: Config.options.dock.monochromeIcons && !root.isShellApp
++        active: !root.isShellApp && (Config.options.dock.monochromeIcons || root.shadowed)
          anchors.fill: iconContent
--        // Legacy ii-ren's monochrome: one effect, desaturated with a light
--        // primary cast (p3's Desaturate + ColorOverlay was two passes, tinted harder).
+-        // Legacy ii-ren's monochrome: desaturated with a light primary cast.
 -        sourceComponent: MultiEffect {
+-            anchors.fill: parent
 +        // Qt 6.12's padded MultiEffect keeps one side of its old size when
 +        // resized, stretching the icon; a fresh effect per size is exact.
 +        readonly property size effectSize: Qt.size(width, height)

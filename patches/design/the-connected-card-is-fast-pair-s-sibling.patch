@@ -9,16 +9,16 @@ Subject: [PATCH] design: the connected card is Fast Pair's sibling
   (blueman isn't installed)
 - Leaves visibly, swipes away, waits under the pointer; Fast Pair hands over
 ---
- .../BluetoothConnectionPopup.qml              | 181 ++----
+ .../BluetoothConnectionPopup.qml              | 183 ++----
  .../BluetoothConnectionPopupContent.qml       | 575 +++++-------------
- .../panelFamilies/IllogicalImpulseFamily.qml  |   3 +-
- 3 files changed, 210 insertions(+), 549 deletions(-)
+ .../panelFamilies/IllogicalImpulseFamily.qml  |   4 +-
+ 3 files changed, 210 insertions(+), 552 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
-index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0e668875e 100755
+index c812418fd8d1dc8bb618487f7868db916a80496a..272141208a757bdcd15e2a95bb67ed6a1c1bd25b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml
-@@ -5,146 +5,87 @@ import qs.modules.common.widgets
+@@ -6,151 +6,88 @@ import qs.modules.ii.dynamicIsland.core
  import QtQuick
  import QtQuick.Layouts
  import Quickshell
@@ -33,16 +33,8 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0
  Scope {
      id: root
  
--    // Listen for new connections
--    Connections {
--        target: BluetoothStatus
--        function onDeviceConnected(device) {
--            if (Config.options.bar.tooltips.enablePopups && Config.options.bar.tooltips.enableBluetoothConnectionPopup) {
--                GlobalStates.bluetoothConnectionPopupDevice = device;
--                GlobalStates.bluetoothConnectionPopupOpen = true;
--            }
--        }
-+    readonly property bool enabled: Config.options.bar.tooltips.enablePopups
+     readonly property bool ownedByIsland: PanelFamily.isIi && IslandPolicy.ownsBluetoothPopup
++    readonly property bool enabled: !root.ownedByIsland && Config.options.bar.tooltips.enablePopups
 +        && Config.options.bar.tooltips.enableBluetoothConnectionPopup
 +
 +    function open(device): void {
@@ -51,16 +43,25 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0
 +        GlobalStates.bluetoothConnectionPopupDevice = device;
 +        GlobalStates.bluetoothConnectionPopupOpen = true;
 +        dismissTimer.reset();
-     }
++    }
  
--    // Listen for disconnections to close the popup if the shown device disconnects
+-    // Listen for new connections
      Connections {
          target: BluetoothStatus
-+        function onDeviceConnected(device) {
+         function onDeviceConnected(device) {
+-            if (!root.ownedByIsland && Config.options.bar.tooltips.enablePopups && Config.options.bar.tooltips.enableBluetoothConnectionPopup) {
+-                GlobalStates.bluetoothConnectionPopupDevice = device;
+-                GlobalStates.bluetoothConnectionPopupOpen = true;
+-            }
 +            if (FastPair.busy && FastPair.candidate?.address === device.address)
 +                return;
 +            root.open(device);
-+        }
+         }
+-    }
+-
+-    // Listen for disconnections to close the popup if the shown device disconnects
+-    Connections {
+-        target: BluetoothStatus
          function onDeviceDisconnected(device) {
 -            if (GlobalStates.bluetoothConnectionPopupDevice &&
 -                GlobalStates.bluetoothConnectionPopupDevice.address === device.address) {
@@ -94,7 +95,8 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0
 -
 -    LazyLoader {
 -        id: popupLoader
--        active: GlobalStates.bluetoothConnectionPopupOpen
+-        active: !root.ownedByIsland
+-            && GlobalStates.bluetoothConnectionPopupOpen
 -            && Config.options.bar.tooltips.enablePopups
 -            && Config.options.bar.tooltips.enableBluetoothConnectionPopup
 -
@@ -135,29 +137,31 @@ index 1ca92f61b17edd6c7f32c7c93e18db7599523b5c..7fef7da91a516f7a142f3a3c5b7eb0a0
 -            readonly property int leftFrameThickness: (!BarPlacement.vertical || BarPlacement.bottom) ? frameThickness : 0
 -            readonly property int rightFrameThickness: (!BarPlacement.vertical || !BarPlacement.bottom) ? frameThickness : 0
 -            readonly property int barGaps: (BarInteraction.cornerStyle !== 0) ? Appearance.sizes.hyprlandGapsOut : 0
+-            readonly property real liveBarHeight: GlobalStates.horizontalBarVisibleHeightFor(popupWindow.screen?.name ?? "")
+-            readonly property real liveVerticalBarWidth: GlobalStates.verticalBarVisibleWidthFor(popupWindow.screen?.name ?? "")
 -
 -            margins {
 -                top: {
 -                    if (BarPlacement.vertical) {
 -                        return topFrameThickness;
 -                    }
--                    return BarPlacement.bottom ? 0 : Appearance.sizes.barHeight + topFrameThickness;
+-                    return BarPlacement.bottom ? 0 : popupWindow.liveBarHeight + topFrameThickness;
 -                }
 -                bottom: {
 -                    if (BarPlacement.vertical) {
 -                        return bottomFrameThickness;
 -                    }
--                    return BarPlacement.bottom ? Appearance.sizes.barHeight + bottomFrameThickness : 0;
+-                    return BarPlacement.bottom ? popupWindow.liveBarHeight + bottomFrameThickness : 0;
 -                }
 -                left: {
 -                    if (BarPlacement.vertical) {
--                        return (BarPlacement.bottom ? leftFrameThickness : Appearance.sizes.verticalBarWindowWidth + leftFrameThickness) + popupWindow.sidebarPush;
+-                        return (BarPlacement.bottom ? leftFrameThickness : popupWindow.liveVerticalBarWidth + leftFrameThickness) + popupWindow.sidebarPush;
 -                    }
 -                    return leftFrameThickness + popupWindow.sidebarPush;
 -                }
 -                right: {
 -                    if (BarPlacement.vertical) {
--                        return (BarPlacement.bottom ? Appearance.sizes.verticalBarWindowWidth + rightFrameThickness : rightFrameThickness) + popupWindow.sidebarPush;
+-                        return (BarPlacement.bottom ? popupWindow.liveVerticalBarWidth + rightFrameThickness : rightFrameThickness) + popupWindow.sidebarPush;
 -                    }
 -                    return barGaps + 4 + rightFrameThickness + popupWindow.sidebarPush;
 -                }
@@ -855,16 +859,17 @@ index 9f66b30a226e286848205eac3100a33a7534db5f..ec84f9f866cc3f614c8ff7cb4cce2277
      }
  }
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index d3249311ff3ffb71549e0876abadd688acc5d7fb..8fa848ccdfe91a6133aabf81d6a2f0194384c5d2 100755
+index f7ec97501131dd057be5b0b30a80a5a011983105..f7b34cffde0406271a6a9cf0d63ab8056f929981 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-@@ -154,8 +154,7 @@ Scope {
+@@ -176,8 +176,8 @@ Scope {
      }
      PanelUrlLoader {
-         // The Scope must stay loaded so the onDeviceConnected trigger inside
--        // BluetoothConnectionPopup.qml is alive; the inner LazyLoader gates the
--        // actual PanelWindow on GlobalStates.bluetoothConnectionPopupOpen.
-+        // BluetoothConnectionPopup.qml is alive; its card maps only while shown.
-         // (df1e26966 gated this PanelLoader on the same flag, creating a
-         // chicken-and-egg that prevented the popup from ever appearing.)
-         extraCondition: !IslandPolicy.ownsBluetoothPopup
+         // The Scope stays loaded so the onDeviceConnected trigger stays alive
+-        // and Island <-> non-Island preset switches never rebuild it; the inner
+-        // LazyLoader gates the PanelWindow on !IslandPolicy.ownsBluetoothPopup.
++        // and Island <-> non-Island preset switches never rebuild it; its card
++        // maps only while shown, and never while the island owns the popup.
+         panelUrl: Qt.resolvedUrl("../modules/ii/bluetoothConnectionPopup/BluetoothConnectionPopup.qml")
+     }
+     PanelUrlLoader {

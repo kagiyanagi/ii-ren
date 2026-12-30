@@ -17,10 +17,10 @@ Subject: [PATCH] design: dock folders lay out and open as legacy's launcher
  4 files changed, 295 insertions(+), 185 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 66e0406273f494a59aac7f6aaa273977176905c0..7e21c1123f5702bf81034e768406a7a6ac4513e5 100644
+index 97204c15376fb267a35bee723be97267b320cb15..116e089ce25aa0ab119858289a0f53d3a104faed 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6274,7 +6274,7 @@ Singleton {
+@@ -6862,7 +6862,7 @@ Singleton {
                  property list<string> pinnedApps: ["org.kde.dolphin", "kitty"]
                  property list<string> ignoredAppRegexes: []
                  property list<string> pinnedFiles: []
@@ -88,10 +88,10 @@ index cc05c943c184cc8113b25488f5fc83d347ddc121..b3a621d6a0dd57e7b4909146ef65ee16
                      scale: 0.72 + memberMotion.progress * 0.28
                      transform: Translate { y: (1 - memberMotion.progress) * root.cellSize * 0.25 }
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c2731557095b474 100755
+index 4240725a54984cc55973806644083119261b938b..00cf98c53a79d3ec9d40c2d72165250e5dca83f1 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-@@ -1747,6 +1747,7 @@ Item {
+@@ -1771,6 +1771,7 @@ Item {
          let anchorAppId = "";
          const nextGroups = root.appGroups.map(group => ({
              id: group.id,
@@ -99,7 +99,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
              apps: Array.from(group.apps)
          }));
  
-@@ -1807,7 +1808,7 @@ Item {
+@@ -1831,7 +1832,7 @@ Item {
              const currentId = String(rawGroup.id ?? "").trim();
              const apps = Array.from(rawGroup.apps ?? []).map(value => String(value ?? "").trim()).filter(value => value !== "");
              if (currentId !== targetId) {
@@ -108,7 +108,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
                  continue;
              }
  
-@@ -1819,7 +1820,7 @@ Item {
+@@ -1843,7 +1844,7 @@ Item {
              // removed explicitly by its own right-click or when its last
              // member is detached.
              if (nextApps.length >= 1)
@@ -117,7 +117,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
          }
  
          if (!removed)
-@@ -1849,6 +1850,7 @@ Item {
+@@ -1873,6 +1874,7 @@ Item {
              .filter(group => group && String(group.id ?? "").trim() !== targetId)
              .map(group => ({
                  id: String(group.id ?? "").trim(),
@@ -125,7 +125,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
                  apps: Array.from(group.apps ?? []).map(value => String(value ?? "").trim()).filter(value => value !== "")
              }));
  
-@@ -1861,6 +1863,18 @@ Item {
+@@ -1885,6 +1887,18 @@ Item {
          );
      }
  
@@ -144,7 +144,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
      // The app menu's way into a group (the legacy dock's folders): the drop
      // without the drag. An unknown or empty groupId starts a new group.
      function joinAppGroup(appId, groupId) {
-@@ -1869,6 +1883,7 @@ Item {
+@@ -1893,6 +1907,7 @@ Item {
              return false;
          const nextGroups = root.appGroups.map(group => ({
              id: group.id,
@@ -152,7 +152,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
              apps: Array.from(group.apps)
          }));
          let group = nextGroups.find(g => g.id === String(groupId ?? ""));
-@@ -2300,6 +2315,7 @@ Item {
+@@ -2324,6 +2339,7 @@ Item {
              if (apps.length >= 1)
                  groups.push({
                      id: groupId,
@@ -161,7 +161,7 @@ index 81bd9c2f9e93ac8615473b3d2d8ed99bbe46a4dd..1474d9696e5ea0ea358fe5c13c273155
                  });
          }
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
-index 9dc972f5fb52632452083ca24a15fc09b4acedb3..317b4bfc2aebe4395e9a61069b266b2c7179d9d1 100644
+index 2e17ec18d5ced2af4f2f3326a781418cbee3789b..715e6ce4e6c684caa562f4694ba8cdcea3ec9450 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 @@ -39,6 +39,12 @@ DockContextMenuBase {

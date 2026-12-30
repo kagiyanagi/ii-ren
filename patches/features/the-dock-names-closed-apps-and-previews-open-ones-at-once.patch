@@ -15,12 +15,12 @@ Subject: [PATCH] features: the dock names closed apps and previews open ones
  4 files changed, 19 insertions(+), 16 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 80cdd4dd08745fae2473fcd7082d58ed79b63196..66e0406273f494a59aac7f6aaa273977176905c0 100644
+index 7812545147138fcd7f915b5c190b7bbb08618ed4..97204c15376fb267a35bee723be97267b320cb15 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6149,7 +6149,7 @@ Singleton {
-                 property real hoverRegionHeight: 2
+@@ -6734,7 +6734,7 @@ Singleton {
                  property bool pinnedOnStartup: false
+                 property bool hideOnEmptyWorkspace: false
                  property bool enablePreview: true
 -                property bool enableAppTooltip: false
 +                property bool enableAppTooltip: true
@@ -28,10 +28,10 @@ index 80cdd4dd08745fae2473fcd7082d58ed79b63196..66e0406273f494a59aac7f6aaa273977
                  property bool blockHoverInFullscreen: true
                  property bool enableMediaWidget: false
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-index 7d7d4f827c806c086aa0d469b7363008e584f6cd..1f789c8d8205ac062f5fd16f27d75687447b8711 100755
+index ef55990718acd54b36718b2c3bfb08106af52b47..525fb6eaabe8af119d48a2ed5e5cf4e7083e1228 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-@@ -392,7 +392,10 @@ DockButton {
+@@ -322,7 +322,10 @@ DockButton {
          sourceComponent: DockTooltip {
              parentItem: root
              text: root.desktopEntry?.name ?? (root.appToplevel?.appId ?? "")
@@ -43,10 +43,10 @@ index 7d7d4f827c806c086aa0d469b7363008e584f6cd..1f789c8d8205ac062f5fd16f27d75687
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
-index bd4adffbe0d5ba46996a5642b3db127a2bd99bef..675bb199caac1c2adc53dbc22dd7f3dbc778b58e 100644
+index 4ec38966b41b4b077a20627578e3e920493381f4..a80e47961f5976f3cb47127b00683660c7d97bba 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/DockConfig.qml
-@@ -446,27 +446,27 @@ Item {
+@@ -459,27 +459,27 @@ Item {
                          symbol: "preview"
                          shapeOn: MaterialShape.Shape.Flower
                          title: Translation.tr("On hover")
@@ -81,7 +81,7 @@ index bd4adffbe0d5ba46996a5642b3db127a2bd99bef..675bb199caac1c2adc53dbc22dd7f3db
                          }
                          ColorsChip {
                              enabled: hoverTile.checked
-@@ -476,10 +476,7 @@ Item {
+@@ -489,10 +489,7 @@ Item {
                              colContent: hoverTile.colContent
                              colChosen: Appearance.colors.colPrimary
                              colOnChosen: Appearance.colors.colOnPrimary

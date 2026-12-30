@@ -16,10 +16,10 @@ Subject: [PATCH] features: a copy card slides in when text is copied, as
  3 files changed, 57 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 64e9b03fe339b33728daa9b86467c9ceb77e87c4..569cd6f71ceca95447059f5a8766ce0d019c06da 100644
+index a70077c00feb20dfd3bc6e3fbfa40446d13b3a2b..d6b4b30c53d2d707ff9e3f64ace08f3a6979f338 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -7930,6 +7930,14 @@ Singleton {
+@@ -8698,6 +8698,14 @@ Singleton {
                      property int imageHeight: 200
                      property int previewFontSize: 12
                      property bool enableSloppySearch: false
@@ -89,7 +89,7 @@ index fd2c7076f335d6ad5f6aaba4270e5f50ae9ee755..3b5194d8ef09c22424e1968f986d44ba
          icon: "content_paste"
          title: Translation.tr("Content detectors")
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index e986cae81a3e4f7dd94e91027de58997515e79f3..b0da969570d146ca7715eb80ec1b7ff7fab5907e 100755
+index 0c3167dba082f1309845641020bd59ace83ef436..b4a09f4cdd665698af6aab113c04df65ebb8514c 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 @@ -37,6 +37,7 @@ import qs.modules.ii.overlay
@@ -100,7 +100,7 @@ index e986cae81a3e4f7dd94e91027de58997515e79f3..b0da969570d146ca7715eb80ec1b7ff7
  import qs.modules.ii.colorPickerPopup
  import qs.modules.ii.cursorRadar
  import qs.modules.ii.videoEditor
-@@ -259,6 +260,11 @@ Scope {
+@@ -284,6 +285,11 @@ Scope {
      PanelUrlLoader {
          panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
      }

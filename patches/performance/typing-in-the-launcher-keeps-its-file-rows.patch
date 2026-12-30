@@ -6,15 +6,14 @@ Subject: [PATCH] performance: typing in the launcher keeps its file rows
 - A query that only grew narrows the files already found; emptied and refilled, the list rebuilt every
   file row with every letter
 - Ranking keeps the best rows it shows: 7,232 matches took 75 ms, now about 20
-- A row builds its action buttons when Ctrl+K opens them
 - A `,` search lists the best 500 files, each row costs four objects; the File Browser action has all
 - The fifth letter of "firew" costs the interface 50 ms, was 132
 ---
  .../ii/modules/common/SearchResultActions.qml |  2 +-
- .../ii/modules/ii/overview/SearchItem.qml     |  8 +-
+ .../ii/modules/ii/overview/SearchItem.qml     |  1 +
  .../tests/test_search_raycast_contract.py     | 10 +-
  .../quickshell/ii/services/LauncherSearch.qml | 96 +++++++++++++------
- 4 files changed, 81 insertions(+), 35 deletions(-)
+ 4 files changed, 75 insertions(+), 34 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml b/dots/.config/quickshell/ii/modules/common/SearchResultActions.qml
 index 80b223c9fc8a038ac281e438606e11a03c1d46f2..da2da265876e61f60909219f48a5e9db2d6175c4 100644
@@ -30,31 +29,10 @@ index 80b223c9fc8a038ac281e438606e11a03c1d46f2..da2da265876e61f60909219f48a5e9db
                  }
              });
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
-index 0e0a7775208e556daa1776a087e8631e01101561..d59e2191973ba6fa5a43d4e7e130b512412485dd 100755
+index 1b3bb75dc032e9fd4dcf61346bd7f53dd1b1205d..9ac825054174f66859b0014919a2617b475d62b4 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchItem.qml
-@@ -118,6 +118,7 @@ RippleButton {
-     /** Drop everything the previous result left open on a recycled row. */
-     function resetTransientState(): void {
-         root.actionPanelOpen = false;
-+        root.actionButtonsBuilt = false;
-         root.actionSelectedIndex = 0;
-         root.keyboardDown = false;
-         root.keybindCaptureOpen = false;
-@@ -396,8 +397,12 @@ RippleButton {
- 
-     property real normalHeight: root.expressive ? 60 : 52
-     readonly property real rowHeight: root.expressive ? 60 : 52
-+    // The first result is a new one with almost every letter typed, and building its buttons for
-+    // a panel nobody opened cost up to 10 ms each time. They stay until the row changes.
-+    property bool actionButtonsBuilt: false
-     onActionPanelOpenChanged: {
-         if (actionPanelOpen) {
-+            root.actionButtonsBuilt = true;
-             normalHeight = root.height > 0 ? root.height : contentRow.implicitHeight + buttonVerticalPadding * 2;
-         }
-     }
-@@ -425,6 +430,7 @@ RippleButton {
+@@ -425,6 +425,7 @@ RippleButton {
      // the panel opens and only moves when the chosen action changes.
      readonly property real actionOpenX: {
          let btnX = root.contractedWidth + root.actionBtnSpacing;
@@ -62,20 +40,11 @@ index 0e0a7775208e556daa1776a087e8631e01101561..d59e2191973ba6fa5a43d4e7e130b512
          for (let i = 0; i < root.actionSelectedIndex; i++) {
              const btn = actionRepeater.itemAt(i);
              btnX += (btn ? btn.targetWidth : 0) + root.actionBtnSpacing;
-@@ -1141,7 +1147,7 @@ RippleButton {
- 
-             Repeater {
-                 id: actionRepeater
--                model: root.allActionItems
-+                model: root.actionButtonsBuilt ? root.allActionItems : []
- 
-                 delegate: Rectangle {
-                     id: actionBtn
 diff --git a/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
-index 1db15dc48abfd72cf8246736184509110cfe31cc..3803d3a5f7e02113faa776543e8d4e215f26f083 100644
+index b350c2ab7a9524bb48f60edc8149f5790b3c403d..3dde4ca501327ca2b5bbd0a4242d0fef9a03c70b 100644
 --- a/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
 +++ b/dots/.config/quickshell/ii/scripts/tests/test_search_raycast_contract.py
-@@ -491,10 +491,10 @@ class SearchRaycastContractTests(unittest.TestCase):
+@@ -492,10 +492,10 @@ class SearchRaycastContractTests(unittest.TestCase):
          self.assertEqual(launcher.count("onFileResultsChanged: _scheduleResultsUpdate()"), 1)
  
          # A result cap before ranking silently drops relevant files. The normal
@@ -89,7 +58,7 @@ index 1db15dc48abfd72cf8246736184509110cfe31cc..3803d3a5f7e02113faa776543e8d4e21
          self.assertIn('command.push("--threads", String(threads))', launcher)
  
          # A query is user text, not a regex: an unescaped bracket would make fd
-@@ -525,9 +525,9 @@ class SearchRaycastContractTests(unittest.TestCase):
+@@ -526,9 +526,9 @@ class SearchRaycastContractTests(unittest.TestCase):
          # The short result list is only a preview. The complete ranked snapshot
          # is passed to the hosted File Browser by an ephemeral global intent.
          self.assertIn("property var allFileResults: []", launcher)
@@ -102,10 +71,10 @@ index 1db15dc48abfd72cf8246736184509110cfe31cc..3803d3a5f7e02113faa776543e8d4e21
          self.assertIn("property var fileBrowserSearchResults: []", states)
          self.assertIn("function consumeGlobalSearchResults", browser)
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb765a6f739 100755
+index c62b16b9745fdaf9ba2685bcfcc67b53af5dbaa5..38e740334f1f08a5fea5376fde4ad7face394582 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -1730,13 +1730,13 @@ Singleton {
+@@ -1881,13 +1881,13 @@ Singleton {
              // Assigning `[]` over `[]` is still a new reference, so it emits a
              // change and buys a second full recomputation of the result set
              // for a list that did not change.
@@ -125,7 +94,7 @@ index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb7
              fileSearchDebounce.restart();
          } else {
              fileSearchDebounce.stop();
-@@ -1848,8 +1848,8 @@ Singleton {
+@@ -2000,8 +2000,8 @@ Singleton {
      // out and walks a directory tree, so it is the only one that has to stay
      // off the keystroke path entirely: the query queues a walk, the rest of the
      // results render immediately, and the list simply grows when files arrive.
@@ -136,7 +105,7 @@ index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb7
      property var fileResults: []
      property var allFileResults: []
      property string _fileQuery: ""
-@@ -1910,11 +1910,18 @@ Singleton {
+@@ -2064,11 +2064,18 @@ Singleton {
          if (tokens.length === 0)
              return limit > 0 ? paths.slice(0, limit) : paths.slice();
  
@@ -158,7 +127,7 @@ index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb7
  
              let matchedInName = 0;
              for (let t = 0; t < tokens.length; t++) {
-@@ -1927,23 +1934,63 @@ Singleton {
+@@ -2081,23 +2088,63 @@ Singleton {
                  score += 300;
              if (base.startsWith(tokens[0]))
                  score += 200;
@@ -230,7 +199,7 @@ index 1cbd5a784e4eb907490c56f5d29bc021968d66ae..4232c7fad6ed11a451b0a39bc4e2ceb7
      }
  
      /**
-@@ -2147,15 +2194,8 @@ Singleton {
+@@ -2315,15 +2362,8 @@ Singleton {
                  return;
              const lines = fileProc.pending;
              fileProc.pending = [];

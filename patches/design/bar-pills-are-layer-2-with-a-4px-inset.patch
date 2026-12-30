@@ -13,20 +13,20 @@ Subject: [PATCH] design: bar pills are layer 2 with a 4px inset
  3 files changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
-index 433c23aa757d086a3ff830b576a4f70400409f4d..69dd4da4938ee878798c42bd8f7d09183d66ae9c 100755
+index 1911902fd266575f6212e2c825ba00fd1bdb2d90..bde3af026e0c704c3a362a11b229b04e53f254e6 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
-@@ -702,7 +702,7 @@ Item {
+@@ -573,7 +573,7 @@ Item {
  
          readonly property bool itemIsVisible: rootItem.selfVisibleOrEditing && rootItem.loadedItemVisible
-         readonly property bool paddingless: !itemIsVisible || registry.isPaddingless(modelData.id, rootItem.isExpressive) || rootItem.isMaterial || (modelData.id === "music_player" && rootItem.widgetStyle === "neural" && rootItem.vertical)
+         readonly property bool paddingless: !itemIsVisible || BarWidgetRegistry.isPaddingless(modelData.id, rootItem.isExpressive) || rootItem.isMaterial || (modelData.id === "music_player" && rootItem.widgetStyle === "neural" && rootItem.vertical)
 -        padding: paddingless ? 0 : 5
 +        padding: paddingless ? 0 : 4
-         // A touch-first bar widens anything narrower than its plate. The widget itself
-         // keeps its size and the grid lays it out from the left, so all of that extra
-         // width used to land on its right and read as a margin on one side. It is split
+         // Along the bar (horizontal), every default-style widget gets the same inset.
+         // A surface-filling widget (paddingless) on a pill plate keeps 0 so it fills
+         // the plate; on the transparent style its surface is just content, so it gets
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
-index ba8cdb48e59c57b904e790b51949bdb38db8d22f..1e780a7f0ff1c13bc07c24a4399e781b0f5acd20 100755
+index 4524994bb3ce553eb5ed7de516930360a4c50dd2..25efe5f0e091e6e6657972e0c00f27a73b10644a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/groups/BarGroup.qml
 @@ -5,7 +5,7 @@ import QtQuick.Layouts

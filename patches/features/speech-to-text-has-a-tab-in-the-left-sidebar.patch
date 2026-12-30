@@ -17,10 +17,10 @@ Subject: [PATCH] features: speech to text has a tab in the left sidebar
  5 files changed, 54 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 87928e4fcda03261062f61ca6c0f974481d7cd4b..0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731 100644
+index 1e2f5f23c1d2ac233ed3cb01ec9a1a8efaa56f59..bdae67a8853283a2b760a1c78f794b3c780f9a9d 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -1979,6 +1979,8 @@ Singleton {
+@@ -2149,6 +2149,8 @@ Singleton {
              "policies.player": [0, 1],
              "policies.phone": [0, 1],
              "policies.anki": [0, 1],
@@ -29,7 +29,7 @@ index 87928e4fcda03261062f61ca6c0f974481d7cd4b..0bf48dace5bca334d7bf6c7fa5cedfb7
              "phone.webcam.cameraFacing": ["front", "back"],
              "phone.webcam.resolution": ["640x480", "1280x720", "1920x1080"],
              "phone.webcam.rotateDegrees": [0, 90, 180, 270],
-@@ -2732,6 +2734,7 @@ Singleton {
+@@ -2904,6 +2906,7 @@ Singleton {
                  property int player: 0 // 0: No | 1: Yes
                  property int phone: 1 // 0: No | 1: Yes — Phone tab (future KDE Connect + scrcpy external)
                  property int anki: 0 // 0: No | 1: Yes — Anki tab (scripts/anki, installs its engine on first use)
@@ -37,7 +37,7 @@ index 87928e4fcda03261062f61ca6c0f974481d7cd4b..0bf48dace5bca334d7bf6c7fa5cedfb7
              }
  
              property JsonObject phone: JsonObject {
-@@ -6130,6 +6133,15 @@ Singleton {
+@@ -6713,6 +6716,15 @@ Singleton {
                  property bool showInIsland: true
              }
  
@@ -54,10 +54,10 @@ index 87928e4fcda03261062f61ca6c0f974481d7cd4b..0bf48dace5bca334d7bf6c7fa5cedfb7
                  property bool enable: false
                  property bool smartGrouping: false
 diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
-index e3664b6eb4267da6b097bf3365efce31a4abd3e9..ced1783003058c6f4d19561ba308d2a10d762659 100644
+index d4f492dc19b99029352647fc2b06ef683e2bb438..19670a9e9bc3d34783ca5bf6e057c27d8ac26a71 100644
 --- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
-@@ -253,6 +253,14 @@ Singleton {
+@@ -254,6 +254,14 @@ Singleton {
              "subPages": [],
              "aliases": ["Speech to text", "Voice typing", "Voxtype", "Whisper", "Transcription", "Dictate"]
          },
@@ -72,7 +72,7 @@ index e3664b6eb4267da6b097bf3365efce31a4abd3e9..ced1783003058c6f4d19561ba308d2a1
          {
              "id": "cheatSheet",
              // A keyboard-shortcut reference, on a device with no keyboard.
-@@ -522,7 +530,7 @@ Singleton {
+@@ -534,7 +542,7 @@ Singleton {
          {
              "id": "tools",
              "name": "Tools",
@@ -82,7 +82,7 @@ index e3664b6eb4267da6b097bf3365efce31a4abd3e9..ced1783003058c6f4d19561ba308d2a1
          {
              "id": "servicesIntegrations",
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
-index 2b4bd0106782b3cd08e71061afefc0693ba52da7..c2723d07edc323a81b4cc5ec6b07a87bbad21aa0 100755
+index 72e604f64602a8b0505b83545b681f4a74ed2e46..ecc09946180de12232bf5c3d1f36418629d685fe 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/SidebarPoliciesContent.qml
 @@ -132,6 +132,7 @@ Item {
@@ -106,7 +106,7 @@ index 2b4bd0106782b3cd08e71061afefc0693ba52da7..c2723d07edc323a81b4cc5ec6b07a87b
          {
              icon: "music_note",
              name: Translation.tr("Media"),
-@@ -623,6 +630,10 @@ Item {
+@@ -624,6 +631,10 @@ Item {
              id: translator
              Translator {}
          }
@@ -118,7 +118,7 @@ index 2b4bd0106782b3cd08e71061afefc0693ba52da7..c2723d07edc323a81b4cc5ec6b07a87b
              id: media
              SidebarPlayerControl {}
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
-index dc41efc8e335203f9ca65228a5a2b2a48900ca7f..86a98eef0c00bb5ae6a2376441262617fcff7efc 100644
+index 794f25305f327c3e3cf799ff3d032dc3831ff251..512bf25c9a6a168776f8fff2f8f1bc5e239c318b 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/SidebarsOptionsSection.qml
 @@ -28,6 +28,7 @@ ColumnLayout {

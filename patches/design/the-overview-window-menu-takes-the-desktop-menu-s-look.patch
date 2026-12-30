@@ -13,7 +13,7 @@ Subject: [PATCH] design: the overview window menu takes the desktop menu's
  2 files changed, 106 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
-index 39e880921e9405dd79e81dc25718abdd2212012a..e89f1b375baebe594b38636b7f559782218833af 100755
+index 57ed10bb6e83d496365aba7c51ac1b196c1a993d..37ac8e818c4d5bb4e995b899c32d2baca75c51e3 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
 @@ -99,7 +99,9 @@ Item { // Window

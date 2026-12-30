@@ -10,10 +10,10 @@ Subject: [PATCH] design: the Wi-Fi dialog's scan bar is Material's wavy one,
  2 files changed, 109 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index 377d2087caae2edc29aadbe5fa77fb4779c152e6..cdf5729903c6d144736c87b8bb2d960d4fb1df3d 100644
+index a7532cea61992e04bcec5eecb446fb166f98d8b5..84cbfcdc0d36dafb6547010544ff6be21c5f5567 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -108,10 +108,13 @@ StyledFlickable {
+@@ -116,10 +116,13 @@ StyledFlickable {
      StyledIndeterminateProgressBar {
          id: scanBar
          readonly property bool shown: Network.wifiScanning
@@ -28,7 +28,7 @@ index 377d2087caae2edc29aadbe5fa77fb4779c152e6..cdf5729903c6d144736c87b8bb2d960d
          property QtObject fadeSpec: Appearance.animation.elementMoveFast
          opacity: {
              scanBar.fadeSpec = scanBar.shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
-@@ -132,7 +135,8 @@ StyledFlickable {
+@@ -140,7 +143,8 @@ StyledFlickable {
          width: root.width
          anchors.horizontalCenter: parent.horizontalCenter
          anchors.top: parent.top
@@ -37,7 +37,7 @@ index 377d2087caae2edc29aadbe5fa77fb4779c152e6..cdf5729903c6d144736c87b8bb2d960d
 +        anchors.topMargin: scanBar.height + 8
          spacing: 6
  
-         WiredConnectionSection {
+         HotspotSection {
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml
 index 4e64b31cde6a579d27b0ec22d21061799e54460d..77240a5be2cf4fe40eff366150060c2cdf73afbc 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledIndeterminateProgressBar.qml

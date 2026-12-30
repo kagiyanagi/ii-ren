@@ -12,15 +12,15 @@ Subject: [PATCH] performance: the screen-share chip reads the privacy probe
  .../quickshell/ii/scripts/privacy_probe.py    | 136 +++++++++++++++++-
  .../scripts/screenShare/screensharestate.sh   | 119 ---------------
  .../ii/scripts/tests/test_privacy_probe.py    |  56 ++++++++
- .../quickshell/ii/services/Privacy.qml        |  28 ++--
- 6 files changed, 216 insertions(+), 202 deletions(-)
+ .../quickshell/ii/services/Privacy.qml        |  33 +++--
+ 6 files changed, 219 insertions(+), 204 deletions(-)
  delete mode 100755 dots/.config/quickshell/ii/scripts/screenShare/screensharestate.sh
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Directories.qml b/dots/.config/quickshell/ii/modules/common/Directories.qml
-index 06ffe157ac2f10bf51abf6eb5e0ec64ea8971e9d..e02a3a4426cf833cb8f0677f35ecb8981bc548e9 100755
+index b1e067a273ed95477e4a76de48aa528147410777..446855b674bfdeb759187f0ceb09d707c2795394 100755
 --- a/dots/.config/quickshell/ii/modules/common/Directories.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Directories.qml
-@@ -194,8 +194,7 @@ Singleton {
+@@ -199,8 +199,7 @@ Singleton {
      property string userAvatarPathAccountsService: FileUtils.trimFileProtocol(`/var/lib/AccountsService/icons/${SystemInfo.username}`)
      property string userAvatarPathRicersAndWeirdSystems: FileUtils.trimFileProtocol(`${Directories.home}.face`)
      property string userAvatarPathRicersAndWeirdSystems2: FileUtils.trimFileProtocol(`${Directories.home}.face.icon`)
@@ -533,14 +533,14 @@ index 08b8ae0b244ce77c305c9f61316705c7b37eaba8..b87de85fd6a350d61c4da324f93f0827
  class FalseDetectionPreventionTests(unittest.TestCase):
      def test_metadata_capture_nodes_are_excluded(self):
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce860eece3 100755
+index 037b013e5a1ed1a97fc59a755d3f0d7643d0d174..98e31347969746d12e08b48c5f453b15f71a55a9 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
-@@ -49,7 +49,17 @@ Singleton {
+@@ -50,7 +50,17 @@ Singleton {
  
-     readonly property bool islandWidgetPresent: IslandPolicy.enabled && IslandPolicy.widgetEnabled("privacy")
+     property bool externalWanted: false
  
--    readonly property bool needed: root.enabled && root.watchedKinds.length > 0 && (root.barWidgetPresent || root.islandWidgetPresent)
+-    readonly property bool needed: (root.enabled && root.watchedKinds.length > 0 && (root.barWidgetPresent || root.islandWidgetPresent)) || root.externalWanted
 +    readonly property bool pillNeeded: root.enabled && root.watchedKinds.length > 0 && (root.barWidgetPresent || root.islandWidgetPresent)
 +
 +    // The bar's screen-share chip reads the same PipeWire graph, so one probe answers both.
@@ -550,12 +550,12 @@ index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce
 +    property var share: ({ since: 0, apps: [] })
 +
 +    // A string, so that it only signals when the job really changes.
-+    readonly property string probeKinds: [...(root.pillNeeded ? root.watchedKinds : []), ...(root.shareWatchers > 0 ? ["share"] : [])].join(",")
++    readonly property string probeKinds: [...(root.pillNeeded ? root.watchedKinds : root.externalWanted ? root.effectiveKinds : []), ...(root.shareWatchers > 0 ? ["share"] : [])].join(",")
 +    readonly property bool needed: root.probeKinds.length > 0
  
      readonly property var watchedKinds: {
          const cfg = root._cfg;
-@@ -188,6 +198,8 @@ Singleton {
+@@ -191,6 +201,8 @@ Singleton {
          try {
              const payload = JSON.parse(text);
              root.available = payload.ok ?? false;
@@ -564,7 +564,7 @@ index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce
              root.errorMessage = String(payload.error ?? "");
              const next = payload.items ?? [];
              const serialized = JSON.stringify(next);
-@@ -205,8 +217,7 @@ Singleton {
+@@ -208,8 +220,7 @@ Singleton {
          root.items = [];
      }
  
@@ -574,7 +574,7 @@ index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce
      onPollIntervalChanged: root._restart()
  
      function _restart(): void {
-@@ -219,10 +230,8 @@ Singleton {
+@@ -222,10 +233,8 @@ Singleton {
              restartTimer.restart();
      }
  
@@ -587,18 +587,26 @@ index 9cd5236fa827ce751b9cc318b2b52ddc9719d62d..92035777a1e0fc91a06e88f0cebf11ce
  
      Timer {
          id: restartTimer
-@@ -247,7 +256,9 @@ Singleton {
+@@ -244,12 +253,15 @@ Singleton {
+         // the shell. Without it, a SIGKILL'd/crashed Quickshell left the probe
+         // reparented to init, and the next instance spawned a second one
+         // (the duplicate privacy_probe processes seen after a manual restart).
+-        command: ProcUtils.pdeath(ProcUtils.nativeHelper(Directories.scriptPath + "/privacy_probe", [
++        // The Python probe, not p3's native twin: only it knows location and shares.
++        command: ProcUtils.pdeath(["python3", `${Directories.scriptPath}/privacy_probe.py`,
              "--interval",
              String(root.pollInterval),
              "--kinds",
--            root.watchedKinds.join(",")
+-            root.effectiveKinds.join(",")
+-        ]))
 +            root.probeKinds,
 +            "--share-state",
 +            Directories.screenshareStatePath
-         ])
++        ])
  
          // process-lifecycle: restart-safe -- capped backoff; no running binding,
-@@ -265,6 +276,7 @@ Singleton {
+         // so a settings change restarts it deliberately instead of thrashing.
+@@ -266,6 +278,7 @@ Singleton {
                  return;
              if (root._restartAttempts >= root._maxRestartAttempts) {
                  root.available = false;

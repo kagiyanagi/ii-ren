@@ -9,14 +9,14 @@ Content-Transfer-Encoding: 8bit
 - the ⋮ menu and Remind me are ContextMenuCards popping out of the corner under the button
 - the menus open on `open`, not `visible`, so their exit plays
 ---
- .../ii/modules/ii/notes/NotesDetail.qml       |  36 +++--
- .../ii/modules/ii/notes/NotesNoteMenu.qml     | 130 +++---------------
+ .../quickshell/ii/apps/notes/NotesDetail.qml  |  36 +++--
+ .../ii/apps/notes/NotesNoteMenu.qml           | 130 +++---------------
  2 files changed, 34 insertions(+), 132 deletions(-)
 
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
-index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c586bd42fc 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesDetail.qml
+diff --git a/dots/.config/quickshell/ii/apps/notes/NotesDetail.qml b/dots/.config/quickshell/ii/apps/notes/NotesDetail.qml
+index cc4d99d1813daaa606cada945ffef2bcbfd50c6a..1710430191f2f5c0dc85744b29e4f89fcfa37bcc 100644
+--- a/dots/.config/quickshell/ii/apps/notes/NotesDetail.qml
++++ b/dots/.config/quickshell/ii/apps/notes/NotesDetail.qml
 @@ -86,8 +86,8 @@ Item {
          root.aiRequestNoteId = root.noteId;
          editor.clearTextFocus();
@@ -42,7 +42,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
              lockSheet.visible = false;
              return true;
          }
-@@ -500,11 +500,11 @@ Item {
+@@ -516,11 +516,11 @@ Item {
          // same inset the popups themselves hang from.
          anchors.topMargin: 68
          z: 9
@@ -57,7 +57,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
              lockSheet.visible = false;
          }
      }
-@@ -516,7 +516,6 @@ Item {
+@@ -532,7 +532,6 @@ Item {
          anchors.rightMargin: NotesMetrics.panePadding
          anchors.topMargin: 68
          z: 14
@@ -65,7 +65,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
  
          items: [
              { id: "outline", symbol: "format_list_bulleted", label: Translation.tr("Table of contents") },
-@@ -540,7 +539,7 @@ Item {
+@@ -556,7 +555,7 @@ Item {
          ]
  
          onPicked: id => {
@@ -74,7 +74,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
              if (id === "outline")
                  root.outlineRequested();
              else if (id === "history")
-@@ -548,7 +547,7 @@ Item {
+@@ -564,7 +563,7 @@ Item {
              else if (id === "focus")
                  root.focusModeToggled();
              else if (id === "reminder")
@@ -83,7 +83,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
              else if (id === "lock")
                  lockSheet.visible = true;
              else if (id === "export")
-@@ -565,7 +564,6 @@ Item {
+@@ -581,7 +580,6 @@ Item {
          anchors.rightMargin: NotesMetrics.panePadding
          anchors.topMargin: 68
          z: 15
@@ -91,7 +91,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
          title: Translation.tr("Remind me")
  
          readonly property var evening: {
-@@ -596,7 +594,7 @@ Item {
+@@ -612,7 +610,7 @@ Item {
          }
  
          onPicked: id => {
@@ -100,7 +100,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
              if (id === "hour") {
                  root.setReminder(Date.now() + 3600000);
              } else if (id === "evening") {
-@@ -752,7 +750,7 @@ Item {
+@@ -775,7 +773,7 @@ Item {
                  toggled: paperPicker.visible
                  colBackgroundToggled: Appearance.colors.colSecondaryContainer
                  onTriggered: {
@@ -109,7 +109,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
                      paperPicker.visible = !paperPicker.visible;
                  }
              }
-@@ -772,13 +770,13 @@ Item {
+@@ -795,13 +793,13 @@ Item {
                  tooltipText: Translation.tr("Everything else")
                  colIcon: Appearance.colors.colOnLayer1
                  visible: !root.trash && !root.aiPromptOpen
@@ -126,7 +126,7 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
                  }
              }
  
-@@ -856,8 +854,8 @@ Item {
+@@ -879,8 +877,8 @@ Item {
                  opacity: root.reminderDone ? 0.6 : 1
  
                  onClicked: {
@@ -137,10 +137,10 @@ index c9d49135c09c61229de3620abf4cef46a642c0ae..4d0568885e4aa4a25358633afd7561c5
                  }
  
                  StyledToolTip {
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
+diff --git a/dots/.config/quickshell/ii/apps/notes/NotesNoteMenu.qml b/dots/.config/quickshell/ii/apps/notes/NotesNoteMenu.qml
 index 512d0cc8e701f43697786275cd0bad174883e844..08b9fe59619fc6533a13e739372650cad68d8326 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesNoteMenu.qml
+--- a/dots/.config/quickshell/ii/apps/notes/NotesNoteMenu.qml
++++ b/dots/.config/quickshell/ii/apps/notes/NotesNoteMenu.qml
 @@ -1,25 +1,18 @@
  pragma ComponentBehavior: Bound
  

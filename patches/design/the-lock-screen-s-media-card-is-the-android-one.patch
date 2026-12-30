@@ -11,7 +11,7 @@ Subject: [PATCH] design: the lock screen's media card is the Android one
  1 file changed, 13 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
-index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5bfbc7e17 100644
+index ce57d170d1aa863b657d3ed1def3f30e3f8c9ae1..77000e8fe3c0102fb59522f95d1390a7237be579 100644
 --- a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
 @@ -21,6 +21,8 @@ Item {
@@ -23,16 +23,16 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
      property list<real> visualizerPoints: []
  
      readonly property bool playing: player ? player.playbackState === MprisPlaybackState.Playing : false
-@@ -82,7 +84,7 @@ Item {
- 
- 
+@@ -80,7 +82,7 @@ Item {
+     readonly property color artTextColor: Appearance.colors.colOnSurface
+     readonly property color artSubtextColor: Appearance.colors.colOnSurfaceVariant
      // The lyrics are the active player's; another player's card keeps its own title.
--    readonly property bool showsLyrics: LyricsService.hasSyncedLines && !!root.player
-+    readonly property bool showsLyrics: !root.locked && LyricsService.hasSyncedLines && !!root.player
-         && (root.player === MprisController.activePlayer
+-    readonly property bool showLyrics: LyricsService.hasSyncedLines && !!root.player
++    readonly property bool showLyrics: !root.locked && LyricsService.hasSyncedLines && !!root.player
+         && (root.player === LyricsService.activePlayer
              || root.player.trackTitle === MprisController.activePlayer?.trackTitle)
  
-@@ -185,6 +187,7 @@ Item {
+@@ -183,6 +185,7 @@ Item {
          }
  
          PopupToolTip {
@@ -40,7 +40,7 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
              text: cardButton.tip
          }
      }
-@@ -200,7 +203,8 @@ Item {
+@@ -198,7 +201,8 @@ Item {
      implicitHeight: 220
  
      Component.onCompleted: {
@@ -50,7 +50,7 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
          root.activeLyricText = root.displaySongText;
      }
  
-@@ -328,6 +332,8 @@ Item {
+@@ -326,6 +330,8 @@ Item {
  
                  RippleButton {
                      id: audioPill
@@ -59,7 +59,7 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
                      implicitHeight: 32
                      leftPadding: 10
                      rightPadding: 12
-@@ -371,6 +377,7 @@ Item {
+@@ -369,6 +375,7 @@ Item {
                      }
  
                      PopupToolTip {
@@ -67,7 +67,7 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
                          text: audioPill.activeAudioDeviceName !== "" ? audioPill.activeAudioDeviceName : Translation.tr("Audio")
                      }
                  }
-@@ -388,7 +395,9 @@ Item {
+@@ -386,7 +393,9 @@ Item {
  
                      Item {
                          Layout.fillWidth: true
@@ -78,11 +78,11 @@ index 2a3f096061fd11ad0a7f6f25364e750c859b5510..3f933e61ab0e1cd73a2d5cbbc0bd19f5
                          clip: true
  
                          Column {
-@@ -479,6 +488,7 @@ Item {
+@@ -477,6 +486,7 @@ Item {
                          }
  
                          StyledText {
 +                            id: songText
-                             visible: !root.showsLyrics
+                             visible: !root.showLyrics
                              anchors.fill: parent
                              font.family: Appearance.font.family.main

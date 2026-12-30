@@ -8,17 +8,17 @@ Subject: [PATCH] performance: the launcher keeps its indexes between searches
 - the process list is asked for by the first letter, not by every opening
 - the texts key binds and tools are found by are put together once, not on every letter
 ---
- .../ii/modules/common/DevToolsRegistry.qml    |  30 ++--
- .../quickshell/ii/services/LauncherSearch.qml | 129 ++++++++++--------
- .../ii/services/QuickToggleRegistry.qml       |  12 +-
+ .../ii/modules/common/DevToolsRegistry.qml    |  30 +++--
+ .../quickshell/ii/services/LauncherSearch.qml | 127 +++++++++---------
+ .../ii/services/QuickToggleRegistry.qml       |  19 +--
  .../quickshell/ii/services/ResourceUsage.qml  |  19 ++-
- 4 files changed, 105 insertions(+), 85 deletions(-)
+ 4 files changed, 101 insertions(+), 94 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml b/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
-index f8e0ff7875495ac7de3d3fae4b908e408573fe1b..0a36e9c7e638929df4884fe69ac2477565e2520e 100644
+index 0f2cb4a874aeb1a0201d7ec4be3a5e90f3af846a..2b0d244fca817665e64326f10ade1c47fa5be796 100644
 --- a/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/DevToolsRegistry.qml
-@@ -764,9 +764,23 @@ Singleton {
+@@ -1463,9 +1463,23 @@ Singleton {
      // Full searchable text of a tool: id, name, description, command keywords
      // and the natural-language search terms (accent-insensitive).
      function _toolSearchText(tool: var): string {
@@ -43,7 +43,7 @@ index f8e0ff7875495ac7de3d3fae4b908e408573fe1b..0a36e9c7e638929df4884fe69ac24775
      }
  
      function _browseTerms(queryText: string): var {
-@@ -778,11 +792,12 @@ Singleton {
+@@ -1477,11 +1491,12 @@ Singleton {
              .filter(term => term.length >= 3 && !stopwords.includes(term));
      }
  
@@ -60,7 +60,7 @@ index f8e0ff7875495ac7de3d3fae4b908e408573fe1b..0a36e9c7e638929df4884fe69ac24775
                  return true;
          }
          return false;
-@@ -793,9 +808,8 @@ Singleton {
+@@ -1492,9 +1507,8 @@ Singleton {
          if (terms.length === 0)
              return [];
          return root.searchTools.filter(tool => {
@@ -73,10 +73,10 @@ index f8e0ff7875495ac7de3d3fae4b908e408573fe1b..0a36e9c7e638929df4884fe69ac24775
      }
  
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8ece6f61a 100755
+index 38e740334f1f08a5fea5376fde4ad7face394582..c32f12273fae1174ea03fb5cdf13569bdbba04fc 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -86,7 +86,6 @@ Singleton {
+@@ -89,7 +89,6 @@ Singleton {
          function onOverviewOpenChanged() {
              if (GlobalStates.overviewOpen) {
                  closeTeardownTimer.stop();
@@ -84,7 +84,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
                  // `query` is commonly already empty, so opening Search does not
                  // emit onQueryChanged. Refresh the idle result set explicitly;
                  // otherwise it can retain the empty result computed at boot.
-@@ -117,43 +116,10 @@ Singleton {
+@@ -120,47 +119,10 @@ Singleton {
              root.query = "";
              root.selectedResult = null;
              root.clearResults();
@@ -104,7 +104,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
 -     */
 -    Timer {
 -        id: coldPurgeTimer
--        interval: 5 * 60 * 1000
+-        interval: 15 * 1000
 -        repeat: false
 -        onTriggered: {
 -            if (root.hasResultConsumer)
@@ -118,18 +118,22 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
 -        root._publishedByKey = ({});
 -        root.watchSettingsIndex = false;
 -        root.watchQuickToggleRevision = false;
+-        root.watchBrowserSites = false;
+-        root.watchWebSuggest = false;
+-        root.watchKeybinds = false;
+-        root._phoneAppsWatched = false;
 -        AiSettingsIntegration.unload();
 -        QuickToggleRegistry.purge();
--        // Fuzzy's caches are not purged: they only hold prepared query
--        // strings (a few KB after a long session), and the targets it
--        // matches against stay prepared in AppSearch regardless.
+-        if (typeof Fuzzy.cleanup === "function")
+-            Fuzzy.cleanup();
+-        AppSearch.purgeCaches();
 -        Qt.callLater(root.collectReleasedResults);
 -    }
 -
      function clearResults() {
          // Invalidate callbacks before stopping processes: termination can emit
          // their final output. Nothing from the old query may repopulate caches.
-@@ -181,7 +147,8 @@ Singleton {
+@@ -188,7 +150,8 @@ Singleton {
          root.selectedResult = null;
          root.processConfirmKey = "";
          root.confirmKey = "";
@@ -139,7 +143,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
          AiSettingsIntegration.purge();
          // Other close handlers still hold the ListModel and rowRefs during
          // this signal. Collect only after those handlers and deferred deletes.
-@@ -575,13 +542,17 @@ Singleton {
+@@ -595,13 +558,17 @@ Singleton {
          });
      }
  
@@ -163,7 +167,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
              for (const node of Array.from(nodes ?? [])) {
                  const section = String(node?.name ?? parentSection ?? "").trim() || Translation.tr("Keybinds");
                  for (const binding of Array.from(node?.keybinds ?? [])) {
-@@ -589,28 +560,46 @@ Singleton {
+@@ -609,29 +576,47 @@ Singleton {
                          .concat([String(binding?.key ?? "")]).filter(part => part.length > 0);
                      const name = String(binding?.comment ?? "").trim()
                          || `${String(binding?.dispatcher ?? "").trim()} ${String(binding?.params ?? "").trim()}`.trim();
@@ -215,6 +219,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
              }
          }
  
+         root.watchKeybinds = true;
          if (Config.options.search.modules.keybinds.includeDefaultBinds)
 -            collect(HyprlandKeybinds.defaultKeybinds?.children, "default", "");
 +            collect(root.keybindEntries("default", HyprlandKeybinds.defaultKeybinds?.children));
@@ -226,9 +231,9 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
      }
  
      function createKeybindResultObject(binding: var): var {
-@@ -1704,6 +1693,10 @@ Singleton {
-         root.selectedResult = null;
-         WebSuggest.request(root._webSuggestText());
+@@ -1855,6 +1840,10 @@ Singleton {
+             WebSuggest.request("");
+         }
          root.processConfirmKey = "";
 +        if (root.query.length > 0)
 +            ResourceUsage.freshenProcesses();
@@ -237,7 +242,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
          root._fileSearchGeneration++;
          nonAppResultsTimer.stop();
          contentPublishTimer.stop();
-@@ -2392,6 +2385,10 @@ Singleton {
+@@ -2560,6 +2549,10 @@ Singleton {
       * delegate.
       */
      property var appResultCache: ({})
@@ -248,28 +253,7 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
  
      Connections {
          target: AppSearch
-@@ -2947,7 +2944,6 @@ Singleton {
- 
-         root._resultsUpdateQueued = true;
-         Qt.callLater(function () {
--            root._resultsUpdateQueued = false;
-             if (root.hasResultConsumer) {
-                 if (Config.options?.search?.modules?.quickToggles?.enable ?? false)
-                     QuickToggleRegistry.ensureLoaded();
-@@ -2956,8 +2952,11 @@ Singleton {
-                 // registry (and its models) must exist.
-                 if (!root.watchQuickToggleRevision && (Config.options?.search?.modules?.quickToggles?.enable ?? false))
-                     root.watchQuickToggleRevision = true;
--                root.results = root._reuseUnchangedResults(root._computeResults());
-             }
-+            // Not before: the revision that just woke asks for the very pass that follows.
-+            root._resultsUpdateQueued = false;
-+            if (root.hasResultConsumer)
-+                root.results = root._reuseUnchangedResults(root._computeResults());
-         });
-     }
- 
-@@ -3036,6 +3035,16 @@ Singleton {
+@@ -3203,6 +3196,16 @@ Singleton {
      onContentResultsChanged: _scheduleResultsUpdate()
      onMprisTriggerChanged: _scheduleResultsUpdate()
  
@@ -287,11 +271,11 @@ index 4232c7fad6ed11a451b0a39bc4e2ceb765a6f739..edf229f97e22f09bf535285cfb3929d8
       * The idle Search home screen: a Raycast-style root view, built out of
       * exactly the same result shapes and section ids a typed query uses.
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index b6274d1818586c75652c7810c328ae81d4024c48..b740f84608959575de818cc337fc3ecb81eb75af 100644
+index 88dd89beb207ebf35316a50bc2051d19156cbe8f..a874b5eec3205b1cfe2083bce8af8bf9a37de0f3 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -32,17 +32,9 @@ Singleton {
-         return null;
+@@ -74,24 +74,9 @@ Singleton {
+         return matched;
      }
  
 -    function purge(): void {
@@ -307,11 +291,18 @@ index b6274d1818586c75652c7810c328ae81d4024c48..b740f84608959575de818cc337fc3ecb
 -            }
 -        }
 -        root._instantiatedModels = ({});
+-        root._instantiatedCount = 0;
+-        for (const id in root._componentCache) {
+-            const c = root._componentCache[id];
+-            if (c && typeof c.destroy === "function")
+-                c.destroy();
+-        }
+-        root._componentCache = ({});
      }
  
-     readonly property var _modelComponentMap: ({
+     readonly property var _modelUrlMap: ({
 diff --git a/dots/.config/quickshell/ii/services/ResourceUsage.qml b/dots/.config/quickshell/ii/services/ResourceUsage.qml
-index 0f00797d0cb00212e6d7644509b39ab50612874e..2470782c48efdb1fefd249bc357a234fd7bf2656 100755
+index b4d98b859beab73036e535aeffb19fcc22a77e83..39442da279e3ee3a1843d114943f3b80a4b48092 100755
 --- a/dots/.config/quickshell/ii/services/ResourceUsage.qml
 +++ b/dots/.config/quickshell/ii/services/ResourceUsage.qml
 @@ -1,7 +1,6 @@
@@ -322,7 +313,7 @@ index 0f00797d0cb00212e6d7644509b39ab50612874e..2470782c48efdb1fefd249bc357a234f
  import qs.modules.common
  import QtQuick
  import Quickshell
-@@ -376,19 +375,25 @@ Singleton {
+@@ -379,19 +378,25 @@ Singleton {
              topProcessesProc.running = true;
      }
  

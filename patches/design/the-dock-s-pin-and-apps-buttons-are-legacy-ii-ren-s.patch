@@ -70,10 +70,10 @@ index f0cb9dd4587c62c3502f9fbd97d8e93878486c64..9f72955bc927ec2a6bc6692fc739a274
                  Behavior on color {
                      ColorAnimation {
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index a8fb123332a6047808e31c84677e9dfa7ab62714..a9adcacd18e2c5807184a3e2f24c12c8180adbd6 100755
+index ca3c093dd02e9b2c9a3294266f4ed43ad91fde4a..00a79155285c238dacb72f573227d907881d15e5 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-@@ -3676,7 +3676,8 @@ Item {
+@@ -3756,7 +3756,8 @@ Item {
                      : actionItemRoot._itemData.actionId === "overview" && GlobalStates.overviewSurfaceOpen
                  normalShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Pill
                  activeShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie9Sided

@@ -9,10 +9,10 @@ Subject: [PATCH] fixes: the phone's monitor stays off when the phone is
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/services/KdeConnectService.qml b/dots/.config/quickshell/ii/services/KdeConnectService.qml
-index 55543c81053c5cd63f4ffc734b220f2e1332876c..cf900662f8a76377174092a01b328f34b35d8650 100644
+index 0efc98f53496c3a6019ebc411042d0a1efab7be5..551c84b563e115590af36f240bd09f6f55bf17c5 100644
 --- a/dots/.config/quickshell/ii/services/KdeConnectService.qml
 +++ b/dots/.config/quickshell/ii/services/KdeConnectService.qml
-@@ -659,7 +659,8 @@ Singleton {
+@@ -784,7 +784,8 @@ Singleton {
      }
  
      function startMonitor() {

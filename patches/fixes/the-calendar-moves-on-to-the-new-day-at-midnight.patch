@@ -9,13 +9,13 @@ Subject: [PATCH] fixes: the calendar moves on to the new day at midnight
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
-index 1f42257c5b92649f6d1436adf13672616032f6cf..a7af8c624902c3c7babdef5a92cbd40298f47737 100644
+index 899a3ba34125074d9f3efb80f75f79bf4ac795cc..3bdc62e61b1dca439a89460b55c38df0e9958786 100644
 --- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
-@@ -114,7 +114,14 @@ Item {
-     property int _entranceKey: 0
-     readonly property bool entranceAnimationsEnabled: Config.options.sidebar.dashboardEntranceAnimations
- 
+@@ -137,7 +137,14 @@ Item {
+         } else return false;
+         return true;
+     }
 -    property var viewingDate: CalendarLayout.getDateInXMonthsTime(monthShift)
 +    // The clock's own date: its tick can land a moment before midnight, when new Date() is
 +    // still yesterday. A sidebar kept loaded moves on with it.

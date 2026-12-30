@@ -10,7 +10,7 @@ Subject: [PATCH] fixes: Lock from the power menu no longer throws when
  1 file changed, 1 insertion(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/functions/Session.qml b/dots/.config/quickshell/ii/modules/common/functions/Session.qml
-index 4407525c1421a65c4856c1b1cd30503b51659db6..a341b7c7aa1da71301c35ab39225cb60befd9b66 100755
+index 5ac849e30ec892b9c6ba670ac076c253120a2704..80c26956d4b22cdf61ccb5379b7bd4d008b07bbb 100755
 --- a/dots/.config/quickshell/ii/modules/common/functions/Session.qml
 +++ b/dots/.config/quickshell/ii/modules/common/functions/Session.qml
 @@ -1,4 +1,5 @@

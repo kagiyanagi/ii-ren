@@ -15,10 +15,10 @@ Subject: [PATCH] performance: Quickshell starts faster and keeps its windows
  3 files changed, 27 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 211885449949f502ed9330e8bd8dfb4df692f2f7..200db1b6c5c54ebdbb4776f8f343af1521bea6c6 100644
+index d984bc1fd107a4bd92fab7ff04577bbe005390bd..f5901f74b022077d8eb75b1c78bad6e3a8be7282 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -7084,8 +7084,9 @@ Singleton {
+@@ -7810,8 +7810,9 @@ Singleton {
                      property int diskCritPercent: 97
                      property int psiMemPercent: 10
                      property int restartLoop: 5
@@ -31,10 +31,10 @@ index 211885449949f502ed9330e8bd8dfb4df692f2f7..200db1b6c5c54ebdbb4776f8f343af15
                      // 20 points lower is critical.
                      property int batteryWearPercent: 80
 diff --git a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh b/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
-index 72922d647bf4a9848cb862348ae3f0e98eeb55d2..c8967b0490bc7e55dda90c5554ef46223e7e8b2b 100755
+index 0251dc47cfc396ec92694c93a3fed40a400467ad..848ac02165b1e96e48aefae393b238d46e7a88b9 100755
 --- a/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
 +++ b/dots/.config/quickshell/ii/scripts/quickshell-guard/qs-rebuild.sh
-@@ -152,7 +152,7 @@ work="${XDG_CACHE_HOME:-$HOME/.cache}/ii-p3drovfx/pkgbuild/$pkg"
+@@ -177,7 +177,7 @@ work="${XDG_CACHE_HOME:-$HOME/.cache}/ii-p3drovfx/pkgbuild/$pkg"
  
  if pacman -Qqm "$pkg" >/dev/null 2>&1 && [[ -f "$recipe/PKGBUILD" ]]; then
      head_line "$pkg is built on this computer, from the installer's PKGBUILD"

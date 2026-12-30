@@ -12,10 +12,10 @@ Subject: [PATCH] performance: the launcher's litter is collected at rest
  2 files changed, 2 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-index 61aeff8be8fc4b2285a8939796616fae5196b81b..44af9d2b14f4c1e644c0752d065f62612652a1c7 100755
+index 80e36668f825490b049a9f3093b6115323c9655b..997898484eff973ccf6813b48978514e8b0aa27f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-@@ -553,7 +553,6 @@ Item {
+@@ -586,7 +586,6 @@ Item {
              resultModel.clear();
              if (appResults)
                  appResults.rowRefs = [];
@@ -24,10 +24,10 @@ index 61aeff8be8fc4b2285a8939796616fae5196b81b..44af9d2b14f4c1e644c0752d065f6261
      }
  
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 329bdcfe2fb686c2a7b4f84f032da8af0169bd91..89c6d54e4ca3783563ae49f8f27d10e16c35e6ae 100755
+index 346f1c2328167049bf775d0fc9b9a10a8278c6be..a1a94241cd8ce9a5d4b7a81615a6b9221aa9c7d5 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -150,11 +150,10 @@ Singleton {
+@@ -153,11 +153,10 @@ Singleton {
          // The indexes behind the results are kept: rebuilt for the next search they froze its
          // first letter and started a dozen programs.
          AiSettingsIntegration.purge();

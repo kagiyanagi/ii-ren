@@ -12,10 +12,10 @@ Subject: [PATCH] design: the Wi-Fi dialog's network rows are pills
  3 files changed, 32 insertions(+), 41 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-index c3d5cf3746e673cc827a5a0cee92a36702864609..bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d 100755
+index 88ae86f1aacfe8b2a19786a0c0345ee41a65ce66..15a22f14e1d1a7cab467adf1528994eee1d2620f 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-@@ -90,7 +90,7 @@ WindowDialog {
+@@ -380,7 +380,7 @@ WindowDialog {
                  border.color: detailsBtn.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
                  radius: parent.buttonEffectiveRadius
                  Behavior on border.color {
@@ -24,7 +24,7 @@ index c3d5cf3746e673cc827a5a0cee92a36702864609..bcd8e6a29ebca5c5fa8fe3536057876f
                  }
              }
  
-@@ -102,7 +102,7 @@ WindowDialog {
+@@ -392,7 +392,7 @@ WindowDialog {
                  font.pixelSize: Appearance.font.pixelSize.small
                  font.variableAxes: ({"wght": 500})
                  color: detailsBtn.hovered ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
@@ -34,10 +34,10 @@ index c3d5cf3746e673cc827a5a0cee92a36702864609..bcd8e6a29ebca5c5fa8fe3536057876f
              onClicked: {
                  GlobalStates.openSettingsPage("network", "", Network.ethernet ? "Ethernet ports" : "Wi-Fi");
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768f2a18020 100644
+index 61b07842b96b3af23933d4e1ca9dfeec552829ad..e0e0c5b7b10e6749b7876bad70c7d8cbf74f7832 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -157,8 +157,9 @@ StyledFlickable {
+@@ -169,8 +169,9 @@ StyledFlickable {
                      property: "x"
                      from: -connectedFlick.width
                      to: 0
@@ -49,7 +49,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                  }
  
                  Connections {
-@@ -174,10 +175,7 @@ StyledFlickable {
+@@ -186,10 +187,7 @@ StyledFlickable {
                  contentX: showActions ? (connectedFlick.width + 8) : 0
  
                  Behavior on contentX {
@@ -61,7 +61,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                  }
  
                  Row {
-@@ -256,7 +254,7 @@ StyledFlickable {
+@@ -268,7 +266,7 @@ StyledFlickable {
                                     : Appearance.colors.colPrimary
  
                              Behavior on color {
@@ -70,7 +70,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                              }
  
                              MouseArea {
-@@ -291,8 +289,8 @@ StyledFlickable {
+@@ -303,8 +301,8 @@ StyledFlickable {
                                      color: Appearance.colors.colOnPrimary
                                      opacity: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0
                                      scale: (Network.active !== null && !wifiActionMouse.containsMouse) ? 1 : 0.5
@@ -81,7 +81,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                                  }
  
                                  MaterialSymbol {
-@@ -302,8 +300,8 @@ StyledFlickable {
+@@ -314,8 +312,8 @@ StyledFlickable {
                                      color: Appearance.colors.colOnPrimary
                                      opacity: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0
                                      scale: (Network.active !== null && wifiActionMouse.containsMouse) ? 1 : 0.5
@@ -92,7 +92,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                                  }
  
                                  MaterialShape {
-@@ -314,8 +312,8 @@ StyledFlickable {
+@@ -326,8 +324,8 @@ StyledFlickable {
                                      color: Appearance.colors.colOnPrimary
                                      opacity: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0
                                      scale: (Network.active === null && !wifiActionMouse.containsMouse) ? 1 : 0.5
@@ -103,7 +103,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                                      RotationAnimator on rotation {
                                          from: 0
                                          to: 360
-@@ -332,8 +330,8 @@ StyledFlickable {
+@@ -344,8 +342,8 @@ StyledFlickable {
                                      color: Appearance.colors.colOnPrimary
                                      opacity: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0
                                      scale: (Network.active === null && wifiActionMouse.containsMouse) ? 1 : 0.5
@@ -114,7 +114,7 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                                  }
                              }
                          }
-@@ -356,7 +354,7 @@ StyledFlickable {
+@@ -368,7 +366,7 @@ StyledFlickable {
                                     : Appearance.colors.colPrimary
  
                              Behavior on color {
@@ -123,42 +123,42 @@ index 011c9a98bef49a36cf196a189ea4de5018104869..ea821091884db82a0a5bed76df445768
                              }
  
                              MouseArea {
-@@ -388,7 +386,7 @@ StyledFlickable {
-                             border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+@@ -478,7 +476,7 @@ StyledFlickable {
+                                     border.color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
  
-                             Behavior on border.color {
--                                ColorAnimation { duration: 150 }
-+                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                             }
+                                     Behavior on border.color {
+-                                        ColorAnimation { duration: 150 }
++                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                                     }
  
-                             MouseArea {
-@@ -411,7 +409,7 @@ StyledFlickable {
-                                     text: "wifi_off"
-                                     iconSize: 18
-                                     color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
--                                    Behavior on color { ColorAnimation { duration: 150 } }
-+                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                                     MouseArea {
+@@ -501,7 +499,7 @@ StyledFlickable {
+                                             text: "wifi_off"
+                                             iconSize: 18
+                                             color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+-                                            Behavior on color { ColorAnimation { duration: 150 } }
++                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                                         }
+ 
+                                         StyledText {
+@@ -510,7 +508,7 @@ StyledFlickable {
+                                             font.bold: true
+                                             color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
+                                             elide: Text.ElideRight
+-                                            Behavior on color { ColorAnimation { duration: 150 } }
++                                            Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
+                                         }
+                                     }
                                  }
-                                 
-                                 StyledText {
-@@ -420,7 +418,7 @@ StyledFlickable {
-                                     font.bold: true
-                                     color: wifiDisconnectMouse.containsMouse ? Appearance.colors.colOnSurface : Appearance.colors.colOutline
-                                     elide: Text.ElideRight
--                                    Behavior on color { ColorAnimation { duration: 150 } }
-+                                    Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
-                                 }
-                             }
-                         }
-@@ -438,7 +436,7 @@ StyledFlickable {
-                                    : Appearance.colors.colErrorContainer
+@@ -529,7 +527,7 @@ StyledFlickable {
+                                            : Appearance.colors.colErrorContainer
  
-                             Behavior on color {
--                                ColorAnimation { duration: 150 }
-+                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                             }
+                                     Behavior on color {
+-                                        ColorAnimation { duration: 150 }
++                                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                                     }
  
-                             MouseArea {
+                                     MouseArea {
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml
 index f9438ff696b76c16f8af8f868459724cdff4c944..78a217dcf77cd012c3eb31aceadb1d2407bb6c5e 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiNetworkItem.qml

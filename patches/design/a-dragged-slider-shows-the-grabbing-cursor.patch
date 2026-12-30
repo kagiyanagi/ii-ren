@@ -9,21 +9,31 @@ Subject: [PATCH] design: a dragged slider shows the grabbing cursor
 - Hand-rolled sliders and scrubbers (device/app volume rows, Buds states,
   hue bar, EasyEffects and preset carousel scrubbers) close their hand too
 ---
- .../quickToggleDialogs/volumeMixer/VolumeDialogContent.qml | 5 +++--
- .../quickshell/ii/modules/common/widgets/StyledSlider.qml  | 7 +++++++
- .../ii/modules/common/widgets/StyledVerticalSlider.qml     | 7 +++++++
- .../modules/common/widgets/bluetooth/MultiStateSlider.qml  | 2 +-
- .../ii/modules/ii/easyEffects/tabs/EffectSheet.qml         | 2 +-
- .../ii/modules/ii/editMode/EditPresetCarousel.qml          | 2 +-
- .../modules/settings/configs/colors/ColorsSchemeEditor.qml | 2 +-
- .../.config/quickshell/ii/modules/waffle/looks/WSlider.qml | 6 ++++++
- 8 files changed, 27 insertions(+), 6 deletions(-)
+ .../volumeMixer/VolumeDialogContent.qml       | 93 ++++++++++---------
+ .../modules/common/widgets/StyledSlider.qml   |  7 ++
+ .../common/widgets/StyledVerticalSlider.qml   |  7 ++
+ .../widgets/bluetooth/MultiStateSlider.qml    |  2 +-
+ .../ii/easyEffects/tabs/EffectSheet.qml       |  2 +-
+ .../ii/editMode/EditPresetCarousel.qml        |  2 +-
+ .../configs/colors/ColorsSchemeEditor.qml     |  2 +-
+ .../ii/modules/waffle/looks/WSlider.qml       |  6 ++
+ 8 files changed, 71 insertions(+), 50 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index e009dfaacfa4a2c692d94d6cf82cdff42885be5e..495242767e44c043b412207c49f96f4194218bad 100755
+index 9158eadc20ae8e2f09e053465c708bb31ccd763c..2e49d175f982691093e546886ba2c3e6bc82d97e 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-@@ -524,7 +524,8 @@ StyledFlickable {
+@@ -613,8 +613,8 @@ StyledFlickable {
+                 opacity: devEntry.dragging ? 1 : 0
+                 Behavior on opacity {
+                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-                    }
+                 }
++            }
+ 
+             StateOverlay {
+                 anchors.fill: parent
+@@ -633,7 +633,8 @@ StyledFlickable {
                  id: mainMouseArea
                  anchors.fill: parent
                  hoverEnabled: true
@@ -33,15 +43,147 @@ index e009dfaacfa4a2c692d94d6cf82cdff42885be5e..495242767e44c043b412207c49f96f41
                  enabled: !devEntry.isBlocked
  
                  property bool wasActiveOnPress: false
-@@ -870,7 +871,7 @@ StyledFlickable {
-                 anchors.fill: parent
-                 z: -1
-                 hoverEnabled: true
--                cursorShape: Qt.PointingHandCursor
-+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+@@ -819,32 +820,32 @@ StyledFlickable {
+                     bottomLeftRadius: progEntry.bottomLeftRadius
+                     bottomRightRadius: progEntry.bottomRightRadius
+             
+-            color: Appearance.colors.colSurfaceContainerHighest
++                    color: Appearance.colors.colSurfaceContainerHighest
  
-                 onPressed: mouse => {
-                     root.interactive = false;
+-            Behavior on topLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-            Behavior on topRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-            Behavior on bottomLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+-            Behavior on bottomRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++                    Behavior on topLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++                    Behavior on topRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++                    Behavior on bottomLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
++                    Behavior on bottomRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
+ 
+-            LevelFill {
++                    LevelFill {
+                         id: fillRect
+-                rowWidth: mainRect.width
+-                zone: mainRect.height
+-                rowTopRight: mainRect.topRightRadius
+-                rowBottomRight: mainRect.bottomRightRadius
+-                topLeftRadius: mainRect.topLeftRadius
+-                bottomLeftRadius: mainRect.bottomLeftRadius
+-
+-                property real shownLevel: progEntry.node?.audio?.volume ?? 0
+-                level: shownLevel
+-                Behavior on shownLevel {
++                        rowWidth: mainRect.width
++                        zone: mainRect.height
++                        rowTopRight: mainRect.topRightRadius
++                        rowBottomRight: mainRect.bottomRightRadius
++                        topLeftRadius: mainRect.topLeftRadius
++                        bottomLeftRadius: mainRect.bottomLeftRadius
++
++                        property real shownLevel: progEntry.node?.audio?.volume ?? 0
++                        level: shownLevel
++                        Behavior on shownLevel {
+                             enabled: !progMouseArea.pressed
+-                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
++                            animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                         }
+ 
+-                color: progEntry.node?.audio?.muted ? Appearance.colors.colOutlineVariant : Appearance.colors.colSecondaryContainer
++                        color: progEntry.node?.audio?.muted ? Appearance.colors.colOutlineVariant : Appearance.colors.colSecondaryContainer
+                         Behavior on color {
+-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
++                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                         }
+                     }
+ 
+@@ -928,7 +929,7 @@ StyledFlickable {
+                             }
+                             opacity: progMouseArea.pressed ? 0.0 : 1.0
+                             Behavior on opacity {
+-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                             }
+                         }
+ 
+@@ -977,36 +978,36 @@ StyledFlickable {
+                     StyledText {
+                         id: percentageText
+                         anchors.verticalCenter: parent.verticalCenter
+-                readonly property bool inside: fillRect.width - mainRect.height >= implicitWidth + 24
+-                x: inside ? fillRect.width - width - 12 : mainRect.width - width - 16
++                        readonly property bool inside: fillRect.width - mainRect.height >= implicitWidth + 24
++                        x: inside ? fillRect.width - width - 12 : mainRect.width - width - 16
+                         font.pixelSize: Appearance.font.pixelSize.small
+                         font.bold: true
+                         color: Appearance.colors.colOnSecondaryContainer
+                         text: Math.round((progEntry.node?.audio?.volume ?? 0) * 100) + "%"
+                         opacity: progMouseArea.pressed ? 1.0 : 0.0
+                         Behavior on opacity {
+-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-                            }
++                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                         }
++                    }
+ 
+-            StateOverlay {
+-                anchors.fill: parent
+-                topLeftRadius: mainRect.topLeftRadius
+-                topRightRadius: mainRect.topRightRadius
+-                bottomLeftRadius: mainRect.bottomLeftRadius
+-                bottomRightRadius: mainRect.bottomRightRadius
+-                contentColor: Appearance.colors.colOnSurface
+-                hover: progMouseArea.containsMouse
+-                press: progMouseArea.pressed
+-                drag: progMouseArea.pressed
++                    StateOverlay {
++                        anchors.fill: parent
++                        topLeftRadius: mainRect.topLeftRadius
++                        topRightRadius: mainRect.topRightRadius
++                        bottomLeftRadius: mainRect.bottomLeftRadius
++                        bottomRightRadius: mainRect.bottomRightRadius
++                        contentColor: Appearance.colors.colOnSurface
++                        hover: progMouseArea.containsMouse
++                        press: progMouseArea.pressed
++                        drag: progMouseArea.pressed
+                     }
+ 
+                     MouseArea {
+                         id: progMouseArea
+                         anchors.fill: parent
+                         z: -1
+-                hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
++                        hoverEnabled: true
++                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+ 
+                         onPressed: mouse => {
+                             root.interactive = false;
+@@ -1021,18 +1022,18 @@ StyledFlickable {
+                             root.interactive = true;
+                         }
+ 
+-                // Hover moves too, now that the row takes hover: only a press drags
++                        // Hover moves too, now that the row takes hover: only a press drags
+                         onPositionChanged: mouse => {
+-                    if (pressed)
+-                            updateVolume(mouse.x);
++                            if (pressed)
++                                updateVolume(mouse.x);
+                         }
+ 
+-                // The track starts past the icon zone, where the fill bottoms out
++                        // The track starts past the icon zone, where the fill bottoms out
+                         function updateVolume(mouseX) {
+-                    const span = mainRect.width - mainRect.height;
+-                    if (span <= 0 || !progEntry.node || !progEntry.node.audio)
+-                        return;
+-                    progEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
++                            const span = mainRect.width - mainRect.height;
++                            if (span <= 0 || !progEntry.node || !progEntry.node.audio)
++                                return;
++                            progEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
+                         }
+                     }
+ 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
 index 9d8da92f57cefffba9cc7d737a2d733bc26c5596..1cfffd400756226e672fb010f9905fccbb42fed3 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSlider.qml
@@ -92,10 +234,10 @@ index fc7288e4224ee373681b07149c08ed2fe2040968..31ae77c78254a66e4107a8da766c6ced
          property real startMouseX: 0
          property real startKnobX: 0
 diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
-index a609b424e07528d18219a148b6d95372dd02b132..42124abdd45f61fd147fb67f747de86dd863fbb8 100644
+index c390e8431e798b6d96ae46ccdb94e19474562bfc..6e04592a7a08707ae0c3eb7e77f742c038d1f548 100644
 --- a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
-@@ -399,7 +399,7 @@ EasyEffectsSheet {
+@@ -404,7 +404,7 @@ EasyEffectsSheet {
                      anchors.topMargin: -EasyEffectsStyle.gapSmall
                      anchors.bottomMargin: -EasyEffectsStyle.gapSmall
                      preventStealing: true
@@ -105,10 +247,10 @@ index a609b424e07528d18219a148b6d95372dd02b132..42124abdd45f61fd147fb67f747de86d
                      onPositionChanged: mouse => follow(mouse.x)
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-index 6246dd2fce3514521377c748e3a74fbededa700e..5ba201d0a66aee54ec69d4e9c80f65cdc306c0ac 100644
+index 34e78a2192a1b120ea45e03554f243e22ab5fa06..a6864780c74d964947d31f20fe68587431c62655 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-@@ -245,7 +245,7 @@ Item {
+@@ -223,7 +223,7 @@ Item {
  
          HoverHandler {
              id: scrubHover

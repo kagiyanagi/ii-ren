@@ -10,24 +10,24 @@ Content-Transfer-Encoding: 8bit
 - loaded only while shown or leaving, so no tile carries a closed card's shadow
 - the download command passes its values as arguments, not spliced into the shell text
 ---
- .../ii/sidebarPolicies/anime/BooruImage.qml   | 105 +++++------
+ .../ii/sidebarPolicies/anime/BooruImage.qml   | 112 +++++-------
  .../wallpaperBrowser/WallpaperImage.qml       | 164 +++++++-----------
- 2 files changed, 99 insertions(+), 170 deletions(-)
+ 2 files changed, 99 insertions(+), 177 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
-index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd00e1121d1 100755
+index b1d6e745deef128d34a6ad5be408fa3a310b2f34..f648d3e6e8c8b74106af5b0713d825fb632dd09f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/anime/BooruImage.qml
-@@ -3,6 +3,7 @@ import qs.modules.common
- import qs.modules.common.functions
+@@ -5,6 +5,7 @@ import qs.modules.common.functions
  import qs.modules.common.utils
  import qs.modules.common.widgets
+ import qs.modules.ii.clock.components
 +import qs.modules.ii.contextMenu
  import QtQml
  import QtQuick
  import QtQuick.Controls
-@@ -26,6 +27,9 @@ Button {
-     property real imageRadius: Appearance.rounding.small
+@@ -37,6 +38,9 @@ Button {
+     property real imageRadius: Appearance.rounding.normal
  
      property bool showActions: false
 +    // True until the card has played its exit.
@@ -35,8 +35,8 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
 +    onShowActionsChanged: { if (showActions) menuShown = true; }
      ImageDownloaderProcess {
          id: imageDownloader
-         running: root.manualDownload
-@@ -104,79 +108,48 @@ Button {
+         running: root.manualDownload && root.previewSourceUrl.length > 0
+@@ -141,86 +145,48 @@ Button {
              }
          }
  
@@ -61,17 +61,14 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
 -                    anchors.centerIn: parent
 -                    opacity: root.showActions ? 1 : 0
 -                    visible: opacity > 0
--                    radius: Appearance.rounding.small
--                    color: Appearance.m3colors.m3surfaceContainer
--                    implicitHeight: contextMenuColumnLayout.implicitHeight + radius * 2
--                    implicitWidth: contextMenuColumnLayout.implicitWidth
+-                    radius: Appearance.rounding.normal
+-                    color: ClockStyle.colSheet
+-                    implicitHeight: contextMenuColumnLayout.implicitHeight + 12
+-                    implicitWidth: contextMenuColumnLayout.implicitWidth + 12
 -
 -                    Behavior on opacity {
--                        NumberAnimation {
--                            duration: Appearance.animation.elementMoveFast.duration
--                            easing.type: Appearance.animation.elementMoveFast.type
--                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
--                        }
+-                        enabled: !ClockStyle.reducedMotion
+-                        animation: ClockStyle.motionFast.numberAnimation.createObject(this)
 +            sourceComponent: ContextMenuCard {
 +                open: root.showActions
 +                transformOrigin: Item.TopRight
@@ -101,16 +98,16 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
 +                    case "download": {
 +                        const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;
 +                        Quickshell.execDetached(["bash", "-c",
-+                            'mkdir -p "$1" && curl "$2" -o "$1/$3" && notify-send "$4" "$5/$3" -a Shell',
++                            'mkdir -p "$1" && curl -sSL -A "$6" "$2" -o "$1/$3" && notify-send "$4" "$5/$3" -a Shell',
 +                            "bash", targetPath, root.imageData.file_url, root.fileName,
-+                            Translation.tr("Download complete"), root.downloadPath])
++                            Translation.tr("Download complete"), root.downloadPath, Booru.apiClientUserAgent])
 +                        break;
                      }
 -
 -                    ColumnLayout {
 -                        id: contextMenuColumnLayout
 -                        anchors.centerIn: parent
--                        spacing: 0
+-                        spacing: 2
 -
 -                        MenuButton {
 -                            id: openFileLinkButton
@@ -121,6 +118,16 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
 -                                Hyprland.dispatch("hl.config({cursor = {no_warps = true}})")
 -                                Qt.openUrlExternally(root.imageData.file_url)
 -                                Hyprland.dispatch("hl.config({cursor = {no_warps = false}})")
+-                            }
+-                        }
+-                        MenuButton {
+-                            id: copyUrlButton
+-                            visible: Boolean(root.imageData?.file_url)
+-                            Layout.fillWidth: true
+-                            buttonText: Translation.tr("Copy image URL")
+-                            onClicked: {
+-                                root.showActions = false
+-                                Quickshell.clipboardText = root.imageData.file_url
 -                            }
 -                        }
 -                        MenuButton {
@@ -143,8 +150,8 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
 -                            onClicked: {
 -                                root.showActions = false;
 -                                const targetPath = root.imageData.is_nsfw ? root.nsfwPath : root.downloadPath;
--                                Quickshell.execDetached(["bash", "-c", 
--                                    `mkdir -p '${targetPath}' && curl '${root.imageData.file_url}' -o '${targetPath}/${root.fileName}' && notify-send '${Translation.tr("Download complete")}' '${root.downloadPath}/${root.fileName}' -a 'Shell'`
+-                                Quickshell.execDetached(["bash", "-c",
+-                                    `mkdir -p '${targetPath}' && curl -sSL -A '${Booru.apiClientUserAgent}' '${root.imageData.file_url}' -o '${targetPath}/${root.fileName}' && notify-send '${Translation.tr("Download complete")}' '${targetPath}/${root.fileName}' -a 'Shell'`
 -                                ])
 -                            }
 -                        }
@@ -152,7 +159,7 @@ index 9447abf88f7a0b9ca50338b76127e661a3066f69..34f0edef9f640ed688a156282072dfd0
                  }
              }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
-index 7e146cf048b5cabb8583703ae536edaa5fe72c2b..6960f1a9aa136e887f728a9ccdf37940b3aedad9 100755
+index 88699c13a36d5532a40dfd45b0ea987a6d1403a3..bc0aa7bdf6e211162bb1c8e740a1abca6a46da07 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/wallpaperBrowser/WallpaperImage.qml
 @@ -2,7 +2,8 @@ import qs.services
@@ -165,7 +172,7 @@ index 7e146cf048b5cabb8583703ae536edaa5fe72c2b..6960f1a9aa136e887f728a9ccdf37940
  import QtQml  
  import QtQuick  
  import QtQuick.Controls  
-@@ -23,6 +24,9 @@ Button {
+@@ -24,6 +25,9 @@ Button {
      property real imageRadius: Appearance.rounding.small  
    
      property bool showActions: false  
@@ -175,7 +182,7 @@ index 7e146cf048b5cabb8583703ae536edaa5fe72c2b..6960f1a9aa136e887f728a9ccdf37940
        
      padding: 0  
      implicitWidth: root.rowHeight * modelData.aspect_ratio  
-@@ -83,110 +87,62 @@ Button {
+@@ -84,110 +88,62 @@ Button {
              }  
          }  
    

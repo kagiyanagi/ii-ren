@@ -13,10 +13,10 @@ Subject: [PATCH] fixes: the installer starts the shell through Hyprland
  1 file changed, 22 insertions(+), 3 deletions(-)
 
 diff --git a/setup-ii-p3drovfx.sh b/setup-ii-p3drovfx.sh
-index 531ca97500d2a9b5379b01740d827e5577bb8f35..e5d6308a0c08d1f2396142ee25fab68bd99b6a1a 100755
+index 1d1df0c4ccda6d4c1c3c2383f41840449dbbae18..581e24e66b6b1e80db6e69dce521b1c19f163d80 100755
 --- a/setup-ii-p3drovfx.sh
 +++ b/setup-ii-p3drovfx.sh
-@@ -2264,6 +2264,14 @@ stop_quickshell() {
+@@ -3147,6 +3147,14 @@ stop_quickshell() {
      return 0
  }
  
@@ -30,8 +30,8 @@ index 531ca97500d2a9b5379b01740d827e5577bb8f35..e5d6308a0c08d1f2396142ee25fab68b
 +
  start_quickshell() {
      [[ "$OPT_RESTART" == true ]] || {
-         ui_note "Restart skipped (--no-restart)."
-@@ -2290,6 +2298,11 @@ start_quickshell() {
+         ui_info "Restart" "skipped (--no-restart)"
+@@ -3180,6 +3188,11 @@ start_quickshell() {
          fi
          sleep 0.5
      fi
@@ -43,7 +43,7 @@ index 531ca97500d2a9b5379b01740d827e5577bb8f35..e5d6308a0c08d1f2396142ee25fab68b
      # Something that does not restart has to hold the tray's bus name, or every
      # app with a tray icon loses it here: the protocol cannot tell a client that
      # its watcher changed, so some apps never come back and some tear their icon
-@@ -2297,8 +2310,11 @@ start_quickshell() {
+@@ -3187,8 +3200,11 @@ start_quickshell() {
      # instead of registering a watcher of its own. See scripts/tray/README.md.
      local watcher="$TARGET_DIR/scripts/tray/sni_watcher"
      if [[ -x "$watcher" ]] && ! { have pgrep && pgrep -x sni_watcher >/dev/null 2>&1; }; then
@@ -57,7 +57,7 @@ index 531ca97500d2a9b5379b01740d827e5577bb8f35..e5d6308a0c08d1f2396142ee25fab68b
          ui_ok "Started" "tray watcher"
      fi
  
-@@ -2315,7 +2331,10 @@ start_quickshell() {
+@@ -3205,7 +3221,10 @@ start_quickshell() {
      # cannot start, since the shell is the notification daemon.
      local args=(-c ii)
      [[ "$TARGET_DIR" == "$QS_DIR/ii" ]] || args=(--path "$TARGET_DIR")

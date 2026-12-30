@@ -14,10 +14,10 @@ Subject: [PATCH] design: the tray popup is a size larger
  3 files changed, 26 insertions(+), 16 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
-index 4fcb8b8d10dd15e94195e7e1a26f08a16e0d4f2b..ad8c349c75943fcc8b55bfb5eb270101f91781b5 100755
+index 938f530bdb0bc60110a71e0ddff03850de3915a9..56bd3830ecbe472d239a4acbf697befcb8c8aac4 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
-@@ -33,18 +33,20 @@ LazyLoader {
+@@ -36,18 +36,20 @@ LazyLoader {
          // Measure with the actual candidate scale. Using baseScale here made
          // the size guard ignore the user multiplier and allowed oversized popup
          // surfaces to exceed the monitor's safe bounds.
@@ -42,7 +42,7 @@ index 4fcb8b8d10dd15e94195e7e1a26f08a16e0d4f2b..ad8c349c75943fcc8b55bfb5eb270101
      property bool animate: true
      property bool animateHeight: true
      property bool stickyHover: false
-@@ -567,7 +569,7 @@ LazyLoader {
+@@ -595,7 +597,7 @@ LazyLoader {
                      label: Translation.tr("Popup")
                      namespace: "quickshell:popup"
                  }
@@ -52,45 +52,45 @@ index 4fcb8b8d10dd15e94195e7e1a26f08a16e0d4f2b..ad8c349c75943fcc8b55bfb5eb270101
                  readonly property real targetWidth: ((root.contentItem?.implicitWidth ?? 0) + margin * 2) * root.layoutScale
                  readonly property real targetHeight: ((root.contentItem?.implicitHeight ?? 0) + margin * 2) * root.layoutScale
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-index bb42a05cce4628a54f3a9e0c3eb8f6a3f313b912..c23533139411b00a47c1bc7b449a82f2706da3b2 100755
+index c85cee247865f4b124623d103ba6ef79baa86c10..22ff59e19038056e5f5f4de31a6138d41eacb100 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-@@ -179,16 +179,19 @@ Item {
-                 selfDismiss: false
-                 _clickActive: sysTrayRoot.trayOverflowOpen || _ipcActive
-                 active: sysTrayRoot.unpinnedItems.length > 0 && (_computedActive || _isClosing)
--                // An icon's half-size plus the popup's padding, scaled as the content is: one
--                // row still rounds to a pill, and a grid's corners follow its corner icons.
--                popupRadius: Math.round(Appearance.rounding.largeIncreased * overflowPopup.layoutScale)
-+                // A step above the bar's icons, 1.2x throughout. The corner is an icon's
-+                // half-size plus the padding, scaled as the content is: one row still
-+                // rounds to a pill, and a grid's corners follow its corner icons.
-+                readonly property real cellSize: 24
-+                contentPadding: 12
-+                popupRadius: Math.round((cellSize / 2 + contentPadding) * Appearance.rounding.scale * overflowPopup.layoutScale)
+@@ -196,16 +196,19 @@ Item {
+                     selfDismiss: false
+                     _clickActive: sysTrayRoot.trayOverflowOpen || _ipcActive
+                     active: sysTrayRoot.unpinnedItems.length > 0 && (_computedActive || _isClosing)
+-                    // An icon's half-size plus the popup's padding, scaled as the content is: one
+-                    // row still rounds to a pill, and a grid's corners follow its corner icons.
+-                    popupRadius: Math.round(Appearance.rounding.largeIncreased * overflowPopup.layoutScale)
++                    // A step above the bar's icons, 1.2x throughout. The corner is an icon's
++                    // half-size plus the padding, scaled as the content is: one row still
++                    // rounds to a pill, and a grid's corners follow its corner icons.
++                    readonly property real cellSize: 24
++                    contentPadding: 12
++                    popupRadius: Math.round((cellSize / 2 + contentPadding) * Appearance.rounding.scale * overflowPopup.layoutScale)
  
-                 GridLayout {
-                     id: trayOverflowLayout
-                     anchors.centerIn: parent
-                     columns: Math.ceil(Math.sqrt(sysTrayRoot.unpinnedItems.length))
--                    columnSpacing: 10
--                    rowSpacing: 10
-+                    columnSpacing: 12
-+                    rowSpacing: 12
+                     GridLayout {
+                         id: trayOverflowLayout
+                         anchors.centerIn: parent
+                         columns: Math.ceil(Math.sqrt(sysTrayRoot.unpinnedItems.length))
+-                        columnSpacing: 10
+-                        rowSpacing: 10
++                        columnSpacing: 12
++                        rowSpacing: 12
  
-                     Repeater {
-                         model: ScriptModel {
-@@ -198,6 +201,8 @@ Item {
-                         delegate: SysTrayItem {
-                             required property SystemTrayItem modelData
-                             item: modelData
-+                            iconSize: overflowPopup.cellSize
-+                            hoverPadding: 7
-                             Layout.fillHeight: !sysTrayRoot.vertical
-                             Layout.fillWidth: sysTrayRoot.vertical
-                             onMenuClosed: sysTrayRoot.releaseFocus()
+                         Repeater {
+                             model: ScriptModel {
+@@ -215,6 +218,8 @@ Item {
+                             delegate: SysTrayItem {
+                                 required property SystemTrayItem modelData
+                                 item: modelData
++                                iconSize: overflowPopup.cellSize
++                                hoverPadding: 7
+                                 Layout.fillHeight: !sysTrayRoot.vertical
+                                 Layout.fillWidth: sysTrayRoot.vertical
+                                 onMenuClosed: sysTrayRoot.releaseFocus()
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTrayItem.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTrayItem.qml
-index 908b54012b65aa1b0bbc85254d0366703386102f..b6e5235e78f22405a88ebac40581497c138512b6 100755
+index 24eca7e70f2aa61143e8d130eb9d972963046829..02fabb5930ff43d1d9352d9e7fb4490dbbc25680 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTrayItem.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTrayItem.qml
 @@ -21,6 +21,9 @@ MouseArea {
@@ -125,7 +125,7 @@ index 908b54012b65aa1b0bbc85254d0366703386102f..b6e5235e78f22405a88ebac40581497c
      onPressed: event => {
          root.suppressTooltip = true;
          if (event.button === Qt.LeftButton) {
-@@ -178,8 +181,8 @@ MouseArea {
+@@ -179,8 +182,8 @@ MouseArea {
              visible: true
              source: (root.item && root.item.icon) ? root.item.icon : ""
              anchors.centerIn: parent

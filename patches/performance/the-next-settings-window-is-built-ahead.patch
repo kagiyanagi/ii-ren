@@ -6,47 +6,53 @@ Subject: [PATCH] performance: the next Settings window is built ahead
 - opening Settings built the whole window: up to 130 ms without a picture
 - it is built between frames while the shell is at rest, and opening only shows it
 ---
- dots/.config/quickshell/ii/SettingsWindow.qml | 11 +++++++++-
+ dots/.config/quickshell/ii/SettingsWindow.qml | 10 ++++++---
  .../configs/colors/ColorsWallpaperImage.qml   |  2 ++
  dots/.config/quickshell/ii/shell.qml          | 21 ++++++++++++++-----
- 3 files changed, 28 insertions(+), 6 deletions(-)
+ 3 files changed, 25 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
-index 0131827595674370ddfaa0bdc5e5d405aec81dd3..66559cd47f105966581cea4ae9fbd3c99d784d68 100644
+index 8f03546b34002f727e312efca40e1e9a484cdcc3..675ebb341fd7daceabe551e268b4b7fac39cc037 100644
 --- a/dots/.config/quickshell/ii/SettingsWindow.qml
 +++ b/dots/.config/quickshell/ii/SettingsWindow.qml
-@@ -629,7 +629,9 @@ FloatingWindow {
+@@ -641,7 +641,9 @@ Item {
  
-     // Whether pages should be built: the window may still be hidden while
-     // its first content comes in, and hidden-while-open must not stop that.
+     // Whether pages should be built: hidden-while-open (a screenshot) must
+     // not stop the page that is coming in.
 -    readonly property bool pageWanted: GlobalStates.settingsOpen && !GlobalStates.settingsSuspendedForScreenshot
 +    readonly property bool pageWanted: (GlobalStates.settingsOpen || root.ahead) && !GlobalStates.settingsSuspendedForScreenshot
 +    // Built before anyone asked for it (shell.qml): hidden, with its first page up.
 +    property bool ahead: false
  
-     // Map the window once its sidebar is complete; a rebuilt group list is
-     // created asynchronously and would otherwise land group by group. The
-@@ -656,6 +658,12 @@ FloatingWindow {
+     Connections {
+         target: GlobalStates
+@@ -652,6 +654,7 @@ Item {
                      GlobalStates.settingsSuspendedForScreenshot = false;
                      return;
                  }
-+                if (root.ahead) {
-+                    root.ahead = false;
-+                    // The waiting page arrives with the motion of one loaded just now.
-+                    if (pageLoader.status === Loader.Ready && !root.settingsPerformanceMode)
-+                        switchAnimIncoming.start();
-+                }
++                root.ahead = false;
                  root.navigationHistoryActive = false;
                  SearchRegistry.setSettingsActive(true);
                  settingsSearchBar.forceFocus();
-@@ -714,6 +722,7 @@ FloatingWindow {
+@@ -729,6 +732,7 @@ Item {
      }
  
      Component.onCompleted: {
 +        root.ahead = !GlobalStates.settingsOpen;
-         root.visible = GlobalStates.settingsOpen && root.readyToShow;
          if (GlobalStates.settingsOpen) {
-             // The deep link that opened this window fired before the window
+             // The session can receive its initial destination before this
+             // component connects to GlobalStates.
+@@ -999,8 +1003,8 @@ Item {
+                     // Qt gives asynchronous object creation only a small
+                     // fraction of each animated frame. Build the visible page
+                     // together once compiled; LazyBlock handles lower sections.
+-                    // Beside a sidebar that is still sliding out it builds between frames.
+-                    asynchronous: GlobalStates.sidebarLeaving
++                    // Ahead, or beside a sidebar that is still sliding out, it builds between frames.
++                    asynchronous: root.ahead || GlobalStates.sidebarLeaving
+                     sourceComponent: component?.status === Component.Ready ? component : null
+                     visible: current && status === Loader.Ready
+ 
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
 index 4f82bdae2c57ef79be990909f981605fde2d904b..b0ea0fef192595075c02d72ad4b2cfd2d1499df6 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
@@ -66,10 +72,10 @@ index 4f82bdae2c57ef79be990909f981605fde2d904b..b0ea0fef192595075c02d72ad4b2cfd2
      }
  
 diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
-index 3a88f2151f3384b53e1850a040d89c57f64fc74d..ffe00d608f481cf289e0d0f40ea6a617436f772e 100755
+index 3f80ea08709d8d594ffe0f26d5c52e05e5c7d06b..ddb576df509982c063173f768d45ec4143dfebe9 100755
 --- a/dots/.config/quickshell/ii/shell.qml
 +++ b/dots/.config/quickshell/ii/shell.qml
-@@ -254,11 +254,14 @@ ShellRoot {
+@@ -185,11 +185,14 @@ ShellRoot {
          // Raised when Settings opens, not when it closes: the close would
          // otherwise race `active` below and tear the window down first.
          property bool keptAlive: false
@@ -86,10 +92,10 @@ index 3a88f2151f3384b53e1850a040d89c57f64fc74d..ffe00d608f481cf289e0d0f40ea6a617
 +        // Above active: bindings follow in this order, and that one starts the load.
 +        asynchronous: GlobalStates.sidebarLeaving || !GlobalStates.settingsOpen
 +        active: GlobalStates.settingsOpen || GlobalStates.settingsSuspendedForScreenshot || keptAlive || ahead
-         source: "SettingsWindow.qml"
+         source: "SettingsHost.qml"
          onActiveChanged: {
              if (!active)
-@@ -285,10 +288,18 @@ ShellRoot {
+@@ -216,10 +219,18 @@ ShellRoot {
          }
      }
  

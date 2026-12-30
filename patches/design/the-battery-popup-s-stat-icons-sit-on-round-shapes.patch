@@ -8,10 +8,10 @@ Subject: [PATCH] design: the battery popup's stat icons sit on round shapes
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-index ce21c4926871cd47138e48261b0ca099f6d2cdbc..b0126f1117c6deb58c26341d793ac233ed60980d 100755
+index 0ee604b9f4da222983ca2c2536b054ddbd5d30dd..86767d74dac709cce760a29fd230f510fa4b0a24 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-@@ -536,7 +536,7 @@ StyledPopup {
+@@ -537,7 +537,7 @@ StyledPopup {
  
                      MaterialShape {
                          id: cellHealthShape
@@ -20,7 +20,7 @@ index ce21c4926871cd47138e48261b0ca099f6d2cdbc..b0126f1117c6deb58c26341d793ac233
                          implicitSize: 36
                          color: Appearance.colors.colPositiveContainer
                                 ?? Appearance.colors.colPrimaryContainer
-@@ -634,7 +634,7 @@ StyledPopup {
+@@ -635,7 +635,7 @@ StyledPopup {
  
                      MaterialShape {
                          id: cellWattageShape
@@ -29,7 +29,7 @@ index ce21c4926871cd47138e48261b0ca099f6d2cdbc..b0126f1117c6deb58c26341d793ac233
                          implicitSize: 36
                          color: Appearance.colors.colSecondaryContainer
                          scale: 0.8
-@@ -732,7 +732,7 @@ StyledPopup {
+@@ -733,7 +733,7 @@ StyledPopup {
  
                      MaterialShape {
                          id: cellCyclesShape
@@ -38,7 +38,7 @@ index ce21c4926871cd47138e48261b0ca099f6d2cdbc..b0126f1117c6deb58c26341d793ac233
                          implicitSize: 36
                          color: Appearance.colors.colTertiaryContainer
                          scale: 0.8
-@@ -835,7 +835,7 @@ StyledPopup {
+@@ -836,7 +836,7 @@ StyledPopup {
  
                      MaterialShape {
                          id: cellStatusShape

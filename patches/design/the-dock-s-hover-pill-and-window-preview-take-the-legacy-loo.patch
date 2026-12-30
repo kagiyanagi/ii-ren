@@ -14,7 +14,7 @@ Subject: [PATCH] design: the dock's hover pill and window preview take the
  2 files changed, 162 insertions(+), 64 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb728b916c1 100755
+index d40ca08da5465a9c514183558cbb9884446b1143..6ed66cc2b0f70feeb8e7170f34226dd76c81c3da 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 @@ -5,6 +5,7 @@ import Quickshell
@@ -40,7 +40,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb7
      property bool show: false
      readonly property bool shouldShow:
          !dockRoot.dragging &&
-@@ -547,7 +556,7 @@ PopupWindow {
+@@ -577,7 +586,7 @@ PopupWindow {
      // One row of window previews for one app. Pages are centred in the card
      // so the crossfade between two rows of different widths stays centred
      // while the card's width eases between them.
@@ -49,7 +49,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb7
          id: page
          property var app: null
          property bool isFront: false
-@@ -578,78 +587,78 @@ PopupWindow {
+@@ -608,78 +617,78 @@ PopupWindow {
          // renderer skips a transparent subtree, so it costs no drawing.
          visible: page.app !== null
          opacity: page.isFront ? 1 : 0
@@ -188,7 +188,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb7
  
                          ScreencopyView {
                              id: screencopyView
-@@ -673,6 +682,48 @@ PopupWindow {
+@@ -703,6 +712,48 @@ PopupWindow {
                              }
                          }
  
@@ -237,7 +237,7 @@ index 7834323643e70f127a4e7326fc2dac2988fc1083..ab87e85778b838546250d0121ee6edb7
                          // Rounds the live frame with four corner pieces in the
                          // card's colour instead of re-rendering it offscreen
                          // through a mask on every captured frame.
-@@ -682,6 +733,41 @@ PopupWindow {
+@@ -712,6 +763,41 @@ PopupWindow {
                              radius: Appearance.rounding.small
                              color: popupBackground.color
                          }

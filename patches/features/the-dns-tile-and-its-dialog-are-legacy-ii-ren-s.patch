@@ -8,20 +8,20 @@ Subject: [PATCH] features: the DNS tile and its dialog are legacy ii-ren's
 - The dialog is Android's Private DNS: providers as pills, Custom unfolds a field, strict TLS switch
 - Sidebar only (families: ii); p3's Encrypted DNS tile is untouched
 ---
- .../quickshell/ii/modules/common/Config.qml   |  6 +++++
- .../quickToggles/AbstractQuickPanel.qml       |  1 +
- .../common/quickToggles/AndroidQuickPanel.qml |  2 ++
- .../AndroidToggleDelegateChooser.qml          | 25 +++++++++++++++++++
- .../androidStyle/QuickToggleCatalog.js        |  2 ++
- .../SidebarDashboardContent.qml               | 15 ++++++++++-
- .../ii/services/QuickToggleRegistry.qml       |  3 +++
- 7 files changed, 53 insertions(+), 1 deletion(-)
+ .../quickshell/ii/modules/common/Config.qml     |  6 ++++++
+ .../common/quickToggles/AbstractQuickPanel.qml  |  1 +
+ .../common/quickToggles/AndroidQuickPanel.qml   |  4 +++-
+ .../AndroidToggleDelegateChooser.qml            |  3 +++
+ .../androidStyle/QuickToggleCatalog.js          |  2 ++
+ .../SidebarDashboardContent.qml                 | 17 ++++++++++++++++-
+ .../ii/services/QuickToggleRegistry.qml         |  2 ++
+ 7 files changed, 33 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index f88b939992bc5a1c99315cf25a3d69ded303646b..5adda7aa0f400eed4ec9f262732604bed64a3360 100644
+index e219e601c35aef0ecd6b633ed7129990082e7ce8..a678c89c1295150e3c8ec2175d35813c02f2bafe 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6614,6 +6614,12 @@ Singleton {
+@@ -7217,6 +7217,12 @@ Singleton {
  
              property JsonObject networking: JsonObject {
                  property string userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
@@ -47,10 +47,10 @@ index 23728a71cd803314ada8dcde68086be9884ed264..b6f7975e88faaaab0afe8c6dbf2f3e8a
      signal openScreenShaderDialog
      signal openModesDialog
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index 6840c5261867a6a3f5d488e1b0302a86aaeb40a4..3ebd8814af3e8d04e04d50cbb17b38c828e98a3e 100755
+index a512018157c917b21825c93f88d6decda6894c08..abc2ab40557e734155cf4425942caa5b0f8adcfc 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -574,6 +574,7 @@ AbstractQuickPanel {
+@@ -585,6 +585,7 @@ AbstractQuickPanel {
                      onOpenTailscaleDialog: root.openTailscaleDialog()
                      onOpenKdeConnectDialog: root.openKdeConnectDialog()
                      onOpenDnsOverTlsDialog: root.openDnsOverTlsDialog()
@@ -58,19 +58,28 @@ index 6840c5261867a6a3f5d488e1b0302a86aaeb40a4..3ebd8814af3e8d04e04d50cbb17b38c8
                      onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
                      onOpenScreenShaderDialog: root.openScreenShaderDialog()
                      onOpenModesDialog: root.openModesDialog()
-@@ -719,6 +720,7 @@ AbstractQuickPanel {
-                                         onOpenTailscaleDialog: root.openTailscaleDialog()
-                                         onOpenKdeConnectDialog: root.openKdeConnectDialog()
-                                         onOpenDnsOverTlsDialog: root.openDnsOverTlsDialog()
-+                                        onOpenDnsDialog: root.openDnsDialog()
-                                         onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
-                                         onOpenScreenShaderDialog: root.openScreenShaderDialog()
-                                         onOpenModesDialog: root.openModesDialog()
+@@ -640,7 +641,7 @@ AbstractQuickPanel {
+                             // from configured toggles all the way through the unused tray.
+                             wheelEvent.accepted = false;
+                             return;
+-                        }
++                                }
+                         if (Math.abs(wheelEvent.angleDelta.x) > Math.abs(wheelEvent.angleDelta.y)) {
+                             // Horizontal scroll
+                             if (wheelEvent.angleDelta.x < 0 && root.currentPage < root.displayPages.length - 1) {
+@@ -740,6 +741,7 @@ AbstractQuickPanel {
+                                             onOpenTailscaleDialog: root.openTailscaleDialog()
+                                             onOpenKdeConnectDialog: root.openKdeConnectDialog()
+                                             onOpenDnsOverTlsDialog: root.openDnsOverTlsDialog()
++                                            onOpenDnsDialog: root.openDnsDialog()
+                                             onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
+                                             onOpenScreenShaderDialog: root.openScreenShaderDialog()
+                                             onOpenModesDialog: root.openModesDialog()
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-index 89d0e678986b51303649247f45b12a2738df010a..77932d6e9a5701528bf5977e81e84d0754c92326 100755
+index d378bd68231a64c0d220b7bf9a8a356824229ffb..7f042b1307a26b883f501e1f1a46c19be49da873 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-@@ -35,6 +35,7 @@ DelegateChooser {
+@@ -42,6 +42,7 @@ Loader {
      signal openTailscaleDialog
      signal openKdeConnectDialog
      signal openDnsOverTlsDialog
@@ -78,39 +87,24 @@ index 89d0e678986b51303649247f45b12a2738df010a..77932d6e9a5701528bf5977e81e84d07
      signal openIdleInhibitorDialog
      signal openScreenShaderDialog
      signal openModesDialog
-@@ -2307,6 +2308,30 @@ DelegateChooser {
-         }
-     }
- 
-+    DelegateChoice {
-+        roleValue: "dns"
-+        AndroidDnsToggle {
-+            required property int index
-+            required property var modelData
-+            buttonIndex: index
-+            isUnused: root.isUnused
-+            buttonData: modelData
-+            editMode: root.editMode
-+            baseCellWidth: root.baseCellWidth
-+            baseCellHeight: root.baseCellHeight
-+            cellSpacing: root.spacing
-+            cellSize: modelData.sizeW
-+            pageIndex: root.pageIndex
-+            gridColumns: root.gridColumns
-+            panel: root.panel
-+            gridRef: root.gridRef
-+            entranceTrigger: root.entranceTrigger
-+            onOpenMenu: {
-+                root.openDnsDialog();
-+            }
-+        }
-+    }
-+
-     DelegateChoice {
-         roleValue: "dnsOverTls"
-         AndroidDnsOverTlsToggle {
+@@ -187,6 +188,7 @@ Loader {
+         "tailscale": { file: "AndroidTailscaleToggle.qml", menu: "openTailscaleDialog" },
+         "kdeConnect": { file: "AndroidKdeConnectToggle.qml", menu: "openKdeConnectDialog" },
+         "dnsOverTls": { file: "AndroidDnsOverTlsToggle.qml", menu: "openDnsOverTlsDialog" },
++        "dns": { file: "AndroidDnsToggle.qml", menu: "openDnsDialog" },
+         "sportsWidget": { file: "sports/AndroidSportsToggle.qml" },
+         "sportsCard": { file: "sports/AndroidSportsCardToggle.qml" },
+         "vitalsWidget": { file: "AndroidVitalsToggle.qml" },
+@@ -207,6 +209,7 @@ Loader {
+         case "openTailscaleDialog": root.openTailscaleDialog(); break;
+         case "openKdeConnectDialog": root.openKdeConnectDialog(); break;
+         case "openDnsOverTlsDialog": root.openDnsOverTlsDialog(); break;
++        case "openDnsDialog": root.openDnsDialog(); break;
+         case "openIdleInhibitorDialog": root.openIdleInhibitorDialog(); break;
+         case "openScreenShaderDialog": root.openScreenShaderDialog(); break;
+         case "openModesDialog": root.openModesDialog(); break;
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
-index c122ccc1138decc5c07fbfa4044e066a63e9ffc5..76b59f86219e1236c13ce6ff0aefb0247ca27632 100644
+index efa31d4441a423b8056594097753ee7c41c22d16..a16cf0cde24c133f386fd9f1c1c5d7f5a11ddcfe 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 @@ -53,6 +53,7 @@ var TOGGLE_TYPES = {
@@ -121,7 +115,7 @@ index c122ccc1138decc5c07fbfa4044e066a63e9ffc5..76b59f86219e1236c13ce6ff0aefb024
      idleInhibitor: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
      easyEffects: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
      nightLight: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
-@@ -300,6 +301,7 @@ var CATEGORY_ORDER = ["connectivity", "system", "sliders", "widgets"];
+@@ -303,6 +304,7 @@ var CATEGORY_ORDER = ["connectivity", "system", "sliders", "widgets"];
  var TYPE_CATEGORIES = {
      network: "connectivity", bluetooth: "connectivity", vpn: "connectivity",
      tailscale: "connectivity", kdeConnect: "connectivity", dnsOverTls: "connectivity",
@@ -130,7 +124,7 @@ index c122ccc1138decc5c07fbfa4044e066a63e9ffc5..76b59f86219e1236c13ce6ff0aefb024
      phoneCamera: "connectivity", phoneMic: "connectivity", phoneMirror: "connectivity", speedTest: "connectivity",
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 7ba772d69d905746602e61a1b05dbe4efae41ff9..3921262c8d6c29e21db2dbed0179731b93ed95ba 100755
+index f402dd10836d87135d48f7ff3daa2f1336857782..f51ed8bdeab6e3b9d0799ee1dd7c0c85f0e1126c 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 @@ -29,6 +29,7 @@ import qs.modules.common.quickToggleDialogs.vpn
@@ -149,7 +143,7 @@ index 7ba772d69d905746602e61a1b05dbe4efae41ff9..3921262c8d6c29e21db2dbed0179731b
      property bool showIdleInhibitorDialog: false
      property bool showScreenShaderDialog: false
      property bool showModesDialog: false
-@@ -180,7 +182,7 @@ Item {
+@@ -181,7 +183,7 @@ Item {
  
      onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
      onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
@@ -157,8 +151,8 @@ index 7ba772d69d905746602e61a1b05dbe4efae41ff9..3921262c8d6c29e21db2dbed0179731b
 +    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
      property bool editMode: false
      property bool isLoadedOnLeft: false
-     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
-@@ -308,6 +310,7 @@ Item {
+     /// Hosted by the control center (ControlCenter.qml): the header buttons and the quick
+@@ -349,6 +351,7 @@ Item {
                  root.showTailscaleDialog = false;
                  root.showKdeConnectDialog = false;
                  root.showDnsOverTlsDialog = false;
@@ -166,21 +160,23 @@ index 7ba772d69d905746602e61a1b05dbe4efae41ff9..3921262c8d6c29e21db2dbed0179731b
                  root.showIdleInhibitorDialog = false;
                  root.showScreenShaderDialog = false;
                  root.showModesDialog = false;
-@@ -677,6 +680,13 @@ Item {
-         dialog: DnsOverTlsDialog {}
+@@ -765,6 +768,15 @@ Item {
+         dialogProperties: ({ pageMode: root.controlCenter })
      }
  
 +    DialogHostLoader {
 +        owner: root
 +        shownPropertyString: "showDnsDialog"
 +        dialogRadius: sidebarRightBackground.defaultRadius
-+        dialog: DnsDialog {}
++        anchors.margins: root.controlCenter ? root.sidebarPadding : 0
++        dialogUrl: Qt.resolvedUrl("../../common/quickToggleDialogs/dns/DnsDialog.qml")
++        dialogProperties: ({ pageMode: root.controlCenter })
 +    }
 +
-     ToggleDialog {
+     DialogHostLoader {
+         owner: root
          shownPropertyString: "showIdleInhibitorDialog"
-         dialog: IdleInhibitorDialog {}
-@@ -1405,6 +1415,9 @@ Item {
+@@ -1506,6 +1518,9 @@ Item {
              function onOpenIdleInhibitorDialog() {
                  root.showIdleInhibitorDialog = true;
              }
@@ -191,30 +187,22 @@ index 7ba772d69d905746602e61a1b05dbe4efae41ff9..3921262c8d6c29e21db2dbed0179731b
                  root.showModesDialog = true;
              }
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index 2376890cae8d125fe2bc1fd61a565ac28a7f9003..1f7a793213140e08e308a7ed8b7aca3b04892bae 100644
+index 17c8cd45f0a726041e8f7de95d701444b4e8ec62..9f8d5f97cc39446e5101d539a3e580a55f476b69 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -52,6 +52,7 @@ Singleton {
-         "tailscale": tailscaleComp,
-         "kdeConnect": kdeConnectComp,
-         "dnsOverTls": dnsOverTlsComp,
-+        "dns": dnsComp,
-         "idleInhibitor": idleInhibitorComp,
-         "easyEffects": easyEffectsComp,
-         "nightLight": nightLightComp,
-@@ -93,6 +94,7 @@ Singleton {
+@@ -101,6 +101,7 @@ Singleton {
+         "tailscale": "../modules/common/models/quickToggles/TailscaleToggle.qml",
+         "kdeConnect": "../modules/common/models/quickToggles/KdeConnectToggle.qml",
+         "dnsOverTls": "../modules/common/models/quickToggles/DnsOverTlsToggle.qml",
++        "dns": "../modules/common/models/quickToggles/DnsToggle.qml",
+         "idleInhibitor": "../modules/common/models/quickToggles/IdleInhibitorToggle.qml",
+         "easyEffects": "../modules/common/models/quickToggles/EasyEffectsToggle.qml",
+         "nightLight": "../modules/common/models/quickToggles/NightLightToggle.qml",
+@@ -142,6 +143,7 @@ Singleton {
          { id: "tailscale", keywords: ["tailscale", "vpn", "mesh"], get model() { return root.getModel("tailscale"); } },
          { id: "kdeConnect", keywords: ["kde connect", "kdeconnect", "phone", "celular", "android", "device"], get model() { return root.getModel("kdeConnect"); } },
-         { id: "dnsOverTls", keywords: ["dns", "tls", "secure dns"], get model() { return root.getModel("dnsOverTls"); } },
+         { id: "dnsOverTls", keywords: ["dns", "tls", "secure dns", "dns over tls"], get model() { return root.getModel("dnsOverTls"); } },
 +        { id: "dns", keywords: ["dns", "private dns", "cloudflare", "quad9", "adguard"], get model() { return root.getModel("dns"); } },
-         { id: "idleInhibitor", keywords: ["idle", "sleep", "suspender"], get model() { return root.getModel("idleInhibitor"); } },
-         { id: "easyEffects", keywords: ["effects", "audio", "equalizer"], get model() { return root.getModel("easyEffects"); } },
-         { id: "nightLight", keywords: ["night", "light", "luz noturna"], get model() { return root.getModel("nightLight"); } },
-@@ -139,6 +141,7 @@ Singleton {
-     Component { id: tailscaleComp; TailscaleToggle {} }
-     Component { id: kdeConnectComp; KdeConnectToggle {} }
-     Component { id: dnsOverTlsComp; DnsOverTlsToggle {} }
-+    Component { id: dnsComp; DnsToggle {} }
-     Component { id: idleInhibitorComp; IdleInhibitorToggle {} }
-     Component { id: easyEffectsComp; EasyEffectsToggle {} }
-     Component { id: nightLightComp; NightLightToggle {} }
+         { id: "idleInhibitor", keywords: ["idle", "idle inhibitor", "keep awake", "sleep", "suspender"], get model() { return root.getModel("idleInhibitor"); } },
+         { id: "easyEffects", keywords: ["easyeffects", "easy effects", "effects", "audio", "equalizer"], get model() { return root.getModel("easyEffects"); } },
+         { id: "nightLight", keywords: ["night", "night light", "light", "luz noturna"], get model() { return root.getModel("nightLight"); } },

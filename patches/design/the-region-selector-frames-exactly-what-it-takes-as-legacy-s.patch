@@ -58,10 +58,10 @@ index 6b932a0c0c5fe0c696524fe5468c83ae8eee9c1c..6eba90237aeaf3321c4f55b6ccea277f
              running: root.breathingBorderOnly
              loops: Animation.Infinite
 diff --git a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
-index 7b06bdd8db37e4c895acb6c842423eb018f46e55..4873d64bae277ec5d8ab4763f9ea3430c36c931f 100755
+index bddf80cfdbdbf1769b21f16511568b77838a95a5..0c69b84b96899a5df239d487c9e4974099278886 100755
 --- a/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/regionSelector/RegionSelection.qml
-@@ -2262,10 +2262,10 @@ PanelWindow {
+@@ -2268,10 +2268,10 @@ PanelWindow {
                  required property var modelData
  
                  readonly property int hitSize: 30

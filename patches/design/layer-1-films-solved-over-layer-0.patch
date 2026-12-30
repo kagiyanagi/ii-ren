@@ -11,10 +11,10 @@ Subject: [PATCH] design: layer 1 films solved over layer 0
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index f468e4ce27ba7cd06a3876b5f1955381aab4cb0d..950cea44f77122d7ff02a40b600dd2e6a84329b2 100755
+index 5d79189f891b3362bc5a458ab7d27336968f4b0a..52b52ac196562649de5bafcc7d046c9a8b4c4ff1 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -138,8 +138,9 @@ Singleton {
+@@ -140,8 +140,9 @@ Singleton {
          property color colLayer1: ColorUtils.solveOverlayColor(colLayer0Base, colLayer1Base, 1 - root.contentTransparency)
          property color colOnLayer1: m3colors.m3onSurfaceVariant
          property color colOnLayer1Inactive: ColorUtils.mix(colOnLayer1, colLayer1, 0.45)

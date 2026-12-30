@@ -11,7 +11,7 @@ Subject: [PATCH] design: notification stacks close faster than they open
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index cf2706dc7ce8868a5f90d727261bce063e5ad9d9..f7ddcec76e90b6805eee893c51b3f1616888a4e6 100755
+index f1e31bb805f4fcdf9bb7a9e1a0cd2c3db57459f2..ca708029c7cf5fd6454605e29518bb8f8044c4f4 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 @@ -21,7 +21,9 @@ MouseArea { // Notification group area
@@ -25,7 +25,7 @@ index cf2706dc7ce8868a5f90d727261bce063e5ad9d9..f7ddcec76e90b6805eee893c51b3f161
          ? Appearance.animation.elementMoveFast
          : Appearance.animation.elementMove
      property bool expansionTransitionActive: false
-@@ -226,6 +228,11 @@ MouseArea { // Notification group area
+@@ -326,6 +328,11 @@ MouseArea { // Notification group area
      }
  
      function toggleExpanded() {

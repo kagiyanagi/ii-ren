@@ -11,8 +11,8 @@ Subject: [PATCH] design: the audio dialog's rows keep one shape and each is
 - Motion on Appearance specs; hover/press/drag films on every row
 ---
  .../volumeMixer/VolumeDialog.qml              |   4 +-
- .../volumeMixer/VolumeDialogContent.qml       | 522 ++++++++----------
- 2 files changed, 221 insertions(+), 305 deletions(-)
+ .../volumeMixer/VolumeDialogContent.qml       | 527 ++++++++----------
+ 2 files changed, 222 insertions(+), 309 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialog.qml
 index 0024e2d35f8629a5f15fe90d9f6e7bb917a73e17..c992b765175c06eab648c0c87d1e10fae4afbc64 100755
@@ -37,10 +37,10 @@ index 0024e2d35f8629a5f15fe90d9f6e7bb917a73e17..c992b765175c06eab648c0c87d1e10fa
              onClicked: {
                  Quickshell.execDetached(["bash", "-c", `${Config.options.apps.volumeMixer}`]);
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f3379669637d5d014 100755
+index b925113bb6bfdab5f44f4f19e13ea0979b382838..908463da82fce32ada0ae1d5a6ce72c5bb9b5f46 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-@@ -226,15 +226,15 @@ StyledFlickable {
+@@ -311,7 +311,7 @@ StyledFlickable {
                      font.pixelSize: Appearance.font.pixelSize.normal
                      font.bold: true
                      color: Appearance.colors.colSubtext
@@ -49,7 +49,8 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
                  }
  
                  SelectionGroupButton {
-                     visible: root.isSink && (root.devices.length >= 2 || Audio.multiOutputActive)
+@@ -319,8 +319,8 @@ StyledFlickable {
+                     enabled: !root.outputSwitching
                      leftmost: true
                      rightmost: true
 +                    horizontalPadding: verticalPadding
@@ -58,7 +59,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
                      toggled: root.multiOutputMode
                      onClicked: root.setMultiOutputMode(!root.multiOutputMode)
  
-@@ -291,19 +291,28 @@ StyledFlickable {
+@@ -387,19 +387,28 @@ StyledFlickable {
          ColumnLayout {
              Layout.fillWidth: true
              spacing: 6
@@ -89,7 +90,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
  
                  Repeater {
                      model: ScriptModel {
-@@ -320,16 +329,48 @@ StyledFlickable {
+@@ -416,16 +425,48 @@ StyledFlickable {
              }
          }
  
@@ -131,7 +132,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                font.pixelSize: Appearance.font.pixelSize.small
 +                font.bold: entry.isActive
 +                color: nameColor
-+                text: Audio.friendlyDeviceName(entry.node)
++                text: entry.deviceName
 +                opacity: entry.isActive && entry.dragging ? 0 : 1
 +                Behavior on opacity {
 +                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
@@ -147,13 +148,10 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
              }
          }
      }
-@@ -350,254 +391,128 @@ StyledFlickable {
- 
-         implicitHeight: 56
+@@ -457,256 +498,130 @@ StyledFlickable {
          height: implicitHeight
--        
-+
-         readonly property bool isBlocked: node ? (root.unavailableDevices.indexOf(node.name) !== -1) : false
+         
+         readonly property bool isBlocked: root.outputSwitching || (node ? root.unavailableDevices.includes(node.name) : !alternate)
 -        opacity: isBlocked ? 0.45 : 1.0
 -        
 +        opacity: isBlocked ? 0.4 : 1.0
@@ -223,7 +221,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -
 -            MouseArea {
 -                anchors.fill: parent
--                enabled: root.multiOutputMode && root.activeDeviceNames.length > 1
+-                enabled: !root.outputSwitching && root.multiOutputMode && root.activeDeviceNames.length > 1
 -                cursorShape: Qt.PointingHandCursor
 -                onClicked: root.toggleMultiOutputMember(devEntry.node)
 -            }
@@ -238,7 +236,10 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +        readonly property real rBottom: rTop
 +
 +        readonly property color contentColor: isActive ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnSurface
++        readonly property string deviceName: analogOutput ? analogOutputName : Audio.friendlyDeviceName(node)
 +        readonly property string iconName: {
++            if (!devEntry.node && devEntry.analogOutput)
++                return devEntry.analogOutput.type === "speaker" ? "speaker" : "headphones";
 +            if (devEntry.muted)
 +                return devEntry.isSink ? "volume_off" : "mic_off";
 +            // Zero reads as muted. An unbound node reads 0 until it is ready.
@@ -261,6 +262,8 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -            bottomRightRadius: devEntry.bottomRightRadius
 -            
 -            color: devEntry.isActive ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.35) : Appearance.colors.colSurfaceContainerHighest
+-            border.width: devEntry.alternate && devEntry.activeFocus ? 2 : 0
+-            border.color: Appearance.colors.colPrimary
 -
 -            Behavior on width {
 -                NumberAnimation {
@@ -331,19 +334,6 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -                        duration: 200
 -                        easing.type: Easing.OutQuad
 -                    }
--                }
--
--                width: devEntry.isActive ? (mainRect.width * Math.min(1.0, displayVol)) : 0
--                color: devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
--                visible: devEntry.isActive
--
--                Behavior on width {
--                    enabled: !mainMouseArea.pressed
--                    NumberAnimation {
--                        duration: 200
--                        easing.type: Easing.OutQuad
--                    }
--                }
 +                rowWidth: mainRect.width
 +                zone: mainRect.height
 +                rowTopRight: mainRect.topRightRadius
@@ -359,8 +349,19 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                Behavior on shownLevel {
 +                    enabled: !devEntry.dragging
 +                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
-+                }
-+
+                 }
+ 
+-                width: devEntry.isActive ? (mainRect.width * Math.min(1.0, displayVol)) : 0
+-                color: devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
+-                visible: devEntry.isActive
+-
+-                Behavior on width {
+-                    enabled: !mainMouseArea.pressed
+-                    NumberAnimation {
+-                        duration: 200
+-                        easing.type: Easing.OutQuad
+-                    }
+-                }
 +                color: devEntry.muted ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
                  Behavior on color {
 -                    ColorAnimation {
@@ -381,7 +382,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -                    Layout.preferredWidth: 24
 -                    Layout.preferredHeight: 24
 -                    Layout.alignment: Qt.AlignVCenter
--                    cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : (devEntry.isActive ? Qt.PointingHandCursor : Qt.ArrowCursor)
+-                    cursorShape: !devEntry.isBlocked && (devEntry.isActive || devEntry.alternate) ? Qt.PointingHandCursor : Qt.ArrowCursor
 -                    enabled: !devEntry.isBlocked
 -
 -                    onClicked: {
@@ -395,6 +396,8 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -                    MaterialSymbol {
 -                        anchors.centerIn: parent
 -                        text: {
+-                            if (!devEntry.node && devEntry.analogOutput)
+-                                return devEntry.analogOutput.type === "speaker" ? "speaker" : "headphones";
 -                            if (devEntry.node?.audio?.muted) {
 -                                return devEntry.isSink ? "volume_off" : "mic_off";
 -                            }
@@ -422,7 +425,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 -                    elide: Text.ElideRight
 -                    font.pixelSize: Appearance.font.pixelSize.small
 -                    color: devEntry.isActive ? Appearance.colors.colOnPrimary : devEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colOnSurface
--                    text: Audio.friendlyDeviceName(devEntry.node)
+-                    text: devEntry.analogOutput ? devEntry.analogOutputName : Audio.friendlyDeviceName(devEntry.node)
 -                    font.bold: devEntry.isActive
 -                    opacity: (devEntry.isActive && mainMouseArea.pressed) ? 0.0 : 1.0
 -                    Behavior on opacity {
@@ -463,11 +466,10 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
                  Behavior on opacity {
 -                    NumberAnimation {
 -                        duration: 150
--                    }
 +                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                     }
                  }
-             }
- 
++
 +            StateOverlay {
 +                anchors.fill: parent
 +                topLeftRadius: mainRect.topLeftRadius
@@ -475,11 +477,12 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                bottomLeftRadius: mainRect.bottomLeftRadius
 +                bottomRightRadius: mainRect.bottomRightRadius
 +                contentColor: devEntry.contentColor
++                focused: devEntry.activeFocus
 +                hover: mainMouseArea.containsMouse
 +                press: mainMouseArea.pressed
 +                drag: devEntry.dragging
-+            }
-+
+             }
+ 
              MouseArea {
                  id: mainMouseArea
                  anchors.fill: parent
@@ -488,7 +491,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
                  cursorShape: devEntry.isBlocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                  enabled: !devEntry.isBlocked
  
-@@ -622,17 +537,47 @@ StyledFlickable {
+@@ -731,17 +646,47 @@ StyledFlickable {
                  }
  
                  onPositionChanged: mouse => {
@@ -507,7 +510,7 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                    if (span <= 0 || !devEntry.node || !devEntry.node.audio)
 +                        return;
 +                    devEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
-+                }
++                    }
 +
 +                // The icon mutes the playing device, or picks one that is not
 +                MouseArea {
@@ -540,57 +543,69 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
              }
  
              Connections {
-@@ -727,67 +672,32 @@ StyledFlickable {
-             bottomLeftRadius: progEntry.bottomLeftRadius
-             bottomRightRadius: progEntry.bottomRightRadius
-             
--            color: ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.35)
--
--            Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--            Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--            Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--            Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--
--            layer.enabled: true
--            layer.samples: 8
--            layer.smooth: true
--            layer.effect: OpacityMask {
--                maskSource: Rectangle {
--                    width: mainRect.width
--                    height: mainRect.height
--                    topLeftRadius: mainRect.topLeftRadius
--                    topRightRadius: mainRect.topRightRadius
--                    bottomLeftRadius: mainRect.bottomLeftRadius
--                    bottomRightRadius: mainRect.bottomRightRadius
+@@ -846,10 +791,7 @@ StyledFlickable {
+             contentX: progEntry.routing && progEntry.canRoute ? routeSlide.width + 8 : 0
+ 
+             Behavior on contentX {
+-                NumberAnimation {
+-                    duration: 400
+-                    easing.type: Easing.OutExpo
 -                }
--            }
++                animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+             }
+ 
+             Row {
+@@ -866,67 +808,32 @@ StyledFlickable {
+                     bottomLeftRadius: progEntry.bottomLeftRadius
+                     bottomRightRadius: progEntry.bottomRightRadius
+             
+-                    color: ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.35)
+-
+-                    Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                    Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                    Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                    Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-
+-                    layer.enabled: true
+-                    layer.samples: 8
+-                    layer.smooth: true
+-                    layer.effect: OpacityMask {
+-                        maskSource: Rectangle {
+-                            width: mainRect.width
+-                            height: mainRect.height
+-                            topLeftRadius: mainRect.topLeftRadius
+-                            topRightRadius: mainRect.topRightRadius
+-                            bottomLeftRadius: mainRect.bottomLeftRadius
+-                            bottomRightRadius: mainRect.bottomRightRadius
+-                        }
+-                    }
 +            color: Appearance.colors.colSurfaceContainerHighest
-+
+ 
+-                    Rectangle {
 +            Behavior on topLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on topRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on bottomLeftRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
 +            Behavior on bottomRightRadius { animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this) }
- 
--            Rectangle {
++
 +            LevelFill {
-                 id: fillRect
--                anchors.left: parent.left
--                anchors.top: parent.top
--                anchors.bottom: parent.bottom
--                // Fill follows the card's dynamic radius (same system as mainRect), not a
--                // hardcoded full pill — see the "Progress fill" pattern in AGENTS.md.
--                topLeftRadius: progEntry.topLeftRadius
--                topRightRadius: progEntry.topRightRadius
--                bottomLeftRadius: progEntry.bottomLeftRadius
--                bottomRightRadius: progEntry.bottomRightRadius
+                         id: fillRect
+-                        anchors.left: parent.left
+-                        anchors.top: parent.top
+-                        anchors.bottom: parent.bottom
+-                        // Fill follows the card's dynamic radius (same system as mainRect), not a
+-                        // hardcoded full pill — see the "Progress fill" pattern in AGENTS.md.
+-                        topLeftRadius: progEntry.topLeftRadius
+-                        topRightRadius: progEntry.topRightRadius
+-                        bottomLeftRadius: progEntry.bottomLeftRadius
+-                        bottomRightRadius: progEntry.bottomRightRadius
 -
--                Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--                Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--                Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
--                Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                        Behavior on topLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                        Behavior on topRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                        Behavior on bottomLeftRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+-                        Behavior on bottomRightRadius { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
 -
--                property real displayVol: progEntry.node?.audio?.volume ?? 0
--                Behavior on displayVol {
+-                        property real displayVol: progEntry.node?.audio?.volume ?? 0
+-                        Behavior on displayVol {
 +                rowWidth: mainRect.width
 +                zone: mainRect.height
 +                rowTopRight: mainRect.topRightRadius
@@ -601,71 +616,70 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                property real shownLevel: progEntry.node?.audio?.volume ?? 0
 +                level: shownLevel
 +                Behavior on shownLevel {
-                     enabled: !progMouseArea.pressed
--                    NumberAnimation {
--                        duration: 200
--                        easing.type: Easing.OutQuad
--                    }
+                             enabled: !progMouseArea.pressed
+-                            NumberAnimation {
+-                                duration: 200
+-                                easing.type: Easing.OutQuad
+-                            }
 +                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
-                 }
+                         }
  
--                width: mainRect.width * Math.min(1.0, displayVol)
--                color: progEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colSecondaryContainer
+-                        width: mainRect.width * Math.min(1.0, displayVol)
+-                        color: progEntry.node?.audio?.muted ? Appearance.colors.colSubtext : Appearance.colors.colSecondaryContainer
 -
--                Behavior on width {
--                    enabled: !progMouseArea.pressed
--                    NumberAnimation {
--                        duration: 200
--                        easing.type: Easing.OutQuad
--                    }
--                }
-+                color: progEntry.node?.audio?.muted ? Appearance.colors.colOutlineVariant : Appearance.colors.colSecondaryContainer
-                 Behavior on color {
--                    ColorAnimation {
--                        duration: 200
--                    }
-+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                 }
-             }
- 
-@@ -871,9 +781,7 @@ StyledFlickable {
-                     }
-                     opacity: progMouseArea.pressed ? 0.0 : 1.0
-                     Behavior on opacity {
--                        NumberAnimation {
--                            duration: 150
+-                        Behavior on width {
+-                            enabled: !progMouseArea.pressed
+-                            NumberAnimation {
+-                                duration: 200
+-                                easing.type: Easing.OutQuad
+-                            }
 -                        }
-+                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
++                color: progEntry.node?.audio?.muted ? Appearance.colors.colOutlineVariant : Appearance.colors.colSecondaryContainer
+                         Behavior on color {
+-                            ColorAnimation {
+-                                duration: 200
+-                            }
++                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                         }
                      }
-                 }
  
-@@ -922,30 +830,35 @@ StyledFlickable {
-             StyledText {
-                 id: percentageText
-                 anchors.verticalCenter: parent.verticalCenter
--                x: {
--                    let insideX = fillRect.width - width - 12;
--                    let minSafeX = 16 + 24 + 12;
--                    if (insideX < minSafeX) {
--                        return mainRect.width - width - 16;
--                    }
--                    return insideX;
--                }
+@@ -1010,9 +917,7 @@ StyledFlickable {
+                             }
+                             opacity: progMouseArea.pressed ? 0.0 : 1.0
+                             Behavior on opacity {
+-                                NumberAnimation {
+-                                    duration: 150
+-                                }
++                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                             }
+                         }
+ 
+@@ -1061,30 +966,35 @@ StyledFlickable {
+                     StyledText {
+                         id: percentageText
+                         anchors.verticalCenter: parent.verticalCenter
+-                        x: {
+-                            let insideX = fillRect.width - width - 12;
+-                            let minSafeX = 16 + 24 + 12;
+-                            if (insideX < minSafeX) {
+-                                return mainRect.width - width - 16;
+-                            }
+-                            return insideX;
+-                        }
 +                readonly property bool inside: fillRect.width - mainRect.height >= implicitWidth + 24
 +                x: inside ? fillRect.width - width - 12 : mainRect.width - width - 16
-                 font.pixelSize: Appearance.font.pixelSize.small
-                 font.bold: true
-                 color: Appearance.colors.colOnSecondaryContainer
-                 text: Math.round((progEntry.node?.audio?.volume ?? 0) * 100) + "%"
-                 opacity: progMouseArea.pressed ? 1.0 : 0.0
-                 Behavior on opacity {
--                    NumberAnimation {
--                        duration: 150
--                    }
+                         font.pixelSize: Appearance.font.pixelSize.small
+                         font.bold: true
+                         color: Appearance.colors.colOnSecondaryContainer
+                         text: Math.round((progEntry.node?.audio?.volume ?? 0) * 100) + "%"
+                         opacity: progMouseArea.pressed ? 1.0 : 0.0
+                         Behavior on opacity {
+-                            NumberAnimation {
+-                                duration: 150
 +                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                 }
-             }
- 
+                             }
+                         }
++
 +            StateOverlay {
 +                anchors.fill: parent
 +                topLeftRadius: mainRect.topLeftRadius
@@ -676,37 +690,54 @@ index 5c6d8ec13abf8980f469a11e2962109d7cd944ac..556f7809855d71fa03e5432f33796696
 +                hover: progMouseArea.containsMouse
 +                press: progMouseArea.pressed
 +                drag: progMouseArea.pressed
-+            }
-+
-             MouseArea {
-                 id: progMouseArea
-                 anchors.fill: parent
-                 z: -1
-+                hoverEnabled: true
-                 cursorShape: Qt.PointingHandCursor
+                     }
  
-                 onPressed: mouse => {
-@@ -961,15 +874,18 @@ StyledFlickable {
-                     root.interactive = true;
-                 }
+                     MouseArea {
+                         id: progMouseArea
+                         anchors.fill: parent
+                         z: -1
++                hoverEnabled: true
+                         cursorShape: Qt.PointingHandCursor
+ 
+                         onPressed: mouse => {
+@@ -1100,15 +1010,18 @@ StyledFlickable {
+                             root.interactive = true;
+                         }
  
 +                // Hover moves too, now that the row takes hover: only a press drags
-                 onPositionChanged: mouse => {
--                    updateVolume(mouse.x);
+                         onPositionChanged: mouse => {
 +                    if (pressed)
-+                        updateVolume(mouse.x);
-                 }
+                             updateVolume(mouse.x);
+                         }
  
 +                // The track starts past the icon zone, where the fill bottoms out
-                 function updateVolume(mouseX) {
--                    let percentage = Math.max(0, Math.min(1.0, mouseX / mainRect.width));
--                    if (progEntry.node && progEntry.node.audio) {
--                        progEntry.node.audio.volume = percentage;
--                    }
+                         function updateVolume(mouseX) {
+-                            let percentage = Math.max(0, Math.min(1.0, mouseX / mainRect.width));
+-                            if (progEntry.node && progEntry.node.audio) {
+-                                progEntry.node.audio.volume = percentage;
+-                            }
 +                    const span = mainRect.width - mainRect.height;
 +                    if (span <= 0 || !progEntry.node || !progEntry.node.audio)
 +                        return;
 +                    progEntry.node.audio.volume = Math.max(0, Math.min(1.0, (mouseX - mainRect.height) / span));
-                 }
-             }
+                         }
+                     }
  
+@@ -1151,7 +1064,7 @@ StyledFlickable {
+                             : Appearance.colors.colSurfaceContainerHighest
+ 
+                         Behavior on color {
+-                            ColorAnimation { duration: 150 }
++                            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                         }
+ 
+                         MouseArea {
+@@ -1204,7 +1117,7 @@ StyledFlickable {
+                                     : Appearance.colors.colSurfaceContainerHighest)
+ 
+                             Behavior on color {
+-                                ColorAnimation { duration: 150 }
++                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                             }
+ 
+                             MouseArea {

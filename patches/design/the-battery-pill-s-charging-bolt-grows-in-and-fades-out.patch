@@ -9,10 +9,10 @@ Subject: [PATCH] design: the battery pill's charging bolt grows in and fades
  1 file changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-index 57f8452497f02a9447879a37118c4e17072a49d7..bed6e3c7eb0de774dc18c66708ebfe86ef625757 100755
+index 030713ad894779c6b71e07678cef53649a7aee4a..28575cec86689d5a12a395833cf55deebd4c3437 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-@@ -433,8 +433,28 @@ MouseArea {
+@@ -431,8 +431,28 @@ MouseArea {
                                  id: maskRow
                                  anchors.centerIn: parent
  

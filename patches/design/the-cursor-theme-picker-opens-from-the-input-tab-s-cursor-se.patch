@@ -11,14 +11,14 @@ Subject: [PATCH] design: the cursor theme picker opens from the Input tab's
  1 file changed, 8 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
-index 0c4af394940b95de153c0bd4448ab9e60c1b371d..7341525a23dc521595b034927fb24652e74446a3 100644
+index 8f6db36406e5eb3f107dab9e7de4571b0a1722cb..3ba4675dfc453df2109ebc2103b23fbb0d49c55b 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
-@@ -228,6 +228,14 @@ ContentPage {
-             decimals: 1
-         }
+@@ -233,6 +233,14 @@ ContentPage {
+                 decimals: 1
+             }
  
-+        // The Environment tab's picker, reached from where a cursor is looked for.
++            // The Environment tab's picker, reached from where a cursor is looked for.
 +        HyprNavRow {
 +            buttonIcon: "arrow_selector_tool"
 +            text: Translation.tr("Cursor theme")
@@ -26,6 +26,6 @@ index 0c4af394940b95de153c0bd4448ab9e60c1b371d..7341525a23dc521595b034927fb24652
 +            configPage: Qt.resolvedUrl("HyprCursorThemePage.qml")
 +        }
 +
-         ConfigSwitch {
-             buttonIcon: "my_location"
-             text: Translation.tr("Shake to find")
+             ConfigSwitch {
+                 buttonIcon: "my_location"
+                 text: Translation.tr("Shake to find")

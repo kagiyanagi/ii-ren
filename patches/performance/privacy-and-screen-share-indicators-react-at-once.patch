@@ -85,7 +85,7 @@ index 88bcbefd2ea7d1518aab26935d7807d56696b845..5a1ea9eb50653527aa4dbe8d24e97ee3
          thickness: indicator.vertical ? Appearance.sizes.verticalBarWidth - 8 : Appearance.sizes.baseBarHeight - 8
          hovering: indicator.containsMouse && !BarInteraction.clickToShow
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd25d3ec32 100644
+index 1965c97e0b0b8ab034f7aaeea2fa684bc7edf0b9..ba821858712d7859025be1bb2c2a9327011febd2 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 @@ -45,13 +45,13 @@ MouseArea {
@@ -118,7 +118,7 @@ index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd
          NumberAnimation {
              duration: root.progressDuration
              easing.type: Easing.BezierSpline
-@@ -149,6 +151,7 @@ MouseArea {
+@@ -160,6 +162,7 @@ MouseArea {
              return root.containsMouse ? Appearance.colors.colPrivacyChipHover : Appearance.colors.colPrivacyChip;
          }
          Behavior on color {
@@ -126,7 +126,7 @@ index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd
              animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
          }
  
-@@ -156,6 +159,8 @@ MouseArea {
+@@ -167,6 +170,8 @@ MouseArea {
              id: contentLayout
  
              anchors.centerIn: parent
@@ -135,7 +135,7 @@ index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd
              flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
              rows: root.vertical ? root.kinds.length + 1 : 1
              columns: root.vertical ? 1 : root.kinds.length + 1
-@@ -168,6 +173,7 @@ MouseArea {
+@@ -179,6 +184,7 @@ MouseArea {
                  return root.expanded ? 1 : 0;
              }
              Behavior on opacity {
@@ -143,7 +143,7 @@ index cf0fee972278587871abaebd0fe30d71241dc960..25da18e88698fa08279f73df49bb33bd
                  NumberAnimation {
                      duration: contentLayout.fadeDuration
                      easing.type: Easing.BezierSpline
-@@ -188,13 +194,13 @@ MouseArea {
+@@ -199,13 +205,13 @@ MouseArea {
                      radius: Appearance.rounding.full
                      color: root.chipColor(String(chip.modelData))
  

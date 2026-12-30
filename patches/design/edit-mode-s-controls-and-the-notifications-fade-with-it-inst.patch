@@ -10,10 +10,10 @@ Subject: [PATCH] design: edit mode's controls and the notifications fade with
  2 files changed, 38 insertions(+), 11 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86aaeb40a4 100755
+index ce1ff6c443906ac98a6506a6233e48c4894c2e47..a512018157c917b21825c93f88d6decda6894c08 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -771,9 +771,8 @@ AbstractQuickPanel {
+@@ -793,9 +793,8 @@ AbstractQuickPanel {
          }
  
          // Edit mode: the host's own controls, when it has no pages to manage
@@ -24,7 +24,7 @@ index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86
              keepAlive: false
              anchors {
                  left: parent.left
-@@ -783,9 +782,8 @@ AbstractQuickPanel {
+@@ -805,9 +804,8 @@ AbstractQuickPanel {
          }
  
          // Edit mode: page navigation + add page buttons
@@ -35,7 +35,7 @@ index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86
              // Destroy page-nav controls when not in edit mode — they are only
              // needed while the user is rearranging tiles and hold several
              // RippleButton instances in memory when keepAlive is true.
-@@ -912,9 +910,8 @@ AbstractQuickPanel {
+@@ -934,9 +932,8 @@ AbstractQuickPanel {
          }
  
          // Separator between used and unused toggles in edit mode
@@ -46,7 +46,7 @@ index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86
              keepAlive: false
              anchors {
                  left: parent.left
-@@ -932,10 +929,9 @@ AbstractQuickPanel {
+@@ -954,10 +951,9 @@ AbstractQuickPanel {
          // (up to ~40 toggle delegates) is destroyed when edit mode is off.
          // This is the largest single contributor to idle RAM when quick toggles
          // are configured: every unused toggle type creates a full QML delegate.
@@ -58,7 +58,7 @@ index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86
              keepAlive: false
              anchors {
                  left: parent.left
-@@ -1206,4 +1202,20 @@ AbstractQuickPanel {
+@@ -1231,4 +1227,20 @@ AbstractQuickPanel {
          }
      }
  
@@ -80,10 +80,10 @@ index 6dd0c130fffae6e761c518aa64898ab4e2c56f71..6840c5261867a6a3f5d488e1b0302a86
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 5419b6020d85c37f99c40a13b172a6ac98aa56a1..7ba772d69d905746602e61a1b05dbe4efae41ff9 100755
+index 59f6cd7ecd71510812ae036f688b1809ef968b93..f402dd10836d87135d48f7ff3daa2f1336857782 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-@@ -234,7 +234,7 @@ Item {
+@@ -277,7 +277,7 @@ Item {
      readonly property bool compactModeRequired: SpaceArbitration.requiresCompactMode(
          expandedNotificationsHeightBudget,
          minimumExpandedNotificationsHeight,
@@ -92,7 +92,7 @@ index 5419b6020d85c37f99c40a13b172a6ac98aa56a1..7ba772d69d905746602e61a1b05dbe4e
      )
      readonly property var compactSpaceResolution: SpaceArbitration.resolve(
          compactModeRequired,
-@@ -355,7 +355,8 @@ Item {
+@@ -402,7 +402,8 @@ Item {
          const fixedHeights = [
              sidebarBanner.visible ? sidebarBanner.Layout.preferredHeight : -1,
              headerRow.visible ? headerRow.implicitHeight + headerRow.Layout.topMargin : -1,
@@ -102,7 +102,7 @@ index 5419b6020d85c37f99c40a13b172a6ac98aa56a1..7ba772d69d905746602e61a1b05dbe4e
              bottomGroup.visible
                  ? (bottomGroup.effectivelyCollapsed
                      ? bottomGroup.collapsedHeight
-@@ -556,7 +557,21 @@ Item {
+@@ -619,7 +620,21 @@ Item {
                      anchors.bottom: bottomGroup.top
                      anchors.bottomMargin: adaptiveGroups.groupSpacing
                      height: animatedHeight

@@ -16,10 +16,10 @@ Subject: [PATCH] design: exits are faster than enters
  4 files changed, 54 insertions(+), 18 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
-index 69640d8cc49a35cb850d8ad8571072ae97050c62..bb245874db7fbf9c91402e0bbf816b27ac745828 100644
+index 300539b11efab4f3da2b7578a36ce160d0dd75e9..e44f2ac77306d373c432fda670e08f8ca6ddaa9d 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSubPageHost.qml
-@@ -168,8 +168,13 @@ Item {
+@@ -191,8 +191,13 @@ Item {
                  overlayActive = false;
  
          }
@@ -35,7 +35,7 @@ index 69640d8cc49a35cb850d8ad8571072ae97050c62..bb245874db7fbf9c91402e0bbf816b27
  
          Loader {
              id: subPageLoader
-@@ -191,9 +196,9 @@ Item {
+@@ -241,9 +246,9 @@ Item {
  
          Behavior on x {
              NumberAnimation {

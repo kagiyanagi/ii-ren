@@ -10,10 +10,10 @@ Subject: [PATCH] design: the dock's apps glyph is the pin's size
  1 file changed, 1 insertion(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index 4208b0ac243ebef2502ff21f0603d25b8abf553d..eb9f7c85104e0c2e4a4474c53274f404a7f4ba2d 100755
+index b40d66b0bc132cc1719598d2f1139301b7fbad45..389fce43db9dd06af5920340dfb57465fcb8bd62 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-@@ -3698,8 +3698,7 @@ Item {
+@@ -3778,8 +3778,7 @@ Item {
                      : actionItemRoot._itemData.actionId === "overview" && GlobalStates.overviewSurfaceOpen
                  normalShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Pill
                  activeShape: actionItemRoot._itemData.actionId === "overview" ? MaterialShape.Shape.SoftBurst : MaterialShape.Shape.Cookie9Sided

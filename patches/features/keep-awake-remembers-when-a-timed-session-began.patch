@@ -11,10 +11,10 @@ Subject: [PATCH] features: keep awake remembers when a timed session began
  2 files changed, 17 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-index 7bc361a5023903a5c3ef46401d2d6e95aa6a92e5..5fdbf77d008d2ac085239f44968d575455c4f22d 100755
+index 5c1e28521b9b09ad9291fc47906469b8ada13dcf..acc5dbbc158611a333772ed2f6f2a9ac41f99550 100755
 --- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-@@ -574,6 +574,7 @@ Singleton {
+@@ -595,6 +595,7 @@ Singleton {
                  property bool inhibit: false
                  property real expiresAt: 0 // Epoch ms; 0 means indefinite. Must be real, not int
                  property real durationMinutes: 0 // Preset the timed session started from, 0 if none
@@ -23,7 +23,7 @@ index 7bc361a5023903a5c3ef46401d2d6e95aa6a92e5..5fdbf77d008d2ac085239f44968d5754
              }
  
 diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
-index 6da091dbfc267a3fa1121bd7e1555711104419be..cba33ae75d7ff49d581c976737ff18dd35e6523f 100755
+index 56f8e86938c57a40558a0b1108da71e77fa44ab7..df611e57d23b7579640350be890c2bcae7988bf5 100755
 --- a/dots/.config/quickshell/ii/services/Idle.qml
 +++ b/dots/.config/quickshell/ii/services/Idle.qml
 @@ -42,6 +42,15 @@ Singleton {

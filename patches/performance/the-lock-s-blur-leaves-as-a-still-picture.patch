@@ -9,10 +9,10 @@ Subject: [PATCH] performance: the lock's blur leaves as a still picture
  1 file changed, 4 insertions(+), 13 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
-index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda1712e99061 100644
+index bee245eccbd8d2030dca8f0c420f8214810d361f..39831e3db117613f4b9971dd6b933e4ce12ceebc 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/blur/LockBlur.qml
-@@ -33,7 +33,6 @@ Item {
+@@ -36,7 +36,6 @@ Item {
  
      function startBlurEntrance() {
          blurInAnimation.stop();
@@ -20,7 +20,7 @@ index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda17
          blurProgress = 0.0;
          blurInAnimation.start();
      }
-@@ -43,8 +42,6 @@ Item {
+@@ -46,8 +45,6 @@ Item {
              lockBlurRoot.startBlurEntrance();
          } else {
              blurInAnimation.stop();
@@ -29,7 +29,7 @@ index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda17
          }
      }
  
-@@ -66,15 +63,6 @@ Item {
+@@ -69,15 +66,6 @@ Item {
          }
      }
  
@@ -42,10 +42,10 @@ index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda17
 -        easing.type: Easing.OutCubic
 -    }
 -
-     Connections {
-         target: GlobalStates
-         function onLockLookActiveChanged() {
-@@ -141,7 +129,9 @@ Item {
+     // React to blurWanted itself, not to GlobalStates.lockLookActive: lockLook is a per-screen
+     // binding updated after that signal, so a handler on it read the old value and ran the
+     // exit animation on lock - the blur loaded at radius 0 and the wallpaper stayed sharp.
+@@ -139,7 +127,9 @@ Item {
                  anchors.fill: parent
                  sourceItem: lockBlurRoot.sourceItem
                  textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
@@ -56,9 +56,9 @@ index 46e946c6c0e9b74ab344b7b4e6bb4a9efb46edd5..b482011099a056ca9b89f2d4330cda17
                  smooth: true
                  visible: false
              }
-@@ -154,6 +144,7 @@ Item {
-                 // and preserving smooth intermediate values throughout the lock transition.
+@@ -155,6 +145,7 @@ Item {
                  samples: Math.max(3, Math.round(lockBlurRoot.configuredBlurRadius * 2 + 1))
+                 opacity: lockBlurRoot.blurProgress
                  transparentBorder: false
 +                cached: true
              }

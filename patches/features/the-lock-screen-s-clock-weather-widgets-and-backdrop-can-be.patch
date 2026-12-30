@@ -16,10 +16,10 @@ Subject: [PATCH] features: the lock screen's clock, weather, widgets and
  3 files changed, 177 insertions(+), 20 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731..75a566cab532f5ee83ea520b2c4b6710d1b9f262 100644
+index bdae67a8853283a2b760a1c78f794b3c780f9a9d..fb2dc89cd5c9596302f2868805a3b8d98539e1e3 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -2007,6 +2007,15 @@ Singleton {
+@@ -2179,6 +2179,15 @@ Singleton {
              "cheatsheet.aminoAcidScheme": ["five", "seven", "four"],
              "userProfile.imageStyle": ["initial", "expressive", "custom"],
              "lock.centerAlignment": ["vertical", "horizontal"],
@@ -35,7 +35,7 @@ index 0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731..75a566cab532f5ee83ea520b2c4b6710
              "lock.touchKeyboard.show": ["auto", "always", "never"],
              "lock.zoomAnimation.style": ["default", "gnome", "material-shape"],
              "tablet.gestures.sideEdges": ["back", "policies", "none"],
-@@ -6611,6 +6620,91 @@ Singleton {
+@@ -7213,6 +7222,91 @@ Singleton {
                      property real amount: 0.3
                  }
  
@@ -128,10 +128,10 @@ index 0bf48dace5bca334d7bf6c7fa5cedfb72c7c6731..75a566cab532f5ee83ea520b2c4b6710
                  property string centerAlignment: "horizontal" // "vertical" | "horizontal"
                  property bool showLockedText: true
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
-index aeafcbb6d583a8d00a82963661417aa5738fa2a2..2be5cc70cc40fda8fcd85d325953787b2d2f8035 100755
+index 40c2d9502e603e971f9efbcb0b6c3e185ffd009d..2fc806ebfde657d0142702c9129b49d1fa05270d 100755
 --- a/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/AbstractBackgroundWidget.qml
-@@ -75,7 +75,7 @@ AbstractWidget {
+@@ -80,7 +80,7 @@ AbstractWidget {
      }
  
      readonly property var centeredWidgetsList: {
@@ -141,7 +141,7 @@ index aeafcbb6d583a8d00a82963661417aa5738fa2a2..2be5cc70cc40fda8fcd85d325953787b
          }
          return getCenteredWidgetsList() ?? [];
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-index e6dd94bf5a8fe63ac602291b0cd756e26c4b3004..3e9045cdd5a7d84054a0e6bf0194a0a9f91c0096 100755
+index 14ca91c3e76fad67da279035e347d3abe2aba7db..bb40af7828764a1c119d002dc760b7ad3ddeb32a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 @@ -90,6 +90,10 @@ MouseArea {

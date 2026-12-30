@@ -32,7 +32,7 @@ index 5bed19b0e7722a18236ce9ca26f17027754916d3..74cb7c710cbe3887fd4edfd31c24f99d
                      radius: Appearance.rounding.large
                      color: Appearance.colors.colLayer1
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
-index 71bdddf3aac323074f1f4a82706751c565d5677d..3b25d79ca71fbcc454ee3f8c6dd943ed88764fb3 100644
+index 0abd5db6656ca38a9f588f5392d20330d6a165b8..2909d874ce0f4ff87feb9c7673e746e159b5a363 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
 @@ -2,7 +2,6 @@ import QtQuick
@@ -43,7 +43,7 @@ index 71bdddf3aac323074f1f4a82706751c565d5677d..3b25d79ca71fbcc454ee3f8c6dd943ed
  import qs.services
  import qs.modules.common
  import qs.modules.common.functions
-@@ -23,7 +22,7 @@ import "LockLook.js" as LockLook
+@@ -21,7 +20,7 @@ import "LockLook.js" as LockLook
   * On top, the free corners are offered to the notifications while the pointer is
   * over the preview.
   */

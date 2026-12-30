@@ -8,14 +8,14 @@ Subject: [PATCH] design: the Android media popup reads on any cover
 - times beside the bar, 32px skip buttons, a play button that morphs
 - a lyric keeps the song's name under it, on the active player only
 ---
- .../common/media/AndroidMediaPopup.qml        | 329 ++++++++++--------
- 1 file changed, 191 insertions(+), 138 deletions(-)
+ .../common/media/AndroidMediaPopup.qml        | 372 +++++++++---------
+ 1 file changed, 188 insertions(+), 184 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
-index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c859b5510 100644
+index bf44b37d100bf79c7e758e5bbed30f78e6e1bc41..ce57d170d1aa863b657d3ed1def3f30e3f8c9ae1 100644
 --- a/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/media/AndroidMediaPopup.qml
-@@ -57,16 +57,37 @@ Item {
+@@ -57,42 +57,32 @@ Item {
          Appearance.colors.colPrimaryContainer, 0.8
      ) || Appearance.m3colors.m3secondaryContainer
  
@@ -41,22 +41,48 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 +        return ColorUtils.applyAlpha(Appearance.m3colors.m3background, alpha * root.scrim);
      }
  
-     readonly property color artTextColor: Appearance.colors.colOnSurface
-     readonly property color artSubtextColor: Appearance.colors.colOnSurfaceVariant
- 
- 
+-    /**
+-     * The text sits on the cover, so its colour follows the cover.
+-     *
+-     * A fixed onSurface read fine on dark art and vanished on a white one. The
+-     * quantizer's single colour is the cover's average; seen through the backdrop's
+-     * dark wash it is roughly what the text sits on, and the readable one of the
+-     * scheme's two on-colours is picked against it (opaque m3 colours: colLayer0
+-     * carries alpha and contrastRatio ignores it). `scrimColor` then pushes the
+-     * cover further away from the text, so mid-grey art cannot sit near both.
+-     */
+-    readonly property bool hasArt: root.artSource !== ""
+-    readonly property color artAverage: colorQuantizer.colors.length > 0
+-        ? colorQuantizer.colors[0] : Appearance.m3colors.m3surfaceContainer
+-    readonly property color textBackdrop: root.hasArt
+-        ? ColorUtils.mix(root.artAverage, "#000000", root.playing ? 0.85 : 0.72)
+-        : Appearance.m3colors.m3surfaceContainer
+-    readonly property color artTextColor: ColorUtils.mostReadable(root.textBackdrop,
+-        [Appearance.m3colors.m3onSurface, Appearance.m3colors.m3inverseOnSurface])
+-    readonly property bool lightText: ColorUtils.relativeLuminance(root.artTextColor) > 0.35
+-    readonly property color artSubtextColor: ColorUtils.transparentize(root.artTextColor, 0.22)
+-    readonly property color scrimColor: root.lightText ? "#000000" : "#ffffff"
+-    // Translucent overlays on the controls follow the text's side of the contrast.
+-    readonly property color overlayTint: root.lightText ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0, 0, 0, 1)
+-
+-    /**
+-     * Lyrics belong to one player. LyricsService follows the active one, so every
+-     * other popup in the column (a browser tab next to the music app) printed the
+-     * active player's lines - and its current line in place of its own title.
+-     */
+-    readonly property bool showLyrics: !!root.player && LyricsService.activePlayer === root.player
+-        && LyricsService.hasSyncedLines
+-
++    readonly property color artTextColor: Appearance.colors.colOnSurface
++    readonly property color artSubtextColor: Appearance.colors.colOnSurfaceVariant
 +    // The lyrics are the active player's; another player's card keeps its own title.
-+    readonly property bool showsLyrics: LyricsService.hasSyncedLines && !!root.player
-+        && (root.player === MprisController.activePlayer
++    readonly property bool showLyrics: LyricsService.hasSyncedLines && !!root.player
++        && (root.player === LyricsService.activePlayer
 +            || root.player.trackTitle === MprisController.activePlayer?.trackTitle)
-+
+ 
      readonly property string displaySongText: {
--        if (LyricsService.hasSyncedLines && LyricsService.statusText !== "") {
-+        if (root.showsLyrics && LyricsService.statusText !== "") {
-             return LyricsService.statusText;
-         }
-         return root.trackTitle;
-@@ -133,6 +154,48 @@ Item {
+         if (root.showLyrics && LyricsService.statusText !== "") {
+@@ -162,6 +152,48 @@ Item {
          return Math.min(1.0, Math.max(0.0, val * 1.8));
      }
  
@@ -105,7 +131,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
      implicitWidth: 380
      implicitHeight: 220
  
-@@ -152,7 +215,7 @@ Item {
+@@ -181,7 +213,7 @@ Item {
          id: mainBg
          anchors.fill: parent
          color: Appearance.colors.colLayer0
@@ -114,7 +140,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
          clip: true
  
          // Only the artwork is rounded-clipped. A layer on mainBg would also
-@@ -179,6 +242,27 @@ Item {
+@@ -208,48 +240,51 @@ Item {
                  playing: root.playing
                  wide: 1
              }
@@ -142,8 +168,27 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
          }
          Connections {
              target: root.player
-@@ -187,22 +271,22 @@ Item {
+             function onPostTrackChanged(): void { artwork.requestArt(true); }
+         }
  
+-        // Pushes the cover away from the text colour picked for it: dark under light
+-        // text, light under dark text. Strongest behind the title, thin at the edges.
+-        Rectangle {
+-            anchors.fill: parent
+-            visible: root.hasArt
+-            radius: mainBg.radius
+-            opacity: root.lightText ? 0.18 : 0.38
+-            gradient: Gradient {
+-                orientation: Gradient.Horizontal
+-                GradientStop { position: 0.0; color: root.scrimColor }
+-                GradientStop { position: 0.7; color: ColorUtils.transparentize(root.scrimColor, 0.35) }
+-                GradientStop { position: 1.0; color: ColorUtils.transparentize(root.scrimColor, 0.7) }
+-            }
+-            Behavior on opacity {
+-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+-            }
+-        }
+-
          ColumnLayout {
              anchors.fill: parent
 -            anchors.leftMargin: 14
@@ -172,19 +217,17 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
  
                      Loader {
                          id: appIconLoader
-@@ -220,8 +304,9 @@ Item {
+@@ -267,7 +302,8 @@ Item {
                          sourceComponent: MaterialSymbol {
                              anchors.centerIn: parent
                              text: "music_note"
 -                            iconSize: Appearance.font.pixelSize.smallest
--                            color: Appearance.colors.colOnSurface
 +                            iconSize: Appearance.font.pixelSize.huge
 +                            fill: 1
-+                            color: root.artTextColor
+                             color: root.artTextColor
                          }
                      }
-                 }
-@@ -230,43 +315,33 @@ Item {
+@@ -277,43 +313,33 @@ Item {
                      Layout.fillWidth: true
                  }
  
@@ -195,8 +238,8 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                    implicitHeight: root.showPinButton ? 22 : 0
 -                    Layout.alignment: Qt.AlignTop
 -                    colBackground: "transparent"
--                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
--                    colRipple: Qt.rgba(1, 1, 1, 0.15)
+-                    colBackgroundHover: ColorUtils.transparentize(root.overlayTint, 0.9)
+-                    colRipple: ColorUtils.transparentize(root.overlayTint, 0.85)
 -                    buttonRadius: Appearance.rounding.full
 -
 -                    contentItem: MaterialSymbol {
@@ -205,7 +248,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                        fill: GlobalStates.mediaControlsPinned ? 1 : 0
 -                        color: GlobalStates.mediaControlsPinned
 -                            ? (root.useDynamicColors ? root.blendedColors.colPrimary : Appearance.colors.colPrimary)
--                            : Appearance.colors.colOnSurfaceVariant
+-                            : root.artSubtextColor
 -                        horizontalAlignment: Text.AlignHCenter
 -                    }
 +                    symbol: "keep"
@@ -244,7 +287,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                              return "headphones";
                          }
                          return "volume_up";
-@@ -276,23 +351,28 @@ Item {
+@@ -323,23 +349,28 @@ Item {
  
                      contentItem: RowLayout {
                          id: audioPillLayout
@@ -280,22 +323,19 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                  }
              }
  
-@@ -316,10 +396,11 @@ Item {
-                             width: parent.width
-                             spacing: 0
+@@ -365,8 +396,9 @@ Item {
                              y: lyricsContainer.baseY - lyricsContainer.rowHeight - lyricsContainer.scrollOffset
--                            visible: LyricsService.hasSyncedLines
-+                            visible: root.showsLyrics
+                             visible: root.showLyrics
  
 -                            readonly property int rowHeight: Math.floor(parent.height / 2.5)
 -                            readonly property real baseY: (parent.height - rowHeight) / 2
 +                            // The line being sung and the next one, each whole.
 +                            readonly property int rowHeight: Math.floor(parent.height / 2)
 +                            readonly property real baseY: 0
-                             readonly property int targetCurrentIndex: LyricsService.hasSyncedLines ? LyricsService.currentIndex : -1
+                             readonly property int targetCurrentIndex: root.showLyrics ? LyricsService.currentIndex : -1
                              property int lastIndex: -1
                              property bool isMovingForward: true
-@@ -376,7 +457,7 @@ Item {
+@@ -423,7 +455,7 @@ Item {
                                      property real startScale: getScaleForOffset(oldLineOffset)
                                      scale: startScale + (targetScale - startScale) * (1.0 - lyricsContainer.animProgress)
  
@@ -304,16 +344,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
  
                                      StyledText {
                                          anchors.fill: parent
-@@ -398,7 +479,7 @@ Item {
-                         }
- 
-                         StyledText {
--                            visible: !LyricsService.hasSyncedLines
-+                            visible: !root.showsLyrics
-                             anchors.fill: parent
-                             font.family: Appearance.font.family.main
-                             font.pixelSize: Appearance.font.pixelSize.large
-@@ -406,7 +487,7 @@ Item {
+@@ -453,7 +485,7 @@ Item {
                              font.styleName: "Rounded"
                              color: root.artTextColor
                              text: root.displaySongText
@@ -322,13 +353,13 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                              wrapMode: Text.WordWrap
                              elide: Text.ElideRight
                              verticalAlignment: Text.AlignVCenter
-@@ -418,20 +499,25 @@ Item {
+@@ -465,20 +497,25 @@ Item {
                          font.family: Appearance.font.family.main
                          font.pixelSize: Appearance.font.pixelSize.small
                          color: root.artSubtextColor
 -                        text: root.displayArtist
 +                        // With a lyric in the title's place, this line still names the song.
-+                        text: root.showsLyrics ? `${root.trackTitle} \u2013 ${root.displayArtist}` : root.displayArtist
++                        text: root.showLyrics ? `${root.trackTitle} \u2013 ${root.displayArtist}` : root.displayArtist
                          maximumLineCount: 1
                          elide: Text.ElideRight
                      }
@@ -356,7 +387,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                      Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
  
                      onClicked: {
-@@ -442,67 +528,50 @@ Item {
+@@ -489,67 +526,50 @@ Item {
                                  root.player.play();
                          }
                      }
@@ -391,7 +422,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                    implicitHeight: 24
 -                    buttonRadius: 12
 -                    colBackground: "transparent"
--                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+-                    colBackgroundHover: ColorUtils.transparentize(root.overlayTint, 0.9)
 -                    colRipple: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
 -
 +                    // The glyph, not its hit area, lines up with the title.
@@ -419,9 +450,9 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                            fill: 1
 -                            color: {
 -                                if (!root.player || !root.player.canGoPrevious) {
--                                    return Appearance.colors.colOnSurfaceVariant;
+-                                    return root.artSubtextColor;
 -                                }
--                                return Appearance.colors.colOnSurface;
+-                                return root.artTextColor;
 -                            }
 -                            opacity: root.player && root.player.canGoPrevious ? 1.0 : 0.4
 -                        }
@@ -450,12 +481,12 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                      Layout.alignment: Qt.AlignVCenter
  
                      Loader {
-@@ -512,9 +581,12 @@ Item {
+@@ -559,9 +579,12 @@ Item {
                          sourceComponent: StyledSlider {
                              configuration: StyledSlider.Configuration.Wavy
                              animateWave: root.playing && root.visible
 -                            highlightColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
--                            trackColor: Qt.rgba(1, 1, 1, 0.2)
+-                            trackColor: ColorUtils.transparentize(root.overlayTint, 0.8)
 -                            handleColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
 +                            highlightColor: root.colAccent
 +                            trackColor: ColorUtils.applyAlpha(root.artTextColor, 0.24)
@@ -466,12 +497,12 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
                              value: MprisController.trackProgressOf(root.player)
                              // Nothing to seek to while the player publishes no length.
                              enabled: MprisController.hasTrackLength(root.player)
-@@ -538,45 +610,26 @@ Item {
+@@ -585,45 +608,26 @@ Item {
                          sourceComponent: StyledProgressBar {
                              wavy: root.player ? root.playing : false
                              animateWave: root.playing && root.visible
 -                            highlightColor: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
--                            trackColor: Qt.rgba(1, 1, 1, 0.2)
+-                            trackColor: ColorUtils.transparentize(root.overlayTint, 0.8)
 +                            highlightColor: root.colAccent
 +                            trackColor: ColorUtils.applyAlpha(root.artTextColor, 0.24)
                              value: MprisController.trackProgressOf(root.player)
@@ -485,7 +516,7 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                    implicitHeight: 24
 -                    buttonRadius: 12
 -                    colBackground: "transparent"
--                    colBackgroundHover: Qt.rgba(1, 1, 1, 0.1)
+-                    colBackgroundHover: ColorUtils.transparentize(root.overlayTint, 0.9)
 -                    colRipple: root.useDynamicColors ? root.blendedColors.colPrimaryContainer : Appearance.colors.colPrimaryContainer
 +                TimeText {
 +                    visible: MprisController.hasTrackLength(root.player)
@@ -514,9 +545,9 @@ index 0e90939313eb96a5e13ee6bfa3364039d3c74f1c..2a3f096061fd11ad0a7f6f25364e750c
 -                            fill: 1
 -                            color: {
 -                                if (!root.player || !root.player.canGoNext) {
--                                    return Appearance.colors.colOnSurfaceVariant;
+-                                    return root.artSubtextColor;
 -                                }
--                                return Appearance.colors.colOnSurface;
+-                                return root.artTextColor;
 -                            }
 -                            opacity: root.player && root.player.canGoNext ? 1.0 : 0.4
 -                        }

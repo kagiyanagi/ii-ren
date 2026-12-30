@@ -10,6 +10,9 @@ Subject: [PATCH] design: every press, drag and edit shows the cursor of what
 - Bar click targets and popup targets get the hand (popups only in click-to-show)
 - Inert targets (applied wallpaper, missing file, empty link, disabled switch) show the arrow
 ---
+ .../ii/apps/notes/NotesPaneSplitter.qml       | 12 +++++++++++-
+ .../ii/apps/notes/editor/NoteFileBlock.qml    |  2 +-
+ .../notes/editor/NoteLinkPreviewBlock.qml     |  2 +-
  .../panels/windowSwitcher/SwitcherCard.qml    |  1 +
  .../volumeMixer/VolumeDialogContent.qml       | 14 ++++++++++++++
  .../androidStyle/EditableQuickToggleItem.qml  |  7 +++++++
@@ -36,7 +39,7 @@ Subject: [PATCH] design: every press, drag and edit shows the cursor of what
  .../aiPlanUsage/ExpressiveAiPlanUsage.qml     |  1 +
  .../bar/widgets/battery/BatteryIndicator.qml  |  2 +-
  .../bar/widgets/battery/ExpressiveBattery.qml |  1 +
- .../bluetooth/BluetoothDevicesWidget.qml      |  1 +
+ .../bluetooth/BluetoothDevicesWidget.qml      |  2 +-
  .../bluetooth/ExpressiveBluetoothDevices.qml  |  2 +-
  .../bluetooth/SculptBluetoothDevices.qml      |  2 +-
  .../ii/bar/widgets/clock/ClockWidget.qml      |  1 +
@@ -74,16 +77,12 @@ Subject: [PATCH] design: every press, drag and edit shows the cursor of what
  .../modules/ii/editMode/EditWallpaperPage.qml |  2 +-
  .../ii/editMode/LockIslandEditItem.qml        | 10 +++++++++-
  .../ii/modules/ii/lock/LockSurface.qml        |  3 +--
- .../ii/modules/ii/notes/NotesPaneSplitter.qml | 12 +++++++++++-
- .../modules/ii/notes/editor/NoteFileBlock.qml |  2 +-
- .../ii/notes/editor/NoteLinkPreviewBlock.qml  |  2 +-
  .../ii/overlay/StyledOverlayWidget.qml        |  6 ++++--
  .../ii/modules/ii/overview/ClipboardPanel.qml |  3 ++-
  .../ii/modules/ii/overview/OverviewWidget.qml |  2 +-
  .../ii/overview/RealGnomeWindowPicker.qml     |  7 +++++++
  .../PhoneFloatingWindowControls.qml           |  2 +-
  .../ScreenTranslatorPanel.qml                 |  2 +-
- .../ii/modules/ii/sidebarPolicies/Anime.qml   |  4 +++-
  .../topLayer/osd/OsdConnectValueIndicator.qml |  7 +++++++
  .../ii/verticalBar/BatteryIndicator.qml       |  1 +
  .../ii/modules/ii/verticalBar/Resources.qml   |  1 +
@@ -92,14 +91,69 @@ Subject: [PATCH] design: every press, drag and edit shows the cursor of what
  .../VerticalKeyboardLayoutWidget.qml          |  1 +
  .../WallpaperDirectoryItem.qml                |  1 +
  .../settings/configs/AppSearchConfig.qml      |  1 +
- .../settings/configs/SoundAlertsConfig.qml    |  1 +
  .../modules/settings/configs/SoundsConfig.qml |  1 +
  .../configs/colors/ColorsSchemeEditor.qml     |  6 ++++++
  .../settings/configs/power/FanCurveGraph.qml  |  8 +++++++-
  .../configs/startup/StartupEntryCard.qml      |  5 ++++-
  .../configs/widgets/LauncherAliasesConfig.qml |  1 +
- 88 files changed, 253 insertions(+), 57 deletions(-)
+ 86 files changed, 249 insertions(+), 57 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/apps/notes/NotesPaneSplitter.qml b/dots/.config/quickshell/ii/apps/notes/NotesPaneSplitter.qml
+index daa3775cbd5c9950c8bcc66f5f21644d2b35d783..2a51ed75180f35cf77c4637bd6dc5a4dd88264d1 100644
+--- a/dots/.config/quickshell/ii/apps/notes/NotesPaneSplitter.qml
++++ b/dots/.config/quickshell/ii/apps/notes/NotesPaneSplitter.qml
+@@ -33,7 +33,7 @@ Item {
+         enabled: root.resizable
+         visible: root.resizable
+         hoverEnabled: true
+-        cursorShape: Qt.SizeHorCursor
++        cursorShape: Qt.SplitHCursor
+ 
+         property real lastX: 0
+ 
+@@ -48,6 +48,16 @@ Item {
+         }
+     }
+ 
++    // The split cursor holds for the whole drag, past the 10px grip.
++    MouseArea {
++        parent: root.Window.contentItem
++        anchors.fill: parent
++        z: 9999
++        visible: area.pressed
++        acceptedButtons: Qt.NoButton
++        cursorShape: area.pressed ? Qt.SplitHCursor : undefined // unset re-reads on release
++    }
++
+     // A hint, not a rule: it fades in under the pointer and is gone again on the way out.
+     Rectangle {
+         anchors.centerIn: parent
+diff --git a/dots/.config/quickshell/ii/apps/notes/editor/NoteFileBlock.qml b/dots/.config/quickshell/ii/apps/notes/editor/NoteFileBlock.qml
+index 714b3c40c0a7354b3295f48f139ee86333b89b6e..ae50c9831ec784b391f8511aa241eb1115db8015 100644
+--- a/dots/.config/quickshell/ii/apps/notes/editor/NoteFileBlock.qml
++++ b/dots/.config/quickshell/ii/apps/notes/editor/NoteFileBlock.qml
+@@ -174,7 +174,7 @@ Item {
+             id: cardHover
+             anchors.fill: parent
+             hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
++            cursorShape: root.fileExists && root.filePath.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+             onClicked: {
+                 if (root.fileExists && root.filePath.length > 0)
+                     Qt.openUrlExternally("file://" + root.filePath);
+diff --git a/dots/.config/quickshell/ii/apps/notes/editor/NoteLinkPreviewBlock.qml b/dots/.config/quickshell/ii/apps/notes/editor/NoteLinkPreviewBlock.qml
+index ae8ae5eec7c9cad6354f4ca9b0770f6fc33c226d..65e34dd830c324b528e4ac8ec206f39839afc743 100644
+--- a/dots/.config/quickshell/ii/apps/notes/editor/NoteLinkPreviewBlock.qml
++++ b/dots/.config/quickshell/ii/apps/notes/editor/NoteLinkPreviewBlock.qml
+@@ -133,7 +133,7 @@ Item {
+             id: cardHover
+             anchors.fill: parent
+             hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
++            cursorShape: root.url.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+             onClicked: {
+                 if (root.url.length > 0)
+                     Qt.openUrlExternally(root.url);
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml b/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml
 index c3483bc1734a72563585f984088274e2d3044857..c6c52ef75a12a846f4818dea41ba9c4ee047e84b 100644
 --- a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/SwitcherCard.qml
@@ -113,10 +167,10 @@ index c3483bc1734a72563585f984088274e2d3044857..c6c52ef75a12a846f4818dea41ba9c4e
          onClicked: mouse => {
              if (mouse.button === Qt.MiddleButton)
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index 495242767e44c043b412207c49f96f4194218bad..48ba3930ec5ca7768698dd1eaaa7e75089ce33b2 100755
+index 2e49d175f982691093e546886ba2c3e6bc82d97e..c569a56161c4af55ea5e83c44f08abcb303be6dc 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-@@ -592,6 +592,13 @@ StyledFlickable {
+@@ -701,6 +701,13 @@ StyledFlickable {
                  }
              }
  
@@ -130,38 +184,38 @@ index 495242767e44c043b412207c49f96f4194218bad..48ba3930ec5ca7768698dd1eaaa7e750
              Connections {
                  target: mainMouseArea
                  function onPressedChanged() {
-@@ -901,6 +908,13 @@ StyledFlickable {
+@@ -1037,6 +1044,13 @@ StyledFlickable {
+                         }
+                     }
+ 
++                    // The grab holds over the whole window, past the track.
++                    DragCursorArea {
++                        parent: progMouseArea.Window.contentItem
++                        z: 9999
++                        active: progMouseArea.pressed
++                    }
++
+                     Connections {
+                         target: progMouseArea
+                         function onPressedChanged() {
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
+index f6de1c9ef5f70d9b7203a7076c2d51f000056329..89bbfa87d61ebb3d17de547393a89c88693d7221 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
+@@ -153,6 +153,13 @@ Item {
                  }
              }
  
-+            // The grab holds over the whole window, past the track.
++            // The grab holds over the whole window: a dragged tile leaves its own slot.
 +            DragCursorArea {
-+                parent: progMouseArea.Window.contentItem
++                parent: root.Window.contentItem
 +                z: 9999
-+                active: progMouseArea.pressed
++                active: root.editMode && !!root.target && root.target.isDragging
 +            }
 +
-             Connections {
-                 target: progMouseArea
-                 function onPressedChanged() {
-diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
-index 5173e477906e1fd5f2cffe9ed485689bb47abd28..b1faa167b9fbeb19c50046cebab6d426b82791c0 100644
---- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
-+++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/EditableQuickToggleItem.qml
-@@ -135,6 +135,13 @@ Item {
-         }
-     }
- 
-+    // The grab holds over the whole window: a dragged tile leaves its own slot.
-+    DragCursorArea {
-+        parent: root.Window.contentItem
-+        z: 9999
-+        active: root.editMode && !!root.target && root.target.isDragging
-+    }
-+
-     MouseArea {
-         id: editInteraction
-         anchors.fill: parent
+             MouseArea {
+                 id: editInteraction
+                 anchors.fill: parent
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/ThreeWaySlider.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/ThreeWaySlider.qml
 index 258de786d7a8a3f840787fdd8a76ed1f72be3150..e7f55edd40445d2ef4f43d2e4a212fbd3cb77b68 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/ThreeWaySlider.qml
@@ -224,10 +278,10 @@ index 3bf2be670ef67613b66ccd0f66b327859191797c..0070638a9a69319a98470ef926a298ac
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index 5d9acd12999ff46c1b6d01368e6a5dce0f6f2e21..4e18176492f2669bb2e135aa5256ea13d7944927 100755
+index 21330b090764be14fa667b70300eb6f89731e1ac..f377d6b9254b14737dfb6a65d02233a931ba86b2 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-@@ -245,6 +245,7 @@ MouseArea { // Notification group area
+@@ -345,6 +345,7 @@ MouseArea { // Notification group area
          id: dragManager
          anchors.fill: parent
          interactive: !expanded
@@ -235,7 +289,7 @@ index 5d9acd12999ff46c1b6d01368e6a5dce0f6f2e21..4e18176492f2669bb2e135aa5256ea13
          // Dismissal is horizontal only. Without this the popup's ListView steals the
          // gesture on a vertical drag and slides the card up or down before rebounding.
          preventStealing: root.popup
-@@ -512,8 +513,10 @@ MouseArea { // Notification group area
+@@ -612,8 +613,10 @@ MouseArea { // Notification group area
          }
      }
  
@@ -272,7 +326,7 @@ index 01c7d233783a66cd58063b932d76f74ce4dd39b2..e8fa1afa060adcb6e37b78152ec3e679
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
-index d428c30b8efcd411242b2588c4b7f795274d6b1d..863b15a367f5d6fb670affd7721e69dd8e3f5415 100644
+index 553d9decbc42e86ee34700c43cdce36eadadd474..b4ea7a4deb0cbd933e06dbbb5bd491702af12936 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
 @@ -165,6 +165,7 @@ Item {
@@ -283,7 +337,7 @@ index d428c30b8efcd411242b2588c4b7f795274d6b1d..863b15a367f5d6fb670affd7721e69dd
          preventStealing: true
          automaticallyReset: false
          acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-@@ -616,8 +617,10 @@ Item {
+@@ -617,8 +618,10 @@ Item {
          }
      }
  
@@ -296,7 +350,7 @@ index d428c30b8efcd411242b2588c4b7f795274d6b1d..863b15a367f5d6fb670affd7721e69dd
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
-index 8c7a1096f961d6da7e0d1ea0ba4b7375d1029bb5..da5024c50756e3a3f87752a734e97b20bb139ebf 100644
+index 1d5874c6c4b655e223e8f1767265b406d26758c5..7932e46dd018fca34aa63f480d3d34bd5ee2146a 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
 @@ -161,6 +161,7 @@ Item {
@@ -320,10 +374,10 @@ index 8c7a1096f961d6da7e0d1ea0ba4b7375d1029bb5..da5024c50756e3a3f87752a734e97b20
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
-index 35754a2b6b1ac1aa08fb09f7cb3a2cb114bc98f3..f49b6157674ad7ef51b447771c7c8e045f4ce43c 100755
+index 64ca5e954f8cfe6f7e3565ee4a25207a26c36cce..41fefd66b056d986fcb88e22f8668db0972e78f2 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RippleButton.qml
-@@ -191,25 +191,12 @@ Button {
+@@ -212,25 +212,12 @@ Button {
          easing.bezierCurve: Appearance?.animationCurves.standardDecel
      }
  
@@ -440,10 +494,10 @@ index 57ed27a44b3fe6f513674c2adab62419078cf603..f6720edf7c74b5986e41265ad0bd4f76
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml b/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml
-index 4dccc91cbbdb64aaca4f812708120befb673261a..40df52b83ea01decb5ab8d252006eaf2802d743a 100755
+index b2c51d8852017c427c6fa6965091620438fe3a14..7fb53328ca0f481f1e3584bcf8af587f9e964774 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml
-@@ -815,6 +815,16 @@ MouseArea {
+@@ -823,6 +823,16 @@ MouseArea {
          radius: Appearance.rounding.unsharpenmore
      }
  
@@ -461,10 +515,10 @@ index 4dccc91cbbdb64aaca4f812708120befb673261a..40df52b83ea01decb5ab8d252006eaf2
      // in and out at full strength; they now fade, and carry a soft bloom so the
      // line reads as a guide rather than as a 1.5px scratch on the wallpaper.
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
-index 51eb009a6442faf8aaf31a33d26aeb4cfa889718..0c52de3808aae3146082fbfdc469df3167f48659 100644
+index 12c0690907d3ca8b909eee762de206538d33b08b..82ee2d6d49a50194016c1b9f668fa96813d9af20 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
-@@ -2152,6 +2152,12 @@ Item {
+@@ -2441,6 +2441,12 @@ Item {
                      }
                  }
              }
@@ -478,7 +532,7 @@ index 51eb009a6442faf8aaf31a33d26aeb4cfa889718..0c52de3808aae3146082fbfdc469df31
                  id: gesture
                  anchors.fill: parent
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarEditSlot.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarEditSlot.qml
-index 813f525ccf9503894c5638b03d1c91148e486f95..de6401f321f13b2d47f02ccccfe106d90bc5783f 100644
+index 3725cd72e7e0fe2b1176b863f02552977bfe134b..9c406788ce5544f5dbc935c29d2fe604cf265443 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/BarEditSlot.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/BarEditSlot.qml
 @@ -1,5 +1,6 @@
@@ -513,10 +567,10 @@ index 813f525ccf9503894c5638b03d1c91148e486f95..de6401f321f13b2d47f02ccccfe106d9
          anchors.top: parent.top
          anchors.right: parent.right
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
-index 648086256a352144b836a57f1f7e2ef2bd47d631..64545b0f31182bf81982bf7aec05c9617d95f973 100644
+index 15fff6867faf92513bf6d0ba961a4c30bc9467d2..96eef0cc27843d3c934eef4d5749bfd2f4e052f8 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
-@@ -409,6 +409,7 @@ Rectangle {
+@@ -414,6 +414,7 @@ Rectangle {
                              top: parent.top
                              bottom: parent.bottom
                          }
@@ -525,7 +579,7 @@ index 648086256a352144b836a57f1f7e2ef2bd47d631..64545b0f31182bf81982bf7aec05c961
                              if (!root.deleteMode && AlarmService.ringingAlarmIndex === -1) {
                                  root.openEdit(alarmCard.index, alarmCard.modelData);
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
-index 36f481d8c2c92f90333b20bb09f670f56ac4d832..ac8b00fd42945ef99a080f5c8d7cdaf980aad3d2 100755
+index 6cb1486aece139c4ffcfaeb47639d00eeab819ce..4d4ad415416a3687e6e738a6f2e1a796bf0b77bb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/InDayForecast.qml
 @@ -50,8 +50,15 @@ SectionCard {
@@ -544,7 +598,7 @@ index 36f481d8c2c92f90333b20bb09f670f56ac4d832..ac8b00fd42945ef99a080f5c8d7cdaf9
 +            active: flickable.dragging
          }
  
-         WheelHandler {
+         TouchpadScrollHandler {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/styles/DynamicIslandStyle.qml b/dots/.config/quickshell/ii/modules/ii/bar/styles/DynamicIslandStyle.qml
 index 726ff9dbb67e5af860b7a151f3c9c2f981c670a1..2225bc1e7e0cbdea618ed7e7c3d179c8619aed7e 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/styles/DynamicIslandStyle.qml
@@ -558,7 +612,7 @@ index 726ff9dbb67e5af860b7a151f3c9c2f981c670a1..2225bc1e7e0cbdea618ed7e7c3d179c8
                          if (notificationLayout.latestNotif) {
                              Notifications.discardNotification(notificationLayout.latestNotif.notificationId);
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/AiPlanUsageWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/AiPlanUsageWidget.qml
-index 4da758636a573758e9b7940a099a8877ab9af30c..a269975bff2bb668198b9541d9f9841229c67452 100644
+index 33fa796b6fe304e1be41c28ab2209d40c3875d23..31014d75088e82d459cb08b978e2f546a71afe2b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/AiPlanUsageWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/AiPlanUsageWidget.qml
 @@ -16,6 +16,7 @@ MouseArea {
@@ -568,7 +622,7 @@ index 4da758636a573758e9b7940a099a8877ab9af30c..a269975bff2bb668198b9541d9f98412
 +    cursorShape: Qt.PointingHandCursor
      implicitWidth: !root.shown ? 0 : (root.vertical
          ? Appearance.sizes.verticalBarWidth
-         : quotaContent.implicitWidth + 12)
+         : quotaContent.implicitWidth)
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/ExpressiveAiPlanUsage.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/ExpressiveAiPlanUsage.qml
 index 0809e4d635c43974299e79822de78d3c65fe859f..fd0b623962a72fc82fed7c64a8edf77688324b37 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/aiPlanUsage/ExpressiveAiPlanUsage.qml
@@ -582,10 +636,10 @@ index 0809e4d635c43974299e79822de78d3c65fe859f..fd0b623962a72fc82fed7c64a8edf776
          ? Appearance.sizes.verticalBarWidth
          : capsule.implicitWidth)
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-index bed6e3c7eb0de774dc18c66708ebfe86ef625757..e8f97170bc3c34502f491a8a13109b987a37b1d7 100755
+index 28575cec86689d5a12a395833cf55deebd4c3437..da5a7a441ed5f76329e4b3df1d26867b2ebc56be 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/battery/BatteryIndicator.qml
-@@ -69,7 +69,7 @@ MouseArea {
+@@ -67,7 +67,7 @@ MouseArea {
      implicitHeight: Battery.available ? Appearance.sizes.baseBarHeight : 0
      hoverEnabled: !BarInteraction.clickToShow
      // Legacy ii-ren: a tap opens the whole story. With click-to-show the tap is the popup's.
@@ -607,14 +661,15 @@ index 8645790c7c98d90cd27654d0bd2d2c5c27df267e..5c82113f08e917bbde77e18efa3492ac
      Behavior on implicitWidth {
          animation: Appearance.animation.barResize.numberAnimation.createObject(this)
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/bluetooth/BluetoothDevicesWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/bluetooth/BluetoothDevicesWidget.qml
-index 3fcf326bd4ec3d7fd2ee9bed9ebc92a8484e5ba8..085420a8fcb47ebc598e93236540d53511a64497 100755
+index 7dd9259a6434d794dfcbe03458eb55c8dea530ed..5b7d5f151a85d4ddd93b989f66bce6a398790acd 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/bluetooth/BluetoothDevicesWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/bluetooth/BluetoothDevicesWidget.qml
-@@ -39,6 +39,7 @@ MouseArea {
-     
+@@ -56,7 +56,7 @@ MouseArea {
+     implicitHeight: !root.hasDevices ? 0 : root.vertical ? layout.implicitHeight + 8 : Appearance.sizes.baseBarHeight
  
      hoverEnabled: !BarInteraction.clickToShow
-+    cursorShape: root.activeDevices.length > 1 ? Qt.PointingHandCursor : Qt.ArrowCursor
+-    cursorShape: Qt.PointingHandCursor
++    cursorShape: root.deviceCount > 1 || BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
  
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
@@ -645,7 +700,7 @@ index e18cd39198d6ca5a54e475a08cd8a9384d07f6ae..5090c47943cd5a888c0bf72bcc423443
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
-index c0376e2c669cd8a30d4c0e7ce028c8ee5036aa6c..a1d6c5c9039f8da54902a84c714724b73f4819c1 100755
+index e16b2aecb110a6a486e62b16a81f8ab677dee285..fac42a267d1aea48cd998a62a22c9537270c1869 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/clock/ClockWidget.qml
 @@ -161,6 +161,7 @@ Item {
@@ -693,10 +748,10 @@ index 70338d21f1b7b1ecab4e9830670c7e497e764310..54323ffe740aa320342fd27ec590afd3
          // Lazy: popup controller is only built on approach (same as ExpressiveSports).
          PopupLoader {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/date/DateWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/date/DateWidget.qml
-index 7b827d7d30fb9a065c82c3411f0e2b39b9ef412d..1006fe93c1c0849123136673d91c4b5090cb896c 100644
+index bf9df83c73ccec501a8a8ba0957e4f22aee5c9bb..b8a97a2f2aada286366aa1191fcdb1e0f8521748 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/date/DateWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/date/DateWidget.qml
-@@ -83,6 +83,7 @@ Item {
+@@ -87,6 +87,7 @@ Item {
          id: dateMouseArea
          anchors.fill: parent
          hoverEnabled: !BarInteraction.clickToShow
@@ -741,11 +796,11 @@ index 36aa1a93c09390339e75b60a8bfa4078e04a823f..8c4f0e8ee4d245b99415500101775cba
      // The producer loop lives here, but the script holds a non-blocking flock
      // with a heartbeat, so the several instances this widget spawns (per bar
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/ExpressiveKeyboardLayout.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/ExpressiveKeyboardLayout.qml
-index 04c9bde6683ba282c060adc172d603d07a574aa6..f6fec83bb785507b36676585c85e27410f235695 100755
+index 8eae169974abf29dfa71f363d0526071d70d556c..7f00e37e55bc100905db104de8509ce3bda7da06 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/ExpressiveKeyboardLayout.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/ExpressiveKeyboardLayout.qml
-@@ -20,6 +20,7 @@ MouseArea {
-     implicitHeight: visible ? (vertical ? ((colLoader.item ? colLoader.item.implicitHeight : 0) + 12) : Appearance.sizes.baseBarHeight - 8) : 0
+@@ -23,6 +23,7 @@ MouseArea {
+     implicitHeight: shown ? (vertical ? ((colLoader.item ? colLoader.item.implicitHeight : 0) + 12) : Appearance.sizes.baseBarHeight - 8) : 0
      
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: root.hasMultipleLayouts ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -753,11 +808,11 @@ index 04c9bde6683ba282c060adc172d603d07a574aa6..f6fec83bb785507b36676585c85e2741
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/KeyboardLayoutWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/KeyboardLayoutWidget.qml
-index e88cd40eb77bffc0f5346a5b5c0022ca98c1aa83..b224f0f1999ea88db117b3a24c39e078fd65fda6 100755
+index d1186f943eb19066775cf17ff10fa9fe32d6af76..2d64283df79e608a1e9d569639371b990084f2d3 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/KeyboardLayoutWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/keyboard/KeyboardLayoutWidget.qml
-@@ -23,6 +23,7 @@ MouseArea {
-     implicitHeight: visible ? Appearance.sizes.baseBarHeight : 0
+@@ -27,6 +27,7 @@ MouseArea {
+     implicitHeight: shown ? Appearance.sizes.baseBarHeight : 0
  
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: root.hasMultipleLayouts ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -765,10 +820,10 @@ index e88cd40eb77bffc0f5346a5b5c0022ca98c1aa83..b224f0f1999ea88db117b3a24c39e078
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMedia.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMedia.qml
-index 6825ed94b0011c12b11f82d19244c6dd4b17bd88..749f2134571943e3fbab4467ed2f059f17da8062 100755
+index dd7de1a1fc5e707b29b3f102a1d85cbb9435a029..b1b3cd9373490ad5fcdca717f17497fd3b5d10e9 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMedia.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/media/ExpressiveMedia.qml
-@@ -103,6 +103,8 @@ Item {
+@@ -104,6 +104,8 @@ Item {
          anchors.fill: parent
          acceptedButtons: Qt.MiddleButton | Qt.BackButton | Qt.ForwardButton | Qt.RightButton | Qt.LeftButton
          hoverEnabled: !BarInteraction.clickToShow
@@ -778,7 +833,7 @@ index 6825ed94b0011c12b11f82d19244c6dd4b17bd88..749f2134571943e3fbab4467ed2f059f
              GlobalStates.setMediaWidgetHovered(true);
              if (hoverEnabled) {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
-index 1a879638b021c717d7846dd0dfd19effe3496057..487a31f40e746a60709634e70d6b6ebcb8cb3ae5 100644
+index d35cbab1354ae482d0abe99864df93239ea80112..ad12634bc084a16dbaaeb12b51a3a4a5c29be5ca 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
 @@ -57,6 +57,7 @@ MouseArea {
@@ -790,43 +845,43 @@ index 1a879638b021c717d7846dd0dfd19effe3496057..487a31f40e746a60709634e70d6b6ebc
  
      onClicked: mouse => {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
-index 6cd6410008d9f261400e4ab93c6a227c9bfd7d73..be002cb9c93b981f4c4593fed23bcb37e0a36314 100644
+index 9eea0b188f1f6730fe95840dda8e98ca43c8024d..c2aa5adcc5505d7f78dcc10127b101e2b94507a5 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
-@@ -32,6 +32,7 @@ MouseArea {
-     implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : content.implicitWidth + 10
-     implicitHeight: root.vertical ? content.implicitHeight + 10 : Appearance.sizes.baseBarHeight
+@@ -41,6 +41,7 @@ MouseArea {
+     readonly property real barBearingBottom: PasswordManager.clipActive ? 0 : barBearingTop + 2
+     implicitHeight: root.vertical ? content.implicitHeight : Appearance.sizes.baseBarHeight
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
      acceptedButtons: Qt.LeftButton | Qt.RightButton
  
      Behavior on implicitWidth {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/ExpressivePortWatcher.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/ExpressivePortWatcher.qml
-index 57422c22aabbbd8e621dc3c699d1f161a34ccd2a..4d6351d4f52118438ee8c35ae2f26faa4e624e92 100644
+index 330be2e45ad80d65306fca7fd136aaf04cf66ba3..dec2fde72e70645c6c67f50201d1313f8b36abfd 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/ExpressivePortWatcher.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/ExpressivePortWatcher.qml
-@@ -43,6 +43,7 @@ MouseArea {
-     implicitWidth: !root.shown ? 0 : (root.vertical ? Appearance.sizes.verticalBarWidth : pill.implicitWidth)
-     implicitHeight: !root.shown ? 0 : (root.vertical ? pillVertical.implicitHeight : Appearance.sizes.baseBarHeight)
+@@ -36,6 +36,7 @@ MouseArea {
+     implicitWidth: !root.shown ? 0 : (root.vertical ? Appearance.sizes.verticalBarWidth : (pillLoader.item?.implicitWidth ?? 0))
+     implicitHeight: !root.shown ? 0 : (root.vertical ? (pillLoader.item?.implicitHeight ?? 0) : Appearance.sizes.baseBarHeight)
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: Qt.PointingHandCursor
  
      Behavior on implicitWidth {
-         animation: Appearance.animation.barResize.numberAnimation.createObject(this)
+         NumberAnimation {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/PortWatcherWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/PortWatcherWidget.qml
-index 9329c76e48dd6e69fa871ceb6093694e4388426a..f0dd81f7287ac5f82263e47bc4ef0510dc7656cd 100644
+index 6c72906cd74b68d35866066c96e9f6ab76445985..38cd0b1c209b24fa1b9541e12240cf70b02ed88f 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/PortWatcherWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/portWatcher/PortWatcherWidget.qml
-@@ -30,6 +30,7 @@ MouseArea {
-     implicitWidth: root.shown ? content.implicitWidth + 10 : 0
-     implicitHeight: root.vertical ? (root.shown ? content.implicitHeight + 10 : 0) : Appearance.sizes.baseBarHeight
+@@ -35,6 +35,7 @@ MouseArea {
+     readonly property real barBearingBottom: 3
+     implicitHeight: root.vertical ? (root.shown ? content.implicitHeight : 0) : Appearance.sizes.baseBarHeight
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: Qt.PointingHandCursor
  
      Behavior on implicitWidth {
          animation: Appearance.animation.barResize.numberAnimation.createObject(this)
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-index 03707ee4c02e5811b29f7bfd2672470b2158e0b6..75ae21ed37c546901f0d3e1761837eed565aeebc 100644
+index 2452b35842d068dcbf7fee32a7c4e883528be15c..a51d6471f84eed9b6dff5679419a8dbd310f8ded 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 @@ -20,6 +20,7 @@ MouseArea {
@@ -838,10 +893,10 @@ index 03707ee4c02e5811b29f7bfd2672470b2158e0b6..75ae21ed37c546901f0d3e1761837eed
      readonly property var kinds: Privacy.activeKinds
      readonly property string kindSignature: root.kinds.join(",")
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/ExpressiveResources.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/ExpressiveResources.qml
-index 45b760822087abee0ca503d49222990539092df3..96a871bd6d1f086292478da7039b18bf0fcbf5af 100755
+index c7f69361ab973a85dbe94372aa74299c62955833..0381fdb95ab71fc5ce3e89aff095abef56a8db2a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/ExpressiveResources.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/ExpressiveResources.qml
-@@ -529,5 +529,6 @@ Item {
+@@ -417,5 +417,6 @@ Item {
          id: hoverArea
          anchors.fill: parent
          hoverEnabled: !BarInteraction.clickToShow
@@ -849,11 +904,11 @@ index 45b760822087abee0ca503d49222990539092df3..96a871bd6d1f086292478da7039b18bf
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
-index eae0c72508c062adb37a4fa8fd0c571a0427af2e..e7a6d6f2df9abe7981467e6cde8dcff86a7594da 100755
+index 6b95844bb9a683c4bfe78b2f9f2b5921cba83b99..92b491d6806c41e53906e5f8c149c4cb9c05535f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/Resources.qml
-@@ -67,6 +67,7 @@ MouseArea {
-     implicitWidth: rowLayout.implicitWidth + 12
+@@ -68,6 +68,7 @@ MouseArea {
+     readonly property real barBearingRight: 2.5
      implicitHeight: Appearance.sizes.baseBarHeight
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -873,19 +928,19 @@ index d05c108ad1a23df3e971b12854f474f3f8089ad7..22aec66ef668a3bb3c2f6a7b230b8c7e
  
      Loader {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/ExpressiveSports.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/ExpressiveSports.qml
-index 288b7756ab08a922a8e218e157619503e828b919..a6328267d5e99ac38b5ea93387ec32e437bcbd62 100755
+index cb4b90f597bff52e42fd5d83aa8e12a361952de3..4ffc89c3973ee0f5a554d85205bfcc92f94aa49b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/ExpressiveSports.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/ExpressiveSports.qml
 @@ -64,6 +64,7 @@ MouseArea {
-     implicitWidth: shouldBeVisible ? (vertical ? Appearance.sizes.verticalBarWidth : (celebrating ? Math.max(celebrationLength, layout.implicitWidth + 8) : layout.implicitWidth + 8)) : 0
-     implicitHeight: shouldBeVisible ? (vertical ? (celebrating ? Math.max(celebrationLength, layoutVert.implicitHeight + 8) : layoutVert.implicitHeight + 8) : Appearance.sizes.baseBarHeight) : 0
+     implicitWidth: shouldBeVisible ? (vertical ? Appearance.sizes.verticalBarWidth : (celebrating ? Math.max(celebrationLength, (contentLoader.item?.implicitWidth ?? 0) + 8) : (contentLoader.item?.implicitWidth ?? 0) + 8)) : 0
+     implicitHeight: shouldBeVisible ? (vertical ? (celebrating ? Math.max(celebrationLength, (contentLoader.item?.implicitHeight ?? 0) + 8) : (contentLoader.item?.implicitHeight ?? 0) + 8) : Appearance.sizes.baseBarHeight) : 0
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: Qt.PointingHandCursor
  
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/Sports.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/Sports.qml
-index cf1f96140bb55155119f236a1e74ef9268b04a5b..181483a2d5dedad37eea7d72c423c72cb7549b4d 100755
+index 28ee1db8d34d8ca0a87c294a2027d81fd5b366dc..39510f78c28463a6dfcf34f9215cb44674c58500 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/Sports.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/sports/Sports.qml
 @@ -63,6 +63,7 @@ MouseArea {
@@ -897,10 +952,10 @@ index cf1f96140bb55155119f236a1e74ef9268b04a5b..181483a2d5dedad37eea7d72c423c72c
      // Click-to-show gives the left click to the popup; cycling moves to the right button.
      readonly property bool rightClickCycles: BarInteraction.cycleOnRightClick
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
-index e986009de527b741e2878dea6d8ba34bed4a099d..50bf9063b1190b8053aeb3bfc9acdc8f893b6b6b 100755
+index d8efdf5fc1c4cdcdc65daafa67503ccf30eacfc4..295b218743c6f1482e354edcb429c62bccd3fca2 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/ExpressiveWeatherBar.qml
-@@ -19,6 +19,7 @@ MouseArea {
+@@ -23,6 +23,7 @@ MouseArea {
      height: implicitHeight
  
      hoverEnabled: !BarInteraction.clickToShow
@@ -945,11 +1000,11 @@ index 6e41ce3944ab31b49aa820b41b14cfa75831f30c..0e03574f9f6ca5b731577aa57456eac2
      clip: true
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/WeatherBar.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/WeatherBar.qml
-index dc2d3c7c038b840d75a01c9a4778f31da56fd95a..dd82067b248d72456fdfec3d3792c973e453dc06 100755
+index 56fcd1587c224b79aa357876d592adc7f09e36c1..14648eeccd1e7dd22008869c084064e78f8c9811 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/WeatherBar.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/weather/WeatherBar.qml
-@@ -16,6 +16,7 @@ MouseArea {
-     implicitHeight: rowLayout.implicitHeight + 10 * 2
+@@ -20,6 +20,7 @@ MouseArea {
+     readonly property real barBearingBottom: Appearance.font.pixelSize.smaller * 0.2
  
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -957,10 +1012,10 @@ index dc2d3c7c038b840d75a01c9a4778f31da56fd95a..dd82067b248d72456fdfec3d3792c973
      MouseArea {
          anchors.fill: parent
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-index 6fd7462359ec5231377fa7367956bb8a6229c6db..582cb74c0f8849279056daa81bbd8b45adf444e9 100755
+index 10ef55c679d9c5b4ad3f07eb1f237400823215c6..3699a7d9d42c9caac1265953e9c29b38a60e3948 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-@@ -935,10 +935,10 @@ Scope {
+@@ -957,10 +957,10 @@ Scope {
              // sits over the window and holds it wherever the drag wanders.
              MouseArea {
                  anchors.fill: parent
@@ -974,19 +1029,19 @@ index 6fd7462359ec5231377fa7367956bb8a6229c6db..582cb74c0f8849279056daa81bbd8b45
          }
      }
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-index 7059d77a27e13b159545b950c0d5e9e03142d44d..a660c40fc3e3011b7746bd3dc699b0388a8107d8 100755
+index 91806cd0a159f1d494316b47aa26fa3ac6a54e20..c01e9db674972967fc75dce4e5beff1a0fe1bd09 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-@@ -220,7 +220,8 @@ DockButton {
-             anchors.fill: parent
-             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-             preventStealing: true
--            cursorShape: Qt.PointingHandCursor
-+            // In Edit Mode a click is inert (below), so the icon only drags.
-+            cursorShape: GlobalStates.editMode ? Qt.OpenHandCursor : Qt.PointingHandCursor
-             property point pressPoint: Qt.point(0, 0)
-             property int pressButton: Qt.NoButton
-             property bool dragActive: false
+@@ -100,7 +100,8 @@ DockButton {
+         hoverEnabled: true
+         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+         preventStealing: true
+-        cursorShape: Qt.PointingHandCursor
++        // In Edit Mode a click is inert (below), so the icon only drags.
++        cursorShape: GlobalStates.editMode ? Qt.OpenHandCursor : Qt.PointingHandCursor
+         property point pressPoint: Qt.point(0, 0)
+         property int pressButton: Qt.NoButton
+         property bool dragActive: false
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockTasksWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockTasksWidget.qml
 index f03fa484407a1cdf3902f78aa9ee95f772674218..92af97ce986027dac0faf01dd6bc37af23af0942 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockTasksWidget.qml
@@ -1001,7 +1056,7 @@ index f03fa484407a1cdf3902f78aa9ee95f772674218..92af97ce986027dac0faf01dd6bc37af
              property bool dragActive: false
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
-index 317b4bfc2aebe4395e9a61069b266b2c7179d9d1..8b6e5dc617d09920bf78b05a63ed40045fd08f4b 100644
+index 715e6ce4e6c684caa562f4694ba8cdcea3ec9450..411756729846c25fb481bb386e2e16a4e463d5f1 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 @@ -117,6 +117,13 @@ DockContextMenuBase {
@@ -1031,10 +1086,10 @@ index aef7649d26140bc4e68946733f221d9d536b4d5b..3df80d1caf0c51c97052f8b9a0069cf0
                          if (mouse.button === Qt.MiddleButton)
                              WindowSwitcher.closeAt(cover.index);
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-index 120127f315c3c001bd4a54d13e821b6d8b408d9f..6b747bd268671f0a2f0d09b2801877675db5ee16 100644
+index 3bf8381d1656c9d57858555019486f95bc2fda80..dda0eed53b571b14d3237552a669c5cf08c0968d 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-@@ -268,6 +268,12 @@ Item {
+@@ -246,6 +246,12 @@ Item {
                      seek(event.x);
              }
          }
@@ -1095,10 +1150,10 @@ index b932c522c9ae2e94988a7bbc4a9bb48ab02663ad..874ba125b79d5066dd5e57aba0dbc214
      // they carry `clip: true` to keep their content from spilling while that
      // runs - and a clip cuts the badge in half, because the badge is the one
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-index abe0f7096c8bb6a049c970be45d71159a7f495b4..823b42f2ca31b2b3755180f8b0c87fede6f47345 100755
+index b0e75670a9c563d8ecdc2c4ad3f51e96f5e174f1..91a0550983a4a74278c78861a646c603fa398191 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-@@ -484,7 +484,7 @@ MouseArea {
+@@ -485,7 +485,7 @@ MouseArea {
                  }
              }
  
@@ -1107,7 +1162,7 @@ index abe0f7096c8bb6a049c970be45d71159a7f495b4..823b42f2ca31b2b3755180f8b0c87fed
              hoverEnabled: true
              onClicked: {
                  if (!root.interactive)
-@@ -1300,7 +1300,6 @@ MouseArea {
+@@ -1301,7 +1301,6 @@ MouseArea {
              Layout.fillHeight: true
              implicitWidth: height
              visible: root.touchKeyboardAvailable
@@ -1115,62 +1170,6 @@ index abe0f7096c8bb6a049c970be45d71159a7f495b4..823b42f2ca31b2b3755180f8b0c87fed
              toggled: root.touchKeyboardShown
  
              colBackground: Appearance.colors.colSecondaryContainer
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/NotesPaneSplitter.qml b/dots/.config/quickshell/ii/modules/ii/notes/NotesPaneSplitter.qml
-index daa3775cbd5c9950c8bcc66f5f21644d2b35d783..2a51ed75180f35cf77c4637bd6dc5a4dd88264d1 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/NotesPaneSplitter.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/NotesPaneSplitter.qml
-@@ -33,7 +33,7 @@ Item {
-         enabled: root.resizable
-         visible: root.resizable
-         hoverEnabled: true
--        cursorShape: Qt.SizeHorCursor
-+        cursorShape: Qt.SplitHCursor
- 
-         property real lastX: 0
- 
-@@ -48,6 +48,16 @@ Item {
-         }
-     }
- 
-+    // The split cursor holds for the whole drag, past the 10px grip.
-+    MouseArea {
-+        parent: root.Window.contentItem
-+        anchors.fill: parent
-+        z: 9999
-+        visible: area.pressed
-+        acceptedButtons: Qt.NoButton
-+        cursorShape: area.pressed ? Qt.SplitHCursor : undefined // unset re-reads on release
-+    }
-+
-     // A hint, not a rule: it fades in under the pointer and is gone again on the way out.
-     Rectangle {
-         anchors.centerIn: parent
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteFileBlock.qml b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteFileBlock.qml
-index aaf60d09a2d1039895eb162cca8cb7a86bf92889..2e1c509b8c65fa673e3c9fe86e2f656a493d8909 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteFileBlock.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteFileBlock.qml
-@@ -174,7 +174,7 @@ Item {
-             id: cardHover
-             anchors.fill: parent
-             hoverEnabled: true
--            cursorShape: Qt.PointingHandCursor
-+            cursorShape: root.fileExists && root.filePath.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-             onClicked: {
-                 if (root.fileExists && root.filePath.length > 0)
-                     Qt.openUrlExternally("file://" + root.filePath);
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteLinkPreviewBlock.qml b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteLinkPreviewBlock.qml
-index 886fb81a5db1f86c20bf48e86587e3a6dff45c87..7d00d4d1d1b8fbf2ed0679482f794919ae170b9a 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteLinkPreviewBlock.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteLinkPreviewBlock.qml
-@@ -133,7 +133,7 @@ Item {
-             id: cardHover
-             anchors.fill: parent
-             hoverEnabled: true
--            cursorShape: Qt.PointingHandCursor
-+            cursorShape: root.url.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-             onClicked: {
-                 if (root.url.length > 0)
-                     Qt.openUrlExternally(root.url);
 diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml b/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
 index 8895b77e03808716b5c591c1682294cb2378413b..c74979acae84c59b27a8c279cbb2ccaa5945be6a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
@@ -1191,10 +1190,10 @@ index 8895b77e03808716b5c591c1682294cb2378413b..c74979acae84c59b27a8c279cbb2ccaa
              const dragIsLeft = mouseX < width / 2
              const dragIsTop = mouseY < height / 2
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index 07dd29afe4e4b85b63f853a492f6b8ae646b2e28..2531e4c620694888079b1671a9f50e571c4e06b0 100644
+index 49621987f4971ca162c5db65fc4c7d910f1f9d85..dc2bc63d179efb285ef6b4ad3a4c043965df2f9d 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-@@ -993,7 +993,8 @@ Item {
+@@ -987,7 +987,8 @@ Item {
                                  MouseArea {
                                      id: gripArea
                                      anchors.fill: parent
@@ -1205,10 +1204,10 @@ index 07dd29afe4e4b85b63f853a492f6b8ae646b2e28..2531e4c620694888079b1671a9f50e57
                                      // the full text rather than the list's one-liner.
                                      onPressed: root.selectedIndex = index
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
-index 5308a8a07020820f524d9cdab02ec6552dae7c91..4cfcdf05306eedfaa173399e37da2784faa6547b 100755
+index ec72958db51e65b9639959ba49d3176d1d4ec7e6..949df325ce9561a17ff547951ab235387e624d94 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
-@@ -771,7 +771,7 @@ Item {
+@@ -775,7 +775,7 @@ Item {
                          onEntered: hovered = true // For hover color change
                          onExited: hovered = false // For hover color change
                          acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -1234,10 +1233,10 @@ index b400e81f5b68125c1b482ca2dde6d17c4208851d..1ac75c2f62d7764189b2fae6b2e27fb8
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/phoneControls/PhoneFloatingWindowControls.qml b/dots/.config/quickshell/ii/modules/ii/phoneControls/PhoneFloatingWindowControls.qml
-index 0f503431ed677ecebe58f4cc172781aa366f592d..b02e4b3e8a478ecaeb2c46eefb85ed9fe4a546d9 100644
+index 143a0ebd42e46b902b5d70234a929934928eea49..693824e8cdb1687df2930047a86fc42f0d411cc1 100644
 --- a/dots/.config/quickshell/ii/modules/ii/phoneControls/PhoneFloatingWindowControls.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/phoneControls/PhoneFloatingWindowControls.qml
-@@ -380,7 +380,7 @@ Scope {
+@@ -531,7 +531,7 @@ Scope {
                          anchors.top: parent.top
                          anchors.bottom: parent.bottom
                          anchors.right: stripButtons.left
@@ -1259,21 +1258,6 @@ index ca9b545662ebd93dcd7c99cf3c23ccde72b517ca..aab114221e1ebe411a2b7dc7312c61df
  
          onPressed: mouse => {
              lastX = mouse.x;
-diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/Anime.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/Anime.qml
-index f188f8a0988078d5dfce793a5824aad35e8d3fdb..0542668b96f5015203d4ed7b89867d40c30fb320 100755
---- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/Anime.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/Anime.qml
-@@ -568,7 +568,9 @@ Item {
-                     Layout.fillHeight: true
- 
-                     hoverEnabled: true
--                    PointingHandInteraction {}
-+                    PointingHandInteraction {
-+                        enabled: nsfwSwitch.enabled
-+                    }
-                     onPressed: {
-                         nsfwSwitch.checked = !nsfwSwitch.checked
-                     }
 diff --git a/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdConnectValueIndicator.qml b/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdConnectValueIndicator.qml
 index b0032c4abb73a494c344fa9150be3f84fe698857..a5913525c9b7bc46049fbbcde14e8a46542a8afc 100644
 --- a/dots/.config/quickshell/ii/modules/ii/topLayer/osd/OsdConnectValueIndicator.qml
@@ -1291,11 +1275,11 @@ index b0032c4abb73a494c344fa9150be3f84fe698857..a5913525c9b7bc46049fbbcde14e8a46
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml b/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
-index b2fd3479ba0077eab128307f83bcecb5982df93a..e1e36740f26e83d8deda5e40e62849fe4448acb7 100755
+index 47cc90ee2838ac11b71c559855dc44fd95073706..af25f5113550f7707f4d0d61ef2a0f2765f6ea27 100755
 --- a/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/verticalBar/BatteryIndicator.qml
-@@ -71,6 +71,7 @@ MouseArea {
-     implicitHeight: Battery.available ? ((colLoader.item ? colLoader.item.implicitHeight : 0) + (root.isMaterial ? 0 : 12)) : 0
+@@ -74,6 +74,7 @@ MouseArea {
+     readonly property real barBearingTop: (!root.isMaterial && Config.options.battery.style === "android16" && (root.isCharging || root.isPluggedIn)) ? -3 : 0
  
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -1327,10 +1311,10 @@ index 5cab3e46b7e8fa408ba600722e19f49ca1758d72..7618070259235654c0370f9a41592403
      // Cycle through devices on click
      onClicked: {
 diff --git a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalClockWidget.qml b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalClockWidget.qml
-index a49ea0e105ca077c6a6f2682f89a3c9503675e60..30681d4f0873cd20dba94668e84f7f05097d8133 100755
+index caa471aeb14697bce6deff5bef0001ca31cfc888..6375953c3677a6b18b8e20df3b8ec3a723f48c8e 100755
 --- a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalClockWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalClockWidget.qml
-@@ -165,6 +165,7 @@ Item {
+@@ -169,6 +169,7 @@ Item {
          id: mouseArea
          anchors.fill: parent
          hoverEnabled: !BarInteraction.clickToShow
@@ -1339,11 +1323,11 @@ index a49ea0e105ca077c6a6f2682f89a3c9503675e60..30681d4f0873cd20dba94668e84f7f05
          ClockWidgetPopup {
              compact: Config.options.bar.tooltips.compactPopups
 diff --git a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalKeyboardLayoutWidget.qml b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalKeyboardLayoutWidget.qml
-index 0e6379afaac8123b9746741ff723622ca2a60fb9..f4b7792f40c1296385b0c9929b170d4e7a0bb735 100755
+index 55815e4cd348b705dcb02fae82da1b3ed700bfba..37f2bb65220ffbbd3793fef4fcbd85518d79c3ff 100755
 --- a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalKeyboardLayoutWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalKeyboardLayoutWidget.qml
-@@ -23,6 +23,7 @@ MouseArea {
-     implicitHeight: visible ? ((colLoader.item ? colLoader.item.implicitHeight : 0) + (root.isMaterial ? 0 : 12)) : 0
+@@ -30,6 +30,7 @@ MouseArea {
+     implicitHeight: shown ? (colLoader.item ? colLoader.item.implicitHeight : 0) : 0
  
      hoverEnabled: !BarInteraction.clickToShow
 +    cursorShape: root.hasMultipleLayouts ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -1363,7 +1347,7 @@ index b4ac234ebe05adcfe10871937a1bf558ca57f91e..0d2f766a6e61eb2e8a265b8f81d98410
      property bool shouldLoad: true
      /** Keep decoded thumbnails in the image cache; for views that rebuild cards as they scroll. */
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/AppSearchConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/AppSearchConfig.qml
-index e04248f9337aa2aaf5b0fe987d46075b84dc47ed..095c0050ee02137db35e1b13cc5731f6914aaf3f 100644
+index c7f107053a94d4db364fa6efc9dbbc0d03c3bdbd..275108a93e4feaed1680723f8c59cd622ff0cd3b 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/AppSearchConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/AppSearchConfig.qml
 @@ -967,6 +967,7 @@ ContentPage {
@@ -1374,18 +1358,6 @@ index e04248f9337aa2aaf5b0fe987d46075b84dc47ed..095c0050ee02137db35e1b13cc5731f6
                                      onClicked: {
                                          newTargetInput.text = modelData.id;
                                          newAliasInput.forceActiveFocus();
-diff --git a/dots/.config/quickshell/ii/modules/settings/configs/SoundAlertsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/SoundAlertsConfig.qml
-index 086b084384f87ea7b1709bf79254d237ca9a2e8f..abeeee6a4bb7a20a1e467812ede21fad3d5f11c3 100644
---- a/dots/.config/quickshell/ii/modules/settings/configs/SoundAlertsConfig.qml
-+++ b/dots/.config/quickshell/ii/modules/settings/configs/SoundAlertsConfig.qml
-@@ -248,6 +248,7 @@ Item {
- 
-         MouseArea {
-             anchors.fill: parent
-+            cursorShape: Qt.PointingHandCursor
-             onClicked: Config.options.sounds.theme = card.modelData.id
-         }
- 
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/SoundsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/SoundsConfig.qml
 index 3dfc955537726310b1ead25ca6358f07805acd0e..8ccda484487beab0213edd76b70ce039a5470179 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/SoundsConfig.qml

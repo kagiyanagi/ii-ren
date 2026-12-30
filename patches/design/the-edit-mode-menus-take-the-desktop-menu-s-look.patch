@@ -113,12 +113,12 @@ index cad109e0e7d547916a33ed51503432a11ae8199c..3ed7c10eff6ebed1ca66f449c25e7e5b
                  instanceId: GlobalStates.editWidgetMenuInstanceId
                  onDismissRequested: GlobalStates.closeEditWidgetMenu()
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
-index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7081b8072 100644
+index 1b1854f3ef5d81b2189ff1b3c971295513787c15..43762924d9158a07500259e2c217e983219ab7f4 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
-@@ -265,23 +265,51 @@ Item {
-         }
-     }
+@@ -301,23 +301,51 @@ Item {
+         };
+     })
  
 -    implicitWidth: !root.dense ? 268
 +    implicitWidth: !root.dense ? 320
@@ -174,7 +174,7 @@ index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7
  
      // Whether a side panel is showing, and which side of the card it opens on:
      // the card is placed at a pointer that can be anywhere, so a panel flips
-@@ -345,7 +373,7 @@ Item {
+@@ -381,7 +409,7 @@ Item {
      Rectangle {
          id: card
          anchors.fill: parent
@@ -183,7 +183,7 @@ index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7
          color: Appearance.m3colors.m3surfaceContainer
      }
  
-@@ -353,7 +381,7 @@ Item {
+@@ -389,7 +417,7 @@ Item {
          id: column
          anchors.fill: parent
          anchors.margins: root.padding
@@ -192,7 +192,7 @@ index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7
  
          // The title. No body of its own - it names the card rather than
          // offering anything - so it is the one thing here that is not a pill.
-@@ -393,7 +421,9 @@ Item {
+@@ -429,7 +457,9 @@ Item {
              Layout.fillWidth: true
              rows: root.arranged.rows
              dense: root.dense
@@ -202,7 +202,7 @@ index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7
              hostPadding: root.padding
              openId: root.lockChooserOpen ? "lock" : root.configOpen ? "options" : ""
              onActivated: (entry, row) => root.activate(entry, row)
-@@ -454,7 +484,7 @@ Item {
+@@ -490,7 +520,7 @@ Item {
              Rectangle {
                  id: chooserCard
                  anchors.fill: parent
@@ -211,7 +211,7 @@ index 2bb75a830737204e9ae4130ca721ec09739e0901..0e6f0f420ce74a7cb09e2b9793784db7
                  color: Appearance.m3colors.m3surfaceContainer
              }
  
-@@ -471,7 +501,7 @@ Item {
+@@ -507,7 +537,7 @@ Item {
                          required property var modelData
                          required property int index
                          dense: root.dense

@@ -8,17 +8,17 @@ Subject: [PATCH] design: a dock app icon without a plate is 35px in its 39px
 - DockIcon.bareSize; the ii dock's app icons and drag ghost use it
 - adaptive plates, shape-masked icons and the pin/apps plates keep their size
 ---
- dots/.config/quickshell/ii/modules/common/Appearance.qml  | 3 +++
- .../quickshell/ii/modules/common/dock/DockIcon.qml        | 8 ++++++--
- .../quickshell/ii/modules/ii/dock/widgets/DockAppIcon.qml | 1 +
- .../ii/modules/ii/dock/widgets/DockDragGhost.qml          | 1 +
- 4 files changed, 11 insertions(+), 2 deletions(-)
+ .../quickshell/ii/modules/common/Appearance.qml   |  3 +++
+ .../ii/modules/common/dock/DockIcon.qml           | 15 +++++++++++----
+ .../ii/modules/ii/dock/widgets/DockAppIcon.qml    |  1 +
+ .../ii/modules/ii/dock/widgets/DockDragGhost.qml  |  1 +
+ 4 files changed, 16 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index c47efcd626fd3421c72494566e321a05a7069158..2b9e6183df2849f03f81a19ae8b5a4b1ea303a32 100755
+index 8e64f8e9b3c859c2abe31948400a95d1e14f66ca..0097cff97a8066cff9c4986ab9103e103ac36601 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -1203,6 +1203,9 @@ Singleton {
+@@ -1278,6 +1278,9 @@ Singleton {
          property real wallpaperSelectorItemMargins: 8
          property real wallpaperSelectorItemPadding: 6
          property int dockButtonSize: Math.round((Config.options?.dock.height ?? 60) * 0.85)
@@ -29,27 +29,48 @@ index c47efcd626fd3421c72494566e321a05a7069158..2b9e6183df2849f03f81a19ae8b5a4b1
  
      syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"
 diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-index a8558c72b87987a214c62531a949a73ec25eb441..a64615a51b423666e069bde93947caa6aee8d69e 100644
+index e9cdb4456da16b182eaa424c4d83ab72a3be223b..fdb28b3638c3423258f20cf7bbabf980d55cfb61 100644
 --- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-@@ -26,6 +26,8 @@ Item {
+@@ -26,6 +26,9 @@ Item {
      // Largest scale a parent transform will draw this icon at. Decode for it
      // once so magnification stays sharp; keep it constant while animating.
      property real renderScale: 1
 +    // How big the icon is drawn when no adaptive plate sits behind it.
 +    property real bareSize: width
++    readonly property real bareInset: Math.max(0, (width - bareSize) / 2)
      property real iconOpacity: isRunning ? 1.0 : (Config.options.dock.dimInactiveIcons ? 0.55 : 1.0)
  
-     readonly property string iconPath: {
-@@ -83,8 +85,10 @@ Item {
-     Item {
+     readonly property bool isShellApp: root.desktopEntry?.isShellApp === true
+@@ -137,6 +140,8 @@ Item {
+     Loader {
+         id: adaptiveBackgroundLoader
+         anchors.fill: parent
++        // The shell's own apps bring a plate of their own: as large as the bare icons beside it.
++        anchors.margins: Config.options.dock.enableShapeMask ? 0 : root.bareInset
+         active: (Config.options.dock.enableShapeMask || root.isShellApp) && !root.usesIiPackComposite
+         sourceComponent: MaterialShape {
+             anchors.fill: parent
+@@ -162,8 +167,8 @@ Item {
+         id: shellLogoImg
+         visible: root.hasShellCustomLogo
+         anchors.centerIn: parent
+-        width: root.usesIiPackComposite ? root.width : Math.round(Math.min(root.width, root.height) * 0.64)
+-        height: root.usesIiPackComposite ? root.height : width
++        width: root.usesIiPackComposite ? root.width - root.bareInset * 2 : Math.round(Math.min(root.width, root.height) * 0.64)
++        height: root.usesIiPackComposite ? root.height - root.bareInset * 2 : width
+         source: root.hasShellCustomLogo
+             ? (root.shellCustomLogo.length > 0 ? root.shellCustomLogo : root.shellCustomLogoFallback)
+             : ""
+@@ -187,8 +192,10 @@ Item {
          id: iconContent
          anchors.fill: parent
+         visible: !root.isShellApp
 -        readonly property real adaptiveMargin: Config.options.dock.enableShapeMask && !root.isThemedIcon
 -            ? root.width * 0.18 : 0
 +        // On a plate: inset onto it. Masked into the shape: full size. Bare: bareSize.
 +        readonly property real adaptiveMargin: !Config.options.dock.enableShapeMask
-+            ? Math.max(0, (root.width - root.bareSize) / 2)
++            ? root.bareInset
 +            : (root.isThemedIcon ? 0 : root.width * 0.18)
          anchors.margins: adaptiveMargin
  

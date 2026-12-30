@@ -19,7 +19,7 @@ Content-Transfer-Encoding: 8bit
  4 files changed, 376 insertions(+), 384 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c035ad1d0e 100755
+index ca708029c7cf5fd6454605e29518bb8f8044c4f4..ba3fbf5b510b23d5705ad800b4ef0ba60a01fb4b 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 @@ -7,8 +7,9 @@ import Quickshell
@@ -34,7 +34,7 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c0
   */
  MouseArea { // Notification group area
      id: root
-@@ -137,7 +138,10 @@ MouseArea { // Notification group area
+@@ -244,7 +245,10 @@ MouseArea { // Notification group area
              }
          }
      }
@@ -44,9 +44,9 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c0
 +    // The service stores urgency as the enum's decimal string.
 +    readonly property bool urgent: notifications.some(n => Number(n.urgency) === NotificationUrgency.Critical)
      implicitHeight: background.implicitHeight
-     // Popup groups may use the scale entrance animation. Sidebar groups must stay
-     // at layout scale 1.0: their parent ListView owns the delegate geometry, and
-@@ -276,7 +280,8 @@ MouseArea { // Notification group area
+     // Always layout scale 1.0. The popup used to be born at 0.65 and an OutBack
+     // Behavior grew it to 1 the moment its entrance finished, which read as a
+@@ -376,7 +380,8 @@ MouseArea { // Notification group area
  
      StyledRectangularShadow {
          target: background
@@ -56,7 +56,7 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c0
      }
      Rectangle { // Background of the notification
          id: background
-@@ -284,16 +289,10 @@ MouseArea { // Notification group area
+@@ -384,16 +389,10 @@ MouseArea { // Notification group area
          width: parent.width
          color: root.live ? Appearance.colors.colPrimaryContainer
              : popup ? Appearance.colors.colBackgroundSurfaceContainer : Appearance.colors.colLayer2
@@ -75,7 +75,7 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c0
          scale: 1.0
          // Fix: translateY only for popup. In sidebar the +50px shift pushed the card
          // into the next item's ListView slot causing visible overlap.
-@@ -322,7 +321,7 @@ MouseArea { // Notification group area
+@@ -422,7 +421,7 @@ MouseArea { // Notification group area
          clip: true
          // Reserve the height of every visible preview; expanded groups grow with
          // the full Column + Repeater body as lazy loading adds more delegates.
@@ -84,7 +84,7 @@ index f7ddcec76e90b6805eee893c51b3f1616888a4e6..56483c44ce4cf7fdb7e352d2243498c0
  
          Behavior on implicitHeight {
              // Only animate implicitHeight when manually expanding/collapsing.
-@@ -355,162 +354,158 @@ MouseArea { // Notification group area
+@@ -455,162 +454,158 @@ MouseArea { // Notification group area
              }
          }
  
@@ -962,10 +962,10 @@ index 1a26c85a9357a0b024849e94eb090ad1c9eee8fd..bc7e80af8510e5a6bdf774648684bf99
                          }
                      }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
-index 58ed16543a4e98b3817c5aafa7133808b97d0e63..cde3ad8886e2bd7a810ae20d914b1714de1ef6c9 100755
+index 0cb56e67d005cfb8b973278bbdaef432ca460bd7..5c52dea4eb77e69ea14aea76969ddb3c2d56dc6b 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationListView.qml
-@@ -32,7 +32,8 @@ StyledListView { // Scrollable window
+@@ -38,7 +38,8 @@ StyledListView { // Scrollable window
      // different notification groups, causing stuck height/overlap glitches.
      reuseItems: false
  

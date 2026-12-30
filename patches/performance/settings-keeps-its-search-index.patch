@@ -11,10 +11,10 @@ Subject: [PATCH] performance: Settings keeps its search index
  2 files changed, 16 insertions(+), 13 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
-index fc30d9a179fd592294ef03b04095a802230f172d..4c622d0509722294bc6addb03b872863e13de2df 100644
+index b910274d08046230134f83001cfe3134697f4ca3..366c6cb6de224cbc7d724cb7b2453c8af9c90771 100644
 --- a/dots/.config/quickshell/ii/SettingsWindow.qml
 +++ b/dots/.config/quickshell/ii/SettingsWindow.qml
-@@ -903,8 +903,7 @@ FloatingWindow {
+@@ -917,8 +917,7 @@ Item {
  
                  onTextChanged: text => {
                      root.typedSearch = text;
@@ -25,7 +25,7 @@ index fc30d9a179fd592294ef03b04095a802230f172d..4c622d0509722294bc6addb03b872863
                      if (text !== "") {
                          SearchRegistry.ensureIndexing();
 diff --git a/dots/.config/quickshell/ii/services/SearchRegistry.qml b/dots/.config/quickshell/ii/services/SearchRegistry.qml
-index 322f87bc49ef0fd64136804934bc60ac24909794..6ac0042b800d2f70419218ec5b6f67f87fbb65e5 100755
+index 008f3c8d4536ad6ebcfd8bc42a42ee6a3c5b21b8..e2ff3cdaf882af526d1e2b24a5dfc2eb7b696088 100755
 --- a/dots/.config/quickshell/ii/services/SearchRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/SearchRegistry.qml
 @@ -53,8 +53,8 @@ Item {

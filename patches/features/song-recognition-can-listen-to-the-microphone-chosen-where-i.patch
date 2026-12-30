@@ -21,10 +21,10 @@ Subject: [PATCH] features: song recognition can listen to the microphone,
  9 files changed, 117 insertions(+), 19 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 75a566cab532f5ee83ea520b2c4b6710d1b9f262..e934fa8a6a2ebfb5108af1b37e14b09c740a3689 100644
+index fb2dc89cd5c9596302f2868805a3b8d98539e1e3..8d1ecad6b2faa07b9c0066d6b99e91d9c854a3e4 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -7533,6 +7533,7 @@ Singleton {
+@@ -8283,6 +8283,7 @@ Singleton {
              }
  
              property JsonObject musicRecognition: JsonObject {
@@ -33,10 +33,10 @@ index 75a566cab532f5ee83ea520b2c4b6710d1b9f262..e934fa8a6a2ebfb5108af1b37e14b09c
                  property int interval: 4
              }
 diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
-index ced1783003058c6f4d19561ba308d2a10d762659..66d2e8c8c3d55ea1c6d9d09972ef3fff19c302c8 100644
+index 19670a9e9bc3d34783ca5bf6e057c27d8ac26a71..c01367e751a98b3c4adf54a5d93e3d934783afee 100644
 --- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
-@@ -336,7 +336,7 @@ Singleton {
+@@ -337,7 +337,7 @@ Singleton {
              "icon": "album",
              "component": "modules/settings/configs/MediaMusicConfig.qml",
              "subPages": ["widgets/MusicRecognitionConfig.qml", "widgets/LyricsConfig.qml", "widgets/MediaDownloaderConfig.qml"],
@@ -76,10 +76,10 @@ index 7dbfe6d6eb536641d68c4fd54e8d1774c6bbc02e..87a6078bb7afacab3bbe120943da333f
              visible: root.hasResult && SongRec.recognizedTrack.url !== ""
              label: Translation.tr("Open")
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
-index f6a6e7ec2579112918a10a6a9b4b858d55ccb5c7..b53961f09caa5f608920f8a8c13c06751e504ca7 100755
+index aec2e7546cd0274d40724fa20205c8fc0863ba8d..d60ee113c8698eed1ce0df6b8a3a44d16a97a8d1 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchBar.qml
-@@ -800,6 +800,46 @@ RowLayout {
+@@ -743,6 +743,46 @@ RowLayout {
          }
      }
  
@@ -126,7 +126,7 @@ index f6a6e7ec2579112918a10a6a9b4b858d55ccb5c7..b53961f09caa5f608920f8a8c13c0675
      // Legacy's music recognition, at the end of the field: spins while SongRec listens.
      IconToolbarButton {
          id: songRecButton
-@@ -807,11 +847,13 @@ RowLayout {
+@@ -750,11 +790,13 @@ RowLayout {
          Layout.rightMargin: 4
          toggled: SongRec.running
          onClicked: SongRec.toggleRunning()
@@ -142,10 +142,10 @@ index f6a6e7ec2579112918a10a6a9b4b858d55ccb5c7..b53961f09caa5f608920f8a8c13c0675
  
          background: MaterialShape {
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
-index 4fb3ce9e7b6397d33c9d82d776258f826210aa90..5588b7d687313de08538fd1d0852f7c86f661c06 100644
+index 1e45c1016324425f2e1e40c727f13304df3d72be..d5d8874d4f1f2e60c102bedb35a9a08551626168 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/MediaMusicConfig.qml
-@@ -71,6 +71,8 @@ Item {
+@@ -83,6 +83,8 @@ Item {
                  }
              }
  
@@ -155,10 +155,10 @@ index 4fb3ce9e7b6397d33c9d82d776258f826210aa90..5588b7d687313de08538fd1d0852f7c8
                  buttonIcon: "lyrics"
                  text: Translation.tr("Enable lyrics service")
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
-index 36068c4b9ba1fde0d03c70c564eeefeae00fc5e5..5fa23f5d14b24a8f266b60f9ac9c472d3221a0f7 100644
+index 27fcbe4c67cedcd3bfce1e3482a87cd13175d216..91157d9b615ece92313a8b65a0ba4dd69e22ae79 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/CoreMediaConfig.qml
-@@ -64,6 +64,8 @@ ContentPage {
+@@ -76,6 +76,8 @@ ContentPage {
  
          ContentSubsectionLabel { text: Translation.tr("Music Recognition") }
  

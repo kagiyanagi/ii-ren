@@ -4,20 +4,21 @@ Date: Sun, 20 Dec 2026 19:45:51 +0530
 Subject: [PATCH] design: the volume protection warning fades in and out
 
 ---
- .../ii/onScreenDisplay/OnScreenDisplay.qml    | 25 +++++++++++++++++--
- 1 file changed, 23 insertions(+), 2 deletions(-)
+ .../ii/onScreenDisplay/OnScreenDisplay.qml    | 28 +++++++++++++++++--
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
-index 7eec793ca3aff602f1ff8eaf79ca5f73c8e4ba38..abe54f4ac6df14540c8a2a33c77da080b820f92d 100755
+index 62a46a9bb39a10b3856e5042c46b05ce1b050a75..02d8f816aee777a00c97248f0a67af70ea3c541f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/onScreenDisplay/OnScreenDisplay.qml
-@@ -723,7 +723,28 @@ Scope {
-                     anchors.verticalCenter: osdGroupWrapper.verticalCenter
+@@ -622,8 +622,30 @@ Scope {
+                     y: osdGroupWrapper.y + osdRoot.osdMargin + (osdContainer.height - height) / 2
                      implicitHeight: protectionMessageBackground.implicitHeight
                      implicitWidth: protectionMessageBackground.implicitWidth
--                    opacity: root.protectionMessage !== "" ? 1 : 0
+-                    opacity: (root.protectionMessage !== "" && !deviceOutputPopup.visible) ? osdRoot.openedProgress : 0
+-                    visible: opacity > 0.01
 +                    // Fades in and out beside the OSD; the last message stays while it fades
-+                    readonly property bool shown: root.protectionMessage !== ""
++                    readonly property bool shown: root.protectionMessage !== "" && !deviceOutputPopup.visible
 +                    property string heldMessage: root.protectionMessage
 +                    Connections {
 +                        target: root
@@ -27,21 +28,23 @@ index 7eec793ca3aff602f1ff8eaf79ca5f73c8e4ba38..abe54f4ac6df14540c8a2a33c77da080
 +                        }
 +                    }
 +                    property QtObject fadeSpec: Appearance.animation.elementMoveFast
-+                    opacity: {
++                    property real fade: {
 +                        protectionMessageWrapper.fadeSpec = shown ? Appearance.animation.elementMoveFast : Appearance.animation.elementMoveExit;
 +                        return shown ? 1 : 0;
 +                    }
-+                    Behavior on opacity {
++                    Behavior on fade {
 +                        NumberAnimation {
 +                            duration: protectionMessageWrapper.fadeSpec.duration
 +                            easing.type: Easing.BezierSpline
 +                            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
 +                        }
 +                    }
-                     visible: opacity > 0
++                    opacity: fade * osdRoot.openedProgress
++                    visible: opacity > 0
  
                      HoverHandler {
-@@ -756,7 +777,7 @@ Scope {
+                         id: protectionHoverHandler
+@@ -652,7 +674,7 @@ Scope {
                                  horizontalAlignment: Text.AlignHCenter
                                  color: Appearance.m3colors.m3onError
                                  wrapMode: Text.Wrap

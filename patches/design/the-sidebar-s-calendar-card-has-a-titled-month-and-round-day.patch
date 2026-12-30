@@ -10,16 +10,16 @@ Subject: [PATCH] design: the sidebar's calendar card has a titled month and
 - a tonal band marks this week; event dots sit under the number
 ---
  .../calendar/CalendarDayButton.qml            |  26 +--
- .../calendar/CalendarWidget.qml               | 162 ++++++++++++------
+ .../calendar/CalendarWidget.qml               | 170 +++++++++++-------
  .../ii/sidebarDashboard/BottomWidgetGroup.qml |  73 ++++----
- 3 files changed, 155 insertions(+), 106 deletions(-)
+ 3 files changed, 155 insertions(+), 114 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
-index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e63576183ba6 100644
+index 57ca76f5815043fce70130ddbdc66e2f7976a83f..0a46b76ea45e91b951a38e1bec34c9cb1a4c4725 100644
 --- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarDayButton.qml
-@@ -30,11 +30,17 @@ RippleButton {
-         button.showPopup = button.popupPinned;
+@@ -38,11 +38,17 @@ RippleButton {
+             button.popupReleased(button);
      }
  
 -    colBackground: button.keyboardSelected ? Appearance.colors.colLayer2Hover : "transparent"
@@ -35,10 +35,10 @@ index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e635
 -    readonly property bool compactCell: button.cellSize < 28
 +    // Below this the event dot would sit on the digits of a full-size day.
 +    readonly property bool compactCell: button.cellSize < 36
-     property int gridRow: -1
-     property int gridCol: -1
-     property int entranceKey: 0
-@@ -124,18 +130,18 @@ RippleButton {
+ 
+     Layout.fillWidth: false
+     Layout.fillHeight: false
+@@ -52,17 +58,17 @@ RippleButton {
      implicitWidth: cellSize
      implicitHeight: cellSize
      toggled: (isToday == 1)
@@ -52,7 +52,6 @@ index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e635
 +        width: button.compactCell ? 4 : 6
          height: width
          radius: Appearance.rounding.full
-         scale: button._taskDotScale
          visible: taskList.length > 0 && isToday !== -1 && !bold
          color: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary
 -        x: button.compactCell ? Math.round((button.width - width) / 2) : 4
@@ -61,8 +60,8 @@ index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e635
 +        y: button.height - height - (button.compactCell ? 1 : 4)
      }
  
-     LazyLoader {
-@@ -208,8 +214,8 @@ RippleButton {
+     MouseArea {
+@@ -92,8 +98,8 @@ RippleButton {
          font.pixelSize: button.cellSize < 14
              ? Math.max(7, Math.round(button.cellSize * 0.6))
              : (button.compactCell ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.normal)
@@ -73,7 +72,7 @@ index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e635
          opacity: 1 - dayHint.hintProgress
          transform: Translate { y: -dayHint.hintProgress * dayHint.iconSize / 3 }
      }
-@@ -219,6 +225,6 @@ RippleButton {
+@@ -103,6 +109,6 @@ RippleButton {
          anchors.fill: parent
          shortcut: "↵"
          showHint: button.showShortcutHint
@@ -82,10 +81,10 @@ index 902ecedcd68117ee4cd917983c5509e940503c5e..aeab7aeae3cd2f704c39fb0f3db8e635
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
-index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf13672616032f6cf 100644
+index 5cadfad4336847803c00226b648ea9fa6bae99c7..899a3ba34125074d9f3efb80f75f79bf4ac795cc 100644
 --- a/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dashboardWidgets/calendar/CalendarWidget.qml
-@@ -205,24 +205,22 @@ Item {
+@@ -218,24 +218,22 @@ Item {
          + root.calendarSpacing
          + navigationHint.implicitHeight
  
@@ -123,7 +122,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
      Keys.onPressed: event => { event.accepted = root.handleKey(event); }
      Keys.onReleased: event => root.releaseKey(event)
  
-@@ -271,32 +269,66 @@ Item {
+@@ -284,32 +282,66 @@ Item {
              anchors.left: parent.left
              anchors.right: parent.right
              anchors.top: parent.top
@@ -211,7 +210,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
              }
  
              CalendarHeaderButton {
-@@ -340,35 +372,51 @@ Item {
+@@ -353,43 +385,51 @@ Item {
              anchors.right: parent.right
              anchors.top: calendarHeader.bottom
              anchors.bottom: parent.bottom
@@ -239,11 +238,11 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
                  anchors.horizontalCenter: parent.horizontalCenter
 -                spacing: root.calendarSpacing
 +                spacing: root.rowPitch - root.cellSize
-+                // The days turn with the month's name, unless they make their own entrance.
-+                opacity: root.entranceAnimationsEnabled ? 1 : root._monthTextOpacity
++                // The days turn with the month's name.
++                opacity: root._monthTextOpacity
 +                transform: Translate {
 +                    id: gridSlide
-+                    x: root.entranceAnimationsEnabled ? 0 : root._monthTextTranslateX
++                    x: root._monthTextTranslateX
 +                }
  
                  RowLayout {
@@ -259,13 +258,21 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
 -                            return CalendarLayout.weekDays[(i + Config.options.time.firstDayOfWeek) % 7];
 -                        })
 -
--                        delegate: CalendarDayButton {
--                            day: Translation.tr(modelData.day)
--                            isToday: modelData.today
--                            bold: true
--                            enabled: false
--                            taskList: []
--                            cellSize: root.cellSize
+-                        delegate: Item {
+-                            required property var modelData
+-                            implicitWidth: root.cellSize
+-                            implicitHeight: root.cellSize
+-
+-                            StyledText {
+-                                anchors.centerIn: parent
+-                                text: Translation.tr(modelData.day)
+-                                horizontalAlignment: Text.AlignHCenter
+-                                font.pixelSize: root.cellSize < 14
+-                                    ? Math.max(7, Math.round(root.cellSize * 0.6))
+-                                    : (root.cellSize < 28 ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.normal)
+-                                font.weight: Font.DemiBold
+-                                color: Appearance.colors.colOnLayer1
+-                            }
 +                        model: 7
 +
 +                        delegate: StyledText {
@@ -280,7 +287,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
                          }
                      }
                  }
-@@ -378,17 +426,21 @@ Item {
+@@ -399,17 +439,21 @@ Item {
                      model: 6
  
                      delegate: RowLayout {
@@ -305,7 +312,7 @@ index d8629f1529b79088080116cc83f48c84d7a63d5d..1f42257c5b92649f6d1436adf1367261
                                  keyboardSelected: root.keyboardEnabled && selected
                                      && (root.activeFocus || activeFocus || root.hintVisible)
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
-index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449fb787839f 100755
+index 4f8c7ef1d607f0150d1bdbae1edbba3316a2f266..6bd3147fb386d1dea2cc5956ad65c4250c47bf52 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/BottomWidgetGroup.qml
 @@ -19,7 +19,12 @@ Rectangle {
@@ -322,7 +329,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
      // pressure is handled by the notification/bottom arbiter, not by shrinking
      // the selected widget when the sidebar banner is enabled.
      readonly property real naturalExpandedHeight: 350
-@@ -255,36 +260,32 @@ Rectangle {
+@@ -245,36 +250,32 @@ Rectangle {
          opacity: 0
          visible: opacity > 0
  
@@ -368,7 +375,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
                      from: 180
                      to: 0
                      animationSpec: Appearance.animation.elementMove
-@@ -294,7 +295,7 @@ Rectangle {
+@@ -284,7 +285,7 @@ Rectangle {
  
          StyledText {
              property int remainingTasks: Todo.list.filter(task => !task.done).length
@@ -377,7 +384,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
              Layout.leftMargin: 0
              // text: `${DateTime.collapsedCalendarFormat}   •   ${remainingTasks} task${remainingTasks > 1 ? "s" : ""}`
              text: Translation.tr("%1   •   %2 tasks").arg(DateTime.collapsedCalendarFormat).arg(String(remainingTasks))
-@@ -311,22 +312,23 @@ Rectangle {
+@@ -301,22 +302,23 @@ Rectangle {
          visible: opacity > 0
  
          anchors.fill: parent
@@ -409,7 +416,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
                  currentIndex: root.selectedTab
                  Repeater {
                      model: root.tabs
-@@ -347,10 +349,7 @@ Rectangle {
+@@ -337,10 +339,7 @@ Rectangle {
                          buttonText: modelData.name
                          buttonIcon: modelData.icon
                          showShortcutBadge: root.hintVisible
@@ -421,7 +428,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
  
                          property real _navBtnScale: 1
                          property real _navBtnOpacity: 1
-@@ -421,32 +420,27 @@ Rectangle {
+@@ -411,32 +410,27 @@ Rectangle {
              // Collapse button
              CalendarHeaderButton {
                  id: collapseButton
@@ -460,7 +467,7 @@ index 6854bc8368b14507fd1597bf8cd0b3d52599fd15..00226268784163e7ab84ddabede2449f
                          from: -180
                          to: 0
                          animationSpec: Appearance.animation.elementMove
-@@ -460,9 +454,6 @@ Rectangle {
+@@ -450,9 +444,6 @@ Rectangle {
              Layout.fillWidth: true
              Layout.fillHeight: true
              // implicitHeight: tabStack.implicitHeight

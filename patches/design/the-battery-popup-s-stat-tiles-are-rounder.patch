@@ -8,10 +8,10 @@ Subject: [PATCH] design: the battery popup's stat tiles are rounder
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-index b0126f1117c6deb58c26341d793ac233ed60980d..3c2e21533762d1c77cf724075e9fcb5b6d3a13d3 100755
+index 86767d74dac709cce760a29fd230f510fa4b0a24..e2422be73774c0b8573161eefcf40878b5a0f336 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-@@ -509,7 +509,7 @@ StyledPopup {
+@@ -510,7 +510,7 @@ StyledPopup {
                  id: cellHealth
                  Layout.fillWidth: true
                  Layout.preferredHeight: 70
@@ -20,7 +20,7 @@ index b0126f1117c6deb58c26341d793ac233ed60980d..3c2e21533762d1c77cf724075e9fcb5b
                  color: Appearance.colors.colSurfaceContainerHigh
  
                  opacity: 0.0
-@@ -607,7 +607,7 @@ StyledPopup {
+@@ -608,7 +608,7 @@ StyledPopup {
                  id: cellWattage
                  Layout.fillWidth: true
                  Layout.preferredHeight: 70
@@ -29,7 +29,7 @@ index b0126f1117c6deb58c26341d793ac233ed60980d..3c2e21533762d1c77cf724075e9fcb5b
                  color: Appearance.colors.colSurfaceContainerHigh
  
                  opacity: 0.0
-@@ -705,7 +705,7 @@ StyledPopup {
+@@ -706,7 +706,7 @@ StyledPopup {
                  id: cellCycles
                  Layout.fillWidth: true
                  Layout.preferredHeight: 70
@@ -38,7 +38,7 @@ index b0126f1117c6deb58c26341d793ac233ed60980d..3c2e21533762d1c77cf724075e9fcb5b
                  color: Appearance.colors.colSurfaceContainerHigh
  
                  opacity: 0.0
-@@ -808,7 +808,7 @@ StyledPopup {
+@@ -809,7 +809,7 @@ StyledPopup {
                  id: cellStatus
                  Layout.fillWidth: true
                  Layout.preferredHeight: 70

@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:32:09 +0530
+Subject: [PATCH] fixes: image search opens in the browser's own window, and
+ sooner
+
+- p3 posts the picture to Lens from a page, as we did; what opens .html may be an editor, so it is
+  opened by the browser's name
+- the tab opened in a window that could be on another workspace: that window is focused
+- the picture goes at the size Lens looks at, and the snip is written with fast compression
+---
+ .../modules/common/utils/ScreenshotAction.qml |  3 ++-
+ .../ii/scripts/images/lens-search.sh          | 21 +++++++++++++++----
+ .../ii/scripts/tests/test_image_search.py     |  6 ++++++
+ 3 files changed, 25 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
+index 4f3cfdc1374a82aa74cce4467adc4ae57cfe5927..d5a7ec6759dede6d5ede1c4c043388ea9fc2ede3 100755
+--- a/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
++++ b/dots/.config/quickshell/ii/modules/common/utils/ScreenshotAction.qml
+@@ -91,7 +91,8 @@ Singleton {
+                 // Lens itself (a curl upload opens without the picture); no third-party host
+                 // sees the image. The crop is passed by path and deleted right after.
+                 const lensScript = StringUtils.shellSingleQuoteEscape(root.lensSearchScriptPath);
+-                return ["bash", "-c", `${cropInPlace} && bash '${lensScript}' '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' `
++                // Fast compression: Lens gets a JPEG made from it.
++                return ["bash", "-c", `${cropBase} -define png:compression-level=1 'png:${StringUtils.shellSingleQuoteEscape(screenshotPath)}' && bash '${lensScript}' '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' `
+                     + `|| notify-send -a 'Google Lens' 'Image search failed' 'Could not prepare the screenshot for Google Lens'; `
+                     + `${cleanup}`];
+             }
+diff --git a/dots/.config/quickshell/ii/scripts/images/lens-search.sh b/dots/.config/quickshell/ii/scripts/images/lens-search.sh
+index 909a97a0071ffb738447179ec3f1dee3303e0061..3acea5ea81ade60d5660ee090287ed1abd82c0c0 100755
+--- a/dots/.config/quickshell/ii/scripts/images/lens-search.sh
++++ b/dots/.config/quickshell/ii/scripts/images/lens-search.sh
+@@ -6,7 +6,8 @@
+ # So this writes a page that holds the image inline and posts it to Lens as a form when the
+ # browser opens it, then deletes the page a minute later.
+ # The page is on screen while the upload runs, so it is dark in dark mode and says what it is
+-# doing instead of flashing white. (PNG stays: JPEG came out larger for UI screenshots.)
++# doing instead of flashing white.
++# It carries the picture at the size Lens looks at, so a full screen is not a long upload.
+ set -euo pipefail
+ 
+ img=${1:?usage: lens-search.sh <image>}
+@@ -16,6 +17,10 @@ dir=${XDG_RUNTIME_DIR:-/tmp}/ii-lens
+ mkdir -p -m 700 "$dir"
+ find "$dir" -name 'lens-*.html' -mmin +5 -delete 2>/dev/null || true
+ page=$(mktemp "$dir/lens-XXXXXXXX.html")
++picture=$(mktemp "$dir/lens-XXXXXXXX.jpg")
++trap 'rm -f "$picture"' EXIT
++magick "${img}[0]" -background white -flatten -resize '1600x1600>' -quality 90 "jpg:$picture" 2>/dev/null \
++    || cp -- "$img" "$picture"  # what magick cannot read, the browser may
+ 
+ {
+     printf '%s' '<!doctype html>
+@@ -33,13 +38,13 @@ page=$(mktemp "$dir/lens-XXXXXXXX.html")
+ <form id="f" method="POST" enctype="multipart/form-data"><input type="file" name="encoded_image" id="i" hidden></form>
+ <script>
+ const b64 = "'
+-    base64 -w0 "$img"
++    base64 -w0 "$picture"
+     printf '%s' '";
+ const bin = atob(b64);
+ const bytes = new Uint8Array(bin.length);
+ for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+ const dt = new DataTransfer();
+-dt.items.add(new File([bytes], "image.png", { type: "image/png" }));
++dt.items.add(new File([bytes], "image.jpg", { type: "image/jpeg" }));
+ document.getElementById("i").files = dt.files;
+ const form = document.getElementById("f");
+ form.action = "https://lens.google.com/v3/upload?ep=ccm&s=&st=" + Date.now();
+@@ -49,6 +54,14 @@ form.submit();
+ '
+ } > "$page"
+ 
+-xdg-open "$page"
++# By the browser's own name: what opens .html files may be an editor.
++# Not xdg-settings, which takes a second to say it.
++browser=$(gio mime x-scheme-handler/https 2>/dev/null | grep -om1 '[^ ]*\.desktop$' || true)
++{ [[ -n $browser ]] && gtk-launch "$browser" "file://$page"; } >/dev/null 2>&1 || xdg-open "$page"
++# The page opens as a tab of a window that may be on another workspace: go there.
++window=$(hyprctl clients -j | jq -r --arg app "${browser%.desktop}" '($app | ascii_downcase) as $app
++    | [.[] | select(.class | ascii_downcase | . == $app or startswith($app + "-"))]
++    | min_by(.focusHistoryID).address // empty' || true)
++[[ -z $window ]] || hyprctl eval "hl.dispatch(hl.dsp.focus({ window = \"address:$window\" }))" >/dev/null || true
+ # The page holds the screenshot: remove it once the browser has had time to read it.
+ setsid -f sh -c 'sleep 60; rm -f "$1"' sh "$page" >/dev/null 2>&1
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_image_search.py b/dots/.config/quickshell/ii/scripts/tests/test_image_search.py
+index 9c8f0a53c6758cc64e74c18a83db82f5a03ce931..243a5384c49076172415b0a3ff9c9713db6f263e 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_image_search.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_image_search.py
+@@ -54,6 +54,12 @@ class ImageSearchContractTests(unittest.TestCase):
+             fake_xdg = fake_bin / "xdg-open"
+             fake_xdg.write_text(f"#!/usr/bin/env bash\nprintf '%s' \"$1\" > '{opened_log}'\n")
+             fake_xdg.chmod(0o755)
++            # No browser by name and no windows: it falls back to xdg-open, and the
++            # test never reaches the real desktop.
++            for name in ("gio", "gtk-launch", "hyprctl"):
++                fake = fake_bin / name
++                fake.write_text("#!/usr/bin/env bash\nexit 1\n")
++                fake.chmod(0o755)
+             # Avoid spawning a 60s background sleeper in the unit test.
+             fake_setsid = fake_bin / "setsid"
+             fake_setsid.write_text("#!/usr/bin/env bash\nexit 0\n")

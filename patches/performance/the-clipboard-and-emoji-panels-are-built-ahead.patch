@@ -44,7 +44,7 @@ index 8635186e4b2e4506eb5aff6915400a4b79242c17..bc0eaafd3f31e56c77ba1fed039ef09b
              delegate: RowLayout {
                  required property var modelData
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..f035414e0e40f4bd7d001f47db79b515ec16a19a 100644
+index 66c1e68db11df8bf32e08f2fbcae0f3a0644a6c1..cd8ae4941b1bf254c4ccfe2be5ee7089d3edd16e 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 @@ -32,6 +32,35 @@ Item {
@@ -134,7 +134,7 @@ index 19fa964e6106b5f44cf3e2b1fc39ecd34adfb00c..f035414e0e40f4bd7d001f47db79b515
          selectedActionIndex = -1;
          if (selectedIndex < filteredEntries.length - 1) {
              selectedIndex++;
-@@ -700,7 +742,8 @@ Item {
+@@ -694,7 +736,8 @@ Item {
  
                      model: root.filteredEntries
  
@@ -353,10 +353,10 @@ index f7416095474a04981255288e5b7d80f991337868..0aff067299fb9ca7eca9554f6cf5b8c8
 +    Component.onCompleted: if (root.shownPanelId !== root.activePanelId) root.shownPanelId = root.activePanelId
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-index 147251af5027bfd5984de1ddbe5c430257ec569a..8ef37015d8ec5898a8c3d99cfd9cc7b9f3eba762 100755
+index 8fb6a7fea00f7ad15fd62904b50eac196ab6a1cc..70214013fdc726204b06d8a38608fd613fdcd503 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-@@ -66,6 +66,7 @@ Item {
+@@ -81,6 +81,7 @@ Item {
      // surface. The per-monitor Overview host propagates this through its lazy
      // loader, keeping the invisible object tree alive until work completes.
      readonly property bool keepAlive: registeredPanelHostLoader.keepAlive
@@ -364,7 +364,7 @@ index 147251af5027bfd5984de1ddbe5c430257ec569a..8ef37015d8ec5898a8c3d99cfd9cc7b9
      onKeepAliveChanged: {
          if (!root.keepAlive && !GlobalStates.overviewOpen)
              Qt.callLater(LauncherSearch.collectReleasedResults);
-@@ -3772,7 +3773,8 @@ Item {
+@@ -3420,7 +3421,8 @@ Item {
                      id: registeredPanelHostLoader
  
                      readonly property bool keepAlive: item?.keepAlive === true
@@ -374,7 +374,7 @@ index 147251af5027bfd5984de1ddbe5c430257ec569a..8ef37015d8ec5898a8c3d99cfd9cc7b9
                      visible: GlobalStates.overviewOpen && searchResultsSurface.registeredPanelActive
                      anchors.left: parent.left
                      anchors.right: parent.right
-@@ -3783,11 +3785,12 @@ Item {
+@@ -3431,11 +3433,12 @@ Item {
  
                      sourceComponent: Component {
                          SearchPanelHost {

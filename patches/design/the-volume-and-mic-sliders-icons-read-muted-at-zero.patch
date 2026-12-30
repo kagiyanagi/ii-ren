@@ -14,7 +14,7 @@ Subject: [PATCH] design: the volume and mic sliders' icons read muted at zero
  4 files changed, 53 insertions(+), 17 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
-index 2ec85e55e40e5e2723849ff0ea3ade0958e3b44f..060d76f43203408f724a6d2b7d8369a7f6971c6b 100644
+index 39e91b1adfc48668f056e977cc548cd3cb881b3b..dc065bacb9aae9dc6f627ffe4fbc08a6d2dec738 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/QuickToggleIcon.qml
 @@ -16,6 +16,8 @@ Item {
@@ -59,10 +59,10 @@ index 9d9bf7f609577485bf45e7983216dd7a967826f0..8e3434d87cd0e96889972f0bdd852998
                      visible: root.materialSymbol.length > 0
                      anchors {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/MicIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/MicIcon.qml
-index 70cd1d0875ae58b5a87c06ee9e4cfcd1460519a0..85d2bf9866e7c66b4dde82992173d472593d8d23 100644
+index 95c99145931cbf6363eb29b0e401c95735f70d4e..e7a2a34d0bc3c5d55e6c65e3dc427973ffff1246 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/MicIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/MicIcon.qml
-@@ -16,6 +16,12 @@ AnimatedIcon {
+@@ -20,6 +20,12 @@ AnimatedIcon {
  
      /** Muted at rest: the glyph stays dimmed under the slash. */
      property bool muted: false
@@ -75,7 +75,7 @@ index 70cd1d0875ae58b5a87c06ee9e4cfcd1460519a0..85d2bf9866e7c66b4dde82992173d472
      property bool busy: false
      property real slashProgress: 0
      property real capsuleDrop: 0
-@@ -38,6 +44,11 @@ AnimatedIcon {
+@@ -42,6 +48,11 @@ AnimatedIcon {
      }
  
      function play(cue: string): void {
@@ -87,7 +87,7 @@ index 70cd1d0875ae58b5a87c06ee9e4cfcd1460519a0..85d2bf9866e7c66b4dde82992173d472
          root.stopAll();
          root.busy = true;
          switch (cue) {
-@@ -54,11 +65,16 @@ AnimatedIcon {
+@@ -58,11 +69,16 @@ AnimatedIcon {
      }
  
      onMutedChanged: {
@@ -107,10 +107,10 @@ index 70cd1d0875ae58b5a87c06ee9e4cfcd1460519a0..85d2bf9866e7c66b4dde82992173d472
      // ── Parts ────────────────────────────────────────────────────────────────
      Shape {
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
-index 6b240e062bf43524fadba7a61cf0a50120adbce3..3e6a59c453c353bffa5de8c75b59ab182ad0dce7 100644
+index 7c6956f43a7a8e6d4b30da02eb9c88c7eae95eae..caa797d753fa795d083377a8bf219ba136c16764 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/icons/VolumeIcon.qml
-@@ -32,13 +32,14 @@ AnimatedIcon {
+@@ -36,13 +36,14 @@ AnimatedIcon {
      /** Waves lit at rest: 0 (muted), 1 (low), 2 (full). */
      property int waves: 2
      /**
@@ -129,7 +129,7 @@ index 6b240e062bf43524fadba7a61cf0a50120adbce3..3e6a59c453c353bffa5de8c75b59ab18
      property real slashProgress: 0
  
      readonly property real dimmed: 0.4
-@@ -98,13 +99,14 @@ AnimatedIcon {
+@@ -102,13 +103,14 @@ AnimatedIcon {
      readonly property bool muted: root.waves === 0
  
      function applyRest(): void {
@@ -150,7 +150,7 @@ index 6b240e062bf43524fadba7a61cf0a50120adbce3..3e6a59c453c353bffa5de8c75b59ab18
      }
  
      // Whether the far wave is lit is farSlot's job, never a cue's: it follows
-@@ -130,12 +132,18 @@ AnimatedIcon {
+@@ -134,12 +136,18 @@ AnimatedIcon {
      }
  
      function play(cue: string): void {
@@ -170,7 +170,7 @@ index 6b240e062bf43524fadba7a61cf0a50120adbce3..3e6a59c453c353bffa5de8c75b59ab18
          root.stopAll();
          root.busy = true;
          switch (cue) {
-@@ -158,14 +166,20 @@ AnimatedIcon {
+@@ -162,14 +170,20 @@ AnimatedIcon {
      }
  
      onWavesChanged: {

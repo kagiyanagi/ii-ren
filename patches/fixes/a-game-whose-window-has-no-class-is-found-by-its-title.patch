@@ -9,7 +9,7 @@ Subject: [PATCH] fixes: a game whose window has no class is found by its title
  1 file changed, 12 insertions(+), 5 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/services/GameDetector.qml b/dots/.config/quickshell/ii/services/GameDetector.qml
-index 528af42f5a32af7aaaf5de2bfdf41fb48e70b659..fca3d7c2a2df9448083b2bbc851dfd6212aefe12 100644
+index 3ebebe1c1366e3f6d1cb1bbeeeab50ad8cdc9dc1..64de6a26010c4132e27cf63980576c5e6029bb62 100644
 --- a/dots/.config/quickshell/ii/services/GameDetector.qml
 +++ b/dots/.config/quickshell/ii/services/GameDetector.qml
 @@ -196,12 +196,20 @@ Singleton {

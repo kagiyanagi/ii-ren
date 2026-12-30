@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:52:51 +0530
+Subject: [PATCH] fixes: Calculator and Files find their pages and icons
+
+- Quickshell lists a folder only when a scanned file imports it; pages reached by path
+  found no neighbour while the app started, and Calculator opened empty
+- the apps' Config lacks appIconUrl, which Files and Gallery call
+---
+ .../ii/apps/calculator/CalculatorAppContent.qml           | 1 +
+ dots/.config/quickshell/ii/apps/filemanager.qml           | 2 ++
+ dots/.config/quickshell/ii/apps/modules/common/Config.qml | 8 +++++++-
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/apps/calculator/CalculatorAppContent.qml b/dots/.config/quickshell/ii/apps/calculator/CalculatorAppContent.qml
+index 35e674d7293cdd5d84f2573de6c56475c06d092c..5cd4ce16251638e8463bfa3b93b1975032fd7227 100644
+--- a/dots/.config/quickshell/ii/apps/calculator/CalculatorAppContent.qml
++++ b/dots/.config/quickshell/ii/apps/calculator/CalculatorAppContent.qml
+@@ -3,6 +3,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import qs.services
+ import qs.calculator.components
++import qs.calculator.pages
+ import QtQuick.Window
+ import Quickshell
+ 
+diff --git a/dots/.config/quickshell/ii/apps/filemanager.qml b/dots/.config/quickshell/ii/apps/filemanager.qml
+index 0bac47e8847d765e169939fee01c2e91ef5fae82..c94235350994f868e68db2da7aee6ee50febec47 100644
+--- a/dots/.config/quickshell/ii/apps/filemanager.qml
++++ b/dots/.config/quickshell/ii/apps/filemanager.qml
+@@ -17,6 +17,8 @@ import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
++import qs.filemanager.details
++import qs.filemanager.repos
+ import "./filemanager"
+ import "./filemanager/chrome"
+ import "./filemanager/views"
+diff --git a/dots/.config/quickshell/ii/apps/modules/common/Config.qml b/dots/.config/quickshell/ii/apps/modules/common/Config.qml
+index 9da52875ccd72b72f5859a25b7b5ebe80a1108ba..0ed71d601e91200f1549c8c5fa99e8f97c4b7d93 100644
+--- a/dots/.config/quickshell/ii/apps/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/apps/modules/common/Config.qml
+@@ -22,7 +22,7 @@ Singleton {
+     // sizes, dock height). Add a path when a reused widget needs it; anything else
+     // stays out of the app's heap.
+     readonly property var sections: [
+-        "appearance", "interactions", "language", "time", "apps", "userProfile",
++        "appearance", "appIcons", "interactions", "language", "time", "apps", "userProfile",
+         "googleDrive", // read-only: Home Cloud card shows the shell's last backup state
+         "calendar", "calendarApp", "modes.enable", "modes.modes", "todo.provider", "cheatsheet.timetableTodayFirst", "cheatsheet.enableTimetable",
+         "iiTools.calendar", // read-only: which phone calendars show, colors, write access
+@@ -60,6 +60,12 @@ Singleton {
+     property bool blockWrites: true
+     property int readWriteDelay: 0
+ 
++    /** Themed icon the user chose for a shell app; "" when unset or missing from the theme. */
++    function appIconUrl(appId) {
++        const name = root.options?.appIcons?.[appId] ?? "";
++        return name ? Quickshell.iconPath(name, true) : "";
++    }
++
+     function load(content: string): void {
+         let parsed;
+         try {

@@ -6,39 +6,25 @@ Subject: [PATCH] design: monochrome dock icons are legacy ii-ren's light tint
 - one MultiEffect: saturation -0.8, a 0.1 primary cast
 - replaces p3's Desaturate + 40% ColorOverlay, two passes per icon
 ---
- .../ii/modules/common/dock/DockIcon.qml       | 22 +++++++------------
- 1 file changed, 8 insertions(+), 14 deletions(-)
+ dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-index fa7b642c8a38030e0598b06dcbc5f42b004ec86b..a8558c72b87987a214c62531a949a73ec25eb441 100644
+index 2dd454d9c5da8e23176e0a67d424fbe4560b8bd8..e9cdb4456da16b182eaa424c4d83ab72a3be223b 100644
 --- a/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
 +++ b/dots/.config/quickshell/ii/modules/common/dock/DockIcon.qml
-@@ -122,20 +122,14 @@ Item {
+@@ -229,11 +229,13 @@ Item {
      Loader {
-         active: Config.options.dock.monochromeIcons
+         active: Config.options.dock.monochromeIcons && !root.isShellApp
          anchors.fill: iconContent
--        sourceComponent: Item {
--            Desaturate {
--                id: monochromeSource
--                anchors.fill: parent
--                source: baseIcon
--                desaturation: 0.8
--                visible: false
--            }
--            ColorOverlay {
--                anchors.fill: parent
--                source: monochromeSource
--                color: ColorUtils.transparentize(Appearance.colors.colPrimary,
--                    Config.options.appearance.iconTintPercentage)
--            }
-+        // Legacy ii-ren's monochrome: one effect, desaturated with a light
-+        // primary cast (p3's Desaturate + ColorOverlay was two passes, tinted harder).
-+        sourceComponent: MultiEffect {
-+            source: baseIcon
++        // Legacy ii-ren's monochrome: desaturated with a light primary cast.
+         sourceComponent: MultiEffect {
+             anchors.fill: parent
+             source: baseIcon
 +            opacity: baseIcon.opacity
-+            saturation: -0.8
+             saturation: -0.8
+-            colorization: 1.0 - Config.options.appearance.iconTintPercentage
 +            colorization: 0.1
-+            colorizationColor: Appearance.colors.colPrimary
+             colorizationColor: Appearance.colors.colPrimary
          }
      }
- }

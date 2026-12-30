@@ -8,10 +8,10 @@ Subject: [PATCH] fixes: a touchpad swipe turns one page of the quick toggles
  1 file changed, 44 insertions(+), 25 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index 5032a02bab43f898f506c88ded97dddf4e2b01dc..6760a3bf4fb3bb429f35b3342134b910c03fefee 100755
+index 25d536bc0cf6d2b81b19746eda72b929a567e7b2..ecf0a0c546310258c9336c8e37e14a46fa340697 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -480,6 +480,49 @@ AbstractQuickPanel {
+@@ -491,6 +491,49 @@ AbstractQuickPanel {
          currentPage = pageIndex;
      }
  
@@ -61,7 +61,7 @@ index 5032a02bab43f898f506c88ded97dddf4e2b01dc..6760a3bf4fb3bb429f35b3342134b910
      // Drag-scroll: called by toggle buttons during drag to auto-scroll pages
      // absX: x coordinate mapped to panel root
      // dragButton: the toggle button being dragged
-@@ -648,31 +691,7 @@ AbstractQuickPanel {
+@@ -659,31 +702,7 @@ AbstractQuickPanel {
                      // Off with paging: a single page has nothing to page to, and taking
                      // the wheel would starve the host (the island pages with it).
                      enabled: root.pagingEnabled
@@ -72,7 +72,7 @@ index 5032a02bab43f898f506c88ded97dddf4e2b01dc..6760a3bf4fb3bb429f35b3342134b910
 -                            // from configured toggles all the way through the unused tray.
 -                            wheelEvent.accepted = false;
 -                            return;
--                        }
+-                                }
 -                        if (Math.abs(wheelEvent.angleDelta.x) > Math.abs(wheelEvent.angleDelta.y)) {
 -                            // Horizontal scroll
 -                            if (wheelEvent.angleDelta.x < 0 && root.currentPage < root.displayPages.length - 1) {

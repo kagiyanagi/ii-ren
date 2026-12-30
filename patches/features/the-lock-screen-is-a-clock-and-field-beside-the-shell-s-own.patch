@@ -10,23 +10,23 @@ Subject: [PATCH] features: the lock screen is a clock and field beside the
 - PAM's words and a wrong password show by the field
 - battery, status and power sit quiet in the bottom corners
 ---
- .../common/panels/lock/LockContext.qml        |   8 +
+ .../common/panels/lock/LockContext.qml        |   9 +
  .../common/panels/lock/LockPreviewContext.qml |   1 +
  .../modules/common/panels/lock/LockScreen.qml |   2 +
- .../common/widgets/LiveNotificationCard.qml   |   2 +
+ .../common/widgets/LiveNotificationCard.qml   |   3 +-
  .../common/widgets/NotificationGroup.qml      |  10 +-
  .../common/widgets/NotificationItem.qml       |  10 +-
- .../ii/modules/ii/lock/LockSurface.qml        | 513 ++++++++----------
+ .../ii/modules/ii/lock/LockSurface.qml        | 516 ++++++++----------
  .../settings/configs/LockScreenConfig.qml     |  14 +-
  .../configs/lockscreen/LockPreview.qml        |  16 +-
  .../widgets/LockscreenNotificationsConfig.qml |  21 +-
- 10 files changed, 274 insertions(+), 323 deletions(-)
+ 10 files changed, 276 insertions(+), 326 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
-index 47f0ca533dc463c7214dd5b103b35f50904417cf..939c9f1e24490c0afec1a731c980392456e3bf22 100755
+index d1ad8ece86649f7f83d2e7eab13f2f87cc08ef7e..d780b9c4202ead0161b73025d9152bf7b74a3001 100755
 --- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
 +++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockContext.qml
-@@ -43,6 +43,9 @@ Scope {
+@@ -45,6 +45,9 @@ Scope {
      readonly property int fingerMaxRetries: 5
      property var targetAction: LockContext.ActionEnum.Unlock
      property bool alsoInhibitIdle: false
@@ -36,7 +36,7 @@ index 47f0ca533dc463c7214dd5b103b35f50904417cf..939c9f1e24490c0afec1a731c9803924
      // UnlockRipple's starting point on each screen, by screen name
      property var unlockOrigins: ({})
  
-@@ -83,6 +86,7 @@ Scope {
+@@ -87,6 +90,7 @@ Scope {
      }
  
      function tryUnlock(alsoInhibitIdle = false) {
@@ -44,10 +44,18 @@ index 47f0ca533dc463c7214dd5b103b35f50904417cf..939c9f1e24490c0afec1a731c9803924
          root.alsoInhibitIdle = alsoInhibitIdle;
          root.unlockInProgress = true;
          pam.start();
-@@ -187,7 +191,11 @@ Scope {
+@@ -110,6 +114,7 @@ Scope {
+         }
+         root.resetTargetAction();
+         root.alsoInhibitIdle = false;
++        root.authMessage = "";
+         root._remotePassword = pw;
+         root._remoteUnlockPending = true;
+         root.unlockInProgress = true;
+@@ -235,7 +240,11 @@ Scope {
          onPamMessage: {
              if (this.responseRequired) {
-                 this.respond(root.currentText);
+                 this.respond(root._remoteUnlockPending ? root._remotePassword : root.currentText);
 +                return;
              }
 +            // pam_faillock says a lockout in two messages, as info.
@@ -55,7 +63,7 @@ index 47f0ca533dc463c7214dd5b103b35f50904417cf..939c9f1e24490c0afec1a731c9803924
 +                root.authMessage = root.authMessage.length > 0 ? `${root.authMessage} ${this.message}` : this.message;
          }
  
-         // pam_unix won't send any important messages so all we need is the completion status.
+         onError: err => {
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml
 index 6bd9bf10ee1ab980a07c76e3ab4dd66393a51f20..2450f6a8aa1b83328829e0067d5a0b6a470ac6d8 100644
 --- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockPreviewContext.qml
@@ -69,7 +77,7 @@ index 6bd9bf10ee1ab980a07c76e3ab4dd66393a51f20..2450f6a8aa1b83328829e0067d5a0b6a
      readonly property bool fingerprintEnabled: Config.options?.lock?.security?.fingerprint?.enable ?? true
      readonly property bool fingerprintsConfigured: false
 diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
-index f49ea4b0b7ccde03a6f654006314ba3bb9fccc55..98c8ec621a3a343062f0bf34edc668a8a98ec2df 100755
+index 4e19244d793452bdec7b0280da142a38bcd93be4..c690956fbdabed1b69ce070a71c826ff3fb6ff06 100755
 --- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
 +++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockScreen.qml
 @@ -186,6 +186,8 @@ Scope {
@@ -82,7 +90,7 @@ index f49ea4b0b7ccde03a6f654006314ba3bb9fccc55..98c8ec621a3a343062f0bf34edc668a8
                  }
              }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
-index 5efbdf5b0e01003bda67b08508676dc32a6f09d6..45c70791ca40b4f446a38dc152ad1fdf1d10c33f 100644
+index f7e3be83805c9901c4cb849f5044d083ac400793..edef584802a36335f20cb4feee29512d061db171 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/LiveNotificationCard.qml
 @@ -23,6 +23,7 @@ ColumnLayout {
@@ -93,16 +101,17 @@ index 5efbdf5b0e01003bda67b08508676dc32a6f09d6..45c70791ca40b4f446a38dc152ad1fdf
      signal dismissRequested
  
      readonly property var live: root.notificationObject?.liveData ?? null
-@@ -246,6 +247,7 @@ ColumnLayout {
-     }
+@@ -252,7 +253,7 @@ ColumnLayout {
  
      RippleButton {
-+        visible: !root.locked
          Layout.alignment: Qt.AlignRight
+-        visible: root._phoneRelay || root._ownAction
++        visible: !root.locked && (root._phoneRelay || root._ownAction)
          implicitHeight: 34 * root.zoom
          implicitWidth: openRow.implicitWidth + 28 * root.zoom
+         buttonRadius: Appearance.rounding.full
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876e0af5e43 100755
+index 26086aec289ded68a87dc00b04ba1c085c5efa0b..d2c3ce002f2879dccf23bf474c2a7366a0439370 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 @@ -21,6 +21,8 @@ MouseArea { // Notification group area
@@ -114,7 +123,7 @@ index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876
      property real zoom: 1.0
      // Set by toggleExpanded() before the flip: a Behavior reads its spec when it
      // starts, so a binding on `expanded` would hand it the wrong direction.
-@@ -210,7 +212,7 @@ MouseArea { // Notification group area
+@@ -310,7 +312,7 @@ MouseArea { // Notification group area
  
      hoverEnabled: true
      onContainsMouseChanged: {
@@ -123,7 +132,7 @@ index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876
              return;
          if (root.containsMouse)
              root.notifications.forEach(notif => {
-@@ -248,7 +250,7 @@ MouseArea { // Notification group area
+@@ -348,7 +350,7 @@ MouseArea { // Notification group area
              }
          }
          onFinished: () => {
@@ -132,7 +141,7 @@ index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876
              if (ids.length > 0) {
                  // A swipe or the close button on a live card is the by-hand dismissal.
                  Notifications.discardMultipleNotifications(ids, root.live);
-@@ -382,6 +384,7 @@ MouseArea { // Notification group area
+@@ -482,6 +484,7 @@ MouseArea { // Notification group area
                  notificationObject: root.notifications[0] ?? null
                  zoom: root.zoom
                  popup: root.popup
@@ -140,7 +149,7 @@ index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876
                  onDismissRequested: root.destroyWithAnimation()
              }
          }
-@@ -457,7 +460,7 @@ MouseArea { // Notification group area
+@@ -557,7 +560,7 @@ MouseArea { // Notification group area
                      id: muteButton
                      readonly property bool muted: Notifications.appSoundsMuted(notificationGroup?.appName)
  
@@ -149,7 +158,7 @@ index 95675bc97edba5f33e9cd2ad5f7f6581d731dd37..6cd790808830a4f494277575aefc1876
                      implicitWidth: implicitHeight
                      implicitHeight: expandButton.implicitHeight
                      buttonRadius: Appearance.rounding.full
-@@ -533,6 +536,7 @@ MouseArea { // Notification group area
+@@ -633,6 +636,7 @@ MouseArea { // Notification group area
                          notificationObject: modelData
                          expanded: root.expanded
                          popup: root.popup
@@ -197,7 +206,7 @@ index e8fa1afa060adcb6e37b78152ec3e679372e8846..7f3525845c90057e944be7525b9a8c80
                      NumberAnimation {
                          duration: actionsArea.fadeSpec.duration
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e26c4b3004 100755
+index 3931f2b106488983dd75f3d21d8274b10ad6ed7f..14ca91c3e76fad67da279035e347d3abe2aba7db 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 @@ -11,6 +11,7 @@ import qs.modules.common.functions
@@ -267,12 +276,13 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
      // ── Island order ─────────────────────────────────────────────────────────
      // The islands' children stay declared in their default order; the stored
      // lists reorder them by reparenting, which a RowLayout reads as a new
-@@ -240,26 +293,57 @@ MouseArea {
+@@ -240,27 +293,57 @@ MouseArea {
      //     }
      // }
  
 -    // Notifications (read-only)
 -    Loader {
+-        id: lockNotificationsLoader
 -        readonly property bool notifsOnTop: Config.options.lock.notifications.position.startsWith("top")
 -        readonly property bool notifsOnLeft: Config.options.lock.notifications.position.endsWith("left")
 -        // Placed by x/y, not by switching anchors: on a change of corner the new anchor
@@ -341,7 +351,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
      Row {
          id: topToolbars
          anchors {
-@@ -273,180 +357,6 @@ MouseArea {
+@@ -274,180 +357,6 @@ MouseArea {
              y: -(topToolbars.height + topToolbars.anchors.topMargin + 20) * root.aodProgress
          }
  
@@ -522,7 +532,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
          // Sports island
          MouseArea {
              id: sportsIsland
-@@ -698,23 +608,18 @@ MouseArea {
+@@ -699,23 +608,18 @@ MouseArea {
  
      Toolbar {
          id: mainIsland
@@ -555,7 +565,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
          }
  
          // Fingerprint
-@@ -811,11 +716,15 @@ MouseArea {
+@@ -812,11 +716,15 @@ MouseArea {
  
          ToolbarTextField {
              id: passwordBox
@@ -573,7 +583,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
              font.pixelSize: Appearance.font.pixelSize.small
              selectedTextColor: materialShapeChars ? "transparent" : Appearance.colors.colOnSecondaryContainer
              selectionColor: materialShapeChars ? "transparent" : Appearance.colors.colSecondaryContainer
-@@ -934,32 +843,47 @@ MouseArea {
+@@ -935,32 +843,47 @@ MouseArea {
          }
      }
  
@@ -632,7 +642,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
              
              contentItem: Item {
                  anchors.fill: parent
-@@ -977,78 +901,91 @@ MouseArea {
+@@ -978,78 +901,91 @@ MouseArea {
                  
                  readonly property color colHighlight: (isCritical || isLow) && !effectivelyCharging 
                      ? Appearance.m3colors.m3error 
@@ -779,7 +789,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
                      }
                  }
              }
-@@ -1158,7 +1095,7 @@ MouseArea {
+@@ -1159,7 +1095,7 @@ MouseArea {
              readonly property bool showNextAlarm: (Config.options.lock.showAlarm ?? true) && nextAlarm !== null
              
              Layout.preferredWidth: showNextAlarm ? (contentRow.implicitWidth + 24) : 0
@@ -788,7 +798,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
              clip: true
              pointingHandCursor: false
              
-@@ -1226,7 +1163,7 @@ MouseArea {
+@@ -1227,7 +1163,7 @@ MouseArea {
              
              readonly property bool showWeather: (Config.options.lock.showWeather ?? true) && Weather.data !== null && Weather.data.wCode !== undefined
              
@@ -797,7 +807,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
              pointingHandCursor: false
              
              colBackground: Appearance.colors.colSecondaryContainer
-@@ -1421,17 +1358,19 @@ MouseArea {
+@@ -1422,17 +1358,19 @@ MouseArea {
      // Right toolbar
      Toolbar {
          id: rightIsland
@@ -822,7 +832,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
          }
          // An island whose every item has been taken off is an empty pill, and
          // an empty pill on the lock screen reads as something failing to load.
-@@ -1447,10 +1386,9 @@ MouseArea {
+@@ -1448,10 +1386,9 @@ MouseArea {
              }
              text: "dark_mode"
              iconFill: true
@@ -836,7 +846,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
  
              StyledToolTipContent {
                  text: Translation.tr("Sleep")
-@@ -1503,10 +1441,9 @@ MouseArea {
+@@ -1504,10 +1441,9 @@ MouseArea {
          toggled: root.context.targetAction === guardedBtn.targetAction
  
          iconFill: true
@@ -850,7 +860,7 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
  
          onClicked: {
              if (!root.interactive)
-@@ -1566,7 +1503,7 @@ MouseArea {
+@@ -1567,7 +1503,7 @@ MouseArea {
          scale: 0.8
          transformOrigin: Item.Bottom
          
@@ -859,58 +869,67 @@ index 1ab442c01ce29e030b707421a1e69f2948110ae5..e6dd94bf5a8fe63ac602291b0cd756e2
          y: leftIsland.y - height - 10
          
          width: 140
+@@ -1677,7 +1613,7 @@ MouseArea {
+         z: 55
+         active: GlobalStates.aodUsesClockFace && root.aodProgress > 0
+         sourceComponent: AodClockFace {
+-            notificationCount: lockNotificationsLoader.item?.filtered.length ?? -1
++            notificationCount: lockStack.filtered.length
+             running: root.aodActive
+             opacity: root.aodProgress
+         }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
-index e2fe3c43048bfc29771663b0149faf4bb9ef3a77..8611e62b55a724f3ca21019533c9a2a0fe2a1e2b 100644
+index 8cf64048f03c3e150e3c315510df4ed512b3cff8..1b329a4ca8d546eed8ee4f8bf392baef47cab73d 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
-@@ -93,7 +93,7 @@ Item {
-                     checked: Config.options.lock.nowPlaying ?? true
-                     onCheckedChanged: Config.options.lock.nowPlaying = checked
-                     StyledToolTip {
--                        text: Translation.tr("Show the playing media at the top while something plays.")
-+                        text: Translation.tr("Show the playing media above the notifications while something plays.")
+@@ -95,7 +95,7 @@ Item {
+                         checked: Config.options.lock.nowPlaying ?? true
+                         onCheckedChanged: Config.options.lock.nowPlaying = checked
+                         StyledToolTip {
+-                            text: Translation.tr("Show the playing media at the top while something plays.")
++                            text: Translation.tr("Show the playing media above the notifications while something plays.")
+                         }
+                     }
+                     ConfigSwitch {
+@@ -118,7 +118,7 @@ Item {
+                         checked: Config.options.lock.showAlarm ?? true
+                         onCheckedChanged: Config.options.lock.showAlarm = checked
+                         StyledToolTip {
+-                            text: Translation.tr("Show the next alarm in the left island.")
++                            text: Translation.tr("Show the next alarm beside the date.")
+                         }
+                     }
+                     ConfigSwitch {
+@@ -127,7 +127,7 @@ Item {
+                         checked: Config.options.lock.showWeather ?? true
+                         onCheckedChanged: Config.options.lock.showWeather = checked
+                         StyledToolTip {
+-                            text: Translation.tr("Show the current weather in the left island.")
++                            text: Translation.tr("Show the current weather beside the date.")
+                         }
                      }
                  }
-                 ConfigSwitch {
-@@ -116,7 +116,7 @@ Item {
-                     checked: Config.options.lock.showAlarm ?? true
-                     onCheckedChanged: Config.options.lock.showAlarm = checked
-                     StyledToolTip {
--                        text: Translation.tr("Show the next alarm in the left island.")
-+                        text: Translation.tr("Show the next alarm beside the date.")
-                     }
-                 }
-                 ConfigSwitch {
-@@ -125,7 +125,7 @@ Item {
-                     checked: Config.options.lock.showWeather ?? true
-                     onCheckedChanged: Config.options.lock.showWeather = checked
-                     StyledToolTip {
--                        text: Translation.tr("Show the current weather in the left island.")
-+                        text: Translation.tr("Show the current weather beside the date.")
-                     }
-                 }
-             }
-@@ -249,10 +249,10 @@ Item {
-                         title: Translation.tr("Notifications")
-                         readonly property var conf: lockScreenRoot.lock.notifications
-                         readonly property var positionNames: ({
--                            "top_left": Translation.tr("Top left"),
--                            "top_right": Translation.tr("Top right"),
--                            "bottom_left": Translation.tr("Bottom left"),
--                            "bottom_right": Translation.tr("Bottom right")
-+                            "top_left": Translation.tr("On the left"),
-+                            "top_right": Translation.tr("On the right"),
-+                            "bottom_left": Translation.tr("On the left"),
-+                            "bottom_right": Translation.tr("On the right")
-                         })
-                         readonly property var privacyNames: ({
-                             "full": Translation.tr("Full content"),
+@@ -254,10 +254,10 @@ Item {
+                             title: Translation.tr("Notifications")
+                             readonly property var conf: lockScreenRoot.lock.notifications
+                             readonly property var positionNames: ({
+-                                "top_left": Translation.tr("Top left"),
+-                                "top_right": Translation.tr("Top right"),
+-                                "bottom_left": Translation.tr("Bottom left"),
+-                                "bottom_right": Translation.tr("Bottom right")
++                                "top_left": Translation.tr("On the left"),
++                                "top_right": Translation.tr("On the right"),
++                                "bottom_left": Translation.tr("On the left"),
++                                "bottom_right": Translation.tr("On the right")
+                             })
+                             readonly property var privacyNames: ({
+                                 "full": Translation.tr("Full content"),
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
-index 6173486de991323ea65b04aceab3cb6122ca463a..71bdddf3aac323074f1f4a82706751c565d5677d 100644
+index 5460b55db6c75c67cd9a90c1644e66a7f3380634..0abd5db6656ca38a9f588f5392d20330d6a165b8 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
-@@ -121,24 +121,24 @@ ClippingRectangle {
-         }
+@@ -82,24 +82,24 @@ ClippingRectangle {
+         onLoaded: item.monitorName = Qt.binding(() => root.monitor?.name ?? "")
      }
  
 -    // ── Where the notifications go ──────────────────────────────────────

@@ -73,10 +73,10 @@ index a1bbb86bed5baa97eb066ca94938ab711134d676..6aa28a6da572d01eed356867962154dd
  						text: root.errorString
  						color: failed ? "#ff93000A" : "#ff0C1F13"
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 537bc8d2e6b8c6b6c9f290e6f6281f63168b2c49..cabc1aaf2208bb317a6c4fb39a53f745f9843e72 100644
+index e942b5b49b3159002a5c0dbb2184ae882c57b273..832bf5657ce4ce863cda16c5e44472c002c2241e 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -3101,8 +3101,8 @@ Singleton {
+@@ -3522,8 +3522,8 @@ Singleton {
                      property string main: "Google Sans Flex" // xmpl: right sidebar, settings, system monitor, default clock, expressive weather
                      property string numbers: "Google Sans Flex" // xmpl: styled slider, config
                      property string title: "Google Sans Flex" // settings list item, popup titles
@@ -88,10 +88,10 @@ index 537bc8d2e6b8c6b6c9f290e6f6281f63168b2c49..cabc1aaf2208bb317a6c4fb39a53f745
                      property string expressive: "Space Grotesk" // desktop widgets font, overview workspace number, user profile config
                      property bool roundnessFull: true
 diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-index 5fe3c0e7ac29c6755a326f5193f8e5d6b663b777..7bc361a5023903a5c3ef46401d2d6e95aa6a92e5 100755
+index 12f7e2e485735d48911e20784d79724b442b005a..5c1e28521b9b09ad9291fc47906469b8ada13dcf 100755
 --- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
-@@ -751,8 +751,8 @@ Singleton {
+@@ -773,8 +773,8 @@ Singleton {
                      property string main: "Google Sans Flex"
                      property string numbers: "Google Sans Flex"
                      property string title: "Google Sans Flex"
@@ -118,7 +118,7 @@ index 774b1c3d6c3c5e80fd365329e243eee95902df18..facd982e5314d313281fd379568e7a82
  // built from code points instead of escape literals.
  const MOON_GLYPHS = [
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
-index 6796f5adcf9bb0a1f522fed923896a628de1fea2..359ce43055c8dba37c61d1beaf58c87ab05d9cc7 100644
+index 1b336684b49b6767e56cde0f26b511008992314e..9a8e118ec109dffc19fcc854c0898c6af5f026bb 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/InterfaceFontsConfig.qml
 @@ -74,8 +74,8 @@ Item {
@@ -133,7 +133,7 @@ index 6796f5adcf9bb0a1f522fed923896a628de1fea2..359ce43055c8dba37c61d1beaf58c87a
              fonts.expressive = "Space Grotesk";
          }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
-index f2155e5a2391734f98803ea7ddb56dd86936975d..6f32adbaea0a8a7c35f949b987fca4494ebbb892 100644
+index ce36a5922345c5bf1f03a4be324ed908cab88f74..db3ca4e1d0c5983d7f5cf99f46c73570799546ba 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/InterfaceFontsOptionsSection.qml
 @@ -177,8 +177,8 @@ ColumnLayout {

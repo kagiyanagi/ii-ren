@@ -69,6 +69,14 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - Patch p3's Rust helper sources (`scripts/**/*_src/`) only when there is no other way:
   its installer recompiles every helper whose source hash changed, with `cargo`, on
   each install.
+- p3's apps (`apps/*.qml`: Files, Calculator, Notes...) are programs of their own that share our
+  widgets by symlink. After changing a token in `Appearance.qml`, run
+  `scripts/apps/sync_app_appearance.py` and keep its output in
+  `design/the-standalone-apps-take-our-tokens`. A name a shared widget reads from `GlobalStates`
+  or `Config` must exist in `apps/` too.
+- p3 runs Settings as a program too (2-3 s to a window). Ours opens it inside the shell
+  (`SettingsHost.qml`), so what p3 adds under `apps/settingsApp/` does not reach us by itself:
+  look at it on each bump.
 - Nothing goes upstream: no PRs, issues or comments to p3. No bot bumps the pin.
 - Nothing is ported from `legacy` until the owner says so, one feature at a time. As of
   2026-12-18 nothing has been; the agent bridge, the `iiren` CLI and the widgets wait for

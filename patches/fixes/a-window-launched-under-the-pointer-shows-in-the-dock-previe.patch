@@ -11,10 +11,10 @@ Subject: [PATCH] fixes: a window launched under the pointer shows in the dock
  1 file changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index fb7c3e93602063e47ec30fa6a01dda5caf8ab3bc..7bbfc8e5e427e11213b0e447089c5b300712ca46 100755
+index 928318ea5a85ba41a4cc8fd2e5e8c798e958fe66..2797a5e9d2a93d6f64a3a968ccd039452db1d341 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-@@ -638,6 +638,19 @@ PopupWindow {
+@@ -668,6 +668,19 @@ PopupWindow {
                      id: windowButton
                      required property var modelData
                      readonly property bool frameReady: screencopyView.hasContent
@@ -34,7 +34,7 @@ index fb7c3e93602063e47ec30fa6a01dda5caf8ab3bc..7bbfc8e5e427e11213b0e447089c5b30
                      onFrameReadyChanged: page.updateReady()
                      padding: 0
                      enabled: page.isFront
-@@ -663,7 +676,7 @@ PopupWindow {
+@@ -693,7 +706,7 @@ PopupWindow {
                          ScreencopyView {
                              id: screencopyView
                              anchors.centerIn: parent

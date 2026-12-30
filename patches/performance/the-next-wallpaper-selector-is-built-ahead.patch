@@ -5,10 +5,10 @@ Subject: [PATCH] performance: the next wallpaper selector is built ahead
 
 - made at rest, 15 s after the last one closed, instead of while it opens
 ---
- .../common/widgets/NavigationRailTabArray.qml |  5 ++++
- .../wallpaperSelector/WallpaperSelector.qml   | 23 ++++++++++++++++---
- .../WallpaperSelectorContent.qml              | 13 ++++-------
- 3 files changed, 29 insertions(+), 12 deletions(-)
+ .../common/widgets/NavigationRailTabArray.qml       |  5 +++++
+ .../ii/wallpaperSelector/WallpaperSelector.qml      | 11 ++++++++++-
+ .../wallpaperSelector/WallpaperSelectorContent.qml  | 13 ++++---------
+ 3 files changed, 19 insertions(+), 10 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml b/dots/.config/quickshell/ii/modules/common/widgets/NavigationRailTabArray.qml
 index 957f51640da4f9c0c0544e9d839d555c120a01e1..359786f2587a203369aa6c876a0c62897be97af1 100755
@@ -37,66 +37,36 @@ index 957f51640da4f9c0c0544e9d839d555c120a01e1..359786f2587a203369aa6c876a0c6289
  
          let offset = 0;
 diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-index a863ef6c21e4140ca45158c98d88d0907e776b9a..773dc182d75c0ba88efc99c480c6a82580c4912f 100755
+index 1639266d1add3f0f5dc986b8a613ee769b3b55e4..0cabd19546b2bf38bff94c1d0bbe59c9fb14242f 100755
 --- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-@@ -17,10 +17,17 @@ Scope {
-         id: wallpaperSelectorLoader
-         // The island draws the picker itself when it owns it; two surfaces showing the
+@@ -16,11 +16,20 @@ Scope {
          // same browser is the duplicate-surface bug. See IslandPolicy.ownsWallpaper.
--        active: GlobalStates.wallpaperSelectorOpen && !GlobalStates.islandOwnsWallpaper
-+        readonly property bool wanted: GlobalStates.wallpaperSelectorOpen && !GlobalStates.islandOwnsWallpaper
-+        // The next one, built hidden while the shell is at rest: opening only shows it.
-+        property bool ahead: false
-+
-+        asynchronous: !wallpaperSelectorLoader.wanted // above active, which starts the load
-+        active: wallpaperSelectorLoader.wanted || wallpaperSelectorLoader.ahead
-+        onWantedChanged: wallpaperSelectorLoader.ahead = false
+         requested: GlobalStates.wallpaperSelectorOpen && !GlobalStates.islandOwnsWallpaper
+         retainFor: 400
+-        asynchronous: false
++        asynchronous: !wallpaperSelectorLoader.requested // the next one is built between frames
  
-         sourceComponent: PanelWindow {
-             id: panelWindow
-+            visible: wallpaperSelectorLoader.wanted
-             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
-             readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
-             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
-@@ -43,13 +50,15 @@ Scope {
-             implicitHeight: Appearance.sizes.wallpaperSelectorHeight
-             implicitWidth: Appearance.sizes.wallpaperSelectorWidth
- 
--            Component.onCompleted: {
-+            function takeFocus() {
-                 Qt.callLater(() => {
--                    if (wallpaperSelectorLoader.active) {
-+                    if (wallpaperSelectorLoader.wanted) {
-                         GlobalFocusGrab.addDismissable(panelWindow);
-                     }
-                 });
-             }
-+            Component.onCompleted: if (panelWindow.visible) panelWindow.takeFocus()
-+            onVisibleChanged: if (panelWindow.visible) panelWindow.takeFocus()
-             Component.onDestruction: {
-                 GlobalFocusGrab.removeDismissable(panelWindow);
-             }
-@@ -69,6 +78,14 @@ Scope {
-         }
+         source: active ? Qt.resolvedUrl("WallpaperSelectorWindow.qml") : ""
      }
  
++    // The next one is built hidden while the shell is at rest: opening only shows it.
 +    Timer {
 +        interval: 15000
 +        repeat: true
 +        running: Config.ready && !wallpaperSelectorLoader.active && !GlobalStates.islandOwnsWallpaper
 +            && !Config.options.wallpaperSelector.useSystemFileDialog
-+        onTriggered: wallpaperSelectorLoader.ahead = !MemoryTrim.surfaceOpen
++        onTriggered: wallpaperSelectorLoader.retained = !MemoryTrim.surfaceOpen
 +    }
 +
      function toggleWallpaperSelector(target = "desktop") {
          if (Config.options.wallpaperSelector.useSystemFileDialog) {
              Wallpapers.openFallbackPicker(Appearance.m3colors.darkmode, target === "lockscreen");
 diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-index 9a050aa2c6b5c1bcf75e195ba0fc60c40c56b415..e6763f2b5405016d212a07361c213aa1de9849f0 100755
+index 35dbb4d51465819e226b224bb6132d1c2f9b1662..507edd94014fb5f03bd5f630095e6299a60c97bd 100755
 --- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-@@ -778,7 +778,7 @@ function moveToTrashFile(modelData) {
+@@ -779,7 +779,7 @@ function moveToTrashFile(modelData) {
              id: wpContentDelayTimer
              interval: 70
              repeat: false
@@ -105,7 +75,7 @@ index 9a050aa2c6b5c1bcf75e195ba0fc60c40c56b415..e6763f2b5405016d212a07361c213aa1
              onTriggered: wallpaperGridBackground.animateIn = true
          }
  
-@@ -2455,14 +2455,9 @@ function moveToTrashFile(modelData) {
+@@ -2456,14 +2456,9 @@ function moveToTrashFile(modelData) {
      Connections {
          target: GlobalStates
          function onWallpaperSelectorOpenChanged() {

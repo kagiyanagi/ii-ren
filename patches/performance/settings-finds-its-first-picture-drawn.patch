@@ -7,76 +7,17 @@ Subject: [PATCH] performance: Settings finds its first picture drawn
   At the first opening after a start everything stood still for 0.16 s: now 0.04 s.
 - The waiting window is drawn once off screen, in a render thread it takes over (LayOutAhead's
   `draw`, and draw-hidden.patch for Quickshell). The cheat sheet and the wallpaper picker too.
-- The waiting page stands where its motion starts, as its icons are other glyphs when scaled.
 ---
- dots/.config/quickshell/ii/SettingsWindow.qml | 20 ++++++++++++++++---
- .../ii/modules/ii/cheatsheet/Cheatsheet.qml   |  1 +
- .../wallpaperSelector/WallpaperSelector.qml   |  1 +
- .../illogical-impulse-quickshell-git/PKGBUILD | 10 ++++++----
- 4 files changed, 25 insertions(+), 7 deletions(-)
+ .../quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml |  1 +
+ .../ii/wallpaperSelector/WallpaperSelectorWindow.qml   |  1 +
+ .../illogical-impulse-quickshell-git/PKGBUILD          | 10 ++++++----
+ 3 files changed, 8 insertions(+), 4 deletions(-)
 
-diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
-index 4c622d0509722294bc6addb03b872863e13de2df..8a835b0b74367847e6e5adf2355aa2f29a02826b 100644
---- a/dots/.config/quickshell/ii/SettingsWindow.qml
-+++ b/dots/.config/quickshell/ii/SettingsWindow.qml
-@@ -651,6 +651,7 @@ FloatingWindow {
-     LayOutAhead {
-         window: root
-         ready: root.pageReady
-+        draw: true
-     }
- 
-     onReadyToShowChanged: {
-@@ -674,10 +675,12 @@ FloatingWindow {
-                     return;
-                 }
-                 if (root.ahead) {
--                    root.ahead = false;
-                     // The waiting page arrives with the motion of one loaded just now.
-                     if (root.pageReady && !root.settingsPerformanceMode)
-                         switchAnimIncoming.start();
-+                    else
-+                        pageLoader.scale = 1;
-+                    root.ahead = false;
-                 }
-                 root.navigationHistoryActive = false;
-                 SearchRegistry.setSettingsActive(true);
-@@ -1079,7 +1082,7 @@ FloatingWindow {
-                             if (root.settingsPerformanceMode) {
-                                 pageLoader.opacity = 1;
-                                 pageLoader.scale = 1;
--                            } else {
-+                            } else if (!root.ahead) {
-                                 switchAnimIncoming.start();
-                             }
-                         }
-@@ -1189,9 +1192,20 @@ FloatingWindow {
-                     // Animating opacity/scale over a whole page makes the
-                     // renderer rebuild every merged batch each frame; a layer
-                     // turns it into one textured quad for the fade.
--                    layer.enabled: switchAnimIncoming.running
-+                    layer.enabled: switchAnimIncoming.running || posed
-                     layer.smooth: true
- 
-+                    // A page that waits stands where its motion starts, and is drawn ahead there:
-+                    // scaled, its icons are other glyphs (see MaterialSymbol).
-+                    readonly property bool posed: root.ahead && !root.settingsPerformanceMode
-+                    Binding {
-+                        target: pageLoader
-+                        property: "scale"
-+                        value: 0.97
-+                        when: pageLoader.posed
-+                        restoreMode: Binding.RestoreNone
-+                    }
-+
-                     SequentialAnimation {
-                         id: switchAnimIncoming
- 
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
-index fbb7f996c09b575b4a3972377aeec54c7e8844ba..5e60a2bae37bd9f5292684e3e72dc9e7ee6f57c7 100755
+index 5e4dc729dfd36137d00b438deacf00e4cbbfd557..df2bc7b59d67781e7e29c882e085887580fe06d4 100755
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/Cheatsheet.qml
-@@ -237,6 +237,7 @@ Scope {
+@@ -201,6 +201,7 @@ Scope {
  
              LayOutAhead {
                  window: cheatsheetRoot
@@ -84,18 +25,18 @@ index fbb7f996c09b575b4a3972377aeec54c7e8844ba..5e60a2bae37bd9f5292684e3e72dc9e7
                  ready: cheatsheetRoot.pageReady
              }
  
-diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-index 414f3c697f56426212fbbf8a1d151ddd6186c17f..2e9e143b42b28f900aa17eb49d5103cc11a627c1 100755
---- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelector.qml
-@@ -34,6 +34,7 @@ Scope {
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
+index 664bd23ae963e502a025d1e3b6d8ac96d46e3875..a08ab6a38e0d57e72141d2a436f2a5c58682ca3b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorWindow.qml
+@@ -18,6 +18,7 @@ PanelWindow {
  
-             LayOutAhead {
-                 window: panelWindow
-+                draw: true
-             }
+     LayOutAhead {
+         window: panelWindow
++        draw: true
+     }
  
-             exclusionMode: ExclusionMode.Ignore
+     exclusionMode: ExclusionMode.Ignore
 diff --git a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD b/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD
 index 6dc52cd74a56f62972fd6b0fb5f628669a86be30..a0ed4f8e8cd659178b54f258273772a168d3a2c9 100644
 --- a/sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD

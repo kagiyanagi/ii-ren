@@ -11,57 +11,89 @@ Subject: [PATCH] design: dragged lists, rows and handles show the cursor of
 - Desktop icons, overview and task view windows, overlay widgets, the polkit
   dialog, mail swipes and the colour pills grab; video crop resizes diagonally
 ---
- .../common/quickToggles/AndroidQuickPanel.qml   |  5 +++++
- .../common/widgets/AddressBreadcrumb.qml        |  5 +++++
- .../ii/modules/common/widgets/DragOrderList.qml |  6 ++++++
- .../common/widgets/NotificationGroup.qml        |  5 +++++
- .../modules/common/widgets/NotificationItem.qml |  5 +++++
- .../common/widgets/RemoteNotificationGroup.qml  |  5 +++++
- .../common/widgets/RemoteNotificationItem.qml   |  5 +++++
- .../modules/common/widgets/StyledFlickable.qml  |  7 +++++++
- .../modules/common/widgets/StyledListView.qml   |  7 +++++++
- .../shortcuts/DesktopShortcutsLayer.qml         |  2 +-
- .../modules/ii/bar/shared/cards/AlarmsCard.qml  |  5 +++++
- .../ii/bar/shared/cards/WorldClocksCard.qml     |  5 +++++
- .../ii/bar/widgets/dockToPanel/DockToPanel.qml  |  6 ++++++
- .../ii/cheatsheet/CheatsheetDevTools.qml        | 17 +++++++++++++++++
- .../ii/cheatsheet/CheatsheetKeyboardPage.qml    |  5 +++++
- .../cheatsheet/commands/CheatsheetCommands.qml  |  5 +++++
- .../modules/ii/cheatsheet/email/EmailInbox.qml  |  2 +-
- .../ii/cheatsheet/workspaces/ProfileCard.qml    |  5 +++++
- .../ii/clock/tabs/TimetableEventsStrip.qml      |  5 +++++
- .../ColorPickerPopupContent.qml                 |  4 ++--
- .../ii/easyEffects/EasyEffectsAppContent.qml    |  5 +++++
- .../modules/ii/easyEffects/tabs/EffectSheet.qml |  5 +++++
- .../ii/modules/ii/editMode/EditModeDrawer.qml   |  5 +++++
- .../modules/ii/editMode/EditPresetCarousel.qml  |  5 +++++
- .../modules/ii/notes/editor/NoteCodeBlock.qml   |  5 +++++
- .../modules/ii/overlay/StyledOverlayWidget.qml  |  2 +-
- .../ii/modules/ii/overview/ClipboardPanel.qml   |  5 +++++
- .../ii/modules/ii/overview/DictionaryPanel.qml  |  5 +++++
- .../ii/modules/ii/overview/OverviewWidget.qml   |  1 +
- .../ii/modules/ii/overview/ToolsPanel.qml       |  5 +++++
- .../ii/overview/WindowManagementPanel.qml       |  5 +++++
- .../ScreenshotOverlayContent.qml                |  5 +++++
- .../ii/modules/ii/sidebarPolicies/AiChat.qml    |  5 +++++
- .../ii/sidebarPolicies/aiChat/SessionList.qml   | 10 ++++++++++
- .../ii/sidebarPolicies/phone/PhoneAppsPage.qml  |  5 +++++
- .../sidebarPolicies/phone/PhoneContactsPage.qml |  5 +++++
- .../ii/modules/ii/videoEditor/VideoEditor.qml   |  2 ++
- .../configs/hyprland/HyprOptionBrowserPage.qml  |  6 ++++++
- .../configs/presets/PresetDetailDialog.qml      |  6 ++++++
- .../ii/modules/waffle/looks/WListView.qml       |  5 +++++
- .../ii/modules/waffle/polkit/WPolkitContent.qml |  1 +
- .../modules/waffle/taskView/TaskViewContent.qml |  1 +
- .../scripts/tests/run_keyboard_editor_smoke.py  |  2 +-
- .../services/ai/blocks/AiMessageTableBlock.qml  |  5 +++++
- 44 files changed, 211 insertions(+), 6 deletions(-)
+ .../ii/apps/clock/tabs/TimetableEventsStrip.qml   |  5 +++++
+ .../ii/apps/notes/editor/NoteCodeBlock.qml        |  5 +++++
+ .../common/quickToggles/AndroidQuickPanel.qml     |  5 +++++
+ .../modules/common/widgets/AddressBreadcrumb.qml  |  5 +++++
+ .../ii/modules/common/widgets/DragOrderList.qml   |  6 ++++++
+ .../modules/common/widgets/NotificationGroup.qml  |  5 +++++
+ .../modules/common/widgets/NotificationItem.qml   |  5 +++++
+ .../common/widgets/RemoteNotificationGroup.qml    |  5 +++++
+ .../common/widgets/RemoteNotificationItem.qml     |  5 +++++
+ .../ii/modules/common/widgets/StyledFlickable.qml |  7 +++++++
+ .../ii/modules/common/widgets/StyledListView.qml  |  7 +++++++
+ .../shortcuts/DesktopShortcutsLayer.qml           |  2 +-
+ .../ii/modules/ii/bar/shared/cards/AlarmsCard.qml |  5 +++++
+ .../ii/bar/shared/cards/WorldClocksCard.qml       |  5 +++++
+ .../ii/bar/widgets/dockToPanel/DockToPanel.qml    |  6 ++++++
+ .../modules/ii/cheatsheet/CheatsheetDevTools.qml  | 15 +++++++++++++++
+ .../ii/cheatsheet/CheatsheetKeyboardPage.qml      |  5 +++++
+ .../ii/cheatsheet/commands/CheatsheetCommands.qml |  5 +++++
+ .../ii/modules/ii/cheatsheet/email/EmailInbox.qml |  2 +-
+ .../ii/cheatsheet/workspaces/ProfileCard.qml      |  5 +++++
+ .../colorPickerPopup/ColorPickerPopupContent.qml  |  4 ++--
+ .../ii/easyEffects/EasyEffectsAppContent.qml      |  5 +++++
+ .../modules/ii/easyEffects/tabs/EffectSheet.qml   |  5 +++++
+ .../ii/modules/ii/editMode/EditModeDrawer.qml     |  5 +++++
+ .../ii/modules/ii/editMode/EditPresetCarousel.qml |  5 +++++
+ .../ii/modules/ii/overlay/StyledOverlayWidget.qml |  2 +-
+ .../ii/modules/ii/overview/ClipboardPanel.qml     |  5 +++++
+ .../ii/modules/ii/overview/DictionaryPanel.qml    |  5 +++++
+ .../ii/modules/ii/overview/OverviewWidget.qml     |  1 +
+ .../ii/modules/ii/overview/ToolsPanel.qml         |  5 +++++
+ .../modules/ii/overview/WindowManagementPanel.qml |  5 +++++
+ .../ScreenshotOverlayContent.qml                  |  5 +++++
+ .../ii/modules/ii/sidebarPolicies/AiChat.qml      |  5 +++++
+ .../ii/sidebarPolicies/aiChat/SessionList.qml     | 10 ++++++++++
+ .../ii/sidebarPolicies/phone/PhoneAppsPage.qml    |  5 +++++
+ .../sidebarPolicies/phone/PhoneContactsPage.qml   |  5 +++++
+ .../ii/modules/ii/videoEditor/VideoEditor.qml     |  2 ++
+ .../configs/hyprland/HyprOptionBrowserPage.qml    |  5 +++++
+ .../configs/presets/PresetDetailDialog.qml        |  5 +++++
+ .../ii/modules/waffle/looks/WListView.qml         |  5 +++++
+ .../ii/modules/waffle/polkit/WPolkitContent.qml   |  1 +
+ .../modules/waffle/taskView/TaskViewContent.qml   |  1 +
+ .../ii/scripts/tests/run_keyboard_editor_smoke.py |  2 +-
+ .../ii/services/ai/blocks/AiMessageTableBlock.qml |  5 +++++
+ 44 files changed, 207 insertions(+), 6 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/apps/clock/tabs/TimetableEventsStrip.qml b/dots/.config/quickshell/ii/apps/clock/tabs/TimetableEventsStrip.qml
+index 94cb9f224a077cbc522b76e4e0538d451b88526c..45fa635fd31aedbe90a56ae0bf661578a872da8d 100644
+--- a/dots/.config/quickshell/ii/apps/clock/tabs/TimetableEventsStrip.qml
++++ b/dots/.config/quickshell/ii/apps/clock/tabs/TimetableEventsStrip.qml
+@@ -85,6 +85,11 @@ ColumnLayout {
+             orientation: Qt.Horizontal
+         }
+ 
++        DragCursorArea {
++            parent: eventList
++            active: eventList.dragging
++        }
++
+         delegate: Rectangle {
+             id: eventCard
+             required property int index
+diff --git a/dots/.config/quickshell/ii/apps/notes/editor/NoteCodeBlock.qml b/dots/.config/quickshell/ii/apps/notes/editor/NoteCodeBlock.qml
+index 7c39a53f51c4c2c7844164069782300466fe4049..cdbfcd40aa515ec8cd879a8fe9466f31aa3ed9b9 100644
+--- a/dots/.config/quickshell/ii/apps/notes/editor/NoteCodeBlock.qml
++++ b/dots/.config/quickshell/ii/apps/notes/editor/NoteCodeBlock.qml
+@@ -122,6 +122,11 @@ Item {
+                     orientation: Qt.Horizontal
+                 }
+ 
++                DragCursorArea {
++                    parent: codeScroll
++                    active: codeScroll.dragging
++                }
++
+             TextEdit {
+                 id: codeText
+                 width: Math.max(codeScroll.width, implicitWidth)
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index fa28ae9273ba615175f160aa32da78f92f8a81b3..5032a02bab43f898f506c88ded97dddf4e2b01dc 100755
+index 57ab2712043cf16c32e603f8a25f362ed645670d..25d536bc0cf6d2b81b19746eda72b929a567e7b2 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -627,6 +627,11 @@ AbstractQuickPanel {
+@@ -638,6 +638,11 @@ AbstractQuickPanel {
                  boundsBehavior: Flickable.StopAtBounds
                  interactive: !root.editMode
  
@@ -74,10 +106,10 @@ index fa28ae9273ba615175f160aa32da78f92f8a81b3..5032a02bab43f898f506c88ded97dddf
                  onMovementEnded: {
                      var targetPage = Math.round(contentX / width);
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml b/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
-index a0e86248982a75d73cfc0c614e1e39b00b91888f..22b32e68e9845b6a5d7ef2b3084a3e30e85316ba 100755
+index 808fd1ba09c3d07be9a3975b8732fd8941b05b62..8d58dbc2da613554838c0615d33d11714f6b548d 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/AddressBreadcrumb.qml
-@@ -20,6 +20,11 @@ ListView {
+@@ -26,6 +26,11 @@ ListView {
      clip: true
      spacing: 2
  
@@ -105,10 +137,10 @@ index cda3c576ebf7f63ba673bd8c6290c9ba25139ca7..3bf2be670ef67613b66ccd0f66b32785
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index 56483c44ce4cf7fdb7e352d2243498c035ad1d0e..5d9acd12999ff46c1b6d01368e6a5dce0f6f2e21 100755
+index ba3fbf5b510b23d5705ad800b4ef0ba60a01fb4b..21330b090764be14fa667b70300eb6f89731e1ac 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-@@ -511,4 +511,9 @@ MouseArea { // Notification group area
+@@ -611,4 +611,9 @@ MouseArea { // Notification group area
              }
          }
      }
@@ -133,10 +165,10 @@ index bc7e80af8510e5a6bdf774648684bf990b8f1341..01c7d233783a66cd58063b932d76f74c
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
-index 34602cd671c289f689d1d28b9825cf841ccfa887..d428c30b8efcd411242b2588c4b7f795274d6b1d 100644
+index 44df40a3ab1730564e1accb7996939fd11118c81..553d9decbc42e86ee34700c43cdce36eadadd474 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationGroup.qml
-@@ -615,4 +615,9 @@ Item {
+@@ -616,4 +616,9 @@ Item {
              }
          }
      }
@@ -147,7 +179,7 @@ index 34602cd671c289f689d1d28b9825cf841ccfa887..d428c30b8efcd411242b2588c4b7f795
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
-index ab760655fd043724838d3715074cecbee56d950b..8c7a1096f961d6da7e0d1ea0ba4b7375d1029bb5 100644
+index c8162c50874e2567b63d44eee7e79188814db61e..1d5874c6c4b655e223e8f1767265b406d26758c5 100644
 --- a/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/RemoteNotificationItem.qml
 @@ -731,4 +731,9 @@ Item {
@@ -179,10 +211,10 @@ index cf0eccf7ff463cd742ef75012d9c993b65b76558..144fea9a028d9ab1cd841c8218c7e8f5
      // delegate's pointer cursor with the default arrow while scrolling is on.
      WheelHandler {
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
-index daa8df030d5c174c5ce7e878c3a63f064f4487b1..006ab9997f5320eb96647517d630bb0cca19f834 100755
+index 6139cb91aec0677cde27bc984bb4ba49d2d82620..08230a47285571a722408991037a7deeedaf4f75 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledListView.qml
-@@ -138,6 +138,13 @@ ListView {
+@@ -147,6 +147,13 @@ ListView {
      boundsBehavior: bounceEffectsEnabled ? Flickable.DragOverBounds : Flickable.StopAtBounds
      ScrollBar.vertical: StyledScrollBar {}
  
@@ -197,11 +229,11 @@ index daa8df030d5c174c5ce7e878c3a63f064f4487b1..006ab9997f5320eb96647517d630bb0c
      // An item layered over the ListView wins cursor resolution from every
      // delegate below it, even with NoButton accepted.
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
-index f340defb309caa07f26d3237c7aab6a9191f6728..51eb009a6442faf8aaf31a33d26aeb4cfa889718 100644
+index 862a397f7553841943c87031a43f9e6e7361109b..12c0690907d3ca8b909eee762de206538d33b08b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/DesktopShortcutsLayer.qml
-@@ -2157,7 +2157,7 @@ Item {
-                 anchors.fill: parent
+@@ -2447,7 +2447,7 @@ Item {
+                 containmentMask: hitMask
                  acceptedButtons: Qt.LeftButton | Qt.RightButton
                  preventStealing: true
 -                cursorShape: Qt.PointingHandCursor
@@ -210,12 +242,12 @@ index f340defb309caa07f26d3237c7aab6a9191f6728..51eb009a6442faf8aaf31a33d26aeb4c
                  onPressed: mouse => {
                      tile.suppressClick = false;
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
-index 19ddec99a0d8c40a4db7b8c8f6192a7b91c7db5a..648086256a352144b836a57f1f7e2ef2bd47d631 100644
+index 8d4e0b0a4788ba5f122b5cdd6da59e3e007fa783..15fff6867faf92513bf6d0ba961a4c30bc9467d2 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/AlarmsCard.qml
-@@ -346,6 +346,11 @@ Rectangle {
-                 clip: true
-                 model: AlarmService.alarms
+@@ -351,6 +351,11 @@ Rectangle {
+                     orientation: Qt.Horizontal
+                 }
  
 +                DragCursorArea {
 +                    parent: listView
@@ -226,23 +258,23 @@ index 19ddec99a0d8c40a4db7b8c8f6192a7b91c7db5a..648086256a352144b836a57f1f7e2ef2
                      NumberAnimation { properties: "scale,opacity"; from: 0; to: 1.0; duration: 250; easing.type: Easing.OutQuad }
                  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
-index b56340366e97334767b36fa286347c2fbd948585..d6e2bd5352dca69f71e6211fc5aaa93a0fc2ee91 100644
+index 6f75edc1d733306bf5b4dd9584c863fa857f4eed..f5be9ba555ee166547c14bc59a9f868c19806d23 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/cards/WorldClocksCard.qml
-@@ -85,6 +85,11 @@ Item {
-         boundsBehavior: Flickable.DragAndOvershootBounds
-         model: Config.options.time.worldClocks
+@@ -90,6 +90,11 @@ Item {
+             orientation: Qt.Horizontal
+         }
  
 +        DragCursorArea {
 +            parent: listView
 +            active: listView.dragging
 +        }
 +
-         WheelHandler {
-             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-             onWheel: (event) => {
+         delegate: Rectangle {
+             id: card
+             width: listView.count >= 2 ? (listView.width > 0 ? listView.width * 0.85 : 320) : (listView.width > 0 ? listView.width : 380)
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
-index d15beb067ff0317edc7bcc47c173383dc585dc36..dcdbe41b1636804a6838366266b65492c5b5c168 100644
+index 89162d2c633bbf57508ac996625099eb075924bb..d1c8d3962c6d52d23ac1c51583d68c45d8d2437a 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dockToPanel/DockToPanel.qml
 @@ -532,6 +532,12 @@ Item {
@@ -259,14 +291,13 @@ index d15beb067ff0317edc7bcc47c173383dc585dc36..dcdbe41b1636804a6838366266b65492
                      RippleButton {
                          id: mainBtn
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
-index b612b9602b80e5946673d10376170860205460a6..0ae547c37b9b0483b86c35d8b5c16e881109af1e 100644
+index 5f4e3a0f26dfaf396d1539b7a7ff5d61627fdc00..2271502665b7887c7df78e65b4e1db8fedf137e9 100644
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetDevTools.qml
-@@ -904,6 +904,12 @@ Item {
-                         spacing: 6
-                         boundsBehavior: Flickable.StopAtBounds
-                         model: root.categories
-+
+@@ -910,6 +910,11 @@ Item {
+                             orientation: Qt.Horizontal
+                         }
+ 
 +                        DragCursorArea {
 +                            parent: railCatList
 +                            active: railCatList.dragging
@@ -275,11 +306,10 @@ index b612b9602b80e5946673d10376170860205460a6..0ae547c37b9b0483b86c35d8b5c16e88
                          delegate: CategoryChip {
                              required property var modelData
                              label: modelData.label
-@@ -992,6 +998,12 @@ Item {
-                         spacing: 6
-                         boundsBehavior: Flickable.StopAtBounds
-                         model: root.categories
-+
+@@ -1004,6 +1009,11 @@ Item {
+                             orientation: Qt.Horizontal
+                         }
+ 
 +                        DragCursorArea {
 +                            parent: stripCatList
 +                            active: stripCatList.dragging
@@ -288,7 +318,7 @@ index b612b9602b80e5946673d10376170860205460a6..0ae547c37b9b0483b86c35d8b5c16e88
                          delegate: CategoryChip {
                              required property var modelData
                              label: modelData.label
-@@ -1022,6 +1034,11 @@ Item {
+@@ -1034,6 +1044,11 @@ Item {
                          boundsBehavior: Flickable.StopAtBounds
                          model: root.tools
  
@@ -301,12 +331,12 @@ index b612b9602b80e5946673d10376170860205460a6..0ae547c37b9b0483b86c35d8b5c16e88
                              required property int index
                              required property var modelData
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
-index b298f81976f29500d079fcd0a44e8425ee283ac9..0670cb0feed3891a44ac52799dbe70791c29f37e 100644
+index e86ebc71f8c525992d4702dcf4bb655ebd1eca51..17f6926feda7a42a58abebf4bfe66916b4b2718f 100644
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/CheatsheetKeyboardPage.qml
-@@ -241,6 +241,11 @@ Item {
-                     flickableDirection: Flickable.HorizontalFlick
-                     boundsBehavior: Flickable.StopAtBounds
+@@ -246,6 +246,11 @@ Item {
+                         orientation: Qt.Horizontal
+                     }
  
 +                    DragCursorArea {
 +                        parent: layerFlickable
@@ -317,12 +347,12 @@ index b298f81976f29500d079fcd0a44e8425ee283ac9..0670cb0feed3891a44ac52799dbe7079
                          id: layerButtonsRow
                          spacing: 6
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
-index d2c1685e3437f36000c452139b1156d392db651b..17e23bfbbd180fc3a7140e50859d863f31dc0515 100755
+index eaa710906e7253f3fdd2f50035a7c975434f75c8..03752908e0ed53927e9d08411dfff2b37eb97575 100755
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/commands/CheatsheetCommands.qml
-@@ -551,6 +551,11 @@ Item {
-                             flickableDirection: Flickable.HorizontalFlick
-                             clip: true
+@@ -557,6 +557,11 @@ Item {
+                                 orientation: Qt.Horizontal
+                             }
  
 +                            DragCursorArea {
 +                                parent: tagFlickable
@@ -346,10 +376,10 @@ index 78febc0f96b356b8d0c0dcf5649b3bd76099cea4..c5f0fc5e5cc89419fc97d0affd565298
  
                          property real startX: 0
 diff --git a/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml b/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
-index 16645835853f07d6af4444be9c3b636ab109ead1..68806ee7f3c4511d530fb94fafa95544e8b6c813 100644
+index e9da0394d9d218b9ec84690f92c44d341f9bcf02..eb2a757e9bf944694334ba574fc57f6dfd4cb804 100644
 --- a/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/cheatsheet/workspaces/ProfileCard.qml
-@@ -379,6 +379,11 @@ Item {
+@@ -380,6 +380,11 @@ Item {
                          flickableDirection: Flickable.HorizontalFlick
                          clip: true
  
@@ -361,22 +391,6 @@ index 16645835853f07d6af4444be9c3b636ab109ead1..68806ee7f3c4511d530fb94fafa95544
                          onMovementStarted: scrollAnim.stop()
  
                          readonly property bool showLeftFade: contentX > 5
-diff --git a/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml b/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
-index da0e269531b97de629e2d90963efdfd8a2bf2ec6..ffbe7adb5c95f65a9ff4974934c70ddd0fb394cf 100644
---- a/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/clock/tabs/TimetableEventsStrip.qml
-@@ -80,6 +80,11 @@ ColumnLayout {
-         boundsBehavior: Flickable.StopAtBounds
-         model: root.events.length
- 
-+        DragCursorArea {
-+            parent: eventList
-+            active: eventList.dragging
-+        }
-+
-         WheelHandler {
-             acceptedDevices: PointerDevice.Mouse
-             onWheel: event => {
 diff --git a/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml b/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml
 index 8152ffc67e3d73b1ccec323ce244b41404d549bb..9334303934f43110b991d302fceec827f58356eb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/colorPickerPopup/ColorPickerPopupContent.qml
@@ -393,23 +407,23 @@ index 8152ffc67e3d73b1ccec323ce244b41404d549bb..9334303934f43110b991d302fceec827
                      property real startX: 0
                      property real dragX: 0
 diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
-index d6978d648cb8330ba704567dd8e90f21101c6458..af27511269c013433d3e6c0b27e8fbe26bc19f8d 100644
+index 9997859bca6ce4af758e8d78a37cfe1149426911..e84c3b5cb6030f00112d3b3c0d3c4fb872cad9ac 100644
 --- a/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/EasyEffectsAppContent.qml
-@@ -223,6 +223,11 @@ FocusScope {
-                     boundsBehavior: Flickable.StopAtBounds
-                     clip: true
+@@ -228,6 +228,11 @@ FocusScope {
+                         orientation: Qt.Horizontal
+                     }
  
 +                    DragCursorArea {
 +                        parent: deviceScroll
 +                        active: deviceScroll.dragging
 +                    }
 +
-                     WheelHandler {
-                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                         onWheel: event => deviceScroll.contentX = Math.max(0, Math.min(deviceScroll.contentWidth - deviceScroll.width,
+                     Row {
+                         id: deviceRow
+                         height: deviceScroll.height
 diff --git a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
-index 42124abdd45f61fd147fb67f747de86dd863fbb8..759d24e6f38c22890c419d21c3f20209aa3c1bb0 100644
+index 6e04592a7a08707ae0c3eb7e77f742c038d1f548..666eb00b686de9054b3d3d0160e8d7e845b41dc7 100644
 --- a/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/easyEffects/tabs/EffectSheet.qml
 @@ -294,6 +294,11 @@ EasyEffectsSheet {
@@ -423,12 +437,12 @@ index 42124abdd45f61fd147fb67f747de86dd863fbb8..759d24e6f38c22890c419d21c3f20209
 +
                  readonly property real columnWidth: root.bandCount > 0 ? contentWidth / root.bandCount : 0
  
-                 Row {
+                 TouchpadScrollHandler {
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
-index b5b5a817c6dfbb2b1ac7c45d6b86912a80939a0f..a211933b235038a425fe71b2c6642dc996f4a8c7 100644
+index ce57200a4c5eb8de9e5c2ce467802b3aa308b4c1..9903127f5ad3c81455d3268f605ac87f09dc9b74 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
-@@ -2049,6 +2049,11 @@ Item {
+@@ -1970,6 +1970,11 @@ Item {
          radius: Appearance.rounding.full
          color: Appearance.m3colors.m3surfaceContainer
  
@@ -441,10 +455,10 @@ index b5b5a817c6dfbb2b1ac7c45d6b86912a80939a0f..a211933b235038a425fe71b2c6642dc9
              id: ghostRow
              anchors.centerIn: parent
 diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-index 5ba201d0a66aee54ec69d4e9c80f65cdc306c0ac..120127f315c3c001bd4a54d13e821b6d8b408d9f 100644
+index a6864780c74d964947d31f20fe68587431c62655..3bf8381d1656c9d57858555019486f95bc2fda80 100644
 --- a/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditPresetCarousel.qml
-@@ -125,6 +125,11 @@ Item {
+@@ -126,6 +126,11 @@ Item {
          model: root.presets
          cacheBuffer: root.columnStep * 2
  
@@ -455,23 +469,7 @@ index 5ba201d0a66aee54ec69d4e9c80f65cdc306c0ac..120127f315c3c001bd4a54d13e821b6d
 +
          onMovementStarted: scrollAnimation.stop()
  
-         delegate: Item {
-diff --git a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
-index 72d13da5b90f003a6cda4951e103f876cf320990..b381019986259f716f09e15cca33fb2365f76edc 100644
---- a/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/notes/editor/NoteCodeBlock.qml
-@@ -117,6 +117,11 @@ Item {
-                 flickableDirection: Flickable.HorizontalFlick
-                 boundsBehavior: Flickable.StopAtBounds
- 
-+                DragCursorArea {
-+                    parent: codeScroll
-+                    active: codeScroll.dragging
-+                }
-+
-             TextEdit {
-                 id: codeText
-                 width: Math.max(codeScroll.width, implicitWidth)
+         TouchpadScrollHandler {
 diff --git a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml b/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
 index 22b48dad2312229012c7aba3da830a99a93b217b..8895b77e03808716b5c591c1682294cb2378413b 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overlay/StyledOverlayWidget.qml
@@ -486,28 +484,28 @@ index 22b48dad2312229012c7aba3da830a99a93b217b..8895b77e03808716b5c591c1682294cb
          if (resizeMargin < mouseX && mouseX < width - resizeMargin &&
              resizeMargin < mouseY && mouseY < height - resizeMargin) {
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-index 193d456fed3e662eb051da12a71ee31377e38b76..07dd29afe4e4b85b63f853a492f6b8ae646b2e28 100644
+index 7f52f120b62215c8b07b9a7c42db2294194268e3..49621987f4971ca162c5db65fc4c7d910f1f9d85 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ClipboardPanel.qml
-@@ -651,6 +651,11 @@ Item {
-                     flickableDirection: Flickable.HorizontalFlick
-                     boundsBehavior: Flickable.StopAtBounds
+@@ -656,6 +656,11 @@ Item {
+                         orientation: Qt.Horizontal
+                     }
  
 +                    DragCursorArea {
 +                        parent: chipFlickable
 +                        active: chipFlickable.dragging
 +                    }
 +
-                     MouseArea {
-                         anchors.fill: parent
-                         acceptedButtons: Qt.NoButton
+                     Row {
+                         id: chipRow
+                         spacing: 6
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
-index f56a94738a65f271f0407505fdd122a02ce30f19..4b7f8cb0e36616591bc8e94d36a71f0416c8b2e0 100644
+index 9a0905b74e7ea9d199a67cdf8c73c5a236bad1ee..f7e7841f189753e02cccf9d54d33af8be5c3614f 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/DictionaryPanel.qml
-@@ -1006,6 +1006,11 @@ Item {
-                             interactive: contentWidth > width
-                             clip: true
+@@ -1011,6 +1011,11 @@ Item {
+                                 orientation: Qt.Horizontal
+                             }
  
 +                            DragCursorArea {
 +                                parent: tabFlick
@@ -518,10 +516,10 @@ index f56a94738a65f271f0407505fdd122a02ce30f19..4b7f8cb0e36616591bc8e94d36a71f04
                                  id: tabRow
                                  height: parent.height
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
-index cd2c55907469e6a7556db5db1c29f76f0c4bf8bf..5308a8a07020820f524d9cdab02ec6552dae7c91 100755
+index 165f8225ed356ee4d445b19f6c07a7a22296c5df..ec72958db51e65b9639959ba49d3176d1d4ec7e6 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
-@@ -771,6 +771,7 @@ Item {
+@@ -775,6 +775,7 @@ Item {
                          onEntered: hovered = true // For hover color change
                          onExited: hovered = false // For hover color change
                          acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -530,28 +528,28 @@ index cd2c55907469e6a7556db5db1c29f76f0c4bf8bf..5308a8a07020820f524d9cdab02ec655
                          drag.onActiveChanged: root.windowDragging = dragArea.drag.active
                          onPressed: mouse => {
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
-index 3bdb55c97b6e025370b0636b2e443ab0b69e96af..63d0b35fc6c533c7d96a859d1b59857d2c948e5f 100644
+index d9d60959d5c945bebd8429a604021439d4569bc4..e1a1ad41ada11dc33c2d6efbfcbe641c9ae0680d 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/ToolsPanel.qml
-@@ -373,6 +373,11 @@ Item {
-                 boundsBehavior: Flickable.StopAtBounds
-                 flickableDirection: Flickable.HorizontalFlick
+@@ -379,6 +379,11 @@ Item {
+                     orientation: Qt.Horizontal
+                 }
  
 +                DragCursorArea {
 +                    parent: toolsListView
 +                    active: toolsListView.dragging
 +                }
 +
-                 MouseArea {
-                     anchors.fill: parent
-                     acceptedButtons: Qt.NoButton
+                 delegate: RippleButton {
+                     id: toolDelegate
+                     required property int index
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml b/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
-index 51bbcae37dc5048fc61916d52ce865452b1551a6..beeb48eb7483535f6825c3c3888e963e1adfdbd6 100644
+index a8571e69f92fdadb69518a470d580914c42240ec..4b967acb7c5d0ebbdfd8553081a49db8e7dbe384 100644
 --- a/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/WindowManagementPanel.qml
-@@ -346,6 +346,11 @@ Item {
-                 clip: true
-                 model: root.openWindows
+@@ -351,6 +351,11 @@ Item {
+                     orientation: Qt.Horizontal
+                 }
  
 +                DragCursorArea {
 +                    parent: targetStrip
@@ -562,10 +560,10 @@ index 51bbcae37dc5048fc61916d52ce865452b1551a6..beeb48eb7483535f6825c3c3888e963e
                      required property int index
                      required property var modelData
 diff --git a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
-index 0bfd73c097abdd47a89e6dbbf6cd4e64843c8846..04b0619b7280038d8e0c2eb274ec157c84b4bdc8 100644
+index f672d683ffb94d26c074b0d69dca4dd9e2a91c8c..7757d22f1a533115207b3b75d5f9d77c88545ddd 100644
 --- a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
-@@ -556,4 +556,9 @@ Item {
+@@ -573,4 +573,9 @@ Item {
              onTapped: btn.clicked()
          }
      }
@@ -576,23 +574,23 @@ index 0bfd73c097abdd47a89e6dbbf6cd4e64843c8846..04b0619b7280038d8e0c2eb274ec157c
 +    }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
-index abbf60cf08a564d296965798bed1dfb6f3019f8d..f474529250cd22cc9af679dc12adad1000b2942c 100755
+index 5c07642b9cf392e978b8d3f3bf52d0a9c282a327..7f4401421c9bb2f7e1709901132d0084a1037660 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/AiChat.qml
-@@ -2699,6 +2699,11 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
-                                         interactive: composerActionsFlick.contentWidth > composerActionsFlick.width
-                                         clip: true
+@@ -2704,6 +2704,11 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
+                                             orientation: Qt.Horizontal
+                                         }
  
 +                                        DragCursorArea {
 +                                            parent: composerActionsFlick
 +                                            active: composerActionsFlick.dragging
 +                                        }
 +
-                                         MouseArea {
-                                             // Most mice only send a vertical
-                                             // wheel, so it is turned sideways
+                                         Row {
+                                             id: composerActionsRow
+                                             height: composerActionsFlick.height
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
-index 3800f2f62d79a3cb483a509af036b04f16776037..c8e947026f50efe51372a3b492be9d8ef11ccbdb 100644
+index 000d04ea18c1f3baac67e4cada1a202b95ee32e0..61e27d300b083a5c11900ccd3b70f1b7fbeee9b5 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/aiChat/SessionList.qml
 @@ -353,6 +353,11 @@ Item {
@@ -607,55 +605,55 @@ index 3800f2f62d79a3cb483a509af036b04f16776037..c8e947026f50efe51372a3b492be9d8e
              Behavior on implicitHeight {
                  animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
              }
-@@ -721,6 +726,11 @@ Item {
-                                     interactive: actionsFlick.contentWidth > actionsFlick.width
-                                     clip: true
+@@ -719,6 +724,11 @@ Item {
+                                         orientation: Qt.Horizontal
+                                     }
  
 +                                    DragCursorArea {
 +                                        parent: actionsFlick
 +                                        active: actionsFlick.dragging
 +                                    }
 +
-                                     MouseArea {
-                                         // Most mice only send a vertical wheel,
-                                         // so it is turned sideways here. Left
+                                     Row {
+                                         id: actionsRow
+                                         height: actionsFlick.height
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
-index f79df031af4a244a0c29ae0615c2de001c90f858..5cc5961180d75ebb5aeaf26130baa9ae4996e123 100644
+index 189ed2ffc1269918a28a1eb1e19d31eb47744264..ff0784f17c2839c0e06603f4a02e86b0d64cc0f7 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneAppsPage.qml
-@@ -426,6 +426,11 @@ Rectangle {
-                     boundsBehavior: Flickable.DragOverBounds
-                     maximumFlickVelocity: 3500
+@@ -431,6 +431,11 @@ Rectangle {
+                         orientation: Qt.Horizontal
+                     }
  
 +                    DragCursorArea {
 +                        parent: favFlickable
 +                        active: favFlickable.dragging
 +                    }
 +
-                     WheelHandler {
-                         enabled: Config?.options.interactions.scrolling.fasterTouchpadScroll ?? false
-                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                     Row {
+                         id: favRow
+                         spacing: 8
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
-index 12245f643979d4331571b71ba04742cc09237394..1b74a48001fe7ad6a17082ebf942de5149bc2582 100644
+index 1a7c7c55ab49e28a541f45c7f7d51e3b2b057170..48bcb5a0087b8db6f09ed04e3be6923dbe0814b7 100644
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/phone/PhoneContactsPage.qml
-@@ -228,6 +228,11 @@ Rectangle {
-                     boundsBehavior: Flickable.DragOverBounds
-                     maximumFlickVelocity: 3500
+@@ -233,6 +233,11 @@ Rectangle {
+                         orientation: Qt.Horizontal
+                     }
  
 +                    DragCursorArea {
 +                        parent: favFlickable
 +                        active: favFlickable.dragging
 +                    }
 +
-                     WheelHandler {
-                         enabled: Config?.options.interactions.scrolling.fasterTouchpadScroll ?? false
-                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                     Row {
+                         id: favRow
+                         spacing: 8
 diff --git a/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml b/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
-index 5c6b737d552d3602742b3f7c37bcf5e6fd4258f8..dacbc69458c9f912cc480d92e64fabab529e419d 100755
+index 9275b6a658914579a55be797c1f7017c3b696948..cd4e51bf34503d99fa972cf267fe87ce3ddd4444 100755
 --- a/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/videoEditor/VideoEditor.qml
-@@ -922,6 +922,7 @@ FloatingWindow {
+@@ -1005,6 +1005,7 @@ FloatingWindow {
  
                          MouseArea {
                              anchors.fill: parent
@@ -663,7 +661,7 @@ index 5c6b737d552d3602742b3f7c37bcf5e6fd4258f8..dacbc69458c9f912cc480d92e64fabab
                              onPositionChanged: (mouse) => {
                                  if (pressed) {
                                      let newX = Math.max(videoOutput.contentRect.x, Math.min(videoOutput.contentRect.x + videoOutput.contentRect.width - parent.width, parent.x + mouse.x - width/2))
-@@ -943,6 +944,7 @@ FloatingWindow {
+@@ -1026,6 +1027,7 @@ FloatingWindow {
                              
                              MouseArea {
                                  anchors.fill: parent
@@ -672,20 +670,12 @@ index 5c6b737d552d3602742b3f7c37bcf5e6fd4258f8..dacbc69458c9f912cc480d92e64fabab
                                      if (pressed) {
                                          let newW = Math.max(50, parent.parent.width + mouse.x)
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
-index 94946a7575a524cc57ef94bcdb441a7e396bccd3..6034e88bd30abf9a33b9193642bba067866f3ee0 100644
+index 85d0c0ed2d9e6937b244dcfc9338c138b9274da0..b1c1941218ba7033797989afbf83e4eda8155e67 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/HyprOptionBrowserPage.qml
-@@ -189,6 +189,7 @@ Item {
-         // Twenty-two of these do not fit at any window width worth having, so the row scrolls
-         // rather than wrapping into four lines of chips above a short list.
-         Flickable {
-+            id: chipFlick
-             Layout.fillWidth: true
-             implicitHeight: 34
-             contentWidth: chipStrip.implicitWidth
-@@ -197,6 +198,11 @@ Item {
-             boundsBehavior: Flickable.StopAtBounds
-             clip: true
+@@ -203,6 +203,11 @@ Item {
+                 orientation: Qt.Horizontal
+             }
  
 +            DragCursorArea {
 +                parent: chipFlick
@@ -696,20 +686,12 @@ index 94946a7575a524cc57ef94bcdb441a7e396bccd3..6034e88bd30abf9a33b9193642bba067
                  id: chipStrip
                  spacing: 6
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml b/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
-index 6f85efd60c92a5c76e1b7e59a0d16f5f7621d01d..a4e788ca89fe7748243d6f75efebb3bbc42bd44b 100644
+index f9c392a9d31d3170ad89a7fb668588181e130588..7204afc96d7017cfd68f0aab2e4671da2d0257aa 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/presets/PresetDetailDialog.qml
-@@ -124,6 +124,7 @@ WindowDialog {
-     // Screenshots come from the repository over the network, so the strip is
-     // only there once at least one of them has actually been named.
-     Flickable {
-+        id: shotFlick
-         Layout.fillWidth: true
-         Layout.preferredHeight: 170
-         visible: dialog.manifest !== null && (dialog.manifest.screenshotUrls ?? []).length > 0
-@@ -132,6 +133,11 @@ WindowDialog {
-         flickableDirection: Flickable.HorizontalFlick
-         clip: true
+@@ -138,6 +138,11 @@ WindowDialog {
+             orientation: Qt.Horizontal
+         }
  
 +        DragCursorArea {
 +            parent: shotFlick
@@ -772,18 +754,18 @@ index 6f9dd4af4f952b576951c99a352a66930d2c4faa..3695ec1736cb8b1e7d607473228a9eb2
   content=(Path(os.environ['II_KEYBOARD_PAGE_SOURCE']).read_text() if p.endswith('/CheatsheetKeyboardPage.qml') and os.environ.get('II_KEYBOARD_PAGE_SOURCE') else (root/p).read_text())
   put('qs/'+p,content.replace('MaterialShape.Shape.Cookie9Sided', '0'))
 diff --git a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml b/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
-index 714bfba4a87bc642a8ae491085e591987cbb48d2..68df4c7cf9b95023a86bc0d3b5b5600decf3ec77 100644
+index 0c213af0aeaa965931618da1b86fceaa3475da83..e96a44a10a0099c2fbb679e43ad0a3b258c37428 100644
 --- a/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
 +++ b/dots/.config/quickshell/ii/services/ai/blocks/AiMessageTableBlock.qml
-@@ -77,6 +77,11 @@ Item {
-                 interactive: contentWidth > width
-                 clip: true
+@@ -82,6 +82,11 @@ Item {
+                     orientation: Qt.Horizontal
+                 }
  
 +                DragCursorArea {
 +                    parent: tableFlickable
 +                    active: tableFlickable.dragging
 +                }
 +
-                 MouseArea {
-                     // Most mice only have a vertical wheel, and a table that
-                     // scrolls sideways is unusable without one.
+                 GridLayout {
+                     id: grid
+                     columns: Math.max(1, root.header.length)

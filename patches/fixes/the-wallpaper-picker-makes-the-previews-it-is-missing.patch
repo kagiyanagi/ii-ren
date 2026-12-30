@@ -51,10 +51,10 @@ index 0d2f766a6e61eb2e8a265b8f81d98410a504cf13..e446ba13a8f72e7cb38899b16794e5ed
                          thumbnailService: Wallpapers
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-index e6763f2b5405016d212a07361c213aa1de9849f0..7fda096f2103247e97eee9ec17a9a6cd56524c0f 100755
+index 507edd94014fb5f03bd5f630095e6299a60c97bd..8e669d3359ad18d527f54e7471734839b7281efa 100755
 --- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperSelectorContent.qml
-@@ -226,21 +226,25 @@ MouseArea {
+@@ -227,21 +227,25 @@ MouseArea {
          && thumbnailFailureDetected
          && !Wallpapers.thumbnailGenerationRunning
      /**
@@ -92,7 +92,7 @@ index e6763f2b5405016d212a07361c213aa1de9849f0..7fda096f2103247e97eee9ec17a9a6cd
      }
  
      function wallpaperModelKey(modelData) {
-@@ -407,21 +411,15 @@ MouseArea {
+@@ -408,21 +412,15 @@ MouseArea {
      }
  
      function refreshThumbnailDiagnostics() {
@@ -120,7 +120,7 @@ index e6763f2b5405016d212a07361c213aa1de9849f0..7fda096f2103247e97eee9ec17a9a6cd
      }
  
      function scheduleThumbnailDiagnostics() {
-@@ -1766,6 +1764,8 @@ function moveToTrashFile(modelData) {
+@@ -1767,6 +1765,8 @@ function moveToTrashFile(modelData) {
                              wallpaperSelectorContent.scheduleThumbnailDiagnostics()
                          }
                          delegate: WallpaperDirectoryItem {
@@ -129,7 +129,7 @@ index e6763f2b5405016d212a07361c213aa1de9849f0..7fda096f2103247e97eee9ec17a9a6cd
                              id: wpItemDelegate
                              required property var modelData
                              required property int index
-@@ -2164,6 +2164,8 @@ function moveToTrashFile(modelData) {
+@@ -2165,6 +2165,8 @@ function moveToTrashFile(modelData) {
                          }
  
                          delegate: WallpaperDirectoryItem {

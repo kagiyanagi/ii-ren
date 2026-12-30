@@ -9,7 +9,7 @@ Subject: [PATCH] design: the Docker header lines up with its status card
  1 file changed, 4 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
-index 21badd22ff2fa44cab79a3b0d1a3284604d6f223..80e8c3a67e39fd642d4dd4b28921a6ee18795ef9 100644
+index ce9b4bb450c8ed9625316c17d8ba25f965631bfc..b4809d6b9f64b71db6ce4d9dd6ff644e18940888 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/resources/DockerSection.qml
 @@ -67,6 +67,10 @@ Item {

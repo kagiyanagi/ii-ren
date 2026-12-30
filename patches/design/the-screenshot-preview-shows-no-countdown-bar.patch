@@ -8,7 +8,7 @@ Subject: [PATCH] design: the screenshot preview shows no countdown bar
  1 file changed, 1 insertion(+), 31 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
-index 04b0619b7280038d8e0c2eb274ec157c84b4bdc8..5101bc5c8935f55ecac07921b89747f437b5efaf 100644
+index 7757d22f1a533115207b3b75d5f9d77c88545ddd..4db3cd3682b676cc9e963945c0aa1a1fca8b786b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/screenshotOverlay/ScreenshotOverlayContent.qml
 @@ -28,7 +28,7 @@ Item {

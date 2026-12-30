@@ -9,52 +9,55 @@ Subject: [PATCH] performance: the first search of a session finds everything
 - all of it is made in small pieces once the start is over
 - the settings index is read in slices; whole, it stopped everything for 75 ms
 ---
- .../ii/modules/ii/overview/Overview.qml       | 16 +++++++++++-
+ .../ii/modules/ii/overview/Overview.qml       | 12 ++++++++-
  .../ii/modules/ii/overview/SearchWidget.qml   | 19 +++++++++++++-
- .../ii/services/AiSettingsIntegration.qml     | 23 ++++++++++++++---
- .../quickshell/ii/services/LauncherSearch.qml | 25 +++++++++++++++++--
- .../ii/services/QuickToggleRegistry.qml       | 23 +++++++++++++++++
- 5 files changed, 98 insertions(+), 8 deletions(-)
+ .../ii/services/AiSettingsIntegration.qml     | 23 +++++++++++++---
+ .../quickshell/ii/services/LauncherSearch.qml | 25 ++++++++++++++++--
+ .../ii/services/QuickToggleRegistry.qml       | 26 ++++++++++++++++++-
+ 5 files changed, 96 insertions(+), 9 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-index 7dab47082f4aa0049930ab2a7ef084e8b34c145c..f0968d393b7997b7ce9d5d59ba5eab0d0be05436 100755
+index 113a7f3726b03a12f876883a235ce32b4ec53afc..645971dccd30e893dc809df8f1935536d3b540fb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-@@ -17,6 +17,19 @@ Scope {
+@@ -17,6 +17,14 @@ Scope {
      signal setSearchingTextRequested(string text)
      signal exitActivePanelRequested
  
-+    // The first opening of a session built the window and the first letters built what searches
-+    // the settings and toggles, the keyboard waiting: all of it is made once the start is over.
++    // The first letters of a session built what searches the settings and toggles, the
++    // keyboard waiting: it is made once the start is over.
 +    Timer {
 +        interval: 10000
 +        running: Config.ready
-+        onTriggered: {
-+            const waiting = Array.from(overviewVariantsLoader.item?.instances ?? []).find(one => one.monitorIsFocused && !one.active);
-+            if (waiting)
-+                waiting.loading = true;
-+            LauncherSearch.prepare();
-+        }
++        onTriggered: LauncherSearch.prepare()
 +    }
 +
      Loader {
          id: overviewVariantsLoader
          // Keep this Scope alive for shortcuts and IPC, but do not construct the
-@@ -437,7 +450,8 @@ Scope {
-                         }
+@@ -54,7 +62,7 @@ Scope {
+                         interval: 350
+                         running: PanelSchedule.bootSettled && realOverviewLoader.monitorIsFocused
+                             && !GlobalStates.screenLocked && !realOverviewLoader.warm
+-                        onTriggered: realOverviewLoader.warm = true
++                        onTriggered: realOverviewLoader.loading = true // between frames
+                     }
+                     property bool visualActive: false
  
-                         Component.onCompleted: {
--                            realOverviewLoader.setVisualActiveLater(true);
-+                            root.waitedHidden = !GlobalStates.overviewOpen;
-+                            realOverviewLoader.setVisualActiveLater(GlobalStates.overviewOpen);
-                             realOverviewLoader.retainLater();
-                             root.presetOverviewReveal();
-                             root._overviewRevealInitialized = true;
+@@ -83,6 +91,8 @@ Scope {
+                         || visualActive || warm)
+ 
+                     onItemChanged: {
++                        if (item)
++                            Qt.callLater(() => realOverviewLoader.warm = realOverviewLoader.monitorIsFocused);
+                         // Close-time cleanup runs before the exit animation ends.
+                         // Collect wrappers only after the window tree is released.
+                         if (!item)
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-index 44af9d2b14f4c1e644c0752d065f62612652a1c7..147251af5027bfd5984de1ddbe5c430257ec569a 100755
+index 997898484eff973ccf6813b48978514e8b0aa27f..8fb6a7fea00f7ad15fd62904b50eac196ab6a1cc 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/SearchWidget.qml
-@@ -2838,10 +2838,27 @@ Item {
+@@ -2869,10 +2869,27 @@ Item {
                      Item {
                          id: rowStock
                          property var parkedRows: []
@@ -80,16 +83,16 @@ index 44af9d2b14f4c1e644c0752d065f62612652a1c7..147251af5027bfd5984de1ddbe5c4302
                          function lend(delegate: Item, frame: Item): Item {
 -                            const row = rowStock.parkedRows.pop() ?? stockedRow.createObject(rowStock);
 +                            const row = rowStock.parkedRows.pop() ?? rowStock.makeRow();
-                             row.delegate = delegate;
+                             row.rowDelegate = delegate;
                              // The model row wraps the result; `modelRef` is the
                              // original LauncherSearchResult, not a copy of it.
 diff --git a/dots/.config/quickshell/ii/services/AiSettingsIntegration.qml b/dots/.config/quickshell/ii/services/AiSettingsIntegration.qml
-index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271ff453218f 100644
+index 8cd59c7966d34c51ea791227553c50ed887770bd..e070f58535ab3202e78bbe263c64947d40f6abf7 100644
 --- a/dots/.config/quickshell/ii/services/AiSettingsIntegration.qml
 +++ b/dots/.config/quickshell/ii/services/AiSettingsIntegration.qml
-@@ -76,10 +76,16 @@ Singleton {
-         try {
-             if (raw === root._ingestedRaw && (root.ready || recordBuildTimer.running))
+@@ -88,10 +88,16 @@ Singleton {
+             const fp = root._fingerprintRaw(raw);
+             if (fp === root._ingestedFingerprint && (root.ready || recordBuildTimer.running))
                  return;
 -            const parsed = JSON.parse(raw);
 +            // Parsed whole, the file stopped everything for 75 ms: its entries follow in slices.
@@ -103,10 +106,10 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
 -            root.index = parsed;
 +            root._pendingIndex = parsed;
 +            root._pendingTexts = sliced ? raw.slice(from + opening.length, to).split("\n    },\n    {") : [];
-             root._ingestedRaw = raw;
+             root._ingestedFingerprint = fp;
              root.lastError = "";
              // `ready` follows the score records, not the parse: search()
-@@ -102,6 +108,8 @@ Singleton {
+@@ -114,6 +120,8 @@ Singleton {
       * published once the last slice is in.
       */
      readonly property int recordBuildSlice: 150
@@ -115,7 +118,7 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
      property var _pendingRecords: []
      property int _recordBuildCursor: 0
  
-@@ -116,15 +124,20 @@ Singleton {
+@@ -128,15 +136,20 @@ Singleton {
      }
  
      function buildRecordSlice(): void {
@@ -138,7 +141,7 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
          root._pendingRecords = [];
          root.ready = true;
      }
-@@ -471,6 +484,8 @@ Singleton {
+@@ -481,6 +494,8 @@ Singleton {
          // finishing after close must not call rebuild() and request it again.
          root.indexRequested = false;
          recordBuildTimer.stop();
@@ -148,10 +151,10 @@ index 7de5c2ef38f1f6fba505e4e5ce0bab60ba68e52e..d03440bb5eec1934c862177af74d271f
          root.scoreIndex = [];
          root.purge();
 diff --git a/dots/.config/quickshell/ii/services/LauncherSearch.qml b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-index 89c6d54e4ca3783563ae49f8f27d10e16c35e6ae..eff7880728aba012f18b6dce49386e4b5cf82c33 100755
+index a1a94241cd8ce9a5d4b7a81615a6b9221aa9c7d5..f5cfa28179c4476da9c2bb48a48d042c70048279 100755
 --- a/dots/.config/quickshell/ii/services/LauncherSearch.qml
 +++ b/dots/.config/quickshell/ii/services/LauncherSearch.qml
-@@ -120,6 +120,27 @@ Singleton {
+@@ -123,6 +123,27 @@ Singleton {
          }
      }
  
@@ -179,7 +182,7 @@ index 89c6d54e4ca3783563ae49f8f27d10e16c35e6ae..eff7880728aba012f18b6dce49386e4b
      function clearResults() {
          // Invalidate callbacks before stopping processes: termination can emit
          // their final output. Nothing from the old query may repopulate caches.
-@@ -3180,7 +3201,7 @@ Singleton {
+@@ -3343,7 +3364,7 @@ Singleton {
                      keepOverviewOpen: true,
                      controlKind: "switch",
                      controlValue: model.toggled,
@@ -188,7 +191,7 @@ index 89c6d54e4ca3783563ae49f8f27d10e16c35e6ae..eff7880728aba012f18b6dce49386e4b
                  }));
              }
          }
-@@ -3856,7 +3877,7 @@ Singleton {
+@@ -4042,7 +4063,7 @@ Singleton {
                      keepOverviewOpen: true,
                      controlKind: "switch",
                      controlValue: model.toggled,
@@ -198,10 +201,10 @@ index 89c6d54e4ca3783563ae49f8f27d10e16c35e6ae..eff7880728aba012f18b6dce49386e4b
              }
          }
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index b740f84608959575de818cc337fc3ecb81eb75af..117b9c22f1fdea2d377056e7f5919e514383c368 100644
+index a874b5eec3205b1cfe2083bce8af8bf9a37de0f3..848166d578e939c5dccb4d2c4aa96d5a5e7948d9 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -15,6 +15,7 @@ Singleton {
+@@ -18,6 +18,7 @@ Singleton {
      function ensureLoaded(): void {
          if (!root.suspended)
              return;
@@ -209,8 +212,14 @@ index b740f84608959575de818cc337fc3ecb81eb75af..117b9c22f1fdea2d377056e7f5919e51
          for (const entry of root.allEntries)
              root.getModel(entry.id);
          root.suspended = false;
-@@ -32,9 +33,31 @@ Singleton {
-         return null;
+@@ -69,14 +70,37 @@ Singleton {
+             const model = root.getModel(entry.id);
+             if (!model || !model.available)
+                 continue;
+-            matched.push({ id: entry.id, keywords: entry.keywords, model: model });
++            matched.push(entry);
+         }
+         return matched;
      }
  
 +    /** Makes one more model ahead of the first search; false once all are there. */
@@ -237,7 +246,8 @@ index b740f84608959575de818cc337fc3ecb81eb75af..117b9c22f1fdea2d377056e7f5919e51
 +                root._instantiatedModels[id]?.destroy();
 +                delete root._instantiatedModels[id];
 +            }
++            root._instantiatedCount = Object.keys(root._instantiatedModels).length;
 +        }
      }
  
-     readonly property var _modelComponentMap: ({
+     readonly property var _modelUrlMap: ({

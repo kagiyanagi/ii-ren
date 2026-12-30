@@ -11,7 +11,7 @@ Subject: [PATCH] fixes: the windows rise back at the unlock
  1 file changed, 56 insertions(+), 34 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
-index 86dc775a9f7e6d9111c2c211b3686734cb4523e5..24060a164464afc1604dde926f0fba42af828a73 100755
+index cd08afe0cad9fdf87e2ef4fa73bbc2e3aebe9019..1f9212f375757076ff3bed273c6d685f5af63a28 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/Lock.qml
 @@ -7,6 +7,7 @@ import qs.modules.common.panels.lock

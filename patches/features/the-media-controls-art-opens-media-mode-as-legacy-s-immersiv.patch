@@ -9,7 +9,7 @@ Subject: [PATCH] features: the media controls' art opens Media Mode, as
  1 file changed, 25 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/mediaControls/PlayerControl.qml b/dots/.config/quickshell/ii/modules/ii/mediaControls/PlayerControl.qml
-index 66d1a4e06c71f8ef5a965966e37b68c05fc29f40..6103941e76472a8c8310aba862f69378d2773942 100755
+index 9bba68f42308fceb86708e8fff26c56e3e65c8a6..c7d0bcb17757023a1d20bbfe759e91791c573a83 100755
 --- a/dots/.config/quickshell/ii/modules/ii/mediaControls/PlayerControl.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/mediaControls/PlayerControl.qml
 @@ -176,6 +176,31 @@ Item { // Player instance

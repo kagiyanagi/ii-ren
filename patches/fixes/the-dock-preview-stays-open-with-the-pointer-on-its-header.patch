@@ -12,11 +12,11 @@ Subject: [PATCH] fixes: the dock preview stays open with the pointer on its
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index 7bbfc8e5e427e11213b0e447089c5b300712ca46..fc32bf0d9c2e9edd9da4b7f8d0d47463aaf4a44a 100755
+index 2797a5e9d2a93d6f64a3a968ccd039452db1d341..de82b81cc54e179f1a204393638c24e558950781 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-@@ -301,7 +301,10 @@ PopupWindow {
-     }
+@@ -332,7 +332,10 @@ PopupWindow {
+ 
      visible: (everShown || active) && (compactMode || _parentShown)
      color: "transparent"
 -    readonly property Region cardRegion: Region { item: popupBackground }
@@ -27,7 +27,7 @@ index 7bbfc8e5e427e11213b0e447089c5b300712ca46..fc32bf0d9c2e9edd9da4b7f8d0d47463
      readonly property Region noRegion: Region {}
      mask: active ? cardRegion : noRegion
  
-@@ -452,6 +455,14 @@ PopupWindow {
+@@ -483,6 +486,14 @@ PopupWindow {
          ? dockRoot.maxWindowPreviewHeight + (isVertical ? 0 : dockRoot.windowControlsHeight) + _extra + 5
          : isVertical ? dockWindow?.height ?? 0 : dockRoot.maxWindowPreviewHeight + dockRoot.windowControlsHeight + _extra + 5 + _lensRoom
  

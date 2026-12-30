@@ -5,15 +5,21 @@ Subject: [PATCH] design: the Wi-Fi and Bluetooth tiles' names and icon change
  with motion
 
 ---
- .../quickToggles/androidStyle/BluetoothEndpointPanel.qml      | 4 ++++
- .../common/quickToggles/androidStyle/WifiEndpointPanel.qml    | 2 ++
- 2 files changed, 6 insertions(+)
+ .../androidStyle/BluetoothEndpointPanel.qml            | 10 +++++++---
+ .../quickToggles/androidStyle/WifiEndpointPanel.qml    |  6 ++++--
+ 2 files changed, 11 insertions(+), 5 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/BluetoothEndpointPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/BluetoothEndpointPanel.qml
-index 00b5595dc0ef3a4c841c3ef31d67248c946d0b4c..41ccdfac22f80235df0286dd9c3d3e6d48c9c4d3 100644
+index 00b5595dc0ef3a4c841c3ef31d67248c946d0b4c..438e17337ca2d73d25234645366b9278490f4580 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/BluetoothEndpointPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/BluetoothEndpointPanel.qml
-@@ -240,6 +240,8 @@ Item {
+@@ -235,11 +235,13 @@ Item {
+                 }
+             }
+ 
+-            MaterialSymbol {
++            AnimatedMaterialSymbol {
+                 anchors.centerIn: parent
                  visible: root.customImage === "" && !root.isEarbud
                  fill: root.live ? 1 : 0
                  text: root.isConnected ? Icons.getBluetoothDeviceMaterialSymbol(root.deviceIcon) : (root.isEnabled ? "bluetooth_searching" : "bluetooth_disabled")
@@ -22,7 +28,13 @@ index 00b5595dc0ef3a4c841c3ef31d67248c946d0b4c..41ccdfac22f80235df0286dd9c3d3e6d
                  iconSize: Math.round(parent.width * 0.52)
                  color: root.live ? root.colOnAccentContainer : Appearance.colors.colOnLayer3
              }
-@@ -394,6 +396,7 @@ Item {
+@@ -389,21 +391,23 @@ Item {
+ 
+         readonly property bool single: root.geometry.name.single
+ 
+-        StyledText {
++        AnimatedStyledText {
+             id: captionText
              visible: !nameBlock.single
              width: parent.width
              text: root.kindLabel
@@ -30,7 +42,11 @@ index 00b5595dc0ef3a4c841c3ef31d67248c946d0b4c..41ccdfac22f80235df0286dd9c3d3e6d
              font.pixelSize: root.s(Appearance.font.pixelSize.smallest + 1)
              font.weight: Font.Bold
              color: Appearance.colors.colSubtext
-@@ -404,6 +407,7 @@ Item {
+             elide: Text.ElideRight
+         }
+-        StyledText {
++        AnimatedStyledText {
+             id: deviceText
              y: nameBlock.single ? (parent.height - height) / 2 : captionText.height
              width: nameBlock.single ? Math.max(0, parent.width - chevron.width - root.s(2)) : parent.width
              text: nameBlock.single && !root.live ? root.kindLabel : root.titleText
@@ -39,10 +55,16 @@ index 00b5595dc0ef3a4c841c3ef31d67248c946d0b4c..41ccdfac22f80235df0286dd9c3d3e6d
              font.pixelSize: nameBlock.single ? root.s(Appearance.font.pixelSize.smaller)
                  : root.s(root.format === "wide" ? Appearance.font.pixelSize.larger : Appearance.font.pixelSize.small)
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/WifiEndpointPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/WifiEndpointPanel.qml
-index 725545abe521461eb3c15b3e84269b5abd278e8f..362a2b074a06f45fb0d669199e1e45f700046845 100644
+index a11be1b89b9fa48d9cbde669531557f1968d7417..e1a13ae8de6d5b219d10c3b1cba5efee36d70465 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/WifiEndpointPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/WifiEndpointPanel.qml
-@@ -271,6 +271,7 @@ Item {
+@@ -266,21 +266,23 @@ Item {
+ 
+         readonly property bool single: root.geometry.name.single
+ 
+-        StyledText {
++        AnimatedStyledText {
+             id: captionText
              visible: !nameBlock.single
              width: parent.width
              text: root.kindLabel
@@ -50,7 +72,11 @@ index 725545abe521461eb3c15b3e84269b5abd278e8f..362a2b074a06f45fb0d669199e1e45f7
              font.pixelSize: root.s(Appearance.font.pixelSize.smallest + 1)
              font.weight: Font.Bold
              color: Appearance.colors.colSubtext
-@@ -281,6 +282,7 @@ Item {
+             elide: Text.ElideRight
+         }
+-        StyledText {
++        AnimatedStyledText {
+             id: deviceText
              y: nameBlock.single ? (parent.height - height) / 2 : captionText.height
              width: nameBlock.single ? Math.max(0, parent.width - chevron.width - root.s(2)) : parent.width
              text: nameBlock.single && !root.live ? root.kindLabel : root.networkName

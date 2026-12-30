@@ -10,17 +10,17 @@ Subject: [PATCH] features: screen sharing is Android 17's red chip with a
 - The privacy pill no longer watches the screen by default, as Android's dot doesn't
 ---
  .../quickshell/ii/modules/common/Config.qml   |   4 +-
- .../ii/modules/ii/bar/BarComponent.qml        |   3 +
+ .../ii/bar/registry/BarWidgetRegistry.qml     |   2 +
  .../indicators/ScreenShareIndicator.qml       | 137 +++++++++++++-----
  .../scripts/screenShare/screensharestate.sh   |  33 ++++-
  .../quickshell/ii/services/Privacy.qml        |   2 +-
- 5 files changed, 133 insertions(+), 46 deletions(-)
+ 5 files changed, 132 insertions(+), 46 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 6e58cdc957c6004b7e673da1de7e8ae63e49b639..a9f7b49ec803bd049e268cffb39e5d50887c2ff2 100644
+index 23988df82108aaed34df713ef73169a101d2ad2e..a09488c01cac68a91f94b13b02e15c8a669aec3b 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -5611,7 +5611,9 @@ Singleton {
+@@ -6176,7 +6176,9 @@ Singleton {
                      property bool enabled: true
                      property bool watchCamera: true
                      property bool watchMicrophone: true
@@ -31,20 +31,19 @@ index 6e58cdc957c6004b7e673da1de7e8ae63e49b639..a9f7b49ec803bd049e268cffb39e5d50
                      // GeoClue keeps its client latched while anything holds a
                      // position source — including this shell's own weather GPS —
                      // so watching it would pin the pill on. Opt-in.
-diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
-index 7b841a5cc6a2b835599ed1c4c6ed4b420872af7c..66ab4894851cd1ae82f4c529caed117ee6d7e2ea 100755
---- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
-@@ -664,6 +664,9 @@ Item {
-         // Bare indicator: no group chip, no padding around it.
-         if (modelData.id === "privacy_pill")
-             return true;
-+        // The Android share chip paints its own red pill.
-+        if (modelData.id === "screen_share_indicator")
-+            return true;
-         return false;
-     }
-     // Cookie is the default resources widget with shapes, so it joins its neighbours like it.
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml b/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
+index af1d7e61de0dbd715abbdadeab7c9fbe6af69489..3578f30ae3910a40cc1cc5d90ac2ebdaa394d0f3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/registry/BarWidgetRegistry.qml
+@@ -156,6 +156,8 @@ Singleton {
+             case "mode_indicator":
+             case "easyeffects_indicator":
+             case "privacy_pill":
++            // The Android share chip paints its own red pill.
++            case "screen_share_indicator":
+                 return true;
+             case "port_watcher":           return s.portWatcher === "expressive";
+             case "password_manager":       return s.passwordManager === "expressive";
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
 index 8c4f0e8ee4d245b99415500101775cba1b0f5acc..4156486cca0dc4584bf012bc50c75c99c5182b22 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/ScreenShareIndicator.qml
@@ -273,10 +272,10 @@ index cd4a563532d4ee0edaf282f6e3ff48026817ac38..45346ab07bd55303c2bb002631ec526f
          mv "${STATE_FILE}.tmp" "$STATE_FILE"
  
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 6c756d87c503479ca1753320f9f6f6f438fda615..8b588c3c55744177cf186aef2c99d40eafc73bd5 100755
+index 0b90705b15e0040ffcb66a83f0813dcb6b3e3729..2703331e9e008303c353ea1fc3857ba865de48cf 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
-@@ -58,7 +58,7 @@ Singleton {
+@@ -59,7 +59,7 @@ Singleton {
              kinds.push("camera");
          if (cfg?.watchMicrophone ?? true)
              kinds.push("microphone");

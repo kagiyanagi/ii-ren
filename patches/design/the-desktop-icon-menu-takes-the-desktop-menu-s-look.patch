@@ -11,7 +11,7 @@ Subject: [PATCH] design: the desktop icon menu takes the desktop menu's look
  1 file changed, 64 insertions(+), 17 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
-index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe98504337c5a56bb 100644
+index a3471c88bd8fec3455a79202ab59acbc46e4f2e1..02e666c1ca5ce501d73b65f17c1615272d07cc6f 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/shortcuts/ItemContextDialog.qml
 @@ -16,7 +16,7 @@ import qs.modules.ii.contextMenu
@@ -23,7 +23,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
   * right with their own header (EditMenuPageHeader) - or, in the cascade
   * style, open on a second card beside this one. What stays its own is the
   * plate - the item's icon, name and path above the card.
-@@ -66,7 +66,7 @@ FocusScope {
+@@ -69,7 +69,7 @@ FocusScope {
      readonly property bool dense: ContextMenus.compact
      readonly property bool cascade: ContextMenus.cascade
      readonly property int padding: root.dense ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
@@ -32,7 +32,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
      readonly property real headerRowHeight: 40
      readonly property real headerBlock: root.dense ? root.headerRowHeight + 9 : 0
  
-@@ -123,14 +123,54 @@ FocusScope {
+@@ -126,14 +126,54 @@ FocusScope {
      }
  
      // ── Enter and exit ───────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
      readonly property bool _motion: !Appearance.reducedMotion
  
      // ── Pages ────────────────────────────────────────────────────────────────
-@@ -243,7 +283,7 @@ FocusScope {
+@@ -246,7 +286,7 @@ FocusScope {
              root.forceActiveFocus();
          root.displayedPage = root.pageComponent;
          root.displayedDepth = root.pageDepth;
@@ -102,7 +102,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
      }
      Keys.onEscapePressed: event => {
          event.accepted = true;
-@@ -285,7 +325,7 @@ FocusScope {
+@@ -288,7 +328,7 @@ FocusScope {
      }
  
      // ── Width ────────────────────────────────────────────────────────────────
@@ -111,7 +111,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
      // page's fields and lists want a little more, so a page opened inside
      // the card widens it, and the cascade card gets that width of its own.
      property real actionsNaturalWidth: 0
-@@ -298,9 +338,9 @@ FocusScope {
+@@ -301,9 +341,9 @@ FocusScope {
          font.pixelSize: Appearance.font.pixelSize.smallie + 1
          font.weight: Font.Medium
      }
@@ -123,7 +123,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
          root.width - 16))
  
      // Edit Mode shrinks the whole desktop; a menu that shrinks with it is
-@@ -324,9 +364,15 @@ FocusScope {
+@@ -327,9 +367,15 @@ FocusScope {
          y: Math.max(root.insets.top, Math.min(root.anchorPoint.y / root.counterScale, root.height - height * ContextMenus.scale - root.insets.bottom)) * root.counterScale
          width: root.menuWidth
          height: cards.implicitHeight
@@ -141,7 +141,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
          enabled: !root.closing
          Behavior on y {
              enabled: root.counterScale === 1
-@@ -522,7 +568,7 @@ FocusScope {
+@@ -539,7 +585,7 @@ FocusScope {
              readonly property real bodyX: body.x / root.zoom
              readonly property bool flip: side.bodyX + body.width + side.gap + side.width + 8 > side.surfaceWidth
              visible: root.cascade && body.sideProgress > 0 && root.displayedPage !== null
@@ -150,7 +150,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
              height: sideCard.implicitHeight
              x: side.flip ? -side.gap - side.width : body.width + side.gap
              y: {
-@@ -579,7 +625,7 @@ FocusScope {
+@@ -596,7 +642,7 @@ FocusScope {
      Component {
          id: actionPage
          ColumnLayout {
@@ -159,7 +159,7 @@ index 0d6a0b12b711c282df139ab11eb3c0a5d7ea1f35..8953f11d1dc990f1c93a7ccfe9850433
              Component.onCompleted: {
                  root.actionRows = {
                      "list": actionList,
-@@ -601,7 +647,8 @@ FocusScope {
+@@ -618,7 +664,8 @@ FocusScope {
                  Layout.fillWidth: true
                  rows: root.arranged.rows
                  dense: root.dense

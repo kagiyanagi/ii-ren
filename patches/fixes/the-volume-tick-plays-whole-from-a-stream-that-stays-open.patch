@@ -9,13 +9,26 @@ Subject: [PATCH] fixes: the volume tick plays whole from a stream that stays
 - Event sounds go through it too; the MediaPlayer stays the fallback and plays previews
 - Audio keeps the shell's own streams out of the mixer
 ---
+ .../common/startup/DeferredServices.qml       |  2 +-
  dots/.config/quickshell/ii/services/Audio.qml | 15 ++++-
  .../quickshell/ii/services/SoundService.qml   | 56 +++++++++++++++++--
- dots/.config/quickshell/ii/shell.qml          |  2 +-
  3 files changed, 65 insertions(+), 8 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+index 9f8d7ade260180d38f32f8b697881b17a05a46fc..c13feeee2f062f5f8b116a3421a581054eb75391 100644
+--- a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
++++ b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+@@ -40,7 +40,7 @@ Scope {
+         if (Config.options?.light?.darkMode?.automatic ?? false)
+             DarkModeService.automatic;
+         if (Config.options?.sounds?.enable)
+-            SoundService.indexReady; // Instantiate only if sound themes/effects are enabled
++            SoundService.load(); // Instantiate only if sound themes/effects are enabled; starts its helper
+         if (Config.options?.background?.mediaMode?.musicVideo?.enable)
+             VideoColorSampler.active;
+         if (Config.options?.waterReminder?.enable)
 diff --git a/dots/.config/quickshell/ii/services/Audio.qml b/dots/.config/quickshell/ii/services/Audio.qml
-index 68f5b09d1d4da0a14068387e1c972c76d4a7b18c..d4ae5371ce2f9bd9eaf4d66d3d2c04e79a97e36f 100755
+index f54e23ef78a64ccced99ba2b8b7d4811ba511efd..7e2297d4903b9571ad53a160019c6cc99849f538 100755
 --- a/dots/.config/quickshell/ii/services/Audio.qml
 +++ b/dots/.config/quickshell/ii/services/Audio.qml
 @@ -39,9 +39,14 @@ Singleton {
@@ -34,7 +47,7 @@ index 68f5b09d1d4da0a14068387e1c972c76d4a7b18c..d4ae5371ce2f9bd9eaf4d66d3d2c04e7
          })
      }
      function devices(isSink) {
-@@ -174,6 +179,12 @@ Singleton {
+@@ -346,6 +351,12 @@ Singleton {
          objects: [sink, source]
      }
  
@@ -47,7 +60,7 @@ index 68f5b09d1d4da0a14068387e1c972c76d4a7b18c..d4ae5371ce2f9bd9eaf4d66d3d2c04e7
      Connections { // Protection against sudden volume changes
          target: sink?.audio ?? null
          property bool lastReady: false
-@@ -184,7 +195,7 @@ Singleton {
+@@ -356,7 +367,7 @@ Singleton {
                  root.value = sink.audio.volume;
                  // oldValue > 0 skips the initial readout on startup/reload
                  if (!isNaN(root.value) && oldValue > 0 && Math.abs(root.value - oldValue) > 0.0001) {
@@ -137,16 +150,3 @@ index 5a37c839068581412635de0416f14aff9cf2ec3b..95e3a93d85290062f837a45d67960fb8
      }
  
      function playEventFile(category, path) {
-diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
-index f4843edc986fea68bb707677ceaccfa8ff11837a..4ae92de9943a877a50300622e2ec9472f61d4d2a 100755
---- a/dots/.config/quickshell/ii/shell.qml
-+++ b/dots/.config/quickshell/ii/shell.qml
-@@ -103,7 +103,7 @@ ShellRoot {
-         if (Config.options?.light?.darkMode?.automatic ?? false)
-             DarkModeService.automatic;
-         if (Config.options?.sounds?.enable)
--            SoundService.indexReady; // Instantiate only if sound themes/effects are enabled
-+            SoundService.load(); // Instantiate only if sound themes/effects are enabled; starts its helper
-         if (Config.options?.background?.mediaMode?.musicVideo?.enable)
-             VideoColorSampler.active;
-         if (Config.options?.waterReminder?.enable)

@@ -11,10 +11,10 @@ Subject: [PATCH] design: M3 Expressive motion tokens
  1 file changed, 11 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d9af8256d 100755
+index e62f1c7fa643499a6fe6bfd7ac44eec855f87471..0e5089ede073a237fd3468c56080b210154a083d 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -780,6 +780,9 @@ Singleton {
+@@ -855,6 +855,9 @@ Singleton {
          readonly property real expressiveDefaultSpatialDuration: 500
          readonly property real expressiveSlowSpatialDuration: 650
          readonly property real expressiveEffectsDuration: 200
@@ -24,7 +24,7 @@ index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d
      }
  
      animation: QtObject {
-@@ -812,9 +815,9 @@ Singleton {
+@@ -887,9 +890,9 @@ Singleton {
          }
  
          property QtObject elementMoveEnter: QtObject {
@@ -36,7 +36,7 @@ index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d
              property int velocity: 650
              property Component numberAnimation: Component {
                  NumberAnimation {
-@@ -827,9 +830,9 @@ Singleton {
+@@ -902,9 +905,9 @@ Singleton {
          }
  
          property QtObject elementMoveExit: QtObject {
@@ -48,7 +48,7 @@ index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d
              property int velocity: 650
              property Component numberAnimation: Component {
                  NumberAnimation {
-@@ -928,9 +931,9 @@ Singleton {
+@@ -1003,9 +1006,9 @@ Singleton {
          }
  
          property QtObject elementResize: QtObject {
@@ -60,7 +60,7 @@ index 7c9e69586464c8bfae3be59d797c3e7ed6e1e423..7b00b2ef219614e9bfcec4019525a21d
              property int velocity: 650
              property Component numberAnimation: Component {
                  NumberAnimation {
-@@ -1016,9 +1019,9 @@ Singleton {
+@@ -1091,9 +1094,9 @@ Singleton {
          }
  
          property QtObject clickBounce: QtObject {

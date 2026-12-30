@@ -12,10 +12,10 @@ Subject: [PATCH] performance: the launcher's first opening finds its window
  1 file changed, 10 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-index 646055a1d3aa11280b246b87351c6de8c98fd027..30698fcebf8a95adcec1e8cb18d259ad5d6f8e76 100755
+index fb9591aa4b8f599a56c4b99ef0afcb2e81aea1cb..6e3917df2f6a3f2ee47ef4923ecb0e89f2020cef 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-@@ -109,6 +109,10 @@ Scope {
+@@ -106,6 +106,10 @@ Scope {
                              window: root
                              content: [searchWidget.panelsMadeAhead, overviewLoader.status]
                          }
@@ -26,7 +26,7 @@ index 646055a1d3aa11280b246b87351c6de8c98fd027..30698fcebf8a95adcec1e8cb18d259ad
  
                          screen: realOverviewLoader.modelData
                          readonly property bool monitorIsFocused: realOverviewLoader.monitorIsFocused
-@@ -466,8 +470,9 @@ Scope {
+@@ -467,8 +471,9 @@ Scope {
                          onKeepAliveChanged: realOverviewLoader.setContentKeepAliveLater(keepAlive)
                          Component.onDestruction: realOverviewLoader.setContentKeepAliveLater(false)
  
@@ -37,7 +37,7 @@ index 646055a1d3aa11280b246b87351c6de8c98fd027..30698fcebf8a95adcec1e8cb18d259ad
                          // True up to the end of the tick that shows the window again: it enters as a
                          // new one does, with the grid in place and the keyboard from the compositor.
                          property bool waitedHidden: false
-@@ -632,7 +637,9 @@ Scope {
+@@ -633,7 +638,9 @@ Scope {
                                  // Driven directly — no Behavior, to avoid QML skipping anim while invisible
                                  property real slideY: initialYOffset
                                  property real slideOpacity: 0.0
@@ -48,7 +48,7 @@ index 646055a1d3aa11280b246b87351c6de8c98fd027..30698fcebf8a95adcec1e8cb18d259ad
                                  transform: [
                                      Translate {
                                          y: searchWidgetWrapper.slideY
-@@ -841,7 +848,7 @@ Scope {
+@@ -842,7 +849,7 @@ Scope {
                                  // `overviewShouldShow` too meant a panel that opened
                                  // without ever changing the query could leave the grid
                                  // on screen behind it.

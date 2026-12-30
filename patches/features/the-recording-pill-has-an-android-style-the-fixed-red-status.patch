@@ -15,10 +15,10 @@ Subject: [PATCH] features: the recording pill has an Android style, the
  4 files changed, 57 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 91c51127579cf0305a16a1f984f3c6f5ca5c06b0..8a8e2d4113b5f1e941dd4bb077801ad43573ddb8 100755
+index b12c3ba55acb0727c67d769459cd20c79dcf1534..92bb187fbe5d62c703a5ff649b71918a21ac66ca 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -218,6 +218,12 @@ Singleton {
+@@ -220,6 +220,12 @@ Singleton {
          property color colErrorContainerHover: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.90)
          property color colErrorContainerActive: ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.70)
          property color colOnErrorContainer: m3colors.m3onErrorContainer
@@ -32,10 +32,10 @@ index 91c51127579cf0305a16a1f984f3c6f5ca5c06b0..8a8e2d4113b5f1e941dd4bb077801ad4
  
      rounding: QtObject {
 diff --git a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
-index c4d9c6717a7953c36160723bb8b1bffe146e75c1..8501e66a3b59d654ed1f62fa13ff780d09c84954 100755
+index 63231b20f805f9538836085a6db76eddd76e61f4..48047aa1d327554265fc4f338e61609c3e56a7ef 100755
 --- a/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
 +++ b/dots/.config/quickshell/ii/modules/common/BarComponentRegistry.qml
-@@ -307,6 +307,11 @@ Singleton {
+@@ -314,6 +314,11 @@ Singleton {
                      displayName: qsTr("Neural"),
                      icon: "neurology",
                      value: "neural"
@@ -48,10 +48,10 @@ index c4d9c6717a7953c36160723bb8b1bffe146e75c1..8501e66a3b59d654ed1f62fa13ff780d
              ],
              configPage: "RecordIndicatorConfig.qml"
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
-index 0e416abe49f56468505fe1eddbcdd21face75070..d910fa8d3af331419e94f28b565fd508d5f01d0b 100755
+index 8ec3157c68bd7adb8c71daa09b00ae4dc8b23aec..2feec9c76de81d17da5c7c1af8e2ee4a3d2c03dc 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/indicators/RecordIndicator.qml
-@@ -176,6 +176,8 @@ Item {
+@@ -191,6 +191,8 @@ Item {
                  return neuralDesign;
              if (root.style === "default")
                  return defaultDesign;
@@ -60,7 +60,7 @@ index 0e416abe49f56468505fe1eddbcdd21face75070..d910fa8d3af331419e94f28b565fd508
              return expressiveDesign;
          }
      }
-@@ -197,6 +199,21 @@ Item {
+@@ -212,6 +214,21 @@ Item {
          }
      }
  

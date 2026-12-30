@@ -16,10 +16,10 @@ Subject: [PATCH] performance: Fast Pair looks for devices in rounds and
  3 files changed, 49 insertions(+), 20 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index a9f7b49ec803bd049e268cffb39e5d50887c2ff2..211885449949f502ed9330e8bd8dfb4df692f2f7 100644
+index a09488c01cac68a91f94b13b02e15c8a669aec3b..d984bc1fd107a4bd92fab7ff04577bbe005390bd 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -3375,7 +3375,7 @@ Singleton {
+@@ -3815,7 +3815,7 @@ Singleton {
  
              property JsonObject bluetooth: JsonObject {
                  // Android's Fast Pair card for a nearby unpaired device. Off by default:
@@ -28,7 +28,7 @@ index a9f7b49ec803bd049e268cffb39e5d50887c2ff2..211885449949f502ed9330e8bd8dfb4d
                  property JsonObject fastPair: JsonObject {
                      property bool enable: false
                      property string popupCorner: "top_right" // the connected card's corner too
-@@ -3383,6 +3383,7 @@ Singleton {
+@@ -3823,6 +3823,7 @@ Singleton {
                      property bool audioOnly: true
                      property int popupTimeout: 20 // seconds before the card snoozes itself; 0 never
                      property int snoozeSeconds: 300
@@ -37,10 +37,10 @@ index a9f7b49ec803bd049e268cffb39e5d50887c2ff2..211885449949f502ed9330e8bd8dfb4d
                      property list<string> ignoredDevices: [] // names never offered again
                  }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
-index 30fccdfb29205e7005f00cca070b80dd9e114144..872489b2ae95872f1b73d0ae90d5e2d73709d067 100644
+index 2477b44ba92cdaa36b9c699e1b4ef1097eca3c1e..964d17801c63cfe0364f55c7f9eaaccd40026fb0 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
-@@ -200,7 +200,7 @@ ContentPage {
+@@ -212,7 +212,7 @@ ContentPage {
          ConfigSwitch {
              buttonIcon: "bluetooth_searching"
              text: Translation.tr("Offer nearby devices for pairing")

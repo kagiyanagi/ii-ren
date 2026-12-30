@@ -11,10 +11,10 @@ Subject: [PATCH] design: a flung notification is thrown and leaves at that
  1 file changed, 37 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-index 4e18176492f2669bb2e135aa5256ea13d7944927..30c8ec16d453bdb82d9995a4648d2d84200f3c93 100755
+index f377d6b9254b14737dfb6a65d02233a931ba86b2..3d6b6898cc8a947bbd0548a400a770cd79b71f2b 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/NotificationGroup.qml
-@@ -164,7 +164,25 @@ MouseArea { // Notification group area
+@@ -264,7 +264,25 @@ MouseArea { // Notification group area
      property var dragIndexDiff: Math.abs(parentDragIndex - index)
      property real xOffset: dragIndexDiff == 0 ? parentDragDistance : Math.abs(parentDragDistance) > dragConfirmThreshold ? 0 : dragIndexDiff == 1 ? (parentDragDistance * 0.3) : dragIndexDiff == 2 ? (parentDragDistance * 0.1) : 0
  
@@ -41,7 +41,7 @@ index 4e18176492f2669bb2e135aa5256ea13d7944927..30c8ec16d453bdb82d9995a4648d2d84
          if (left === undefined) {
              const pos = Config?.options.notifications.position ?? "top_right";
              if (pos.endsWith("left"))
-@@ -182,6 +200,11 @@ MouseArea { // Notification group area
+@@ -282,6 +300,11 @@ MouseArea { // Notification group area
              root.qmlParent.resetDrag();
          }
          destroyAnimation.left = left;
@@ -53,7 +53,7 @@ index 4e18176492f2669bb2e135aa5256ea13d7944927..30c8ec16d453bdb82d9995a4648d2d84
          destroyAnimation.running = true;
      }
  
-@@ -202,6 +225,8 @@ MouseArea { // Notification group area
+@@ -302,6 +325,8 @@ MouseArea { // Notification group area
      SequentialAnimation { // Drag finish animation
          id: destroyAnimation
          property bool left: true
@@ -62,7 +62,7 @@ index 4e18176492f2669bb2e135aa5256ea13d7944927..30c8ec16d453bdb82d9995a4648d2d84
          running: false
  
          ParallelAnimation {
-@@ -209,15 +234,15 @@ MouseArea { // Notification group area
+@@ -309,15 +334,15 @@ MouseArea { // Notification group area
                  target: background.anchors
                  property: "leftMargin"
                  to: (root.width + root.dismissOvershoot) * (destroyAnimation.left ? -1 : 1)
@@ -81,7 +81,7 @@ index 4e18176492f2669bb2e135aa5256ea13d7944927..30c8ec16d453bdb82d9995a4648d2d84
                  easing.type: Appearance.animation.elementMove.type
                  easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
              }
-@@ -263,17 +288,23 @@ MouseArea { // Notification group area
+@@ -363,17 +388,23 @@ MouseArea { // Notification group area
  
          onDraggingChanged: () => {
              if (dragging) {

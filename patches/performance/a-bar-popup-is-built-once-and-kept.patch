@@ -118,7 +118,7 @@ index 6816cbda9c5bfdce150ada147263d6ac8770000b..f3acf497d87e46a94a14d97c3347595b
  
                      ScriptAction { script: textLayout.visible = true }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
-index 0f609c780e237df150b85bd55a320de4a5795d5d..d581121b8280a485c879260c449b25a5e2523bc7 100644
+index cd32a27105116f7b817094eefe15915c7a511ab0..a98fc6f306269598dad8712d492d82d64b49edab 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/keyboard/KeyboardLayoutPopupContent.qml
 @@ -38,7 +38,7 @@ ColumnLayout {
@@ -131,10 +131,10 @@ index 0f609c780e237df150b85bd55a320de4a5795d5d..d581121b8280a485c879260c449b25a5
  
      // The letter row that names a layout family. Only families known for sure: an unknown
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
-index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..179457ee5aa1725e7dd000dd1fa28a233636eef1 100755
+index d57976d72917d09ac91aa6abfc6bc2ed0e0b5161..7c26a10663d32c51a123bf2f47d547feb3a2730e 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/weather/WeatherPopup.qml
-@@ -26,6 +26,7 @@ StyledPopup {
+@@ -27,6 +27,7 @@ StyledPopup {
      property int maxHourlyBars: 5
  
      property var filteredHourlyData: {
@@ -142,7 +142,7 @@ index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..179457ee5aa1725e7dd000dd1fa28a23
          const now = new Date();
          const currentHr = now.getHours();
          // Round down to nearest 3-hour slot (API intervals: 0, 3, 6, 9, 12, 15, 18, 21)
-@@ -91,7 +92,8 @@ StyledPopup {
+@@ -92,7 +93,8 @@ StyledPopup {
          };
      }
  
@@ -153,10 +153,10 @@ index ee9526fde67f01b8c05cdce6ba3470ef418c29d2..179457ee5aa1725e7dd000dd1fa28a23
      contentItem: ColumnLayout {
          id: contentLayout
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
-index ad8c349c75943fcc8b55bfb5eb270101f91781b5..6ac4440bed3c4794dc810fce29e94c4362dc1177 100755
+index 56bd3830ecbe472d239a4acbf697befcb8c8aac4..f77e4966304feb7a422255d9c03cad8fb3a0b2dc 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/shared/StyledPopup.qml
-@@ -80,6 +80,8 @@ LazyLoader {
+@@ -83,6 +83,8 @@ LazyLoader {
      property bool _clickActive: false
      property bool _isClosing: false
      property bool _reopenPending: false
@@ -165,7 +165,7 @@ index ad8c349c75943fcc8b55bfb5eb270101f91781b5..6ac4440bed3c4794dc810fce29e94c43
  
      property string popupId: ""
      readonly property string screenName: root.hoverTarget?.QsWindow?.window?.screen?.name ?? root.QsWindow?.window?.screen?.name ?? ""
-@@ -801,5 +803,22 @@ LazyLoader {
+@@ -829,5 +831,22 @@ LazyLoader {
                  border.color: Appearance.colors.colLayer0Border
              }
          }
@@ -189,7 +189,7 @@ index ad8c349c75943fcc8b55bfb5eb270101f91781b5..6ac4440bed3c4794dc810fce29e94c43
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
-index 487a31f40e746a60709634e70d6b6ebcb8cb3ae5..35fe255b0831d83169613edc4485ad1dff300420 100644
+index ad12634bc084a16dbaaeb12b51a3a4a5c29be5ca..0c126befd92622cbb000a8db0b9b0fb57d64b929 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/ExpressivePasswordManager.qml
 @@ -141,6 +141,7 @@ MouseArea {
@@ -201,10 +201,10 @@ index 487a31f40e746a60709634e70d6b6ebcb8cb3ae5..35fe255b0831d83169613edc4485ad1d
              && (BarInteraction.clickToShow || root.containsMouse || held
                  || GlobalStates.isBarPopupOpen("passwords", root.screenName))
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
-index be002cb9c93b981f4c4593fed23bcb37e0a36314..fb428bf092f4422d26a07c678af68d8cd6d94f76 100644
+index c2aa5adcc5505d7f78dcc10127b101e2b94507a5..500404d5bd453326e5aee78711127adcea718091 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/passwordManager/PasswordManagerWidget.qml
-@@ -88,6 +88,7 @@ MouseArea {
+@@ -97,6 +97,7 @@ MouseArea {
      }
  
      PopupLoader {

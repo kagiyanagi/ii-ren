@@ -8,24 +8,24 @@ Subject: [PATCH] performance: a settings page is built while the pointer rests
 - rows keep their entrance for the moment the page appears
 - the wallpaper page is left out: its preview plays when it is made
 ---
- dots/.config/quickshell/ii/SettingsWindow.qml | 80 ++++++++++++++-----
- .../common/widgets/ConfigSelectionArray.qml   | 13 +++
+ dots/.config/quickshell/ii/SettingsWindow.qml | 73 +++++++++++++++----
+ .../common/widgets/ConfigSelectionArray.qml   | 13 ++++
  .../modules/common/widgets/ScrollAnimate.qml  |  7 ++
  .../modules/ii/editMode/EditOptionChips.qml   |  4 +
  .../ii/modules/settings/Sidebar.qml           |  9 +++
  .../ii/modules/settings/SidebarNavButton.qml  |  1 +
  .../settings/configs/HyprlandConfig.qml       | 11 ++-
- 7 files changed, 104 insertions(+), 21 deletions(-)
+ 7 files changed, 100 insertions(+), 18 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/SettingsWindow.qml b/dots/.config/quickshell/ii/SettingsWindow.qml
-index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc587bad5d 100644
+index 675ebb341fd7daceabe551e268b4b7fac39cc037..b910274d08046230134f83001cfe3134697f4ca3 100644
 --- a/dots/.config/quickshell/ii/SettingsWindow.qml
 +++ b/dots/.config/quickshell/ii/SettingsWindow.qml
-@@ -108,9 +108,9 @@ FloatingWindow {
+@@ -104,9 +104,9 @@ Item {
          if (host && host.navigationPath !== undefined)
              return host.navigationPath.map(value => value.toString());
  
--        if (!pageLoader.item || pageLoader.item.activeSubPage === undefined)
+-        if (!pageLoader.current || !pageLoader.item || pageLoader.item.activeSubPage === undefined)
 +        if (!root.page || root.page.activeSubPage === undefined)
              return [];
 -        const url = pageLoader.item.activeSubPage.toString();
@@ -33,18 +33,18 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
          return url === "" ? [] : [url];
      }
  
-@@ -119,7 +119,17 @@ FloatingWindow {
+@@ -115,7 +115,17 @@ Item {
          return path.length > 0 ? JSON.stringify(path) : "";
      }
  
--    readonly property var activeNavigationHost: root.findSubPageHost(pageLoader.item)
+-    readonly property var activeNavigationHost: pageLoader.current ? root.findSubPageHost(pageLoader.item) : null
 +    readonly property var activeNavigationHost: root.findSubPageHost(root.page)
 +
 +    // The page on screen: the one built while the pointer rested on its button, with the Loader
 +    // that owns it, or what pageLoader made itself.
 +    property Loader handedPage: null
-+    readonly property Item page: root.handedPage ? root.handedPage.item : pageLoader.item
-+    readonly property bool pageReady: root.handedPage !== null || pageLoader.status === Loader.Ready
++    readonly property bool pageReady: pageLoader.current && (root.handedPage !== null || pageLoader.status === Loader.Ready)
++    readonly property Item page: !pageLoader.current ? null : root.handedPage ? root.handedPage.item : pageLoader.item
 +
 +    function pageUrl(index): string {
 +        return Qt.resolvedUrl(root.pages[index].component).toString();
@@ -52,7 +52,14 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
  
      function subPagePathFromState(state) {
          if (!state || !state.subPage)
-@@ -154,8 +164,8 @@ FloatingWindow {
+@@ -146,14 +156,14 @@ Item {
+     }
+ 
+     function restoreSubPagePath(encodedPath) {
+-        if (!pageLoader.current || pageLoader.status !== Loader.Ready)
++        if (!root.pageReady)
+             return false;
+         const path = encodedPath ? root.subPagePathFromState({ subPage: encodedPath }) : [];
          // A page with no nested pages may still take a deep link - a tab name,
          // say. It reads the raw id: resolved, "store" would be a file that
          // does not exist.
@@ -63,7 +70,7 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
              return true;
          const resolved = path.map(entry => root.resolveSubPageEntry(entry));
          const host = root.activeNavigationHost;
-@@ -164,8 +174,8 @@ FloatingWindow {
+@@ -162,8 +172,8 @@ Item {
              return true;
          }
  
@@ -74,7 +81,7 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
          return false;
      }
  
-@@ -236,8 +246,8 @@ FloatingWindow {
+@@ -234,8 +244,8 @@ Item {
          // A sub-page is part of the session too. Clear it when the window
          // closes so reopening Settings always starts at the page itself and
          // never inherits a stale overlay from the previous session.
@@ -85,16 +92,7 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
          root.navigationHistoryActive = false;
          root.navigationHistory = [];
          root.navigationForwardHistory = [];
-@@ -398,7 +408,7 @@ FloatingWindow {
-     function applyPendingSectionHighlight() {
-         if (root.pendingSectionHighlight === "")
-             return;
--        if (pageLoader.status === Loader.Ready)
-+        if (root.pageReady)
-             pendingHighlightTimer.restart();
-     }
- 
-@@ -438,7 +448,7 @@ FloatingWindow {
+@@ -426,7 +436,7 @@ Item {
                  return;
              }
              attempts++;
@@ -103,43 +101,25 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
              if (target === "claimed") {
                  stop();
                  return;
-@@ -551,7 +561,7 @@ FloatingWindow {
-             if (launcherIndex >= 0) {
-                 root.currentPage = launcherIndex;
-                 const targetSubPage = "ClipboardConfig.qml";
--                if (pageLoader.status === Loader.Ready) {
-+                if (root.pageReady) {
-                     Qt.callLater(() => root.restoreSubPagePath(targetSubPage));
-                 } else {
-                     root.pendingSubPage = targetSubPage;
-@@ -565,7 +575,7 @@ FloatingWindow {
-             const samePage = root.currentPage === directIndex;
-             root.currentPage = directIndex;
-             if (samePage && root.pendingSubPage !== ""
--                    && pageLoader.status === Loader.Ready) {
-+                    && root.pageReady) {
-                 const targetSubPage = root.pendingSubPage;
-                 root.pendingSubPage = "";
-                 Qt.callLater(() => root.restoreSubPagePath(targetSubPage));
-@@ -661,7 +671,7 @@ FloatingWindow {
-                 if (root.ahead) {
-                     root.ahead = false;
-                     // The waiting page arrives with the motion of one loaded just now.
--                    if (pageLoader.status === Loader.Ready && !root.settingsPerformanceMode)
-+                    if (root.pageReady && !root.settingsPerformanceMode)
-                         switchAnimIncoming.start();
-                 }
-                 root.navigationHistoryActive = false;
-@@ -708,6 +718,7 @@ FloatingWindow {
- 
-     onVisibleChanged: {
-         if (!visible) {
-+            pageAhead.drop();
-             root.pendingSearchText = "";
-             SearchRegistry.setSettingsActive(false);
-             if (!GlobalStates.settingsSuspendedForScreenshot)
-@@ -798,6 +809,15 @@ FloatingWindow {
-         root.currentPage = root.pageIndexById("search");
+@@ -566,7 +576,7 @@ Item {
+         root.currentPage = index;
+         root.pendingSubPage = subPage || "";
+         root.pendingSectionHighlight = section || "";
+-        if (pageLoader.current && pageLoader.status === Loader.Ready) {
++        if (root.pageReady) {
+             pageLoader.applyDestination();
+         } else if (pageLoader.failed) {
+             pageLoader.component = null;
+@@ -713,6 +723,7 @@ Item {
+         target: root.hostWindow
+         function onVisibleChanged() {
+             if (!root.hostWindow.visible) {
++                pageAhead.drop();
+                 root.pendingSearchText = "";
+                 SearchRegistry.setSettingsActive(false);
+                 if (!GlobalStates.settingsSuspendedForScreenshot)
+@@ -816,8 +827,17 @@ Item {
+         }
      }
  
 +    function releaseHandedPage() {
@@ -152,27 +132,26 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
 +    }
 +
      function ensurePageReady() {
-         if (!root.pageWanted || !Config.ready)
+-        if (root._destroying || !root.pageWanted || !Config.ready || pageLoader.component !== null)
++        if (root._destroying || !root.pageWanted || !Config.ready || pageLoader.component !== null || root.handedPage)
              return;
-@@ -805,8 +825,16 @@ FloatingWindow {
+         if (root.currentPage === root.pageIndexById("search") && !SearchRegistry.indexed) {
              SearchRegistry.ensureIndexing();
-             return;
-         }
--        if (pageLoader.status === Loader.Loading || pageLoader.status === Loader.Ready)
-+        if (pageLoader.status === Loader.Loading || root.pageReady)
-+            return;
-+        const handed = pageAhead.take(root.pageUrl(root.currentPage));
-+        if (handed) {
-+            handed.parent = pageLoader;
-+            root.handedPage = handed;
-+            pageLoader._waitingForLoad = true;
-+            pageLoader.arrived();
-             return;
-+        }
-         pageLoader.beginGatedLoad(root.pages[root.currentPage].component);
-     }
- 
-@@ -927,6 +955,12 @@ FloatingWindow {
+@@ -826,6 +846,13 @@ Item {
+         const page = root.pages[root.currentPage];
+         if (page?.component) {
+             pageLoader.assignedPage = root.currentPage;
++            const handed = pageAhead.take(root.pageUrl(root.currentPage));
++            if (handed) {
++                handed.parent = contentViewport;
++                root.handedPage = handed;
++                pageLoader.arrived();
++                return;
++            }
+             pageLoader.prepare(root.currentPage);
+             pageLoader.component = pageLoader.prepared;
+             pageLoader.prepared = null;
+@@ -947,6 +974,12 @@ Item {
                  currentPage: root.currentPage
                  groups: root.pageGroups
  
@@ -182,38 +161,29 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
 +                    || ["wallpaper", "network", "about", "power", "tasksAccounts", "startup", "soundAlerts"].includes(root.pages[pointedPage].id)
 +                    || SearchRegistry.currentSearch !== "" ? "" : root.pageUrl(pointedPage))
 +
-                 onPageSelected: idx => {
-                     if (root.guardLeave(() => root.currentPage = idx))
-                         return;
-@@ -970,7 +1004,7 @@ FloatingWindow {
-                     asynchronous: !root.visible || GlobalStates.sidebarLeaving
-                     // An incubating page is parented as soon as it exists and
-                     // would be drawn piece by piece. Show it once it is whole.
--                    visible: status === Loader.Ready
-+                    visible: root.pageReady
+                 onPagePressed: idx => {
+                     if (idx !== root.currentPage)
+                         pageLoader.prepare(idx);
+@@ -1012,6 +1045,7 @@ Item {
+                         if (assignedPage === root.currentPage)
+                             return;
+                         component = null;
++                        root.releaseHandedPage();
+                         Qt.callLater(root.ensurePageReady);
+                     }
  
-                     property bool pageLoadArmed: false
-                     property bool _skeletonGateActive: false
-@@ -1022,7 +1056,9 @@ FloatingWindow {
-                         _waitingForLoad = false;
+@@ -1028,7 +1062,9 @@ Item {
+                         }
                      }
  
 -                    onLoaded: {
 +                    onLoaded: arrived()
 +
 +                    function arrived() {
-                         _skeletonGateActive = false;
-                         skeletonDelayTimer.stop();
-                         pageSkeleton.revealed = false;
-@@ -1113,6 +1149,7 @@ FloatingWindow {
-                             const leavingSearch = pageLoader.source.toString().endsWith("/SearchPage.qml");
-                             pageLoader.pageLoadArmed = false;
-                             pageLoader.source = "";
-+                            root.releaseHandedPage();
-                             pageActivationTimer.stop();
-                             pendingHighlightTimer.stop();
-                             scrollTimer.stop();
-@@ -1138,8 +1175,8 @@ FloatingWindow {
+                         if (!current)
+                             return;
+                         applyDestination();
+@@ -1101,8 +1137,8 @@ Item {
                          id: scrollTimer
                          interval: 250
                          onTriggered: {
@@ -224,8 +194,8 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
                              root.scrollPos = -1;
                          }
                      }
-@@ -1176,6 +1213,11 @@ FloatingWindow {
- 
+@@ -1111,6 +1147,11 @@ Item {
+                     onCompilingChanged: if (!compiling) pageSkeleton.revealed = false
                  } // closes Loader
  
 +                SettingsPageAhead {
@@ -233,9 +203,9 @@ index 66559cd47f105966581cea4ae9fbd3c99d784d68..b6132b574c9cfb2bcaa651169d509abc
 +                    anchors.fill: parent
 +                }
 +
-                 SettingsPageSkeleton {
-                     id: pageSkeleton
-                     anchors.fill: parent
+                 RippleButtonWithIcon {
+                     anchors.centerIn: parent
+                     visible: pageLoader.current && pageLoader.failed
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml
 index 711153b6d7506083ff13e19ed777d59dc60b3438..140a84e95288135f2fda8015bf8aed37553cca8f 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigSelectionArray.qml
@@ -312,32 +282,32 @@ index b6511ae5d4b4f7a1a1c83c4a035f8ad350435e10..5b05e61dbe0aaba7fd68ff9660cb27e8
              required property var modelData
              visible: false
 diff --git a/dots/.config/quickshell/ii/modules/settings/Sidebar.qml b/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
-index 34dad862237db3b24f99cdf44cf594e1ec3cb502..95df5f0052f4d1857fba66e69f14001630affd85 100644
+index 2faa362df3aad20fde88f7f1d43e23e207118164..0132553c1ee411563c59a2064554f306d95021fd 100644
 --- a/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/Sidebar.qml
-@@ -45,6 +45,8 @@ Item {
-     property var groups: []
+@@ -46,6 +46,8 @@ Item {
      property int currentPage: 0
      signal pageSelected(int pageIndex)
+     signal pagePressed(int pageIndex)
 +    /// The page whose button the pointer rests on, or -1.
 +    property int pointedPage: -1
  
-     // Groups whose page buttons all exist. The window builds asynchronously,
-     // and a group list replaced while a page is still incubating is rebuilt
-@@ -265,6 +267,13 @@ Item {
-                                     iconName:  modelData.icon
-                                     pageLabel: modelData.name
- 
-+                                    // The next button is entered before the last one is left.
-+                                    onHoveredChanged: {
-+                                        if (hovered)
-+                                            sidebarRoot.pointedPage = modelData.pageIndex;
-+                                        else if (sidebarRoot.pointedPage === modelData.pageIndex)
-+                                            sidebarRoot.pointedPage = -1;
-+                                    }
-                                     onClicked: sidebarRoot.pageSelected(modelData.pageIndex)
-                                 }
-                             }
+     // Keep layout independent of the loaded buttons. Only the viewport
+     // and a few rows on either side need icons, labels and animations.
+@@ -252,6 +254,13 @@ Item {
+                                             }
+                                             iconName: row.modelData.icon
+                                             pageLabel: Translation.tr(row.modelData.name)
++                                            // The next button is entered before the last one is left.
++                                            onHoveredChanged: {
++                                                if (hovered)
++                                                    sidebarRoot.pointedPage = row.modelData.pageIndex;
++                                                else if (sidebarRoot.pointedPage === row.modelData.pageIndex)
++                                                    sidebarRoot.pointedPage = -1;
++                                            }
+                                             onClicked: sidebarRoot.pageSelected(row.modelData.pageIndex)
+                                         }
+                                     }
 diff --git a/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml b/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml
 index cf954da069da8ea09f56d8feeffae272360fb8cb..dca8b92679afb80a8beca3b23d951389f2e9749a 100644
 --- a/dots/.config/quickshell/ii/modules/settings/SidebarNavButton.qml
@@ -351,12 +321,12 @@ index cf954da069da8ea09f56d8feeffae272360fb8cb..dca8b92679afb80a8beca3b23d951389
      property bool nextIsPressed: false
  
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
-index 102ac7854482807aaa6ab9343616dcb3faed71d8..f7ef98721350f85077dc3aee45bf8e01bb9e453d 100644
+index 8691d05a696ece4323bfc02744c87ddafd8adfa1..070e497be7984c89baeee25d1c927e41a7090528 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/HyprlandConfig.qml
-@@ -90,6 +90,9 @@ Item {
-     // the placeholder has a frame and the managed values are available.
-     property bool tabLoadArmed: false
+@@ -89,6 +89,9 @@ Item {
+     // Resolve the pending tab before starting its compilation.
+     property bool initialized: false
      readonly property bool tabBarReady: tabBar.count === hubRoot.tabs.length
 +    // Filled between frames, last tab first, a bar moves its index once more after it is
 +    // full: it counts from when it has been put back.
@@ -364,7 +334,7 @@ index 102ac7854482807aaa6ab9343616dcb3faed71d8..f7ef98721350f85077dc3aee45bf8e01
      /// The tab this page is showing. The bar and the page load both read this one source of
      /// truth; indexes emitted while the bar fills are the bar's, not the user's.
      property int currentTab: 0
-@@ -104,9 +107,13 @@ Item {
+@@ -103,9 +106,13 @@ Item {
          if (!hubRoot.tabBarReady)
              return;
          tabBar.setCurrentIndex(hubRoot.currentTab);
@@ -377,9 +347,9 @@ index 102ac7854482807aaa6ab9343616dcb3faed71d8..f7ef98721350f85077dc3aee45bf8e01
 +        Qt.callLater(hubRoot.syncTabBar);
 +    }
  
-     Timer {
-         id: tabActivation
-@@ -248,7 +255,7 @@ Item {
+     /// A settings search result knows the file its section was indexed from, not the tab. Map
+     /// it back, otherwise every hit on this page would land on whichever tab happened to be open.
+@@ -236,7 +243,7 @@ Item {
              enabled: !subPageOverlay.isOpen
  
              onCurrentIndexChanged: {

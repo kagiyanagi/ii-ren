@@ -11,15 +11,15 @@ Subject: [PATCH] features: Fast Pair offers nearby earbuds in a corner card,
   and a filled Connect pill; settings in Network > Bluetooth
 ---
  .../quickshell/ii/modules/common/Config.qml   | 12 +++
- .../settings/configs/network/BluetoothTab.qml | 81 +++++++++++++++++++
+ .../settings/configs/network/BluetoothTab.qml | 82 +++++++++++++++++++
  .../panelFamilies/IllogicalImpulseFamily.qml  |  5 ++
- 3 files changed, 98 insertions(+)
+ 3 files changed, 99 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 4e6d72bb7b8ee791f19a0e361cb8be9fd7ff4c9e..427690f5d6f01eb08d0a3fb1c07e18cd3654dc1d 100644
+index 2b962fc446d4a6640bc82db5343b60af503e28df..52a746e241ef38f2c205b92666e90fa40ea1c99a 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -3368,6 +3368,18 @@ Singleton {
+@@ -3808,6 +3808,18 @@ Singleton {
              property list<var> bluetoothDeviceImages: []
  
              property JsonObject bluetooth: JsonObject {
@@ -39,15 +39,16 @@ index 4e6d72bb7b8ee791f19a0e361cb8be9fd7ff4c9e..427690f5d6f01eb08d0a3fb1c07e18cd
                      // Off by default: the BudsLink companion app is an optional,
                      // niche integration. With this off, the bridge process never
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
-index 12e3051cfb6b9f0d48303768d7ecbf2292b4f161..30fccdfb29205e7005f00cca070b80dd9e114144 100644
+index 055883be2f5c14fd497e5500d02be41814baf40a..2477b44ba92cdaa36b9c699e1b4ef1097eca3c1e 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/network/BluetoothTab.qml
-@@ -193,6 +193,87 @@ ContentPage {
+@@ -204,6 +204,88 @@ ContentPage {
          }
      }
  
-+    ContentSection {
-+        icon: "bluetooth_searching"
++    NetworkListPane {
++        Layout.fillWidth: true
++        symbol: "bluetooth_searching"
 +        title: Translation.tr("Fast Pair")
 +
 +        ConfigSwitch {
@@ -127,14 +128,14 @@ index 12e3051cfb6b9f0d48303768d7ecbf2292b4f161..30fccdfb29205e7005f00cca070b80dd
 +        }
 +    }
 +
-     ContentSection {
-         icon: "bluetooth_connected"
-         title: Translation.tr("Connected")
+     NetworkListPane {
+         Layout.fillWidth: true
+         visible: connectedRepeater.count > 0
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index b0da969570d146ca7715eb80ec1b7ff7fab5907e..d3249311ff3ffb71549e0876abadd688acc5d7fb 100755
+index b4a09f4cdd665698af6aab113c04df65ebb8514c..f7ec97501131dd057be5b0b30a80a5a011983105 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-@@ -260,6 +260,11 @@ Scope {
+@@ -285,6 +285,11 @@ Scope {
      PanelUrlLoader {
          panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
      }

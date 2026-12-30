@@ -15,14 +15,14 @@ Subject: [PATCH] features: the privacy pill is legacy's Android chips, on p3's
  .../ii/bar/widgets/privacy/PrivacyPill.qml    | 212 +++++++++-----
  .../quickshell/ii/scripts/privacy_probe.py    |  89 ++++--
  .../ii/scripts/tests/test_privacy_probe.py    |  59 +++-
- .../quickshell/ii/services/Privacy.qml        |   4 +-
- 6 files changed, 336 insertions(+), 303 deletions(-)
+ .../quickshell/ii/services/Privacy.qml        |  12 +-
+ 6 files changed, 335 insertions(+), 312 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 8a8e2d4113b5f1e941dd4bb077801ad43573ddb8..5a9095b8c83ce3259dd65e3a9bd2e9122af7a65f 100755
+index 92bb187fbe5d62c703a5ff649b71918a21ac66ca..5960c00d9566ab5c894f1f037dc6c1a43407d6a5 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -224,6 +224,14 @@ Singleton {
+@@ -226,6 +226,14 @@ Singleton {
          property color colRecordChipHover: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.92)
          property color colRecordChipActive: ColorUtils.mix(colRecordChip, colOnRecordChip, 0.90)
          property color colOnRecordChip: "#FFFFFF"
@@ -360,7 +360,7 @@ index 85522993b43defd64a5fba5d4bc8dd5f84802120..ea5c8a84aaaa8851d0dd5065f801bf9f
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
-index 75ae21ed37c546901f0d3e1761837eed565aeebc..345dffa9b0ae1bc1de7dde1ed92c243757333717 100644
+index a51d6471f84eed9b6dff5679419a8dbd310f8ded..1dcce5959fa40949ba10e0659e0b70914e9b8e1f 100644
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/privacy/PrivacyPill.qml
 @@ -8,12 +8,12 @@ import qs.modules.ii.bar.popups.privacy
@@ -381,7 +381,7 @@ index 75ae21ed37c546901f0d3e1761837eed565aeebc..345dffa9b0ae1bc1de7dde1ed92c2437
   */
  MouseArea {
      id: root
-@@ -22,129 +22,195 @@ MouseArea {
+@@ -22,74 +22,105 @@ MouseArea {
      hoverEnabled: !BarInteraction.clickToShow
      cursorShape: BarInteraction.clickToShow ? Qt.PointingHandCursor : Qt.ArrowCursor
  
@@ -526,7 +526,9 @@ index 75ae21ed37c546901f0d3e1761837eed565aeebc..345dffa9b0ae1bc1de7dde1ed92c2437
 +    implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth : (root.pillLength + 8) * root.openness
 +    implicitHeight: root.vertical ? (root.pillLength + 8) * root.openness : Appearance.sizes.baseBarHeight
  
-     Rectangle {
+     function reportVisibility() {
+         if (typeof rootItem === "undefined")
+@@ -105,56 +136,91 @@ MouseArea {
          id: pill
  
          anchors.centerIn: parent
@@ -876,16 +878,24 @@ index 9424bae5867e175be92f615af249cca6fd7c8cda..08b8ae0b244ce77c305c9f61316705c7
      def test_pill_supports_the_vertical_bar(self):
          widget = (REPO_ROOT / "modules/ii/bar/widgets/privacy/PrivacyPill.qml").read_text()
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 3e009efd00a54fbeb39148a220bc7c6297792352..6c756d87c503479ca1753320f9f6f6f438fda615 100755
+index 7d1058ea818911598c2bc3630c6c6d24586578c6..0b90705b15e0040ffcb66a83f0813dcb6b3e3729 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
-@@ -41,7 +41,9 @@ Singleton {
+@@ -41,16 +41,8 @@ Singleton {
          const layouts = Config.options?.bar?.layouts;
          if (!layouts)
              return false;
--        const inBucket = list => Array.isArray(list) && list.some(item => item && item.id === "privacy_pill" && item.visible !== false);
-+        // The layouts are QML `list<var>`s, which Array.isArray calls false: that kept
-+        // the probe off whenever the island's privacy widget was.
+-        const inBucket = list => {
+-            if (!list || typeof list.length !== "number")
+-                return false;
+-            for (let i = 0; i < list.length; ++i) {
+-                const item = list[i];
+-                if (item && item.id === "privacy_pill")
+-                    return true;
+-            }
+-            return false;
+-        };
++        // QML `list<var>`s, which Array.isArray calls false.
 +        const inBucket = list => Array.from(list ?? []).some(item => item && item.id === "privacy_pill" && item.visible !== false);
          return inBucket(layouts.left) || inBucket(layouts.center) || inBucket(layouts.right);
      }

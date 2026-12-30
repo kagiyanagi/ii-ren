@@ -10,10 +10,10 @@ as DESIGN.md 3.1 traces to AOSP's StateTokens.kt; p3 used 10% and 15-20%.
  1 file changed, 12 insertions(+), 12 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 3e28645748cb5725a613bc1ac646064c0ec18cfe..7c9e69586464c8bfae3be59d797c3e7ed6e1e423 100755
+index 46453a86794d9945bb7936ad50627e8ea81b3ae3..e62f1c7fa643499a6fe6bfd7ac44eec855f87471 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -130,8 +130,8 @@ Singleton {
+@@ -132,8 +132,8 @@ Singleton {
          property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
          property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
          property color colOnLayer0: m3colors.m3onBackground
@@ -24,7 +24,7 @@ index 3e28645748cb5725a613bc1ac646064c0ec18cfe..7c9e69586464c8bfae3be59d797c3e7e
          property color colLayer0Border: ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)
          // Layer 1
          property color colLayer1Base: m3colors.m3surfaceContainerLow
-@@ -139,26 +139,26 @@ Singleton {
+@@ -141,26 +141,26 @@ Singleton {
          property color colOnLayer1: m3colors.m3onSurfaceVariant
          property color colOnLayer1Inactive: ColorUtils.mix(colOnLayer1, colLayer1, 0.45)
          property color colLayer1Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.92), root.contentTransparency)
@@ -58,7 +58,7 @@ index 3e28645748cb5725a613bc1ac646064c0ec18cfe..7c9e69586464c8bfae3be59d797c3e7e
          property color colOnLayer4: m3colors.m3onSurface
          // Primary
          property color colPrimary: m3colors.m3primary
-@@ -166,8 +166,8 @@ Singleton {
+@@ -168,8 +168,8 @@ Singleton {
          property color colPrimaryHover: ColorUtils.mix(colors.colPrimary, colLayer1Hover, 0.87)
          property color colPrimaryActive: ColorUtils.mix(colors.colPrimary, colLayer1Active, 0.7)
          property color colPrimaryContainer: m3colors.m3primaryContainer
@@ -69,7 +69,7 @@ index 3e28645748cb5725a613bc1ac646064c0ec18cfe..7c9e69586464c8bfae3be59d797c3e7e
          property color colOnPrimaryContainer: m3colors.m3onPrimaryContainer
          // Secondary
          property color colSecondary: m3colors.m3secondary
-@@ -197,7 +197,7 @@ Singleton {
+@@ -199,7 +199,7 @@ Singleton {
          property color colSurfaceContainer: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerLow, m3colors.m3surfaceContainer, 1 - root.contentTransparency)
          property color colSurfaceContainerHigh: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainer, m3colors.m3surfaceContainerHigh, 1 - root.contentTransparency)
          property color colSurfaceContainerHighest: ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerHigh, m3colors.m3surfaceContainerHighest, 1 - root.contentTransparency)

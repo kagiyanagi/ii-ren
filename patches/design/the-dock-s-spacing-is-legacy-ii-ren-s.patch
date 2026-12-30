@@ -14,7 +14,7 @@ Subject: [PATCH] design: the dock's spacing is legacy ii-ren's
  3 files changed, 20 insertions(+), 11 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa7ab62714 100755
+index 56b568ed3402502ec74030d7daf7d3b072cc894f..ca3c093dd02e9b2c9a3294266f4ed43ad91fde4a 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 @@ -50,9 +50,12 @@ Item {
@@ -31,7 +31,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
      readonly property real buttonSlotSize: Appearance.sizes.dockButtonSize + dotMargin * 2
      readonly property real buttonSlotHeight: Appearance.sizes.dockButtonSize + dotMarginV * 2
      readonly property real sportsWidgetSlots: 4
-@@ -932,8 +935,8 @@ Item {
+@@ -952,8 +955,8 @@ Item {
          const item = root.flattenedItems[index];
          const previous = root.flattenedItems[index - 1];
          if (Config.options?.dock?.smartGrouping)
@@ -42,7 +42,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
      }
  
      function _separatorAfterSpaceFor(index) {
-@@ -944,7 +947,7 @@ Item {
+@@ -964,7 +967,7 @@ Item {
          const item = root.flattenedItems[index];
          const next = root.flattenedItems[index + 1];
          return root.isSpecialItem(item) && !root.isSpecialItem(next)
@@ -51,7 +51,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
              : 0;
      }
  
-@@ -2787,7 +2790,7 @@ Item {
+@@ -2811,7 +2814,7 @@ Item {
          if (count === 0)
              return 0;
          const spacing = Config.options?.dock?.iconSpacing ?? 0;
@@ -60,7 +60,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
          const smart = Config.options?.dock?.smartGrouping ?? false;
          let total = spacing * (count - 1);
          for (let i = 0; i < count; i++) {
-@@ -2795,7 +2798,7 @@ Item {
+@@ -2819,7 +2822,7 @@ Item {
              if (!root.effectiveShowDividers)
                  continue;
              if (i > 0 && (smart ? root.getItemCategory(items[i]) !== root.getItemCategory(items[i - 1])
@@ -69,7 +69,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
                  total += separator;
              if (!smart && i < count - 1 && root.isSpecialItem(items[i]) && !root.isSpecialItem(items[i + 1]))
                  total += separator;
-@@ -2933,6 +2936,12 @@ Item {
+@@ -2957,6 +2960,12 @@ Item {
      }
  
      // ── Separator helpers ──────────────────────────────────────────────────
@@ -82,7 +82,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
      function isSpecialItem(item) {
          if (!item)
              return false;
-@@ -3463,7 +3472,7 @@ Item {
+@@ -3495,7 +3504,7 @@ Item {
                  if (Config.options?.dock?.smartGrouping) {
                      return root.getItemCategory(root.flattenedItems[delegateIndex]) !== root.getItemCategory(root.flattenedItems[delegateIndex - 1]);
                  }
@@ -91,7 +91,7 @@ index c3547188d0e277c67a6c5695560e27ddcbf5f2f2..a8fb123332a6047808e31c84677e9dfa
              }
              readonly property bool _sepShowAfter: {
                  if (!_sepDividersOn || delegateIndex >= root.flattenedItems.length - 1)
-@@ -3476,7 +3485,7 @@ Item {
+@@ -3508,7 +3517,7 @@ Item {
              // Reserve a real layout slot for each divider. This keeps the line
              // away from both the current icon and the preceding widget even
              // when iconSpacing is compact or negative.
@@ -114,10 +114,10 @@ index e7839237de02c3b11230fe0e1a0dce8b4c192366..5a96594e741b3eb21cfc413d246f2a7a
      readonly property real buttonSlotSize: Appearance.sizes.dockButtonSize + root.dotMargin * 2
      readonly property real buttonSlotHeight: Appearance.sizes.dockButtonSize + root.dotMarginV * 2
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
-index a13fd8a95601333c0cd936f31f79f9d9fafd36ce..abb5f0dd4bbf36f93568bf4ef395a887ec42af3d 100644
+index 9822e8cf0ee7e38ba19bd506ccbb8009f4f053c7..491791dace0d503b5f25d241f107bcfee0275c78 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/dock/DockPreviewStage.qml
-@@ -88,7 +88,7 @@ Item {
+@@ -97,7 +97,7 @@ Item {
      readonly property real shadowPad: Math.round(Appearance.sizes.elevationMargin * 1.2)
      readonly property real edgeGap: root.isAttached ? 0 : root.shadowPad
      readonly property real sepThickness: Math.max(3, Math.round(Appearance.sizes.dockButtonSize * 0.06))
@@ -126,7 +126,7 @@ index a13fd8a95601333c0cd936f31f79f9d9fafd36ce..abb5f0dd4bbf36f93568bf4ef395a887
      readonly property bool showDividers: (Config.options.dock.showDividers ?? true) && !root.isIslands
      readonly property real islandExtraGap: root.isIslands
          ? Math.max(0, (Config.options.dock.islandSpacing ?? 8) - root.spacing) : 0
-@@ -128,7 +128,7 @@ Item {
+@@ -137,7 +137,7 @@ Item {
          const item = root.items[index];
          if (Config.options.dock.smartGrouping)
              return root.live.getItemCategory(item) !== root.live.getItemCategory(root.items[index - 1]) ? root.sepSlot : 0;

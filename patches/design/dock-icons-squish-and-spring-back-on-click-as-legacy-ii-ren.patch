@@ -18,10 +18,10 @@ Subject: [PATCH] design: dock icons squish and spring back on click, as legacy
  6 files changed, 58 insertions(+), 23 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 2b9e6183df2849f03f81a19ae8b5a4b1ea303a32..91c51127579cf0305a16a1f984f3c6f5ca5c06b0 100755
+index 0097cff97a8066cff9c4986ab9103e103ac36601..b12c3ba55acb0727c67d769459cd20c79dcf1534 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -1059,6 +1059,14 @@ Singleton {
+@@ -1134,6 +1134,14 @@ Singleton {
              }
          }
  
@@ -65,7 +65,7 @@ index e31726675e8ff39b6b7de286ee66b3a9dd8c3a04..b914475309ab372f9da43c17a84dc818
      z: magScale > 1.01 ? 2 : 1
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-index e509feb3bb6cc0685ccacffae9898a5e31fc0bf0..7059d77a27e13b159545b950c0d5e9e03142d44d 100755
+index 4130d6312e9f04f7dcd600fb33127551bce848a8..91806cd0a159f1d494316b47aa26fa3ac6a54e20 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
 @@ -63,7 +63,7 @@ DockButton {
@@ -94,16 +94,16 @@ index e509feb3bb6cc0685ccacffae9898a5e31fc0bf0..7059d77a27e13b159545b950c0d5e9e0
      // Two tiers only (see the delegate wrapper's z): the proportional form
      // re-ordered the render stack on every frame the lens moved.
      z: magScale > 1.01 ? 2 : 1
-@@ -279,6 +271,7 @@ DockButton {
-                     dockContextMenu.open();
-                     return;
-                 }
-+                root.bounce();
-                 if (event.button === Qt.MiddleButton) {
-                     root.playLaunchAnimation();
-                     root.desktopEntry?.execute();
+@@ -165,6 +157,7 @@ DockButton {
+                 dockContent?.openAppContextMenu(root, root.appToplevel, root.desktopEntry);
+                 return;
+             }
++            root.bounce();
+             if (event.button === Qt.MiddleButton) {
+                 root.playLaunchAnimation();
+                 GlobalStates.launchDesktopEntry(root.desktopEntry, dockContent?.screenName ?? "");
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
-index 59e03d7077b178ad0183d42b7cf1d71878ebd7e3..56fda7f68b692630aadcf9d63d1ab650bc44c70e 100755
+index fd93ebff2851e7b04232b189b0d9f5df7a144c0a..122f261b5ddc19ed9c5c8a37908d9a493a7c0433 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockFileButton.qml
 @@ -116,15 +116,8 @@ DockButton {

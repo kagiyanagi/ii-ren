@@ -4,14 +4,21 @@ Date: Sun, 20 Dec 2026 19:45:51 +0530
 Subject: [PATCH] design: a tile's status line changes with motion
 
 ---
- .../quickToggles/androidStyle/QuickToggleMorphContent.qml       | 2 ++
- 1 file changed, 2 insertions(+)
+ .../quickToggles/androidStyle/QuickToggleMorphContent.qml   | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
-index cd383aadc3d0e316333bd9d031eacec940263add..cb77c9e5bb6976bddc688a94066bf5c80759c05f 100644
+index c0cc3a77bd86150a4a05eb263208aa627cdb8fc4..d8932ba359223c8e3ccde4362b54667e1cc4159d 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleMorphContent.qml
-@@ -135,6 +135,7 @@ Item {
+@@ -132,12 +132,13 @@ Item {
+             color: root.button.colText
+             elide: Text.ElideRight
+         }
+-        StyledText {
++        AnimatedStyledText {
+             id: statusLabel
+             y: nameLabel.height
              width: Math.min(implicitWidth, parent.width)
              x: (parent.width - width) / 2 * root.tall * root.center
              text: root.tile.statusText
@@ -19,7 +26,12 @@ index cd383aadc3d0e316333bd9d031eacec940263add..cb77c9e5bb6976bddc688a94066bf5c8
              visible: text !== ""
              font.pixelSize: root.tile.scaled(Appearance.font.pixelSize.smaller)
              color: ColorUtils.transparentize(root.button.colText, root.tile.expandedStatusTransparency * root.tall)
-@@ -175,6 +176,7 @@ Item {
+@@ -174,10 +175,11 @@ Item {
+             directionX: root.tile.resizeDirectionX
+             directionY: root.tile.resizeDirectionY
+             travel: root.tile.scaled(8)
+-            StyledText {
++            AnimatedStyledText {
                  id: expandedStatus
                  width: parent.width
                  text: root.tile.expandedStatus

@@ -10,10 +10,10 @@ Subject: [PATCH] fixes: the File Browser lists what a prefixed search found
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
-index d86e03179f3ea0e38669aba89114139e17db46ee..1188da55bb769f8f4ef7713c0e45604d44da2935 100755
+index 77124a00d7893b2d8ad85b956429b5bbda587c80..05f858ceed692c15e6922876421cdc48ffe60215 100755
 --- a/dots/.config/quickshell/ii/GlobalStates.qml
 +++ b/dots/.config/quickshell/ii/GlobalStates.qml
-@@ -3247,7 +3247,9 @@ Singleton {
+@@ -4332,7 +4332,9 @@ Singleton {
              return;
          }
          root.searchPendingPanel = "fileBrowser";

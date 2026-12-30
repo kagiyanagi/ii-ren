@@ -35,7 +35,7 @@ index 1dd3407ce7741014263a0a745b8816d01f8b72de..13b2f6611ceb397a85d7e091ec565ccc
          current: row.trigger.connected === false ? "off" : "on"
          onPicked: v => row.set({ connected: v === "on" })
 diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
-index e14ecc89ef2c76141fd0066beda443992609ae20..964e9b18c0f2aa7a6576b5bcb4141ebdd30300f9 100755
+index 6d1f5730c8e298b7fe41bf547acf9fcff7276ab7..96eaaf91e1f1bddec182c9cddf71bd83eb0d3442 100755
 --- a/dots/.config/quickshell/ii/services/Network.qml
 +++ b/dots/.config/quickshell/ii/services/Network.qml
 @@ -543,7 +543,7 @@ Singleton {
@@ -48,10 +48,10 @@ index e14ecc89ef2c76141fd0066beda443992609ae20..964e9b18c0f2aa7a6576b5bcb4141ebd
              root.syncNetworks();
              if (root.wifiScanWanted && !root.wifiScanning)
 diff --git a/dots/.config/quickshell/ii/services/NetworkCommands.qml b/dots/.config/quickshell/ii/services/NetworkCommands.qml
-index 3656ebd9a2f2e5efab28a146a52ff236e1350347..d2a54f88faae1337d3d9dd3aede1a38304f5f543 100644
+index 501e8b81f26d9521d71790ba903f0bb6276b41f0..7d5354edd8705a63945e08bc357e18d4d7148eb9 100644
 --- a/dots/.config/quickshell/ii/services/NetworkCommands.qml
 +++ b/dots/.config/quickshell/ii/services/NetworkCommands.qml
-@@ -296,10 +296,11 @@ Singleton {
+@@ -338,10 +338,11 @@ Singleton {
  
      /**
       * Per access point extras the D-Bus backend doesn't expose: BSSID, frequency

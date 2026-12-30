@@ -14,7 +14,7 @@ Subject: [PATCH] design: the video editor and its saved card are redrawn and
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index 8fa848ccdfe91a6133aabf81d6a2f0194384c5d2..42acdc3dd6d7f870814fa8aa2e0e1fa25091ebc6 100755
+index f7b34cffde0406271a6a9cf0d63ab8056f929981..96a4283920c313350b88ff097bf11e62a3e90859 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 @@ -41,6 +41,7 @@ import qs.modules.ii.clipboardToast
@@ -25,7 +25,7 @@ index 8fa848ccdfe91a6133aabf81d6a2f0194384c5d2..42acdc3dd6d7f870814fa8aa2e0e1fa2
  import qs.modules.ii.localSendPopup
  import qs.modules.ii.scratchpadOverlay
  import qs.modules.ii.keyboardLayoutTransitionPopup
-@@ -318,11 +319,11 @@ Scope {
+@@ -352,11 +353,11 @@ Scope {
      }
      PanelUrlLoader {
          extraCondition: GlobalStates.videoEditorPopupOpen

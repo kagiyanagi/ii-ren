@@ -70,11 +70,11 @@ index 93e3302e8e5321e3a405b49b779685e0b2e14ec2..d111bab3285f9f9f1c057e7609436b0a
      headerSubtitle: root.hasTrack ? (root.anchorItem?.artist ?? "") : ""
      headerSymbol: "music_note"
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
-index 4b5609d898bdec726d04687cdc7960306cb342db..71ff6b9dccc07449c01022a596caa07aa6b80739 100644
+index d88c68f4621235444b75d30daa9e7be25f99a4cd..ee6f0097d20fbe6aca60d2ba4b70e062f8720fae 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockPhoneContextMenu.qml
-@@ -13,6 +13,8 @@ DockContextMenuBase {
-     readonly property bool isRunning: root.anchorItem?.isRunning ?? false
+@@ -14,6 +14,8 @@ DockContextMenuBase {
+     readonly property bool ringing: KdeConnectService.isRinging(root.deviceId)
  
      menuId: "dockPhone"
 +    popupLook: true
@@ -83,26 +83,26 @@ index 4b5609d898bdec726d04687cdc7960306cb342db..71ff6b9dccc07449c01022a596caa07a
      headerText: root.anchorItem?.deviceName ?? ""
      headerSubtitle: {
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
-index 586f6e28ba244ea84b208046548aa01da48c1059..dfa24a39f9320593a77300e65f0305ffbdafa7b6 100644
+index 1280d4738eee7dbf32c19da59f7a9bcd0e18d947..4bd99fb6603ede2a8a55dde45f3dd1da1917a6f9 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockUtilityWidget.qml
-@@ -246,6 +246,7 @@ Item {
-         headerSubtitle: root.tile?.panelSubtitle ?? ""
-         headerSymbol: root.symbol
-         menuWidth: root.tile?.panelWidth ?? 340
-+        popupLook: true
-         contentComponent: root.hasPanel ? panelComponent : null
-     }
- 
-@@ -267,6 +268,8 @@ Item {
-         headerSubtitle: root.wide ? Translation.tr("Wide widget") : Translation.tr("Square widget")
-         headerSymbol: root.symbol
-         menuId: "dockWidget"
-+        popupLook: true
-+        menuWidth: 320
-         menuGroups: widgetMenu.menuOpen ? [
-             // The widget's own actions move and hide as one entry.
-             (root.tile?.menuActions ?? []).map(action => Object.assign({ "block": "widgetActions" }, action)).concat(root.hasPanel ? [
+@@ -267,6 +267,7 @@ Item {
+             headerSubtitle: root.tile?.panelSubtitle ?? ""
+             headerSymbol: root.symbol
+             menuWidth: root.tile?.panelWidth ?? 340
++            popupLook: true
+             contentComponent: root.hasPanel ? panelComponent : null
+             Component.onCompleted: Qt.callLater(() => panel.open())
+         }
+@@ -293,6 +294,8 @@ Item {
+             headerSubtitle: root.wide ? Translation.tr("Wide widget") : Translation.tr("Square widget")
+             headerSymbol: root.symbol
+             menuId: "dockWidget"
++            popupLook: true
++            menuWidth: 320
+             menuGroups: widgetMenu.menuOpen ? [
+                 (root.tile?.menuActions ?? []).map(action => Object.assign({ "block": "widgetActions" }, action)).concat(root.hasPanel ? [
+                     { id: "__panel", icon: "open_in_full", text: Translation.tr("Open") }
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml
 index a78a96811f0f8a559a75b3f28773ed21315bc18c..f444770d8ab0996e1c69f5dd5a407d181494cb4e 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockTrashContextMenu.qml

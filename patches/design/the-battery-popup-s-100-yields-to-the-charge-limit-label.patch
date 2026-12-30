@@ -9,10 +9,10 @@ Subject: [PATCH] design: the battery popup's 100 yields to the charge-limit
  1 file changed, 3 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-index aef96d18fec062f1ab740eef0e8caf859b9d5bfb..ce21c4926871cd47138e48261b0ca099f6d2cdbc 100755
+index e19cbaca60aa82a06d3cc4c8b2cd84885bf2aedb..0ee604b9f4da222983ca2c2536b054ddbd5d30dd 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/popups/battery/BatteryPopup.qml
-@@ -410,6 +410,8 @@ StyledPopup {
+@@ -411,6 +411,8 @@ StyledPopup {
                          text: "100"
                          anchors.right: parent.right
                          opacity: 0.0
@@ -21,7 +21,7 @@ index aef96d18fec062f1ab740eef0e8caf859b9d5bfb..ce21c4926871cd47138e48261b0ca099
  
                          SequentialAnimation {
                              id: label100Anim
-@@ -419,6 +421,7 @@ StyledPopup {
+@@ -420,6 +422,7 @@ StyledPopup {
                      }
  
                      Loader {

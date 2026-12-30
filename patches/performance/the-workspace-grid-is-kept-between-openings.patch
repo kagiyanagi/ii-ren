@@ -14,10 +14,10 @@ Subject: [PATCH] performance: the workspace grid is kept between openings
  3 files changed, 89 insertions(+), 27 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-index f0968d393b7997b7ce9d5d59ba5eab0d0be05436..d4c7d93347a8b97e9f5d44ccf2b8f98b67c3df47 100755
+index 645971dccd30e893dc809df8f1935536d3b540fb..14f9402b4b7771a9d9323f363503a65df6c879bf 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/Overview.qml
-@@ -811,21 +811,33 @@ Scope {
+@@ -812,21 +812,33 @@ Scope {
                                  anchors.bottom: root.isBottomBar ? searchWidgetWrapper.top : undefined
                                  anchors.top: root.isBottomBar ? undefined : searchWidgetWrapper.bottom
                                  anchors.horizontalCenter: parent.horizontalCenter
@@ -28,9 +28,9 @@ index f0968d393b7997b7ce9d5d59ba5eab0d0be05436..d4c7d93347a8b97e9f5d44ccf2b8f98b
                                  // opacity alone is what let the workspaces stay on
                                  // screen behind them.
                                  // Real Gnome has no grid: the plane and its neighbours are the workspaces.
--                                active: root.visible && !root.realGnome && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !Config.options.search.suggestions.enable && (Config?.options.overview.enable ?? true) && !root.searchPanelOwned
+-                                active: root.visible && !root.realGnome && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !Config.options.search.suggestions.enable && (Config?.options.overview.enable ?? true) && !root.searchPanelOwned && (root.overviewShouldShow || root.overviewFadeProgress > 0.001)
 +                                readonly property bool possible: !root.realGnome && !Config.options.search.suggestions.enable && (Config?.options.overview.enable ?? true)
-+                                readonly property bool wanted: overviewLoader.possible && root.visible && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !root.searchPanelOwned
++                                readonly property bool wanted: overviewLoader.possible && root.visible && !GlobalStates.searchOnlyMode && !GlobalStates.searchCenterMode && !root.searchPanelOwned && (root.overviewShouldShow || root.overviewFadeProgress > 0.001)
 +                                // Building the grid held up every opening, so it waits for the next one
 +                                // out of sight, holding still. One with a pressed card is made anew.
 +                                property bool kept: false
@@ -56,7 +56,7 @@ index f0968d393b7997b7ce9d5d59ba5eab0d0be05436..d4c7d93347a8b97e9f5d44ccf2b8f98b
  
                                  transform: [
                                      Translate {
-@@ -841,6 +853,7 @@ Scope {
+@@ -842,6 +854,7 @@ Scope {
  
                                  sourceComponent: OverviewWidget {
                                      panelWindow: root
@@ -65,7 +65,7 @@ index f0968d393b7997b7ce9d5d59ba5eab0d0be05436..d4c7d93347a8b97e9f5d44ccf2b8f98b
                                      monitorIndex: root.monitorIndex
                                  }
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
-index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552aaf51f4b2 100755
+index 949df325ce9561a17ff547951ab235387e624d94..842d672774d9eb4ff69bdb8d2c38954e6a4aafc5 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWidget.qml
 @@ -15,10 +15,10 @@ Item {
@@ -172,7 +172,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
          return (!actId || !root.isWorkspaceActiveInRange) ? root.workspaceOffset + 1 : actId;
      }
      readonly property bool activeWorkspaceOccupied: root.windows.some(w => w.workspace?.id === root.activeWorkspaceCellId)
-@@ -256,7 +281,7 @@ Item {
+@@ -260,7 +285,7 @@ Item {
      property Component windowComponent: OverviewWindow {}
      property list<OverviewWindow> windowWidgets: []
  
@@ -181,7 +181,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
  
      property var activeWindowData
  
-@@ -490,6 +515,7 @@ Item {
+@@ -494,6 +519,7 @@ Item {
                              DropArea { // Workspace drop
                                  anchors.fill: parent
                                  onEntered: drag => {
@@ -189,7 +189,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                                      root.dragDropType = 0;
                                      root.draggingTargetWorkspace = workspace.workspaceValue;
                                      if (root.draggingFromWorkspace == root.draggingTargetWorkspace)
-@@ -519,7 +545,11 @@ Item {
+@@ -523,7 +549,11 @@ Item {
                  id: windowRepeater
                  model: ScriptModel {
                      values: {
@@ -202,7 +202,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                              const address = `0x${toplevel.HyprlandToplevel?.address}`;
                              const win = windowByAddress[address];
                              if (!win)
-@@ -536,16 +566,18 @@ Item {
+@@ -540,16 +570,18 @@ Item {
                      required property int index
                      required property var modelData
                      property int monitorId: windowData?.monitor
@@ -223,7 +223,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                              if (root.menuOwner && root.menuOwner !== window)
                                  root.menuOwner.menuOpen = false;
                              root.menuOwner = window;
-@@ -685,7 +717,7 @@ Item {
+@@ -689,7 +721,7 @@ Item {
                      bottomRightRadius: Math.max(root.cellRadius(workspaceRowIndex, workspaceColIndex, false, false) - distanceFromBottomRightCorner, minRadius)
  
                      focusedWindow: window.isActiveWindow
@@ -232,7 +232,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                      interactionsSuppressed: root.windowDragging
                      gridWidth: windowSpace.implicitWidth
                      gridHeight: windowSpace.implicitHeight
-@@ -725,6 +757,7 @@ Item {
+@@ -729,6 +761,7 @@ Item {
                      DropArea { // Window drop
                          anchors.fill: parent
                          onEntered: drag => {
@@ -240,7 +240,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                              parent.hovering = true;
                              root.dragDropType = 1; // window
                              root.draggingTargetWindowAdress = windowData?.address;
-@@ -781,6 +814,7 @@ Item {
+@@ -785,6 +818,7 @@ Item {
                                  mouse.accepted = false;
                                  return;
                              }
@@ -249,7 +249,7 @@ index 4cfcdf05306eedfaa173399e37da2784faa6547b..a562c6acc1950b3679ad873b613c552a
                              root.draggingFromWindowAddress = windowData?.address;
                              root.draggingWindowsFloating = windowData?.floating;
 diff --git a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
-index 885e99fb2f70442710a2b2b8af8db376a97391ab..4c8aef00dcf6a8f203db8fc5422cef2a11976e55 100755
+index 937270254d44035d57519e508f7a1438d7d21ff8..c2f59c936e57025119fb6daecba3fadec24fa9f5 100755
 --- a/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/overview/OverviewWindow.qml
 @@ -152,7 +152,9 @@ Item { // Window

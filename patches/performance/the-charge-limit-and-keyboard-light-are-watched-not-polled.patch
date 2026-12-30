@@ -13,10 +13,10 @@ Subject: [PATCH] performance: the charge limit and keyboard light are watched,
  2 files changed, 22 insertions(+), 7 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/services/Battery.qml b/dots/.config/quickshell/ii/services/Battery.qml
-index 95aae5c03b5ca09cb57fe9ab0bfffc8e33725220..7d23830a207781a266a7e5c95b0c79fe44ffaafa 100755
+index fc46726abb5a88713065ed4dfe8f8d154de93ba3..bbfc114bc671770b4caa1dea8dde65fb33cec346 100755
 --- a/dots/.config/quickshell/ii/services/Battery.qml
 +++ b/dots/.config/quickshell/ii/services/Battery.qml
-@@ -214,6 +214,8 @@ Singleton {
+@@ -204,6 +204,8 @@ Singleton {
          id: chargeLimitFile
          path: root.chargeLimitCandidates[root.chargeLimitCandidateIndex]?.path ?? ""
          printErrors: false // walking the candidate list: a missing node is the expected answer
@@ -25,7 +25,7 @@ index 95aae5c03b5ca09cb57fe9ab0bfffc8e33725220..7d23830a207781a266a7e5c95b0c79fe
          onLoaded: {
              const candidate = root.chargeLimitCandidates[root.chargeLimitCandidateIndex];
              if (!candidate) return;
-@@ -243,6 +245,8 @@ Singleton {
+@@ -233,6 +235,8 @@ Singleton {
          path: root.chargeLimitStartMissing ? ""
              : (root.chargeLimitCandidates[root.chargeLimitCandidateIndex]?.start ?? "")
          printErrors: false // most firmware exposes no start threshold; onLoadFailed records it
@@ -34,7 +34,7 @@ index 95aae5c03b5ca09cb57fe9ab0bfffc8e33725220..7d23830a207781a266a7e5c95b0c79fe
          onLoaded: {
              root.chargeLimitStartMissing = false;
              root.chargeLimitStart = root.parseChargeStart(text());
-@@ -500,15 +504,18 @@ Singleton {
+@@ -495,15 +499,18 @@ Singleton {
          root.evaluateBatteryState();
      }
  
@@ -54,9 +54,9 @@ index 95aae5c03b5ca09cb57fe9ab0bfffc8e33725220..7d23830a207781a266a7e5c95b0c79fe
 +            root.limitBeats = (root.limitBeats + 1) % 10;
 +            if (root.limitBeats === 0)
 +                root.reloadChargeLimit();
-             root.refreshChargeLimitHold();
              root.evaluateBatteryState();
          }
+     }
 diff --git a/dots/.config/quickshell/ii/services/KeyboardBacklight.qml b/dots/.config/quickshell/ii/services/KeyboardBacklight.qml
 index 02bd6057b8da2393b78ed94341f243ee8c32b236..889e6895a556bab471c321be7b72ea31babe37e0 100644
 --- a/dots/.config/quickshell/ii/services/KeyboardBacklight.qml

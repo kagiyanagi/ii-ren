@@ -111,7 +111,7 @@ index b623f203528e6af6b38538dc8d60bc1a136bf523..13d038a985c09302e4355f0fa2187f3c
      onAdapterIdChanged: root.readAdapterAddress()
      Component.onCompleted: {
 diff --git a/dots/.config/quickshell/ii/services/Network.qml b/dots/.config/quickshell/ii/services/Network.qml
-index 1bf4e9ba0d774197207cfa70207a10dc33353538..e14ecc89ef2c76141fd0066beda443992609ae20 100755
+index aa0ed459a2f027785fedf8515de50a250e2b8e32..6d1f5730c8e298b7fe41bf547acf9fcff7276ab7 100755
 --- a/dots/.config/quickshell/ii/services/Network.qml
 +++ b/dots/.config/quickshell/ii/services/Network.qml
 @@ -7,6 +7,7 @@ import QtQuick

@@ -13,7 +13,7 @@ Subject: [PATCH] design: M3 springs for Hyprland layers and workspaces
  2 files changed, 22 insertions(+), 10 deletions(-)
 
 diff --git a/dots/.config/hypr/hyprland/general.lua b/dots/.config/hypr/hyprland/general.lua
-index 5c461ca13c2dddd65f60496b8535818dcd073276..8e853bae9bfe930b1b81f733ae780750b23acbde 100644
+index 8e43f1f4b003eae86492cf2fd8fd03c4c273fcf1..1994c16845141d56a1a98df4ba9336f7681cb1e0 100644
 --- a/dots/.config/hypr/hyprland/general.lua
 +++ b/dots/.config/hypr/hyprland/general.lua
 @@ -99,6 +99,15 @@ hl.config({
@@ -112,10 +112,10 @@ index 5c461ca13c2dddd65f60496b8535818dcd073276..8e853bae9bfe930b1b81f733ae780750
  
  hl.config({
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 7b00b2ef219614e9bfcec4019525a21d9af8256d..8ce430d11c47a42aabadbf4a00f7255f8820b382 100755
+index 0e5089ede073a237fd3468c56080b210154a083d..d6defe9665efd50c40ce14e5a55b2275617fd7dc 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -642,7 +642,7 @@ Singleton {
+@@ -717,7 +717,7 @@ Singleton {
          }
  
          let wsStyle = (Config.options.background?.parallax?.vertical ?? false) ? "slidevert" : "slide";

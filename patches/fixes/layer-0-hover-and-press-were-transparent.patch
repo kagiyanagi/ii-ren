@@ -11,10 +11,10 @@ Subject: [PATCH] fixes: layer 0 hover and press were transparent
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index eb66a0130aef8f790dd0892582b155c1ad485e9e..f468e4ce27ba7cd06a3876b5f1955381aab4cb0d 100755
+index 448e3a4259e46a2d168bae857b60998732b30dc3..5d79189f891b3362bc5a458ab7d27336968f4b0a 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -130,8 +130,8 @@ Singleton {
+@@ -132,8 +132,8 @@ Singleton {
          property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
          property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
          property color colOnLayer0: m3colors.m3onBackground

@@ -15,7 +15,7 @@ Subject: [PATCH] features: Settings has pages for every part of the lock
  3 files changed, 58 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
-index 8611e62b55a724f3ca21019533c9a2a0fe2a1e2b..a2788ee5eb4198d519e9b2c2447d00665d2efee6 100644
+index 1b329a4ca8d546eed8ee4f8bf392baef47cab73d..aa77bb1db95950d307262743dd27f2c4857f52b1 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
 @@ -29,6 +29,44 @@ Item {
@@ -61,8 +61,8 @@ index 8611e62b55a724f3ca21019533c9a2a0fe2a1e2b..a2788ee5eb4198d519e9b2c2447d0066
 +        }
 +
          // ── What the lock draws ─────────────────────────────────────────
-         ContentSection {
-             Layout.topMargin: 12
+         LazyBlock {
+             placeholderHeight: 570
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
 index 632db0865b8485ce92fbc91d4980ccafb61bca35..277dbd233f1db647cb8185d2b59ec39e691692b9 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
@@ -85,13 +85,13 @@ index 632db0865b8485ce92fbc91d4980ccafb61bca35..277dbd233f1db647cb8185d2b59ec39e
      }
  }
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
-index 8b26843ec43d9019e3e47d6afc1a89c03ca2ecca..0b9d3b55a2426a281438c6a5a511e8181ddb4feb 100644
+index 113340b85c87d532b395b187e0a3cd6817d2a6c3..92ffd95b790fe97f3192ff97c133de1b11893a6b 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
-@@ -8,3 +8,12 @@ LockPrivacyPicker 1.0 LockPrivacyPicker.qml
- LockSliderRow 1.0 LockSliderRow.qml
+@@ -9,3 +9,12 @@ LockSliderRow 1.0 LockSliderRow.qml
  LockOledCard 1.0 LockOledCard.qml
  LockWidgetLayer 1.0 LockWidgetLayer.qml
+ LockLiveSurface 1.0 LockLiveSurface.qml
 +LockPageFrame 1.0 LockPageFrame.qml
 +LockClockStage 1.0 LockClockStage.qml
 +LockClockGallery 1.0 LockClockGallery.qml

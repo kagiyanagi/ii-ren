@@ -17,10 +17,10 @@ Subject: [PATCH] features: the privacy pill shows location, from GeoClue's own
  6 files changed, 190 insertions(+), 22 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 9f117edcf796986de3ad5d37ff888fb6032f7265..53c8de0204ef186f161cadb27eb9770e3440c3d1 100644
+index 50663545290d4ca180cf874cb906cc893fc14222..5a6ce61b87e55686f7fdc6cf8d9cf65d573e11fe 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -5616,10 +5616,7 @@ Singleton {
+@@ -6181,10 +6181,7 @@ Singleton {
                      // Android keeps screen sharing out of the privacy dot: it has its own
                      // red chip (ScreenShareIndicator).
                      property bool watchScreen: false
@@ -353,10 +353,10 @@ index 01ad5d0983e553934ddc3673f14f825a5ce5e180..f72504559c1b31d794e379967be8b344
      def test_privacy_service_runs_probe_only_when_needed(self):
          service = (REPO_ROOT / "services/Privacy.qml").read_text()
 diff --git a/dots/.config/quickshell/ii/services/Privacy.qml b/dots/.config/quickshell/ii/services/Privacy.qml
-index 92035777a1e0fc91a06e88f0cebf11ce860eece3..75a0b7f93f548c308c70a3376e31e991221b79fc 100755
+index 98e31347969746d12e08b48c5f453b15f71a55a9..192ae2b075fd1f773910a2858e38128c1eae5253 100755
 --- a/dots/.config/quickshell/ii/services/Privacy.qml
 +++ b/dots/.config/quickshell/ii/services/Privacy.qml
-@@ -70,7 +70,7 @@ Singleton {
+@@ -71,7 +71,7 @@ Singleton {
              kinds.push("microphone");
          if (cfg?.watchScreen ?? false)
              kinds.push("screen");

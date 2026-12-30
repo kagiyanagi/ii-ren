@@ -11,20 +11,20 @@ Subject: [PATCH] design: the volume dialog's device rows tick and read muted
  1 file changed, 12 insertions(+), 8 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-index da6ef653abd9a515f185e865a0a18ca7903335f7..5c6d8ec13abf8980f469a11e2962109d7cd944ac 100755
+index 938ea55f46b3fb311fe3332f55d9b457db507007..b925113bb6bfdab5f44f4f19e13ea0979b382838 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
-@@ -340,6 +340,9 @@ StyledFlickable {
-         required property bool isSink
-         required property int index
-         required property int totalCount
+@@ -445,6 +445,9 @@ StyledFlickable {
+         Accessible.onPressAction: if (alternate && !isBlocked) activateDevice()
+         Keys.onReturnPressed: if (alternate && !isBlocked) activateDevice()
+         Keys.onSpacePressed: if (alternate && !isBlocked) activateDevice()
 +        // An output's drag ticks at a gentler pace, as the sidebar slider's does.
 +        property bool spacingTicks: false
 +        Component.onDestruction: if (devEntry.spacingTicks) SoundService.volumeDragging = false
  
          PwObjectTracker {
-             objects: [devEntry.node]
-@@ -540,14 +543,11 @@ StyledFlickable {
+             objects: devEntry.node ? [devEntry.node] : []
+@@ -649,14 +652,11 @@ StyledFlickable {
                              if (devEntry.node?.audio?.muted) {
                                  return devEntry.isSink ? "volume_off" : "mic_off";
                              }
@@ -44,7 +44,7 @@ index da6ef653abd9a515f185e865a0a18ca7903335f7..5c6d8ec13abf8980f469a11e2962109d
                          }
                          iconSize: 22
                          color: devEntry.isActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
-@@ -638,6 +638,10 @@ StyledFlickable {
+@@ -747,6 +747,10 @@ StyledFlickable {
              Connections {
                  target: mainMouseArea
                  function onPressedChanged() {

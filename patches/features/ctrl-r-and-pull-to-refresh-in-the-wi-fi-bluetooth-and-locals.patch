@@ -103,10 +103,10 @@ index 17191abc24a93fb579099c3c25141d7f71f6c4b5..4e6f5b94a501912a08d285bba456a03f
              id: scrollContent
              width: parent.width
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-index bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d..1a1af29d84bd2a76c93d5742192d0e31e7d734e3 100755
+index 15a22f14e1d1a7cab467adf1528994eee1d2620f..85fbc790011db97e8f7700b82599cc7f7da102fe 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialog.qml
-@@ -60,6 +60,8 @@ WindowDialog {
+@@ -142,6 +142,8 @@ WindowDialog {
          }
      }
  
@@ -114,12 +114,12 @@ index bcd8e6a29ebca5c5fa8fe3536057876fb6406b6d..1a1af29d84bd2a76c93d5742192d0e31
 +
      // ── Content (scrollable) ──────────────────────────────
      WifiDialogContent {
-         Layout.fillWidth: true
+         id: wifiContent
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-index 449edc076ff1b1b2f4d2eb7a57bd591c89bc0ccc..2fbc04b73b59b1b806364e627d3409bda48dd176 100644
+index a5f838e03d6b9471a9dfbebebfe886c9155cdd25..d731229ab5b8c1e7d739deb398a54e8e5589eb62 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/wifiNetworks/WifiDialogContent.qml
-@@ -103,6 +103,15 @@ StyledFlickable {
+@@ -111,6 +111,15 @@ StyledFlickable {
          }
      }
  

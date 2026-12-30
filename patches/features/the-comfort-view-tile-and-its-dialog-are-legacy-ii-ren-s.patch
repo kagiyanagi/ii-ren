@@ -10,22 +10,22 @@ Subject: [PATCH] features: the Comfort View tile and its dialog are legacy
 - Right-click opens its own dialog (status, intensity, Automatic): Eye protection already has three sections
 - Sidebar only (families: ii)
 ---
- .../quickshell/ii/modules/common/Config.qml   |  5 ++++
- .../quickToggles/AbstractQuickPanel.qml       |  1 +
- .../common/quickToggles/AndroidQuickPanel.qml |  2 ++
- .../AndroidToggleDelegateChooser.qml          | 25 +++++++++++++++++++
- .../androidStyle/QuickToggleCatalog.js        |  1 +
- .../SidebarDashboardContent.qml               | 15 ++++++++++-
- .../ii/services/DisplayColorFilter.qml        |  7 ++++--
- .../ii/services/QuickToggleRegistry.qml       |  3 +++
- .../DisplayColorFilterUtils.js                |  6 ++++-
- 9 files changed, 61 insertions(+), 4 deletions(-)
+ .../quickshell/ii/modules/common/Config.qml     |  5 +++++
+ .../common/quickToggles/AbstractQuickPanel.qml  |  1 +
+ .../common/quickToggles/AndroidQuickPanel.qml   |  2 ++
+ .../AndroidToggleDelegateChooser.qml            |  3 +++
+ .../androidStyle/QuickToggleCatalog.js          |  1 +
+ .../SidebarDashboardContent.qml                 | 17 ++++++++++++++++-
+ .../ii/services/DisplayColorFilter.qml          |  7 +++++--
+ .../ii/services/QuickToggleRegistry.qml         |  2 ++
+ .../DisplayColorFilterUtils.js                  |  6 +++++-
+ 9 files changed, 40 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 5adda7aa0f400eed4ec9f262732604bed64a3360..87fe1f8092750890097f59c8adb9715c18d8a32f 100644
+index a678c89c1295150e3c8ec2175d35813c02f2bafe..94d3a55e009076ac3dd937a8df3cea132534742a 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6500,6 +6500,11 @@ Singleton {
+@@ -7102,6 +7102,11 @@ Singleton {
                  property JsonObject antiFlashbang: JsonObject {
                      property bool enable: false
                  }
@@ -50,10 +50,10 @@ index 6cee7853a2a2c28cc87dc7b17d870803a173caaa..020ef50bc5fbe173717c54fe6012d8ff
      signal openScreenShaderDialog
      signal openModesDialog
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-index 592594db53c97e3752726c35e2162a12c63d867c..f94375bf6f2f08a1983c335ca2c540b2ba55aef0 100755
+index 1322bb2f6649157a7a36e43679712d06ab284f8e..5a2af075e374f6fa6b45748c0cb493369033257c 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/AndroidQuickPanel.qml
-@@ -577,6 +577,7 @@ AbstractQuickPanel {
+@@ -588,6 +588,7 @@ AbstractQuickPanel {
                      onOpenDnsDialog: root.openDnsDialog()
                      onOpenLocationDialog: root.openLocationDialog()
                      onOpenHotspotDialog: root.openHotspotDialog()
@@ -61,19 +61,19 @@ index 592594db53c97e3752726c35e2162a12c63d867c..f94375bf6f2f08a1983c335ca2c540b2
                      onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
                      onOpenScreenShaderDialog: root.openScreenShaderDialog()
                      onOpenModesDialog: root.openModesDialog()
-@@ -725,6 +726,7 @@ AbstractQuickPanel {
-                                         onOpenDnsDialog: root.openDnsDialog()
-                                         onOpenLocationDialog: root.openLocationDialog()
-                                         onOpenHotspotDialog: root.openHotspotDialog()
-+                                        onOpenComfortViewDialog: root.openComfortViewDialog()
-                                         onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
-                                         onOpenScreenShaderDialog: root.openScreenShaderDialog()
-                                         onOpenModesDialog: root.openModesDialog()
+@@ -746,6 +747,7 @@ AbstractQuickPanel {
+                                             onOpenDnsDialog: root.openDnsDialog()
+                                             onOpenLocationDialog: root.openLocationDialog()
+                                             onOpenHotspotDialog: root.openHotspotDialog()
++                                            onOpenComfortViewDialog: root.openComfortViewDialog()
+                                             onOpenIdleInhibitorDialog: root.openIdleInhibitorDialog()
+                                             onOpenScreenShaderDialog: root.openScreenShaderDialog()
+                                             onOpenModesDialog: root.openModesDialog()
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-index ca78435367f2a7c6b506e3e541ae9ef6fcbbc94a..27dcc3ed8f284e3f94388ca61241ad14b4aa936c 100755
+index c23cda7aaaaeae8ceec2dffc30c176b9ea289bc4..b152fbae2633ad3593d254d4f7cf7eae128a1b8f 100755
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
-@@ -38,6 +38,7 @@ DelegateChooser {
+@@ -45,6 +45,7 @@ Loader {
      signal openDnsDialog
      signal openLocationDialog
      signal openHotspotDialog
@@ -81,39 +81,24 @@ index ca78435367f2a7c6b506e3e541ae9ef6fcbbc94a..27dcc3ed8f284e3f94388ca61241ad14
      signal openIdleInhibitorDialog
      signal openScreenShaderDialog
      signal openModesDialog
-@@ -2406,6 +2407,30 @@ DelegateChooser {
-         }
-     }
- 
-+    DelegateChoice {
-+        roleValue: "comfortView"
-+        AndroidComfortViewToggle {
-+            required property int index
-+            required property var modelData
-+            buttonIndex: index
-+            isUnused: root.isUnused
-+            buttonData: modelData
-+            editMode: root.editMode
-+            baseCellWidth: root.baseCellWidth
-+            baseCellHeight: root.baseCellHeight
-+            cellSpacing: root.spacing
-+            cellSize: modelData.sizeW
-+            pageIndex: root.pageIndex
-+            gridColumns: root.gridColumns
-+            panel: root.panel
-+            gridRef: root.gridRef
-+            entranceTrigger: root.entranceTrigger
-+            onOpenMenu: {
-+                root.openComfortViewDialog();
-+            }
-+        }
-+    }
-+
-     DelegateChoice {
-         roleValue: "dnsOverTls"
-         AndroidDnsOverTlsToggle {
+@@ -194,6 +195,7 @@ Loader {
+         "dns": { file: "AndroidDnsToggle.qml", menu: "openDnsDialog" },
+         "location": { file: "AndroidLocationToggle.qml", menu: "openLocationDialog" },
+         "hotspot": { file: "AndroidHotspotToggle.qml", menu: "openHotspotDialog" },
++        "comfortView": { file: "AndroidComfortViewToggle.qml", menu: "openComfortViewDialog" },
+         "sportsWidget": { file: "sports/AndroidSportsToggle.qml" },
+         "sportsCard": { file: "sports/AndroidSportsCardToggle.qml" },
+         "vitalsWidget": { file: "AndroidVitalsToggle.qml" },
+@@ -214,6 +216,7 @@ Loader {
+         case "openTailscaleDialog": root.openTailscaleDialog(); break;
+         case "openKdeConnectDialog": root.openKdeConnectDialog(); break;
+         case "openDnsOverTlsDialog": root.openDnsOverTlsDialog(); break;
++        case "openComfortViewDialog": root.openComfortViewDialog(); break;
+         case "openHotspotDialog": root.openHotspotDialog(); break;
+         case "openLocationDialog": root.openLocationDialog(); break;
+         case "openDnsDialog": root.openDnsDialog(); break;
 diff --git a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
-index 94be10ea3b578fc15414f7f87eef8a2cb7e27c56..a4ea477ab8027fd89ea797942af698dab19f3e95 100644
+index 9c22c72eeee12d5f1d3e82bc8dfaf0b6c4a9b4ec..10747c2a2ab2dfd76049632be4f1324abf47f210 100644
 --- a/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 +++ b/dots/.config/quickshell/ii/modules/common/quickToggles/androidStyle/QuickToggleCatalog.js
 @@ -56,6 +56,7 @@ var TOGGLE_TYPES = {
@@ -125,7 +110,7 @@ index 94be10ea3b578fc15414f7f87eef8a2cb7e27c56..a4ea477ab8027fd89ea797942af698da
      easyEffects: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
      nightLight: { kind: "toggle", defaultSize: [1, 1], maxHeight: 8 },
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index 8949ffd81530757246c1284d2c22652a5247e365..4f75109d4bda31a69e947a80d6f4487af505550a 100755
+index 1d52448a0cbf45f048cbec9cdfc47d2241829aee..a15f8a67af8752f7f7c6f5ee6317c4e8679501a9 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 @@ -32,6 +32,7 @@ import qs.modules.common.quickToggleDialogs.dnsOverTls
@@ -144,7 +129,7 @@ index 8949ffd81530757246c1284d2c22652a5247e365..4f75109d4bda31a69e947a80d6f4487a
      property bool showIdleInhibitorDialog: false
      property bool showScreenShaderDialog: false
      property bool showModesDialog: false
-@@ -186,7 +188,7 @@ Item {
+@@ -187,7 +189,7 @@ Item {
  
      onShowWifiDialogChanged: root.publishWifiDialogState(root.showWifiDialog)
      onShowBluetoothDialogChanged: root.publishBluetoothDialogState(root.showBluetoothDialog)
@@ -152,8 +137,8 @@ index 8949ffd81530757246c1284d2c22652a5247e365..4f75109d4bda31a69e947a80d6f4487a
 +    readonly property bool anyDialogVisible: showAudioOutputDialog || showAudioInputDialog || showBluetoothDialog || showNightLightDialog || showWifiDialog || showDarkModeDialog || showLocalSendDialog || showVpnDialog || showTailscaleDialog || showKdeConnectDialog || showDnsOverTlsDialog || showDnsDialog || showLocationDialog || showHotspotDialog || showComfortViewDialog || showIdleInhibitorDialog || showScreenShaderDialog || showModesDialog || showEasyEffectsDialog || showSmartDevicesDialog || showTrayDialog
      property bool editMode: false
      property bool isLoadedOnLeft: false
-     readonly property bool dashboardSidebarAnimating: isLoadedOnLeft
-@@ -317,6 +319,7 @@ Item {
+     /// Hosted by the control center (ControlCenter.qml): the header buttons and the quick
+@@ -358,6 +360,7 @@ Item {
                  root.showDnsDialog = false;
                  root.showLocationDialog = false;
                  root.showHotspotDialog = false;
@@ -161,21 +146,23 @@ index 8949ffd81530757246c1284d2c22652a5247e365..4f75109d4bda31a69e947a80d6f4487a
                  root.showIdleInhibitorDialog = false;
                  root.showScreenShaderDialog = false;
                  root.showModesDialog = false;
-@@ -707,6 +710,13 @@ Item {
-         dialog: HotspotDialog {}
+@@ -801,6 +804,15 @@ Item {
+         dialogProperties: ({ pageMode: root.controlCenter })
      }
  
 +    DialogHostLoader {
 +        owner: root
 +        shownPropertyString: "showComfortViewDialog"
 +        dialogRadius: sidebarRightBackground.defaultRadius
-+        dialog: ComfortViewDialog {}
++        anchors.margins: root.controlCenter ? root.sidebarPadding : 0
++        dialogUrl: Qt.resolvedUrl("../../common/quickToggleDialogs/comfortView/ComfortViewDialog.qml")
++        dialogProperties: ({ pageMode: root.controlCenter })
 +    }
 +
-     ToggleDialog {
+     DialogHostLoader {
+         owner: root
          shownPropertyString: "showIdleInhibitorDialog"
-         dialog: IdleInhibitorDialog {}
-@@ -1444,6 +1454,9 @@ Item {
+@@ -1551,6 +1563,9 @@ Item {
              function onOpenHotspotDialog() {
                  root.showHotspotDialog = true;
              }
@@ -218,33 +205,25 @@ index cb6d8bb475b28fc678eeeccabcf603e5bc17aa64..5c25917a6b0109d6a0c1f3e1f7a154fc
              "python3",
              Directories.displayColorFilterWriterPath,
 diff --git a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-index 2afdab96739091827fbd65a52087b7075c614ebe..c02dada944d647924195cc864f5b67bdeca4fa25 100644
+index 4583b4fce0dd83816d6fea3480de459550edf2d7..d0c94b23c1eee5c85d49eaf8d89cfccd3635e9f4 100644
 --- a/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
 +++ b/dots/.config/quickshell/ii/services/QuickToggleRegistry.qml
-@@ -55,6 +55,7 @@ Singleton {
-         "dns": dnsComp,
-         "location": locationComp,
-         "hotspot": hotspotComp,
-+        "comfortView": comfortViewComp,
-         "idleInhibitor": idleInhibitorComp,
-         "easyEffects": easyEffectsComp,
-         "nightLight": nightLightComp,
-@@ -100,6 +101,7 @@ Singleton {
+@@ -104,6 +104,7 @@ Singleton {
+         "dns": "../modules/common/models/quickToggles/DnsToggle.qml",
+         "location": "../modules/common/models/quickToggles/LocationToggle.qml",
+         "hotspot": "../modules/common/models/quickToggles/HotspotToggle.qml",
++        "comfortView": "../modules/common/models/quickToggles/ComfortViewToggle.qml",
+         "idleInhibitor": "../modules/common/models/quickToggles/IdleInhibitorToggle.qml",
+         "easyEffects": "../modules/common/models/quickToggles/EasyEffectsToggle.qml",
+         "nightLight": "../modules/common/models/quickToggles/NightLightToggle.qml",
+@@ -149,6 +150,7 @@ Singleton {
          { id: "dns", keywords: ["dns", "private dns", "cloudflare", "quad9", "adguard"], get model() { return root.getModel("dns"); } },
          { id: "location", keywords: ["location", "gps", "geoclue", "localizacao"], get model() { return root.getModel("location"); } },
          { id: "hotspot", keywords: ["hotspot", "tethering", "access point", "share", "roteador"], get model() { return root.getModel("hotspot"); } },
 +        { id: "comfortView", keywords: ["comfort", "eye comfort", "warm", "conforto"], get model() { return root.getModel("comfortView"); } },
-         { id: "idleInhibitor", keywords: ["idle", "sleep", "suspender"], get model() { return root.getModel("idleInhibitor"); } },
-         { id: "easyEffects", keywords: ["effects", "audio", "equalizer"], get model() { return root.getModel("easyEffects"); } },
-         { id: "nightLight", keywords: ["night", "light", "luz noturna"], get model() { return root.getModel("nightLight"); } },
-@@ -150,6 +152,7 @@ Singleton {
-     Component { id: dnsComp; DnsToggle {} }
-     Component { id: locationComp; LocationToggle {} }
-     Component { id: hotspotComp; HotspotToggle {} }
-+    Component { id: comfortViewComp; ComfortViewToggle {} }
-     Component { id: idleInhibitorComp; IdleInhibitorToggle {} }
-     Component { id: easyEffectsComp; EasyEffectsToggle {} }
-     Component { id: nightLightComp; NightLightToggle {} }
+         { id: "idleInhibitor", keywords: ["idle", "idle inhibitor", "keep awake", "sleep", "suspender"], get model() { return root.getModel("idleInhibitor"); } },
+         { id: "easyEffects", keywords: ["easyeffects", "easy effects", "effects", "audio", "equalizer"], get model() { return root.getModel("easyEffects"); } },
+         { id: "nightLight", keywords: ["night", "night light", "light", "luz noturna"], get model() { return root.getModel("nightLight"); } },
 diff --git a/dots/.config/quickshell/ii/services/displayColorFilter/DisplayColorFilterUtils.js b/dots/.config/quickshell/ii/services/displayColorFilter/DisplayColorFilterUtils.js
 index bd7a7d71d26da496461735e8ea9ec34420de9aad..43492a6a8dd9703aa4ee1633ac4892d97d0545ee 100644
 --- a/dots/.config/quickshell/ii/services/displayColorFilter/DisplayColorFilterUtils.js

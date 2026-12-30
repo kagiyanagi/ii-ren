@@ -13,7 +13,7 @@ Subject: [PATCH] design: the dock app menu takes the desktop menu's look
  3 files changed, 94 insertions(+), 13 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
-index b7a910da058253e717282d0ce52a07628de140a4..84cd5ae31251260afb69abb4967187cf34d4fb37 100755
+index 679311aa1088bdded3fe446970df0a8e9a56aa45..202017955f89c78e04d70bbfae77bdc62c17a683 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContextMenu.qml
 @@ -21,6 +21,8 @@ DockContextMenuBase {
@@ -26,10 +26,10 @@ index b7a910da058253e717282d0ce52a07628de140a4..84cd5ae31251260afb69abb4967187cf
      headerText: root.desktopEntry?.name ?? (root.appToplevel ? root.appToplevel.appId : "")
      headerSubtitle: root.windowCount > 1 ? Translation.tr("%1 windows").arg(root.windowCount)
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
-index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d3a5a350b 100755
+index 8a5e9ef3f7184300a53a8bc068904a56032aecae..4a741a5f87ac44daee8beb325c98901db28496ec 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockContextMenuBase.qml
-@@ -50,7 +50,11 @@ Loader {
+@@ -52,7 +52,11 @@ Loader {
      property string dockPos: root.anchorItem?.dockContent?.dockPos ?? (typeof dock !== "undefined" ? dock.dockEffectivePosition : "bottom")
      property real motionMargin: 0
      property color surfaceColor: Appearance.m3colors.m3surfaceContainer
@@ -42,14 +42,16 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
      readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : 8
      readonly property real plateHeight: 88
      readonly property real surfaceGap: 6
-@@ -88,14 +92,43 @@ Loader {
+@@ -90,7 +94,7 @@ Loader {
          // Only the context menus follow the style; app groups and stacks
          // keep their motion.
          compact: root.dense
 -        closing: root.isClosing
 +        closing: root.isClosing && !root._popup
          onExitFinished: {
-             root.active = false;
+             if (GlobalStates.fileDragActive) {
+                 root._closeAfterDrag = true;
+@@ -100,8 +104,37 @@ Loader {
              root.isClosing = false;
          }
      }
@@ -89,7 +91,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
      readonly property real popupProgress: root.grow
  
      // ── Arranged entries ─────────────────────────────────────────────────────
-@@ -159,7 +192,19 @@ Loader {
+@@ -165,7 +198,19 @@ Loader {
      }
  
      function _playEnter(fromStart) {
@@ -110,15 +112,15 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
      }
  
      signal closed()
-@@ -191,6 +236,7 @@ Loader {
-         if (!root.active) {
+@@ -215,6 +260,7 @@ Loader {
+             root._closeAfterDrag = false
              root.menuOpen = false
              motion.stop()
 +            popUnmap.stop()
              root.pointerInsidePopup = false
              root.closed()
          }
-@@ -207,6 +253,18 @@ Loader {
+@@ -231,6 +277,18 @@ Loader {
          color: "transparent"
  
          property real dockMargin: -16
@@ -137,7 +139,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
          property real shadowMargin: Math.max(20, root.motionMargin)
          readonly property real slideDistance: Appearance.sizes.elevationMargin * 2
          readonly property real slideOffsetX: root.useDockSlideAnimation
-@@ -247,7 +305,7 @@ Loader {
+@@ -271,7 +329,7 @@ Loader {
                  const itemHalfH = Math.abs(bottomRight.y - topLeft.y) / 2
                  const itemHalfW = Math.abs(bottomRight.x - topLeft.x) / 2
  
@@ -146,7 +148,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
                  if (pos === "bottom") {
                      x = mapped.x - popupWindow.implicitWidth / 2
                      y = mapped.y - itemHalfH - popupWindow.implicitHeight - dm
-@@ -268,6 +326,8 @@ Loader {
+@@ -292,6 +350,8 @@ Loader {
                  // minus other exclusive zones, so its edges are the limits;
                  // the shadow envelope may hang outside, the card may not. A
                  // card longer than the screen keeps its start visible.
@@ -155,7 +157,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
                  const win = popupWindow.anchor.window
                  if (win) {
                      const sm = popupWindow.shadowMargin
-@@ -283,6 +343,7 @@ Loader {
+@@ -307,6 +367,7 @@ Loader {
                  // one re-ran this handler forever (a polish loop per open).
                  anchor.rect.x = Math.round(x)
                  anchor.rect.y = Math.round(y)
@@ -163,7 +165,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
              }
          }
  
-@@ -377,16 +438,30 @@ Loader {
+@@ -404,16 +465,30 @@ Loader {
              // One clock for the pair: the grow runs the whole transition, the
              // fade is over in its first half so the rows are readable at once.
              opacity: root.reveal
@@ -199,7 +201,7 @@ index 7714eac0ac6a4d2fbaecd7066fb11742644642bc..dbd610bf3e04ff1e2b1dab72f82f5e4d
  
              Keys.onEscapePressed: event => {
                  event.accepted = true;
-@@ -581,6 +656,7 @@ Loader {
+@@ -608,6 +683,7 @@ Loader {
                      width: menuContent.cardContentWidth
                      groups: menuContent.dataDriven ? root.shownGroups : []
                      dense: root.dense

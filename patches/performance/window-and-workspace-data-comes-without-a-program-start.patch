@@ -13,10 +13,10 @@ Subject: [PATCH] performance: window and workspace data comes without a
  1 file changed, 93 insertions(+), 120 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/services/HyprlandData.qml b/dots/.config/quickshell/ii/services/HyprlandData.qml
-index baae89c88b20334cf3bfaac88f456d2f7e012901..8681ea09e0ae7a509c29b87f3cc76b5fec1e29fe 100755
+index d742fb1678599b4d5ab062004fbb4b94633ebe04..353891942ca554f31d00e70533f0090138b3ca06 100755
 --- a/dots/.config/quickshell/ii/services/HyprlandData.qml
 +++ b/dots/.config/quickshell/ii/services/HyprlandData.qml
-@@ -129,49 +129,23 @@ Singleton {
+@@ -153,49 +153,23 @@ Singleton {
  
      // Internals
  
@@ -71,7 +71,7 @@ index baae89c88b20334cf3bfaac88f456d2f7e012901..8681ea09e0ae7a509c29b87f3cc76b5f
      }
  
      function updateAll() {
-@@ -357,110 +331,109 @@ Singleton {
+@@ -379,110 +353,109 @@ Singleton {
          }
      }
  

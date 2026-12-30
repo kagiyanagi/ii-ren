@@ -8,17 +8,28 @@ Subject: [PATCH] design: the tray's dropdown button fills its island
 - The tray takes the bar's full height, so the pill no longer rounds a pixel low
 - Default style on a horizontal bar only; expressive and vertical keep the circle
 ---
- .../ii/modules/ii/bar/widgets/tray/SysTray.qml        | 11 ++++++++++-
- 1 file changed, 10 insertions(+), 1 deletion(-)
+ .../ii/modules/ii/bar/widgets/tray/SysTray.qml    | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-index 32f55addb5c7fc783fa20d229acdb079e614e7f3..fbdb9bd40aa56c36bf3d7153e6f4715d05d96cbe 100755
+index 08791d914128923f53fcbd5180394c117c678f7b..8d87ce7d542aad3846b9c0ecfc0f6067a19a7ee4 100755
 --- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/tray/SysTray.qml
-@@ -12,13 +12,17 @@ import qs.modules.common.widgets
- Item {
+@@ -13,8 +13,8 @@ Item {
      id: sysTrayRoot
      implicitWidth: hasItems ? gridLayout.implicitWidth : 0
+     // Blank sides at rest, for the bar to space the ink: the overflow chevron is 12 of
+-    // its glyph's 24 units inside a wider button; a circled item has 3 px around a 20 px icon.
+-    readonly property real _chevronBearing: trayOverflowButton.visible
++    // its glyph's 24 units inside a wider button (none where the button's pill fills the island); a circled item has 3 px around a 20 px icon.
++    readonly property real _chevronBearing: trayOverflowButton.visible && !sysTrayRoot.islandButton
+         ? (trayOverflowButton.width - Appearance.font.pixelSize.larger * 12 / 24) / 2 : 0
+     readonly property real _itemBearing: sysTrayRoot.circleItems ? 3 : 0
+     readonly property real barBearingLeft: trayOverflowButton.visible && !sysTrayRoot.invertSide ? _chevronBearing : _itemBearing
+@@ -24,13 +24,17 @@ Item {
+         ? (trayOverflowButton.height - Appearance.font.pixelSize.larger * 12 / 24) / 2 : 0
+     readonly property real barBearingTop: trayOverflowButton.visible && !sysTrayRoot.invertSide ? _chevronBearingV : _itemBearing
+     readonly property real barBearingBottom: trayOverflowButton.visible && (sysTrayRoot.invertSide || sysTrayRoot.pinnedItems.length === 0) ? _chevronBearingV : _itemBearing
 -    implicitHeight: hasItems ? gridLayout.implicitHeight : 0
 +    // The bar's full height, as the other default widgets take: centring the 35px row
 +    // in the 40px slot rounded the overflow pill a pixel low in its island.
@@ -34,7 +45,7 @@ index 32f55addb5c7fc783fa20d229acdb079e614e7f3..fbdb9bd40aa56c36bf3d7153e6f4715d
      property var activeMenu: null
  
      property var pinnedItems: TrayService.pinnedItems
-@@ -131,6 +135,11 @@ Item {
+@@ -145,6 +149,11 @@ Item {
              background.implicitWidth: 24
              background.implicitHeight: 24
              background.anchors.centerIn: this

@@ -14,20 +14,20 @@ Subject: [PATCH] fixes: switching to a window from the dock leaves the pointer
  3 files changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-index 1f789c8d8205ac062f5fd16f27d75687447b8711..e509feb3bb6cc0685ccacffae9898a5e31fc0bf0 100755
+index 525fb6eaabe8af119d48a2ed5e5cf4e7083e1228..4130d6312e9f04f7dcd600fb33127551bce848a8 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockAppButton.qml
-@@ -290,7 +290,7 @@ DockButton {
-                     return;
-                 }
-                 lastFocused = (lastFocused + 1) % appToplevel.toplevels.length;
--                appToplevel.toplevels[lastFocused].activate();
-+                FloatingMode.focusToplevel(appToplevel.toplevels[lastFocused]);
+@@ -176,7 +176,7 @@ DockButton {
+                 return;
              }
-             onCanceled: {
-                 root._pressed = false;
+             lastFocused = (lastFocused + 1) % appToplevel.toplevels.length;
+-            appToplevel.toplevels[lastFocused].activate();
++            FloatingMode.focusToplevel(appToplevel.toplevels[lastFocused]);
+         }
+         onCanceled: {
+             root._pressed = false;
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
-index e9d51bf0b69531b620060ac99e1658572f1b3452..9dc972f5fb52632452083ca24a15fc09b4acedb3 100644
+index 52f1fb7c8b04d30dc14f5dfeb9149c9e59707447..2e17ec18d5ced2af4f2f3326a781418cbee3789b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockGroupPopup.qml
 @@ -53,7 +53,7 @@ DockContextMenuBase {
@@ -49,10 +49,10 @@ index e9d51bf0b69531b620060ac99e1658572f1b3452..9dc972f5fb52632452083ca24a15fc09
          }
  
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index ab87e85778b838546250d0121ee6edb728b916c1..fb7c3e93602063e47ec30fa6a01dda5caf8ab3bc 100755
+index 6ed66cc2b0f70feeb8e7170f34226dd76c81c3da..928318ea5a85ba41a4cc8fd2e5e8c798e958fe66 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-@@ -643,7 +643,7 @@ PopupWindow {
+@@ -673,7 +673,7 @@ PopupWindow {
                      enabled: page.isFront
  
                      onClicked: {

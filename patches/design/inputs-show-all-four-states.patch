@@ -22,10 +22,10 @@ Subject: [PATCH] design: inputs show all four states
  10 files changed, 151 insertions(+), 63 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Appearance.qml b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-index 950cea44f77122d7ff02a40b600dd2e6a84329b2..7841f77a730e7531a340e89afb770831c3a41a16 100755
+index 52b52ac196562649de5bafcc7d046c9a8b4c4ff1..c889832d288d23f37cfa7883ee70f042b11e8a3f 100755
 --- a/dots/.config/quickshell/ii/modules/common/Appearance.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Appearance.qml
-@@ -788,6 +788,15 @@ Singleton {
+@@ -863,6 +863,15 @@ Singleton {
          // AOSP gives fast/slow effects no fit; scaled off 200ms by 1/sqrt(stiffness).
          readonly property real expressiveFastEffectsDuration: 130
          readonly property real expressiveSlowEffectsDuration: 280
@@ -54,10 +54,10 @@ index 4f8247ae549906fbb86f4c6c44592c21157b5c00..c374ccf768fbfe0f5542a92b5daeb37f
                      checked: root.menuEntry.checkState === Qt.Checked
                  }
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
-index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9c7007700 100755
+index 62447a9ec73589863b9e4942f9958ebf9efdac16..a32088cf84f5b21d4f5c42dce8dc575d5c28e454 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledComboBox.qml
-@@ -37,7 +37,7 @@ ComboBox {
+@@ -38,7 +38,7 @@ ComboBox {
      Layout.fillWidth: true
  
      Behavior on opacity {
@@ -66,7 +66,7 @@ index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9
      }
  
      background: Rectangle {
-@@ -51,6 +51,16 @@ ComboBox {
+@@ -52,6 +52,16 @@ ComboBox {
              animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
          }
  
@@ -83,7 +83,7 @@ index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9
          MouseArea {
              anchors.fill: parent
              acceptedButtons: Qt.NoButton
-@@ -151,7 +161,8 @@ ComboBox {
+@@ -152,7 +162,8 @@ ComboBox {
                  return Appearance.colors.colSecondaryContainer;
              } else {
                  if (itemDelegate.down) return Appearance.colors.colLayer3Active;
@@ -93,7 +93,7 @@ index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9
                  return ColorUtils.transparentize(Appearance.colors.colLayer3);
              }
          }
-@@ -237,10 +248,12 @@ ComboBox {
+@@ -238,10 +249,12 @@ ComboBox {
  
      popup: Popup {
          id: popupRoot
@@ -108,7 +108,7 @@ index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9
  
          onOpened: {
              if (root.currentIndex >= 0 && listView) {
-@@ -251,62 +264,60 @@ ComboBox {
+@@ -252,62 +265,60 @@ ComboBox {
          transformOrigin: Item.Top
  
          enter: Transition {
@@ -206,7 +206,7 @@ index 0102908ac7b255396d5f5204f460940e443ce115..5db2a2650f7ed8bb969ab677d8eb7da9
              }
          }
  
-@@ -318,7 +329,7 @@ ComboBox {
+@@ -319,7 +330,7 @@ ComboBox {
              Rectangle {
                  id: popupBackground
                  anchors.fill: parent
@@ -317,7 +317,7 @@ index c88343eddc5f54910c4c22c6910b279b2481b9be..9d8da92f57cefffba9cc7d737a2d733b
  
          StyledToolTip {
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
-index 6fcc9bec3e26af617eb06d2d1658cc556fe83b4a..b60e2bcb386207a5b9df9d27bcebf0b313f63c3e 100755
+index 27fe49a312dc41222930296e5c549e3034d7a9a5..7efd2396e064909945ed4d9cc37fceb7885be677 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledSpinBox.qml
 @@ -18,6 +18,9 @@ SpinBox {
@@ -442,10 +442,10 @@ index 2491c9a3a1a2b2cf25248605ab5a3067b6b17c69..3ff8a4c5be9e4fafda32ccd704f19134
  
          // The stepper, for the handful of rows that carry a number.
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
-index dab69f7d894d0ca1208f5e25a660febcb66e5e46..c51d908717b17c246ba937517f9fcbe40f9d5d92 100644
+index 38581cf586b146a6f4318554d5c6e78b92614eb4..0c3119220d0d6e5a3087c9638ee0fa75fa5ce428 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockOledCard.qml
-@@ -307,6 +307,7 @@ Rectangle {
+@@ -309,6 +309,7 @@ Rectangle {
                          sizeScale: 0.85
                          checked: root.antiBurnIn
                          enabled: false

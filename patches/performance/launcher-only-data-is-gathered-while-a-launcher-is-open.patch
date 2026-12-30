@@ -17,10 +17,10 @@ Subject: [PATCH] performance: launcher-only data is gathered while a launcher
  5 files changed, 41 insertions(+), 14 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
-index ae6390d0f32bc785083000f218c504f0d377cb54..d86e03179f3ea0e38669aba89114139e17db46ee 100755
+index c74efda1c2929ccc7a0a5051c40675e5765e0fdb..77124a00d7893b2d8ad85b956429b5bbda587c80 100755
 --- a/dots/.config/quickshell/ii/GlobalStates.qml
 +++ b/dots/.config/quickshell/ii/GlobalStates.qml
-@@ -248,6 +248,8 @@ Singleton {
+@@ -596,6 +596,8 @@ Singleton {
          && !root.overviewUsesAppDrawer
      readonly property bool overviewSurfaceOpen: root.overviewUsesAppDrawer
          ? root.appDrawerOpen : root.overviewOpen
@@ -30,10 +30,10 @@ index ae6390d0f32bc785083000f218c504f0d377cb54..d86e03179f3ea0e38669aba89114139e
      // Snapshot before the Overview receives focus. Window-management actions
      // must never target the layer-shell surface that hosts Search itself.
 diff --git a/dots/.config/quickshell/ii/scripts/browser_sites_helper.py b/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
-index e9e1c7d5e5c02bd10abf017a000aa7c89efd705a..8fc519c0543dd3b0070d158d798daa8977dfd11e 100644
+index ebd860ad3cf79bb5a56d09720982ec4fc1599efa..29b540bfccf736d829657041d2ed152c8c7d3a71 100644
 --- a/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
 +++ b/dots/.config/quickshell/ii/scripts/browser_sites_helper.py
-@@ -878,7 +878,7 @@ def _discover_from_args(args) -> ProfileDiscovery | None:
+@@ -934,7 +934,7 @@ def _discover_from_args(args) -> ProfileDiscovery | None:
  def _command_discover(args) -> tuple[dict[str, object], int]:
      discovery = _discover_from_args(args)
      if discovery is None:
@@ -42,7 +42,7 @@ index e9e1c7d5e5c02bd10abf017a000aa7c89efd705a..8fc519c0543dd3b0070d158d798daa89
      return {"ok": True, **_profile_payload(discovery)}, 0
  
  
-@@ -889,7 +889,7 @@ def _command_status(args) -> tuple[dict[str, object], int]:
+@@ -945,7 +945,7 @@ def _command_status(args) -> tuple[dict[str, object], int]:
  def _command_build(args) -> tuple[dict[str, object], int]:
      discovery = _discover_from_args(args)
      if discovery is None:
@@ -52,10 +52,10 @@ index e9e1c7d5e5c02bd10abf017a000aa7c89efd705a..8fc519c0543dd3b0070d158d798daa89
          indexed_sites = build_index(
              discovery.places_path,
 diff --git a/dots/.config/quickshell/ii/services/Ai.qml b/dots/.config/quickshell/ii/services/Ai.qml
-index d8b4e77de31ba4ff34778462648bc4eab128daa2..151e58d6b952d3b896c7038c93058bede848d34b 100755
+index 557570283d49b304bd79a35887dd475ad190fbff..f4d9b183a42144f9a8df26a668805ab5753b685d 100755
 --- a/dots/.config/quickshell/ii/services/Ai.qml
 +++ b/dots/.config/quickshell/ii/services/Ai.qml
-@@ -3168,6 +3168,9 @@ Singleton {
+@@ -3213,6 +3213,9 @@ Singleton {
              return;
          }
  
@@ -66,7 +66,7 @@ index d8b4e77de31ba4ff34778462648bc4eab128daa2..151e58d6b952d3b896c7038c93058bed
          // The first user turn may not have been flushed yet because it was
          // typed into a brand-new chat.
 diff --git a/dots/.config/quickshell/ii/services/BrowserSites.qml b/dots/.config/quickshell/ii/services/BrowserSites.qml
-index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f4465801a3a2 100644
+index e9c633cc72ffd264e3c9f5deabbd95c40570d5f6..eb2c75aadb85fe94bea8421e6f0e8c2dd451aaa3 100644
 --- a/dots/.config/quickshell/ii/services/BrowserSites.qml
 +++ b/dots/.config/quickshell/ii/services/BrowserSites.qml
 @@ -1,6 +1,7 @@
@@ -77,7 +77,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
  import qs.modules.common
  import qs.modules.common.functions
  import QtQuick
-@@ -47,6 +48,7 @@ Singleton {
+@@ -49,6 +50,7 @@ Singleton {
      property real placesMtime: 0
      property real sessionMtime: 0
      property real lastBuildAt: 0
@@ -85,7 +85,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
      property int buildGeneration: 0
      property bool rebuildPending: false
      property bool rebuildPendingPeriodicRefresh: false
-@@ -160,6 +162,7 @@ Singleton {
+@@ -162,6 +164,7 @@ Singleton {
              root.clearPublishedIndex();
          root.loading = true;
          root.error = "";
@@ -93,7 +93,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
          buildProcess.generation = root.buildGeneration;
          buildProcess.signature = root.configSignature;
          buildProcess.periodicRefresh = preservePublishedIndex;
-@@ -236,7 +239,6 @@ Singleton {
+@@ -238,7 +241,6 @@ Singleton {
              root.ready = true;
              root.error = "";
              root.revision++;
@@ -101,7 +101,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
          } else {
              const preservePublishedIndex = buildProcess.periodicRefresh
                  && buildProcess.hadReady;
-@@ -248,7 +250,8 @@ Singleton {
+@@ -250,7 +252,8 @@ Singleton {
  
          if (root.runPendingBuild())
              return;
@@ -111,7 +111,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
              root.scheduleBuildRetry(buildProcess.periodicRefresh && root.ready);
      }
  
-@@ -563,10 +566,6 @@ Singleton {
+@@ -565,10 +568,6 @@ Singleton {
      }
  
      onAllowRemoteFaviconsChanged: root.revision++
@@ -122,7 +122,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
      onMaxResultsChanged: root.revision++
  
      Component.onCompleted: Qt.callLater(root.initialize)
-@@ -587,12 +586,23 @@ Singleton {
+@@ -589,12 +588,23 @@ Singleton {
          onTriggered: root.startBuild(false)
      }
  
@@ -150,7 +150,7 @@ index 108d0d098f3ac4c32b38c1e1d983cc7f03576b50..73586960dd8c99a5c2b1b7815739f446
  
      Timer {
 diff --git a/dots/.config/quickshell/ii/services/ResourceUsage.qml b/dots/.config/quickshell/ii/services/ResourceUsage.qml
-index 8eb1d187f7fe3a9c376f109495c82039e204000f..0f00797d0cb00212e6d7644509b39ab50612874e 100755
+index 9e0655c4d675a2c0e285d8a6de4d44580fd264c5..b4d98b859beab73036e535aeffb19fcc22a77e83 100755
 --- a/dots/.config/quickshell/ii/services/ResourceUsage.qml
 +++ b/dots/.config/quickshell/ii/services/ResourceUsage.qml
 @@ -1,6 +1,7 @@
@@ -161,7 +161,7 @@ index 8eb1d187f7fe3a9c376f109495c82039e204000f..0f00797d0cb00212e6d7644509b39ab5
  import qs.modules.common
  import QtQuick
  import Quickshell
-@@ -367,16 +368,27 @@ Singleton {
+@@ -370,16 +371,27 @@ Singleton {
          }
      }
  

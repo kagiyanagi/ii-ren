@@ -12,10 +12,10 @@ Subject: [PATCH] fixes: a newly pinned dock app joins the pinned ones, not the
  1 file changed, 22 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-index a9adcacd18e2c5807184a3e2f24c12c8180adbd6..4208b0ac243ebef2502ff21f0603d25b8abf553d 100755
+index 00a79155285c238dacb72f573227d907881d15e5..b40d66b0bc132cc1719598d2f1139301b7fbad45 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/DockContent.qml
-@@ -2553,6 +2553,28 @@ Item {
+@@ -2577,6 +2577,28 @@ Item {
              }
          }
  

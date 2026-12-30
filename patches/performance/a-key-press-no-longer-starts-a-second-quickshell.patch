@@ -16,7 +16,7 @@ Subject: [PATCH] performance: a key press no longer starts a second Quickshell
  3 files changed, 57 insertions(+), 27 deletions(-)
 
 diff --git a/dots/.config/hypr/hyprland/keybinds.lua b/dots/.config/hypr/hyprland/keybinds.lua
-index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba74bf1fee2 100644
+index 70705298caf38bf114376ebe31d6c96a013e1ffa..7ced2bb2c45f683df1cbfd2031dcd59f8adaa678 100644
 --- a/dots/.config/hypr/hyprland/keybinds.lua
 +++ b/dots/.config/hypr/hyprland/keybinds.lua
 @@ -9,6 +9,17 @@ local hyprScripts = "$HOME/.config/hypr/hyprland/scripts"
@@ -48,7 +48,7 @@ index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba7
  
  hl.bind("SUPER_L", hl.dsp.global("quickshell:workspaceNumber"), { ignore_mods = true, transparent = true })
  hl.bind("SUPER_R", hl.dsp.global("quickshell:workspaceNumber"), { ignore_mods = true, transparent = true })
-@@ -62,7 +73,7 @@ hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { desc
+@@ -63,7 +74,7 @@ hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { desc
  --##! Bar & panels
  hl.bind("SUPER + J", hl.dsp.global("quickshell:barToggle"), { description = "Shell: Toggle bar" })
  --##! Session
@@ -57,7 +57,7 @@ index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba7
  --##! Modules
  hl.bind("SHIFT + SUPER + ALT + Slash", hl.dsp.exec_cmd("qs -c ii ipc call welcome toggle"), { description = "Shell: Toggle welcome" })
  
-@@ -73,10 +84,17 @@ hl.bind("SUPER + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), {
+@@ -74,10 +85,17 @@ hl.bind("SUPER + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), {
  --##! Screen & input
  -- The keys write the backlight themselves, so they still work while the shell reloads or is
  -- down; the shell watches the backlight for its OSD. See the script's header.
@@ -79,7 +79,7 @@ index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba7
  -- Caps Lock / Num Lock pills, on release: xkb turns a lock off only when the second press
  -- is released, so the state is read then. The keys still reach apps (non-consuming).
  hl.bind("Caps_Lock", hl.dsp.global("quickshell:osdCapsLock"),
-@@ -103,7 +121,7 @@ hl.bind("CTRL + SUPER + ALT + T", hl.dsp.global("quickshell:wallpaperSelectorRan
+@@ -104,7 +122,7 @@ hl.bind("CTRL + SUPER + ALT + T", hl.dsp.global("quickshell:wallpaperSelectorRan
      { description = "Shell: Select random wallpaper" })
  hl.bind("CTRL + SUPER + SHIFT + D", hl.dsp.global("quickshell:toggleLightDark"),
      { description = "Shell: Toggle light/dark mode" })
@@ -88,7 +88,7 @@ index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba7
  --##! User
  -- `qs kill` is the only shutdown that also takes the shell's child processes
  -- down with it, and it returns once the instance is really gone; killall is
-@@ -120,33 +138,32 @@ hl.bind("CTRL + SUPER + P", hl.dsp.global("quickshell:panelFamilyCycle"), { desc
+@@ -121,33 +139,32 @@ hl.bind("CTRL + SUPER + P", hl.dsp.global("quickshell:panelFamilyCycle"), { desc
  
  --##! Launcher
  --# Clipboard history and emoji search
@@ -131,7 +131,7 @@ index 95fc228489e287ec8bf28a0ce6bf8f6ff9e02fe4..3a9d2f73658d7ed25c0805da118f4ba7
  --# Display modes (extend, duplicate, single screen)
  hl.bind("SUPER + ALT + P", hl.dsp.global("quickshell:displayModesToggle"),
      { description = "Utilities: Display modes (extend, duplicate, single screen)" })
-@@ -157,9 +174,9 @@ hl.bind("SUPER + ALT + D", hl.dsp.global("quickshell:liveDrawToggle"),
+@@ -158,9 +175,9 @@ hl.bind("SUPER + ALT + D", hl.dsp.global("quickshell:liveDrawToggle"),
  --# Recording stuff
  hl.bind("SUPER + SHIFT + R", hl.dsp.global("quickshell:regionRecord"),
      { locked = true, description = "Utilities: Record region (no sound)" })

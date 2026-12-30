@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:12:29 +0530
+Subject: [PATCH] fixes: a colour swatch made between frames still gets its
+ colours
+
+- Settings makes its pages ahead in small pieces: a swatch could ask for its colours before it
+  listened for the answer, and stayed empty
+---
+ .../ii/modules/common/widgets/ColorPreviewButton.qml  | 11 +++++------
+ 1 file changed, 5 insertions(+), 6 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+index 3de65b04ce5e14dfcc0d6498ddb3384d33fea3c4..a78ad713715cc23974dfc6fe61db30d18528329f 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ColorPreviewButton.qml
+@@ -265,15 +265,14 @@ RippleButton {
+             root.applySwatch(root.presetSwatch);
+     }
+ 
++    // So do the wallpaper's: a button made between frames asks before its Connections listen.
++    readonly property var wallpaperSwatch: root._cacheHeld && !root.customTheme && !root.builtInTheme
++        ? ThemePreviewCache.wallpaperPreview(root.colorScheme) : null
++    onWallpaperSwatchChanged: root.applySwatch(root.wallpaperSwatch)
++
+     Connections {
+         target: root._cacheHeld ? ThemePreviewCache : null
+ 
+-        function onWallpaperPreviewsChanged() {
+-            if (root.customTheme || root.builtInTheme)
+-                return;
+-            root.applySwatch(ThemePreviewCache.wallpaperPreview(root.colorScheme));
+-        }
+-
+         function onWallpaperPreviewsGenerationFailed() {
+             if (root.customTheme || root.builtInTheme)
+                 return;

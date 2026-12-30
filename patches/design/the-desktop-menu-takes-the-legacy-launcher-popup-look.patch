@@ -8,16 +8,16 @@ Subject: [PATCH] design: the desktop menu takes the legacy launcher-popup look
 - pops on ArrowPopupMotion from the corner nearest the click (TASTE 5.2/5.3)
 - EditPanelRow.popup is opt-in; Edit Mode and the other menus keep their rows
 ---
- .../desktopMenu/DesktopMenuCard.qml           | 100 +++++++++++++-----
+ .../desktopMenu/DesktopMenuCard.qml           | 104 +++++++++++++-----
  .../desktopMenu/DesktopMenuIconsPage.qml      |   6 +-
  .../desktopMenu/DesktopMenuNewPage.qml        |   6 +-
  .../desktopMenu/DesktopMenuWallpaperStrip.qml |  10 +-
  .../ii/contextMenu/ContextMenuList.qml        |   5 +-
  .../ii/modules/ii/editMode/EditPanelRow.qml   |  29 +++--
- 6 files changed, 111 insertions(+), 45 deletions(-)
+ 6 files changed, 113 insertions(+), 47 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
-index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f6401dbc3 100644
+index ca2760a4e619c809530ed50b7d233a2d59c25c6b..840bb0f891d1ed2cdcd0ea9515b9326f0f1284db 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
 @@ -24,9 +24,9 @@ import qs.modules.ii.background.shortcuts
@@ -158,7 +158,7 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
      enabled: !root.closing
  
      // Clicks on the card's own padding must not reach the closer behind it.
-@@ -371,7 +419,7 @@ Item {
+@@ -372,7 +420,7 @@ Item {
      readonly property real pageSlide: root.dense ? 16 : 36
      property real pageProgress: root.cascade || root.page === "" ? 0 : 1
      Behavior on pageProgress {
@@ -167,7 +167,7 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
          NumberAnimation {
              duration: root.dense ? Appearance.animation.elementMoveFast.duration : Appearance.animation.elementMove.duration
              easing.type: Easing.BezierSpline
-@@ -381,7 +429,7 @@ Item {
+@@ -382,7 +430,7 @@ Item {
      // The cascade card's own arrival: 0 hidden, 1 settled beside the menu.
      property real sideProgress: root.cascade && root.page !== "" ? 1 : 0
      Behavior on sideProgress {
@@ -176,13 +176,14 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
          animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(root)
      }
      readonly property real pageReveal: root.cascade ? root.sideProgress : root.pageProgress
-@@ -391,12 +439,12 @@ Item {
+@@ -392,12 +440,12 @@ Item {
          anchors.left: parent.left
          anchors.right: parent.right
          implicitHeight: root.currentPage.implicitHeight + root.padding * 2
 -        radius: Appearance.rounding.windowRounding
+-        color: Appearance.colors.colBackgroundSurfaceContainer
 +        radius: root.cardRadius
-         color: Appearance.m3colors.m3surfaceContainer
++        color: Appearance.m3colors.m3surfaceContainer
          clip: true
  
          Behavior on implicitHeight {
@@ -191,7 +192,7 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
              animation: Appearance.animation.elementMove.numberAnimation.createObject(card)
          }
  
-@@ -406,7 +454,7 @@ Item {
+@@ -407,7 +455,7 @@ Item {
              anchors.left: parent.left
              anchors.right: parent.right
              anchors.margins: root.padding
@@ -200,7 +201,7 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
              opacity: Math.max(0, 1 - root.pageProgress * 1.6)
              visible: opacity > 0
              enabled: root.cascade || root.page === ""
-@@ -417,7 +465,7 @@ Item {
+@@ -418,7 +466,7 @@ Item {
              DesktopMenuWallpaperStrip {
                  id: wallpaperStrip
                  Layout.fillWidth: true
@@ -209,7 +210,7 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
                  dense: root.dense
                  visible: root.showRecents
              }
-@@ -436,6 +484,8 @@ Item {
+@@ -437,6 +485,8 @@ Item {
                  visible: root.arranged.rows.length > 0
                  rows: root.arranged.rows
                  dense: root.dense
@@ -218,17 +219,19 @@ index e01576440020fe8653cfb684aaf630da356b06d0..dd3cb9a8a5794f97befdb67e9d55082f
                  // The comfortable menu has always been one run of pills.
                  separators: root.dense
                  hostPadding: root.padding
-@@ -497,7 +547,7 @@ Item {
+@@ -499,8 +549,8 @@ Item {
              anchors.left: parent.left
              anchors.right: parent.right
              implicitHeight: (side.content?.implicitHeight ?? 0) + root.padding * 2
 -            radius: Appearance.rounding.windowRounding
+-            color: Appearance.colors.colBackgroundSurfaceContainer
 +            radius: root.cardRadius
-             color: Appearance.m3colors.m3surfaceContainer
++            color: Appearance.m3colors.m3surfaceContainer
              clip: true
  
+             Behavior on implicitHeight {
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
-index 22d398219d9c3157bf3397fd193ba0567f91366f..57c8cbc54f440ea7070255f7f8721f5615a1e6ff 100644
+index b925337043fb830d8f2408378294f3581c129cab..3ca8ab2c0f4cec1837adbc7129e14cec4fbd007b 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuIconsPage.qml
 @@ -47,7 +47,9 @@ ColumnLayout {
@@ -242,7 +245,7 @@ index 22d398219d9c3157bf3397fd193ba0567f91366f..57c8cbc54f440ea7070255f7f8721f56
          hostPadding: ContextMenus.compact ? ContextMenus.compactPadding : ContextMenus.comfortablePadding
          trailingKind: "none"
      }
-@@ -102,7 +104,7 @@ ColumnLayout {
+@@ -126,7 +128,7 @@ ColumnLayout {
  
              ColumnLayout {
                  Layout.fillWidth: true

@@ -7,14 +7,14 @@ Subject: [PATCH] performance: a sliding panel does not visit its empty texts
   walks the whole tree on each frame to tell it
 - that walk was a quarter of the interface thread's work while a sidebar slid in
 ---
- .../ii/modules/common/widgets/StyledText.qml      | 15 ++++++++++++++-
- 1 file changed, 14 insertions(+), 1 deletion(-)
+ .../ii/modules/common/widgets/StyledText.qml       | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml b/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
-index db7fcb6cde26653ac129e325d2c0aa527da6f3eb..1eb65e7cceef3eefa603e7767652574f3983877e 100755
+index 393471bf1f34f4b525158a893ad0bdec98ef8238..03c04426178e14d5acb30563dfc0e69550397d64 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/StyledText.qml
-@@ -7,6 +7,11 @@ Text {
+@@ -10,6 +10,11 @@ Text {
      property real animationDistanceX: 0
      property real animationDistanceY: 6
  
@@ -26,11 +26,11 @@ index db7fcb6cde26653ac129e325d2c0aa527da6f3eb..1eb65e7cceef3eefa603e7767652574f
      // NativeRendering rasterizes glyphs before parent transforms. Popup content
      // uses fractional monitor scaling, so that bitmap becomes jagged when
      // enlarged. QtRendering keeps glyphs transformable at the final scale.
-@@ -44,7 +49,15 @@ Text {
-             root.textChangeAnimation = textChangeAnimationComponent.createObject(root);
+@@ -26,4 +31,13 @@ Text {
      }
-     onAnimateChangeChanged: root.ensureTextChangeAnimation()
--    Component.onCompleted: root.ensureTextChangeAnimation()
+     color: Appearance?.m3colors.m3onBackground ?? "black"
+     linkColor: Appearance?.m3colors.m3primary
++
 +    Component.onCompleted: {
 +        if (root.text === "   ") {
 +            // Nobody sets it, or by a binding that failed so far and must stay alive.
@@ -38,8 +38,5 @@ index db7fcb6cde26653ac129e325d2c0aa527da6f3eb..1eb65e7cceef3eefa603e7767652574f
 +            reset.start();
 +            reset.destroy();
 +        }
-+        root.ensureTextChangeAnimation();
 +    }
- 
-     Behavior on text {
-         id: textAnimationBehavior
+ }

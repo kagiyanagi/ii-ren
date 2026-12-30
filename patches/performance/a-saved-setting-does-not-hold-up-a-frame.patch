@@ -12,10 +12,10 @@ Subject: [PATCH] performance: a saved setting does not hold up a frame
  2 files changed, 69 insertions(+), 17 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 200db1b6c5c54ebdbb4776f8f343af1521bea6c6..f57e936ab90966ff4af748d2e21bff31ffd3c773 100644
+index f5901f74b022077d8eb75b1c78bad6e3a8be7282..8e4e26427c163951d29c75d8ae310a7e8031b91d 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -518,6 +518,7 @@ Singleton {
+@@ -530,6 +530,7 @@ Singleton {
          // Our own writes come back through the watcher; nothing to apply.
          if (root._stagedTextCurrent ? text === root._stagedText : text === configFileView.text())
              return;
@@ -23,7 +23,7 @@ index 200db1b6c5c54ebdbb4776f8f343af1521bea6c6..f57e936ab90966ff4af748d2e21bff31
          let raw;
          try {
              raw = JSON.parse(text);
-@@ -643,7 +644,7 @@ Singleton {
+@@ -745,7 +746,7 @@ Singleton {
              }
              configFileView.writeAdapter();
              root._adapterMatchesDisk();
@@ -33,7 +33,7 @@ index 200db1b6c5c54ebdbb4776f8f343af1521bea6c6..f57e936ab90966ff4af748d2e21bff31
      }
  
 diff --git a/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml b/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
-index f727f3e7c1c760029dda92828630b669b74c4b88..c9d515d5e54f843e904eacf8e43cb8d91f9631cd 100644
+index 350696bec2fbe8df3395a98c8d38a84fb3e3f422..8c1c4c1fb4a884d7011a336c78a38f8b18dd3577 100644
 --- a/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
 +++ b/dots/.config/quickshell/ii/modules/common/LocalPreferences.qml
 @@ -27,7 +27,7 @@ import Quickshell.Io
@@ -56,7 +56,7 @@ index f727f3e7c1c760029dda92828630b669b74c4b88..c9d515d5e54f843e904eacf8e43cb8d9
   */
  Singleton {
      id: root
-@@ -283,23 +283,74 @@ Singleton {
+@@ -294,23 +294,74 @@ Singleton {
      // config.json -> local-preferences.json. Values equal to the QML
      // defaults are pruned, so the file only ever pins what the user set.
      function syncFromConfig() {

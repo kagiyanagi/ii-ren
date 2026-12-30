@@ -9,25 +9,54 @@ Subject: [PATCH] performance: still windows sit out other windows' frames
 - The last one on the screen stays awake: Qt runs all animations and timers off a lone window's frames
 - One animation start: compositor GPU 4.6 to 0.8 ms, shell GPU 1.2 to 0.3 ms
 ---
+ .../ii/modules/common/ExclusiveZoneReserver.qml    |  6 ++++++
  .../ii/modules/ii/background/BackgroundRoot.qml    | 13 +++++++++++++
  .../ii/background/wallpaper/WallpaperImage.qml     | 14 ++++++++++++++
- .../ii/modules/ii/bar/core/BarWindow.qml           |  4 ++++
  .../.config/quickshell/ii/modules/ii/dock/Dock.qml |  9 +++++++++
  .../modules/ii/dock/widgets/DockPreviewPopup.qml   |  5 +++++
  .../ii/modules/ii/dock/widgets/DockTooltipHost.qml |  6 ++++++
- .../ii/modules/ii/screenCorners/ScreenCorners.qml  |  7 +++++++
- .../quickshell/ii/modules/ii/topLayer/TopLayer.qml |  9 +++++++++
- .../ii/modules/ii/verticalBar/VerticalBar.qml      |  4 ++++
- .../ii/modules/ii/wrappedFrame/WrappedFrame.qml    |  5 +++++
+ .../ii/modules/ii/screenCorners/ScreenCorners.qml  |  9 +++++++++
+ .../quickshell/ii/modules/ii/topLayer/TopLayer.qml |  1 +
  .../scripts/tests/run_dock_preview_popup_tests.py  |  2 ++
  dots/.config/quickshell/ii/services/Idle.qml       |  6 ++++++
- 12 files changed, 84 insertions(+)
+ 10 files changed, 71 insertions(+)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/ExclusiveZoneReserver.qml b/dots/.config/quickshell/ii/modules/common/ExclusiveZoneReserver.qml
+index d6acdd8527eca1855a58d3d0723b878f62d0492d..891272d9433e1b1f20792bd26c11e45ce66983c2 100644
+--- a/dots/.config/quickshell/ii/modules/common/ExclusiveZoneReserver.qml
++++ b/dots/.config/quickshell/ii/modules/common/ExclusiveZoneReserver.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import Quickshell
+ import Quickshell.Wayland
++import qs.modules.common.widgets
+ 
+ /**
+  * Reserves a Wayland layer-shell exclusive zone on a screen edge.
+@@ -67,6 +68,7 @@ Scope {
+     Loader {
+         active: !PanelSchedule.hasWlrExclusiveZone
+         sourceComponent: PanelWindow {
++            id: reserver
+             screen: root.screen
+             visible: root.visible
+             WlrLayershell.namespace: root.namespace
+@@ -82,6 +84,10 @@ Scope {
+                 left: root.anchorLeft
+                 right: root.anchorRight
+             }
++
++            WindowRest {
++                window: reserver
++            }
+         }
+     }
+ }
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
-index 93ea07af6e13cdc7508649086e5e4c5bb6070b6a..6df290438b17c02bec472157746a7ee66f2c1c19 100644
+index d5baa6fb25f0926cd49f420f367170453a4f4a1d..4b1b6fa93318669575f5a7beba6a630c883e4af8 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
-@@ -749,6 +749,17 @@ PanelWindow {
+@@ -802,6 +802,17 @@ PanelWindow {
          id: lockScreenRippleEffect
      }
  
@@ -45,7 +74,7 @@ index 93ea07af6e13cdc7508649086e5e4c5bb6070b6a..6df290438b17c02bec472157746a7ee6
      Item {
          id: contentRoot
          anchors.fill: parent
-@@ -833,6 +844,7 @@ PanelWindow {
+@@ -896,6 +907,7 @@ PanelWindow {
          }
  
          DesktopIconPlates {
@@ -53,19 +82,19 @@ index 93ea07af6e13cdc7508649086e5e4c5bb6070b6a..6df290438b17c02bec472157746a7ee6
              anchors.fill: parent
              screenName: bgRoot.editScreenName
          }
-@@ -860,6 +872,7 @@ PanelWindow {
+@@ -923,6 +935,7 @@ PanelWindow {
          // transparent-bar fade must remain anchored below the real bar. Sampling
          // WallpaperImage keeps the blur in sync with its rendered wallpaper.
          BarGradientOverlay {
 +            id: barGradient
              sourceItem: wallpaperImage
+             lockLook: GlobalStates.lockLookFor(bgRoot.editScreenName)
              screenWidth: bgRoot.screen.width
-             screenHeight: bgRoot.screen.height
 diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
-index 632ad40f9fb41b83e37b68f98d12afe30d9256b0..3387b3917ddd55ca9571b1506e3b18aba5837ba3 100644
+index 52d48a733d9778e88901457b33d7f8dd1ce7f0f9..7ff6db76bf3bbd63659ecb8227f94eb135f397b7 100644
 --- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
-@@ -392,6 +392,20 @@ Item {
+@@ -442,6 +442,20 @@ Item {
      readonly property alias depthParallaxTranslate: parallaxTranslate
      readonly property alias depthFramedItem: framedContent
  
@@ -86,26 +115,11 @@ index 632ad40f9fb41b83e37b68f98d12afe30d9256b0..3387b3917ddd55ca9571b1506e3b18ab
      // ── Decode cap ────────────────────────────────────────────────────────────
      // A wallpaper larger than the plane it is drawn on costs RAM twice (decoded QImage plus GPU
      // texture) for detail no pixel can show. Cap the decode at the plane's device-pixel size with
-diff --git a/dots/.config/quickshell/ii/modules/ii/bar/core/BarWindow.qml b/dots/.config/quickshell/ii/modules/ii/bar/core/BarWindow.qml
-index 3d8bf4efe62115967349f4f114e4c08bda173778..a84e256f2c3ed26bc23e2e12713b4f4ddc0f6af5 100644
---- a/dots/.config/quickshell/ii/modules/ii/bar/core/BarWindow.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/bar/core/BarWindow.qml
-@@ -58,6 +58,10 @@ Scope {
-         implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
-         color: "transparent"
-         mask: Region {}
-+
-+        WindowRest {
-+            window: barSpaceReserver
-+        }
-     }
- 
-     // ── Main bar window ───────────────────────────────────────────────────────
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-index 582cb74c0f8849279056daa81bbd8b45adf444e9..51fa4d8e0ddd32695736609e71499b4f8c73062e 100755
+index 3699a7d9d42c9caac1265953e9c29b38a60e3948..ca9b3c3b64d51ef9b6fa4197f5f0dd571792862e 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/Dock.qml
-@@ -518,6 +518,15 @@ Scope {
+@@ -535,6 +535,15 @@ Scope {
                  item: dockRoot.fullInputMask ? dockMouseArea : trayInputArea
              }
  
@@ -122,10 +136,10 @@ index 582cb74c0f8849279056daa81bbd8b45adf444e9..51fa4d8e0ddd32695736609e71499b4f
              // which fills it, › dockVisualBackground), following its slides.
              Item {
 diff --git a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-index cffde3169829a41222aa57e7e115af855a821fc7..414ac979115cb8f550c512ad80e52b0fdaedf9e3 100755
+index b9a78b780204ef3d0f1b24f86a3e9b92ef65e582..6aec4d26420808c19a0b20f364f40dfaf5bd31cb 100755
 --- a/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/dock/widgets/DockPreviewPopup.qml
-@@ -308,6 +308,11 @@ PopupWindow {
+@@ -339,6 +339,11 @@ PopupWindow {
      readonly property Region noRegion: Region {}
      mask: active ? cardRegion : noRegion
  
@@ -155,25 +169,34 @@ index 9bab6dcc3db1ea0c390270752c97166d42b580c6..f1df3fb5f925cb3d61ebb1ac18a1b614
      // the main axis, its inner edge (magnified as drawn) on the cross axis.
      property real pointMain: 0
 diff --git a/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml b/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
-index c82f5d4706d5875dac61edddc7f123b24af21624..892277a3eb658dc62bdb9397c27d69e3b6b472d8 100755
+index cfe9df995517e8270fd09719e71391666d2f5299..c7c88decd2a454e29cd5a9dcf44bb55f8af8a980 100755
 --- a/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/screenCorners/ScreenCorners.qml
-@@ -68,6 +68,13 @@ Scope {
-         implicitWidth: isCornerOpenActive ? Math.max(Appearance.rounding.screenRounding, Config.options.sidebar.cornerOpen.cornerRegionWidth) : Appearance.rounding.screenRounding
+@@ -61,6 +61,12 @@ Scope {
+ 
          implicitHeight: isCornerOpenActive ? Math.max(Appearance.rounding.screenRounding, Config.options.sidebar.cornerOpen.cornerRegionHeight) : Appearance.rounding.screenRounding
  
 +        WindowRest {
-+            window: cornerPanelWindow
-+            watch: [cornerPanelWindow.fullscreen, cornerWidget.opacity, cornerWidget.color,
-+                cornerWidget.rightVisualMargin, cornerWidget.bottomVisualMargin,
-+                sidebarCornerOpenInteractionLoader.active, Config.options.sidebar.cornerOpen.visualize]
++            window: stripWindow
++            watch: [stripWindow.fullscreen, leftPiece.picture, rightPiece.picture,
++                Config.options.sidebar.cornerOpen.visualize]
 +        }
 +
-         RoundCorner {
-             id: cornerWidget
-             visible: true
+         CornerPiece {
+             id: leftPiece
+             window: stripWindow
+@@ -127,6 +133,9 @@ Scope {
+         required property var window
+         property var corner
+         readonly property Item interactionItem: sidebarCornerOpenInteractionLoader
++        // Everything the piece draws, for the strip's WindowRest.
++        readonly property var picture: [cornerWidget.opacity, cornerWidget.color, cornerWidget.rightVisualMargin,
++            cornerWidget.bottomVisualMargin, sidebarCornerOpenInteractionLoader.active]
+ 
+         readonly property bool isTop: corner === RoundCorner.CornerEnum.TopLeft || corner === RoundCorner.CornerEnum.TopRight
+         readonly property bool isBottom: !isTop
 diff --git a/dots/.config/quickshell/ii/modules/ii/topLayer/TopLayer.qml b/dots/.config/quickshell/ii/modules/ii/topLayer/TopLayer.qml
-index 42ce3b3783673802a9dccef1ce91a46e5fb22e98..de2dc866cbef7bbd1cdfb860f5c188336c95a2c6 100644
+index dd0633194a4751c25e8d11c4ed281bb06fe63df4..e7ac4b8e2ffc948684ad9d52c69f741bfa8561da 100644
 --- a/dots/.config/quickshell/ii/modules/ii/topLayer/TopLayer.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/topLayer/TopLayer.qml
 @@ -3,6 +3,7 @@ import Quickshell
@@ -184,61 +207,6 @@ index 42ce3b3783673802a9dccef1ce91a46e5fb22e98..de2dc866cbef7bbd1cdfb860f5c18833
  
  Scope {
      id: root
-@@ -47,6 +48,10 @@ Scope {
-                     implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
-                     color: "transparent"
-                     mask: Region {}
-+
-+                    WindowRest {
-+                        window: hBarSpaceReserver
-+                    }
-                 }
-             }
- 
-@@ -75,6 +80,10 @@ Scope {
-                     implicitWidth: Appearance.sizes.verticalBarWidth + Appearance.rounding.screenRounding
-                     color: "transparent"
-                     mask: Region {}
-+
-+                    WindowRest {
-+                        window: vBarSpaceReserver
-+                    }
-                 }
-             }
-         }
-diff --git a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalBar.qml b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalBar.qml
-index f8ba16f62afddbbf9133c05685ae595ac7c69a8e..93d6b92fcdef98a09ae72879a69b7323bc6fc662 100644
---- a/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalBar.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/verticalBar/VerticalBar.qml
-@@ -61,6 +61,10 @@ Scope {
-                     implicitWidth: Appearance.sizes.verticalBarWindowWidth + Appearance.rounding.screenRounding
-                     color: "transparent"
-                     mask: Region {}
-+
-+                    WindowRest {
-+                        window: barSpaceReserver
-+                    }
-                 }
- 
-                 PanelWindow { // Bar window
-diff --git a/dots/.config/quickshell/ii/modules/ii/wrappedFrame/WrappedFrame.qml b/dots/.config/quickshell/ii/modules/ii/wrappedFrame/WrappedFrame.qml
-index e7d71559ab3ddf3ecee9b8c2fec8b3b91f5c1562..1235da2856cef7f008b1aa042ca60a367ea76239 100755
---- a/dots/.config/quickshell/ii/modules/ii/wrappedFrame/WrappedFrame.qml
-+++ b/dots/.config/quickshell/ii/modules/ii/wrappedFrame/WrappedFrame.qml
-@@ -122,8 +122,13 @@ Item {
-     // Hyprland overrides exclusive zones for fullscreen windows automatically,
-     // so no visibility toggling is needed here.
-     component FrameSpaceReserver: PanelWindow {
-+        id: frameSpaceReserver
-         color: "transparent"
-         mask: Region {}
-         exclusionMode: ExclusionMode.Normal
-+
-+        WindowRest {
-+            window: frameSpaceReserver
-+        }
-     }
- }
 diff --git a/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py b/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py
 index 215ba55958da387eb6ed5404bb2f31da89b751fc..12f45c614a93c76b0f12cf0692b50fec1f4c5093 100755
 --- a/dots/.config/quickshell/ii/scripts/tests/run_dock_preview_popup_tests.py
@@ -253,7 +221,7 @@ index 215ba55958da387eb6ed5404bb2f31da89b751fc..12f45c614a93c76b0f12cf0692b50fec
              'MaterialSymbol': 'import QtQuick\nText { property real iconSize: 20; font.pixelSize: iconSize }',
              'StyledRectangularShadow': 'import QtQuick\nItem { property Item target; property color color }',
 diff --git a/dots/.config/quickshell/ii/services/Idle.qml b/dots/.config/quickshell/ii/services/Idle.qml
-index b76c0f1365c5e6cc0f401951bb6727ba022d592d..f90b5fdd916dcc8591b0ed50a402139a4dad6251 100755
+index d597b8e9fb3cd5926a2fcb5b3c8074ca2efbd907..4653db02197053c3a60fbf7fd1dbb29e03a5cf2e 100755
 --- a/dots/.config/quickshell/ii/services/Idle.qml
 +++ b/dots/.config/quickshell/ii/services/Idle.qml
 @@ -1,5 +1,6 @@
@@ -263,22 +231,22 @@ index b76c0f1365c5e6cc0f401951bb6727ba022d592d..f90b5fdd916dcc8591b0ed50a402139a
  import QtQuick
  import Quickshell
  import Quickshell.Io
-@@ -342,6 +343,7 @@ Singleton {
-         id: idleInhibitor
-         enabled: root.inhibit && root._surfaceReady
-         window: PanelWindow {
-+            id: inhibitorWindow
-             implicitWidth: 0
-             implicitHeight: 0
-             color: "transparent"
-@@ -360,6 +362,10 @@ Singleton {
-             mask: Region {
-                 item: null
-             }
+@@ -360,6 +361,7 @@ Singleton {
+             id: idleInhibitor
+             enabled: root.inhibit && root._surfaceReady
+             window: PanelWindow {
++                id: inhibitorWindow
+                 implicitWidth: 0
+                 implicitHeight: 0
+                 color: "transparent"
+@@ -378,6 +380,10 @@ Singleton {
+                 mask: Region {
+                     item: null
+                 }
 +
-+            WindowRest {
-+                window: inhibitorWindow
-+            }
++                WindowRest {
++                    window: inhibitorWindow
++                }
+             }
          }
      }
- }

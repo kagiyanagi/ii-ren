@@ -12,23 +12,27 @@ Subject: [PATCH] performance: an open dialog does not redraw the sidebar
  1 file changed, 13 insertions(+), 6 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-index ce8744ae1cbc995bad697fb66fa12d7316d603f7..34bad60c53480124c95e881bf3eea32a0c4fd72f 100755
+index 96aadc0beb7fdd618bfb8d7f4164a995ead8525b..a46f291c0b100c3f12712457f63292ded8dfdc7e 100755
 --- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
-@@ -432,12 +432,19 @@ Item {
+@@ -485,16 +485,23 @@ Item {
              // is animating in/out (dialogBlurProgress above the threshold) and released
              // as soon as the close animation settles back to zero. The 0.05 threshold
              // avoids allocating the full-column FBO during the first frames of the
 -            // opening animation. Blur "off" in Settings > Windows drops it too.
--            layer.enabled: !Appearance.compositorBlurOff && sidebarRightBackground.dialogBlurProgress > 0.05
++            // opening animation. Blur "off" in Settings > Windows drops the effect, not the
++            // layer: one picture of the column spares each of the dialog's frames, and its
++            // loading bar's, from drawing every tile and notification behind it again.
+             // The control center swaps the toggles for the page instead of blurring them.
+             opacity: root.controlCenter ? 1 - root.controlCenterDialogLift : 1
+             visible: opacity > 0
+             enabled: !(root.controlCenter && root.anyDialogVisible)
+-            layer.enabled: !Appearance.compositorBlurOff && !root.controlCenter && sidebarRightBackground.dialogBlurProgress > 0.05
 -            layer.effect: MultiEffect {
 -                blurEnabled: true
 -                blurMax: 32
 -                blur: sidebarRightBackground.dialogBlurProgress
-+            // opening animation. Blur "off" in Settings > Windows drops the effect, not the
-+            // layer: one picture of the column spares each of the dialog's frames, and its
-+            // loading bar's, from drawing every tile and notification behind it again.
-+            layer.enabled: sidebarRightBackground.dialogBlurProgress > 0.05
++            layer.enabled: !root.controlCenter && sidebarRightBackground.dialogBlurProgress > 0.05
 +            layer.effect: Appearance.compositorBlurOff ? null : dialogBlur
 +
 +            Component {

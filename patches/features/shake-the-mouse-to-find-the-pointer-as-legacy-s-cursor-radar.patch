@@ -15,10 +15,10 @@ Subject: [PATCH] features: shake the mouse to find the pointer, as legacy's
  3 files changed, 21 insertions(+)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 7e21c1123f5702bf81034e768406a7a6ac4513e5..64e9b03fe339b33728daa9b86467c9ceb77e87c4 100644
+index 116e089ce25aa0ab119858289a0f53d3a104faed..a70077c00feb20dfd3bc6e3fbfa40446d13b3a2b 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -6338,6 +6338,10 @@ Singleton {
+@@ -6939,6 +6939,10 @@ Singleton {
                  property JsonObject deadPixelWorkaround: JsonObject { // Hyprland leaves out 1 pixel on the right for interactions
                      property bool enable: false
                  }
@@ -30,29 +30,29 @@ index 7e21c1123f5702bf81034e768406a7a6ac4513e5..64e9b03fe339b33728daa9b86467c9ce
                      property bool enable: true
  
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
-index 939dd2a518ec91db35f04e0047b6839510198a7a..0c4af394940b95de153c0bd4448ab9e60c1b371d 100644
+index bb54adf517f9114610eff14561616e3fd3f66ea0..8f6db36406e5eb3f107dab9e7de4571b0a1722cb 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/hyprland/InputTab.qml
-@@ -228,6 +228,17 @@ ContentPage {
-             decimals: 1
-         }
+@@ -233,6 +233,17 @@ ContentPage {
+                 decimals: 1
+             }
  
-+        ConfigSwitch {
-+            buttonIcon: "my_location"
-+            text: Translation.tr("Shake to find")
-+            checked: Config.options.interactions.shakeToFind.enable
-+            onCheckedChanged: Config.options.interactions.shakeToFind.enable = checked
++            ConfigSwitch {
++                buttonIcon: "my_location"
++                text: Translation.tr("Shake to find")
++                checked: Config.options.interactions.shakeToFind.enable
++                onCheckedChanged: Config.options.interactions.shakeToFind.enable = checked
 +
-+            StyledToolTip {
-+                text: Translation.tr("Shake the mouse and a ring closes in on the pointer")
++                StyledToolTip {
++                    text: Translation.tr("Shake the mouse and a ring closes in on the pointer")
 +            }
-+        }
++            }
 +
-         HyprSwitch {
-             visible: tab.advanced
-             optionKey: "cursor:enable_hyprcursor"
+             HyprSwitch {
+                 visible: tab.advanced
+                 optionKey: "cursor:enable_hyprcursor"
 diff --git a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
-index d2f75970e8e28c4209e01fc3dbcf566a976dbc9d..e986cae81a3e4f7dd94e91027de58997515e79f3 100755
+index 5d2da9806202475e5b8b1b9003ae5d00aa325ac8..0c3167dba082f1309845641020bd59ace83ef436 100755
 --- a/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 +++ b/dots/.config/quickshell/ii/panelFamilies/IllogicalImpulseFamily.qml
 @@ -38,6 +38,7 @@ import qs.modules.ii.verticalBar
@@ -63,7 +63,7 @@ index d2f75970e8e28c4209e01fc3dbcf566a976dbc9d..e986cae81a3e4f7dd94e91027de58997
  import qs.modules.ii.videoEditor
  import qs.modules.ii.localSendPopup
  import qs.modules.ii.scratchpadOverlay
-@@ -258,6 +259,11 @@ Scope {
+@@ -283,6 +284,11 @@ Scope {
      PanelUrlLoader {
          panelUrl: Qt.resolvedUrl("../modules/ii/screenTranslator/ScreenTranslator.qml")
      }
