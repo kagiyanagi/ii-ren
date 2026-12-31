@@ -1,0 +1,204 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 02:49:07 +0530
+Subject: [PATCH] features: the screen translator reads and translates with a
+ service of your choice
+
+- reads with Tesseract, Manga OCR, Gemini or Google Cloud Vision; translates with Google, DeepL, the AI chat's model, Google Cloud, LibreTranslate or Argos
+- keys, addresses and downloads are set up in the overlay or in Settings, Screen Translator
+- translations stand in the original's place, size and colours; a press opens one to copy or hear
+- what is missing or went wrong is said over the toolbar, with the button that mends it
+---
+ dots/.config/hypr/hyprland/rules.lua          |  1 +
+ .../quickshell/ii/modules/common/Config.qml   | 11 ++++++++
+ .../modules/common/SettingsPageRegistry.qml   | 10 +++++++-
+ .../ii/screenTranslator/ScreenTranslator.qml  | 25 ++++++++++++-------
+ .../translator/TranslatorLanguageSheet.qml    | 13 +++++++---
+ 5 files changed, 47 insertions(+), 13 deletions(-)
+
+diff --git a/dots/.config/hypr/hyprland/rules.lua b/dots/.config/hypr/hyprland/rules.lua
+index 15db34f7fe84b1bd384a9b9e98ca91a33d6f152a..4ee5bd191111eb75bb6618a806111cc8e76b49f6 100644
+--- a/dots/.config/hypr/hyprland/rules.lua
++++ b/dots/.config/hypr/hyprland/rules.lua
+@@ -252,6 +252,7 @@ hl.layer_rule({ match = { namespace = "quickshell:.*[pP]opup" }, blur = true})
+ hl.layer_rule({ match = { namespace = "quickshell:.*[pP]opup" }, ignore_alpha = 0.5})
+ hl.layer_rule({ match = { namespace = "quickshell:reloadPopup" }, animation = "slide"})
+ hl.layer_rule({ match = { namespace = "quickshell:regionSelector" }, no_anim = true})
++hl.layer_rule({ match = { namespace = "quickshell:screenTranslator" }, no_anim = true})
+ hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_anim = true})
+ hl.layer_rule({ match = { namespace = "quickshell:session" }, blur = true})
+ hl.layer_rule({ match = { namespace = "quickshell:session" }, no_anim = true})
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 617702ca9c5c679f90d69e68f38dc6c40118a8a4..07a1da1c4cbd5324e8f1de4331f13f1d3bac0a59 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2168,6 +2168,8 @@ Singleton {
+             "policies.agent": [0, 1],
+             "agent.ttsEngine": ["edge", "kokoro"],
+             "agent.defaultBackend": ["", "claude", "codex", "antigravity"],
++            "screenTranslator.reader": ["tesseract", "manga", "gemini", "vision"],
++            "screenTranslator.engine": ["google", "deepl", "ai", "googleCloud", "libre", "argos"],
+             "speechToText.mode": ["parakeet-v3", "whisper-base", "whisper-small", "whisper-large", "groq-turbo", "groq-large"],
+             "phone.webcam.cameraFacing": ["front", "back"],
+             "phone.webcam.resolution": ["640x480", "1280x720", "1920x1080"],
+@@ -6763,6 +6765,15 @@ Singleton {
+             // How speech becomes text, in the sidebar's Transcribe tab and in dictation
+             // (services/SpeechToText.qml); of p3's dictation above, its model, language,
+             // threads, limit and punctuation keys are no longer read.
++            // The screen translator (services/ScreenTranslation.qml). Its keys are in the keyring.
++            property JsonObject screenTranslator: JsonObject {
++                property string reader: "tesseract" // what finds the text: tesseract, manga, gemini or vision
++                property string engine: "google" // google, deepl, ai, googleCloud, libre or argos
++                property string source: "auto"
++                property string target: "" // empty: the system's language
++                property string libreUrl: "" // LibreTranslate's server
++            }
++
+             property JsonObject speechToText: JsonObject {
+                 property string mode: "parakeet-v3"
+                 property string microphone: "" // a PipeWire node name; empty: the system's default
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index fce8eb49d0e0bd6154bb02f4af339e85fa0c9bf0..bd10d82b60c675747d77999d02da0658efc93e3d 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -262,6 +262,14 @@ Singleton {
+             "subPages": [],
+             "aliases": ["Dictation", "Dictate", "Voice typing", "Transcribe", "Transcription", "Whisper", "Parakeet", "Groq", "Microphone", "Voice to text"]
+         },
++        {
++            "id": "screenTranslator",
++            "name": "Screen Translator",
++            "icon": "g_translate",
++            "component": "modules/settings/configs/ScreenTranslatorConfig.qml",
++            "subPages": [],
++            "aliases": ["Translate the screen", "OCR", "Tesseract", "Manga", "Comics", "Google Translate", "DeepL", "LibreTranslate", "Argos", "Offline translation", "Google Cloud Vision"]
++        },
+         {
+             "id": "cheatSheet",
+             // A keyboard-shortcut reference, on a device with no keyboard.
+@@ -543,7 +551,7 @@ Singleton {
+         {
+             "id": "tools",
+             "name": "Tools",
+-            "pageIds": ["launcher", "agent", "speechToText", "screenCapture", "notifications", "overlays", "cheatSheet"]
++            "pageIds": ["launcher", "agent", "speechToText", "screenTranslator", "screenCapture", "notifications", "overlays", "cheatSheet"]
+         },
+         {
+             "id": "servicesIntegrations",
+diff --git a/dots/.config/quickshell/ii/modules/ii/screenTranslator/ScreenTranslator.qml b/dots/.config/quickshell/ii/modules/ii/screenTranslator/ScreenTranslator.qml
+index 9f463bd84932e868aea6008f32a70f8686818309..bdcfcbb96a691b8489ccf23bbe0c1aff28d696ca 100755
+--- a/dots/.config/quickshell/ii/modules/ii/screenTranslator/ScreenTranslator.qml
++++ b/dots/.config/quickshell/ii/modules/ii/screenTranslator/ScreenTranslator.qml
+@@ -13,7 +13,9 @@ Scope {
+     }
+ 
+     readonly property var currentScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0] ?? null
+-    
++
++    // `active` destroys the window, so it follows the end of the fade, not the request. A
++    // reopen during the fade turns it round, with the picture and translations still good.
+     Loader {
+         id: translatorLoader
+         property var lockedScreen
+@@ -21,23 +23,28 @@ Scope {
+         Connections {
+             target: GlobalStates
+             function onScreenTranslatorOpenChanged() {
+-                if (!GlobalStates.screenTranslatorOpen) {
+-                    translatorLoader.active = false;
+-                } else {
+-                    translatorLoader.lockedScreen = root.currentScreen
+-                    translatorLoader.active = true
+-                }
++                if (!GlobalStates.screenTranslatorOpen || translatorLoader.active)
++                    return;
++                translatorLoader.lockedScreen = root.currentScreen;
++                translatorLoader.active = true;
++            }
++            function onScreenLockedChanged() {
++                if (GlobalStates.screenLocked)
++                    root.dismiss();
+             }
+         }
+ 
+-        sourceComponent: ScreenTranslatorPanel {
++        sourceComponent: ScreenTranslateWindow {
+             screen: translatorLoader.lockedScreen
++            open: GlobalStates.screenTranslatorOpen
++            onFadedOut: translatorLoader.active = false
+             onDismiss: root.dismiss()
+         }
+     }
+ 
++    // The same key puts it away again.
+     function translate() {
+-        GlobalStates.screenTranslatorOpen = true
++        GlobalStates.screenTranslatorOpen = !GlobalStates.screenTranslatorOpen && !GlobalStates.screenLocked;
+     }
+ 
+     IpcHandler {
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+index 8a3abb68e43d31411974758c97870789aa097440..1cf9f9ae805c8eb7b4fe0054cceb9128887c54f1 100644
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarPolicies/translator/TranslatorLanguageSheet.qml
+@@ -29,6 +29,9 @@ Rectangle {
+     /// The page behind the sheet; the overview passes its own (translucent) surface.
+     property color colPage: Appearance.colors.colLayer0
+ 
++    /// In a popover, which has its own way in and out: no back arrow and no page motion.
++    property bool hosted: false
++
+     signal picked(string language)
+     signal dismissed()
+ 
+@@ -128,7 +131,7 @@ Rectangle {
+         root.leaving = true;
+         root.leavingWith = code;
+         entrance.stop();
+-        if (ClockStyle.reducedMotion)
++        if (ClockStyle.reducedMotion || root.hosted)
+             root.finishLeaving();
+         else
+             exit.start();
+@@ -161,13 +164,15 @@ Rectangle {
+     }
+ 
+     Component.onCompleted: {
+-        if (ClockStyle.reducedMotion) {
++        if (ClockStyle.reducedMotion || root.hosted) {
+             root.opacity = 1;
+             rise.y = 0;
+         } else {
+             entrance.start();
+         }
+         searchField.forceActiveFocus();
++        if (root.hosted) // A popover takes the focus as it opens, so ask again after it.
++            Qt.callLater(() => searchField.forceActiveFocus());
+         list.currentIndex = Math.max(0, root.selectedIndex);
+     }
+ 
+@@ -180,7 +185,7 @@ Rectangle {
+     ColumnLayout {
+         anchors {
+             fill: parent
+-            margins: Appearance.rounding.small
++            margins: root.hosted ? 0 : Appearance.rounding.small
+         }
+         spacing: ClockStyle.gapSmall
+ 
+@@ -192,6 +197,7 @@ Rectangle {
+             spacing: ClockStyle.gapSmall
+ 
+             ClockIconButton {
++                visible: !root.hosted
+                 symbol: "arrow_back"
+                 tooltip: Translation.tr("Back")
+                 onClicked: root.leave("")
+@@ -199,6 +205,7 @@ Rectangle {
+ 
+             StyledText {
+                 Layout.fillWidth: true
++                Layout.leftMargin: root.hosted ? ClockStyle.gapTiny : 0
+                 text: root.forTarget ? Translation.tr("Translate into") : Translation.tr("Translate from")
+                 font.family: ClockStyle.fontTitle
+                 font.variableAxes: ClockStyle.axesTitle

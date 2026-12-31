@@ -92,6 +92,8 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   wrapped. It takes no voice of its own, as the shell's dictation types into its box. After a change,
   run every `tools/check-agent-*.py`, and `check-read*`, `check-mark-clock` and
   `check-speech-highlight` for reading aloud; they read `build/`.
+- The screen translator (`services/ScreenTranslation.qml`, `scripts/screenTranslator/`) gets its keys from
+  the keyring and hands them to the helper on stdin. After a change, run `tools/check-screen-translator.py`.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 

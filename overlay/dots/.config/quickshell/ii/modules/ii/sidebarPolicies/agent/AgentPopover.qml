@@ -19,6 +19,8 @@ Item {
     property bool opensUp: false
     property real cardWidth: 340
     property real padding: ClockStyle.gap
+    /** Between the card and its opener. */
+    property real gap: ClockStyle.gapTiny
     property bool shown: false
     property bool built: false
     property Item opener: null
@@ -92,7 +94,7 @@ Item {
 
         Rectangle {
             id: card
-            readonly property real gutter: ClockStyle.gapTiny
+            readonly property real gutter: root.gap
             // In line with the page's own cards.
             readonly property real side: Appearance.rounding.small
             readonly property real space: root.opensUp ? pivot.y : root.height - pivot.y

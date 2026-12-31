@@ -48,7 +48,7 @@ RippleButton {
                 leftMargin: ClockStyle.gapLarge
                 rightMargin: ClockStyle.gap
             }
-            spacing: ClockStyle.gapSmall
+            spacing: 0
 
             RowLayout {
                 Layout.fillWidth: true
@@ -74,6 +74,7 @@ RippleButton {
                         StyledText {
                             Layout.fillWidth: true
                             text: root.title
+                            horizontalAlignment: Text.AlignLeft // also a title in Arabic
                             font.pixelSize: ClockStyle.textNormal
                             font.weight: root.chosen ? Font.DemiBold : Font.Medium
                             color: root.colContent
@@ -105,7 +106,8 @@ RippleButton {
             ColumnLayout {
                 id: belowColumn
                 Layout.fillWidth: true
-                visible: children.length > 0 && children[0].visible
+                // Never hidden: what is in a hidden item cannot say it is visible again.
+                Layout.topMargin: implicitHeight > 0 ? ClockStyle.gapSmall : 0
             }
         }
     }
