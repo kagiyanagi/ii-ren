@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 14:12:04 +0530
+Subject: [PATCH] features: the desktop menu plays the videos in its wallpaper
+ strip
+
+- only the expanded tile, once the menu has landed; one decoder, gone when the menu closes
+---
+ .../desktopMenu/DesktopMenuCard.qml           |  6 ++
+ .../desktopMenu/DesktopMenuWallpaperStrip.qml | 60 +++++++++++++++++++
+ 2 files changed, 66 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
+index 840bb0f891d1ed2cdcd0ea9515b9326f0f1284db..3e1a3e6fab1db4994d2807be311555a501308f05 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuCard.qml
+@@ -89,6 +89,11 @@ Item {
+     readonly property bool leftAligned: GlobalStates.desktopMenuX <= root.x + root.visualWidth / 2
+     readonly property bool topAligned: GlobalStates.desktopMenuY <= root.y + root.visualHeight / 2
+     readonly property bool landed: pop.opacity >= 1 && !root.closing
++    // From the landing to the end of the exit, for what moves inside.
++    property bool standing: false
++    onLandedChanged: if (root.landed)
++        root.standing = true
++    onExitFinished: root.standing = false
+ 
+     Item {
+         id: pop
+@@ -469,6 +474,7 @@ Item {
+                 Layout.bottomMargin: root.dense ? 0 : 6
+                 dense: root.dense
+                 visible: root.showRecents
++                live: root.standing && wallpaperStrip.visible
+             }
+ 
+             ContextMenuIconBar {
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+index 45fc1104dc46d50aa0fbd0d85f83a92606cd1baa..1fa5f4524da844a710970bde6ead15d267f9034b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/desktopMenu/DesktopMenuWallpaperStrip.qml
+@@ -6,6 +6,7 @@ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+ import qs.modules.common.functions
++import qs.modules.ii.background.wallpaper
+ 
+ /**
+  * The desktop menu's recent wallpapers: the last `Wallpapers.recentLimit`
+@@ -17,6 +18,9 @@ import qs.modules.common.functions
+  * rest of the strip is filled with random picks from the user's wallpaper
+  * folder - the selector's default one, not whatever folder it last browsed.
+  *
++ * A video plays in the expanded tile, once the menu has landed and the tile
++ * stands: one decoder at a time, and none while the menu is closed.
++ *
+  * Every tile is placed by hand rather than by a Row: a Row still spends its
+  * spacing on the zero-width tiles outside the window, and the tiles have to
+  * slide and resize as one when the expanded index moves, which is a Behavior
+@@ -46,6 +50,33 @@ Item {
+         root.drawFillers();
+     }
+ 
++    // ── Moving preview ───────────────────────────────────────────────────────
++    // The host's: the menu is on screen and its pop has ended.
++    property bool live: false
++    property string previewPath: ""
++    readonly property string previewWanted: {
++        const path = root.live && !root.followingHand ? (root.paths[root.expanded] ?? "") : "";
++        return Wallpapers.isVideoFile(path) ? path : "";
++    }
++    onPreviewWantedChanged: {
++        root.previewPath = "";
++        if (root.previewWanted !== "")
++            previewDelay.restart();
++        else
++            previewDelay.stop();
++    }
++    Timer {
++        id: previewDelay
++        interval: Appearance.animation.elementMoveFast.duration
++        onTriggered: root.previewPath = root.previewWanted
++    }
++    // The screen-sized copy, where the wallpaper itself plays one.
++    function playable(path: string): string {
++        const background = Config.options.background;
++        const file = background.videoPlaybackSource === path && background.videoPlaybackPath ? background.videoPlaybackPath : path;
++        return FileUtils.trimFileProtocol(file).split("/").map(encodeURIComponent).join("/");
++    }
++
+     // ── Random fill ──────────────────────────────────────────────────────────
+     readonly property string folder: FileUtils.trimFileProtocol(Wallpapers.defaultFolder.toString())
+     function drawFillers(): void {
+@@ -216,6 +247,35 @@ Item {
+                 fillMode: Image.PreserveAspectCrop
+             }
+ 
++            Loader {
++                id: preview
++                readonly property bool wanted: root.previewPath !== "" && root.previewPath === tile.modelData
++                anchors.centerIn: parent
++                width: root.largeWidth
++                height: root.height
++                active: root.live && (preview.wanted || preview.opacity > 0)
++                opacity: preview.wanted && (preview.item?.hasVideo ?? false) ? 1 : 0
++                Behavior on opacity {
++                    enabled: !Appearance.reducedMotion
++                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(tile)
++                }
++                // Drawn four times as big and smoothed down: a whole screen's
++                // picture squeezed into a tile is jagged.
++                sourceComponent: Item {
++                    readonly property bool hasVideo: surface.hasVideo
++                    QtVideoSurface {
++                        id: surface
++                        anchors.centerIn: parent
++                        width: parent.width * 4
++                        height: parent.height * 4
++                        scale: 0.25
++                        layer.enabled: true
++                        layer.mipmap: true
++                        videoSource: root.playable(tile.modelData)
++                    }
++                }
++            }
++
+             // The tiles not in focus sit back a little.
+             Rectangle {
+                 anchors.fill: parent

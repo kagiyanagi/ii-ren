@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 14:12:04 +0530
+Subject: [PATCH] features: a video wallpaper plays on in Edit Mode
+
+- the blurred backdrop around the card is made at a quarter of the size, so a moving picture costs little
+- the AOD tab still holds the frame; the lock tab follows the lock's own pause setting
+---
+ .../ii/modules/ii/background/EditModeCard.qml | 22 ++++++++++++++-----
+ .../background/wallpaper/WallpaperImage.qml   |  8 +++----
+ 2 files changed, 21 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/EditModeCard.qml b/dots/.config/quickshell/ii/modules/ii/background/EditModeCard.qml
+index a5cdf2c6d3f285e86a4c58db3c7f12388a73b136..2bb855bfa26486cf640588e4c9e995f3aaa1a9be 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/EditModeCard.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/EditModeCard.qml
+@@ -34,7 +34,8 @@ import qs.modules.common.functions as CF
+  * screen's origin its margins would otherwise show around the card.
+  *
+  * What it costs is one full-screen layer and one mask, re-rendered while the
+- * card's geometry moves - the entry and the exit - and never at rest.
++ * card's geometry moves - the entry and the exit - and by a video wallpaper,
++ * which plays on, once a frame of its own.
+  */
+ Item {
+     id: root
+@@ -77,16 +78,27 @@ Item {
+             invert: true
+         }
+ 
++        // Blurred at a quarter of the size and drawn four times as big: the same
++        // picture, cheap enough to follow a playing video.
+         Loader {
+-            anchors.fill: parent
++            id: backdrop
++            readonly property int shrink: 4
++            width: Math.ceil(parent.width / backdrop.shrink)
++            height: Math.ceil(parent.height / backdrop.shrink)
++            scale: backdrop.shrink
++            transformOrigin: Item.TopLeft
+             active: root.wallpaperLayer !== null
+             sourceComponent: MultiEffect {
+-                source: root.wallpaperLayer
++                source: ShaderEffectSource {
++                    sourceItem: root.wallpaperLayer
++                    textureSize: Qt.size(backdrop.width, backdrop.height)
++                }
+                 // Fullscreen, like WindowBlur: clamp the edges instead of fading into transparent padding.
+                 autoPaddingEnabled: false
+                 blurEnabled: true
+-                blurMax: 64
+-                blur: 0.9
++                // What 64 at 0.9 draws at full size.
++                blurMax: 32
++                blur: 0.7
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+index 6c02ab226e7f94be807288e776a5a49b6b70c8bd..1b75e9ef05992f616e58c766b944b9122977618d 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+@@ -112,11 +112,11 @@ Item {
+     // adjustment, blur) that a still wallpaper renders once and caches. A playing
+     // video invalidates them every frame, so the full-screen effect passes ran
+     // 30 times a second right through the overview zoom: freeze the frame while
+-    // those effects are on. Under zoom, dim and blur it reads the same. Edit
+-    // Mode's shrink is the same case (per monitor: `editProgress` is 0 on every
+-    // screen the mode is not on, and ramps through the enter/exit animation).
++    // those effects are on. Under zoom, dim and blur it reads the same.
++    // Edit Mode plays on, its backdrop being small (EditModeCard); only the
++    // AOD tab's black holds the frame, as the AOD itself does.
+     readonly property bool shellVideoEffectsBusy: overviewAnimationVisible
+-        || editProgress > 0.001
++        || (editProgress > 0.001 && GlobalStates.editAodProgress > 0.001)
+     // On the lock screen the user decides (background.videoPauseOnLock). Playing
+     // under the lock blur redraws the blur every frame; the setting says so.
+     readonly property bool shellVideoPlaying: visible && !mediaModeOpen

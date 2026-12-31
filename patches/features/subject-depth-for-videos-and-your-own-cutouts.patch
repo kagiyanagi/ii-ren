@@ -11,7 +11,7 @@ Subject: [PATCH] features: subject depth for videos and your own cutouts
 ---
  .../quickshell/ii/modules/common/Config.qml   |  21 ++-
  .../ii/background/BackgroundWidgetsWindow.qml |  49 +++++-
- .../ii/background/depth/DepthCutoutLayer.qml  | 152 +++++++++++++++---
+ .../ii/background/depth/DepthCutoutLayer.qml  | 152 +++++++++++++++--
  .../ii/background/depth/DepthPlaneChain.qml   |  16 +-
  .../background/depth/DepthWallpaperCopy.qml   |   7 +
  .../background/wallpaper/QtVideoSurface.qml   |   3 +
@@ -22,18 +22,18 @@ Subject: [PATCH] features: subject depth for videos and your own cutouts
  .../ii/editMode/EditWallpaperRootPage.qml     |  23 ++-
  .../ii/modules/ii/editMode/EditWidgetMenu.qml |  21 +++
  .../ii/modules/ii/lock/LockSurface.qml        |  15 ++
- .../settings/configs/BackgroundConfig.qml     |   8 +-
+ .../settings/configs/BackgroundConfig.qml     |  26 ++-
  .../settings/configs/background/qmldir        |   2 +
- .../configs/widgets/DepthEffectConfig.qml     |  18 ++-
+ .../configs/widgets/DepthEffectConfig.qml     |  28 +++-
  .../configs/widgets/VideoWallpaperConfig.qml  |   6 +-
- .../ii/scripts/colors/switchwall.sh           |   8 +-
+ .../ii/scripts/colors/switchwall.sh           |   9 +-
  .../quickshell/ii/scripts/depth/depth.py      |  87 +++++++---
  .../quickshell/ii/scripts/presets_helper.py   |   7 +
  .../tests/test_edit_mode_scope_contract.py    |   2 +
  .../quickshell/ii/services/ContextMenus.qml   |   1 +
- .../quickshell/ii/services/DepthEffect.qml    | 150 +++++++++++++++--
+ .../quickshell/ii/services/DepthEffect.qml    | 155 ++++++++++++++++--
  .../quickshell/ii/services/Wallpapers.qml     |  25 ++-
- 24 files changed, 573 insertions(+), 99 deletions(-)
+ 24 files changed, 603 insertions(+), 103 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
 index 07a1da1c4cbd5324e8f1de4331f13f1d3bac0a59..61a566ec18c0519f59df8719fe10432510004a09 100644
@@ -852,7 +852,7 @@ index b68c6e78da0fea74ae959625a2b0310aa89d4749..be5e0f0cd5e7ba3f92ee0a95ff44630b
          y: root.clockY + lockClock.implicitHeight + (lockClock.implicitHeight > 0 ? 32 : 0)
          visible: root.builtInClock && opacity > 0
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
-index 9f64446e0ef050acc6d13f239d5a24821ce86822..cdd15a802f67f96a1f0bed6838e67f19138a916d 100644
+index 9f64446e0ef050acc6d13f239d5a24821ce86822..2d60c93e41435adfea435ba88d201619603c381f 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
 @@ -176,7 +176,7 @@ Item {
@@ -864,7 +864,44 @@ index 9f64446e0ef050acc6d13f239d5a24821ce86822..cdd15a802f67f96a1f0bed6838e67f19
  
      property alias contentY: page.contentY
      property alias activeSubPage: subPageOverlay.activeSubPage
-@@ -589,7 +589,9 @@ Item {
+@@ -288,7 +288,16 @@ Item {
+             Layout.fillWidth: true
+             visible: backgroundRoot.videoLocked
+             materialIcon: "movie"
+-            text: Translation.tr("Video wallpaper active: window blur and parallax are disabled automatically; only the Default zoom style is available.")
++            text: backgroundRoot.background.useWallpaperEngine
++                ? Translation.tr("Video wallpaper active: window blur and parallax are disabled automatically; only the Default zoom style is available.")
++                : Translation.tr("mpvpaper plays this video outside the shell, so parallax, window blur and the zoom styles cannot reach it. They work once the shell plays it.")
++
++            AppRowButton {
++                visible: !backgroundRoot.background.useWallpaperEngine
++                symbol: "wallpaper"
++                label: Translation.tr("Play it in the shell")
++                onClicked: backgroundRoot.background.videoBackend = "shell"
++            }
+         }
+ 
+         // ── Parallax and window blur ──────────────────────────────────────
+@@ -543,8 +552,8 @@ Item {
+                             shapeChosen: MaterialShape.Shape.Cookie12Sided
+                             title: Translation.tr("mpvpaper")
+                             description: Translation.tr("mpvpaper draws the video on its own layer below the shell. It needs no setup, but image effects (window blur, parallax, overview designs) are turned off while it plays.")
+-                            pillSymbol: "block"
+-                            pillText: Translation.tr("Image effects off")
++                            pillSymbol: DepthEffect.playsVideo ? "layers" : "block"
++                            pillText: DepthEffect.playsVideo ? Translation.tr("Shell plays, for the Depth effect") : Translation.tr("Image effects off")
+                             chosen: !backgroundRoot.shellBackend
+                             onPicked: backgroundRoot.background.videoBackend = "mpvpaper"
+                         }
+@@ -583,13 +592,16 @@ Item {
+                 ColorsFeatureTile {
+                     Layout.fillWidth: true
+                     Layout.preferredHeight: backgroundRoot.tileHeight
+-                    enabled: !backgroundRoot.videoLocked
++                    // Not mpvpaper's lock: turning it on has the shell play the video.
++                    enabled: !backgroundRoot.background.useWallpaperEngine
+                     opacity: enabled ? 1 : 0.45
+                     symbol: "layers"
                      shapeOn: MaterialShape.Shape.Flower
                      title: Translation.tr("Subject in front of widgets")
                      summary: backgroundRoot.depthOn
@@ -875,7 +912,7 @@ index 9f64446e0ef050acc6d13f239d5a24821ce86822..cdd15a802f67f96a1f0bed6838e67f19
                          : backgroundRoot.depthModels > 0
                              ? Translation.tr("%1 model(s) installed").arg(backgroundRoot.depthModels)
                              : Translation.tr("Cut the subject out so a clock can sit behind a person")
-@@ -597,7 +599,7 @@ Item {
+@@ -597,7 +609,7 @@ Item {
                      configurable: true
                      onConfigureRequested: backgroundRoot.openSubPage("DepthEffectConfig.qml")
                      onToggled: value => {
@@ -895,7 +932,7 @@ index c6031476ccad213e1140782d16de17f93ac92f03..b7951f20fc7b4f1c6e9cfb48aa7fb95e
 +OwnCutoutSection 1.0 OwnCutoutSection.qml
 +DepthVideoProgress 1.0 DepthVideoProgress.qml
 diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
-index e1c34250c9572ab692df0db7ae911790b693b4e0..9135f88658e9550ad1dab4b088267b0b242cf91c 100644
+index e1c34250c9572ab692df0db7ae911790b693b4e0..4e4021b6568ca70624aa7485802fcf45c42b7cdd 100644
 --- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
 +++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
 @@ -12,7 +12,7 @@ Item {
@@ -907,12 +944,22 @@ index e1c34250c9572ab692df0db7ae911790b693b4e0..9135f88658e9550ad1dab4b088267b0b
  
      ContentPage {
          id: root
-@@ -35,28 +35,30 @@ Item {
+@@ -35,28 +35,40 @@ Item {
                  wrapMode: Text.WordWrap
                  color: Appearance.colors.colSubtext
                  font.pixelSize: Appearance.font.pixelSize.small
 -                text: Translation.tr("Cuts the subject out of the wallpaper and draws it over the desktop widgets, so a clock can sit behind a person. A model runs once per picture, in the background, then exits; on the desktop it costs one image. Nothing is downloaded until you pick a model here.")
-+                text: Translation.tr("Cuts the subject out of the wallpaper and draws it over the desktop widgets, so a clock can sit behind a person. A model runs once per picture, in the background, then exits; on the desktop it costs one image. A video takes minutes, once, and the shell plays it itself while this is on. Nothing is downloaded until you pick a model here.")
++                text: Translation.tr("Cuts the subject out of the wallpaper and draws it over the desktop widgets, so a clock can sit behind a person. A model runs once per picture, in the background, then exits; on the desktop it costs one image. A video takes minutes, once, and the shell plays it itself while this is on.")
++            }
++
++            StyledText {
++                Layout.fillWidth: true
++                Layout.bottomMargin: 4
++                visible: !subPageRoot.usable
++                wrapMode: Text.WordWrap
++                color: Appearance.colors.colPrimary
++                font.pixelSize: Appearance.font.pixelSize.small
++                text: Translation.tr("To start, download a model below or choose a cutout of your own. The effect turns on by itself.")
              }
  
              ConfigSwitch {
@@ -944,7 +991,7 @@ index e1c34250c9572ab692df0db7ae911790b693b4e0..9135f88658e9550ad1dab4b088267b0b
                  checked: Config.options.background.depthEffect.outline ?? false
                  onCheckedChanged: {
                      Config.options.background.depthEffect.outline = checked;
-@@ -78,6 +80,8 @@ Item {
+@@ -78,6 +90,8 @@ Item {
                      text: Translation.tr("A notification when a model starts on a picture and when its cutout is ready. Pictures already cut out stay silent.")
                  }
              }
@@ -985,22 +1032,23 @@ index 70b3acf8bb758af62aff2951ee77a48bc01ea893..82966c2d428e2ac4d5a6d2545aec10b4
                  onCheckedChanged: {
                      subPageRoot.background.videoPauseOnLock = checked;
 diff --git a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
-index 7b66b34c02625da5795472ca3cf9328fee9ff284..d9fa69ed9bc64e2c0f565ad7ea8d06f3f035c363 100755
+index 7b66b34c02625da5795472ca3cf9328fee9ff284..41f799c3e874da90c5eba4b8fb47edfd1c8ebc41 100755
 --- a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
 +++ b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
-@@ -219,9 +219,13 @@ is_desktop_target() {
+@@ -219,9 +219,14 @@ is_desktop_target() {
  
  # "shell" means Quickshell plays the video inside its own wallpaper plane
  # (modules/ii/background/wallpaper/VideoWallpaper.qml); mpvpaper is then neither
 -# required nor started, and no restore script relaunches it at login.
 +# required nor started, and no restore script relaunches it at login. So it does while
-+# the Depth effect is on with a model: a video's subject follows the shell's own player
++# the Depth effect is on with a model or a cutout to show: a video's subject follows the shell's own player
 +# (services/Wallpapers.qml, videoRenderedByShell).
  video_backend_is_shell() {
 -    [[ "$(jq -r '.background.videoBackend // "mpvpaper"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]]
 +    [[ "$(jq -r '.background.videoBackend // "mpvpaper"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]] && return
-+    [[ "$(jq -r '.background.depthEffect.enable // false' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]] \
-+        && compgen -G "${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/depth/models/*.onnx" > /dev/null
++    [[ "$(jq -r '.background.depthEffect.enable // false' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]] || return
++    compgen -G "${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/depth/models/*.onnx" > /dev/null \
++        || jq -e '.background.depthEffect.wallpapers // [] | any(.own.image // "" | . != "")' "$SHELL_CONFIG_FILE" > /dev/null 2>&1
  }
  
  PROXY_SCRIPT="$SCRIPT_DIR/../videos/video-proxy.sh"
@@ -1268,7 +1316,7 @@ index 29a5ca8a3c1817acc16b4020c99c2d658a42db33..336fdb4a03940f301f6477798c49230b
                  { "id": "monitors", "symbol": "desktop_windows", "title": "Show on monitors" },
                  { "id": "separator", "separator": true },
 diff --git a/dots/.config/quickshell/ii/services/DepthEffect.qml b/dots/.config/quickshell/ii/services/DepthEffect.qml
-index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5ca95ad26 100644
+index 3133e6d24d843cb69748cc39df145f46cd4f699e..10d8b3eab496b1eadf9fda30dd8787c5404cf1e6 100644
 --- a/dots/.config/quickshell/ii/services/DepthEffect.qml
 +++ b/dots/.config/quickshell/ii/services/DepthEffect.qml
 @@ -36,8 +36,14 @@ Singleton {
@@ -1282,13 +1330,39 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
 +    // or with a cut-out of the user's own (services/OwnCutout.qml), which needs none.
 +    readonly property bool active: root.enabled && (root.anyInstalled || OwnCutout.any)
 +    // A video's subject follows the player that shows the video, so the shell has to be the
-+    // one playing it (Wallpapers.videoRenderedByShell, switchwall.sh). Until the models are
-+    // counted, one that was turned on is taken to have one.
-+    readonly property bool playsVideo: root.enabled && (root.anyInstalled || !root.statusKnown)
++    // one playing it (Wallpapers.videoRenderedByShell, switchwall.sh); a cut-out of the user's
++    // own needs its picture too. Until the models are counted, there is taken to be one.
++    readonly property bool playsVideo: root.enabled && (root.anyInstalled || OwnCutout.any || !root.statusKnown)
      readonly property var installedModels: root.models.filter(m => root.installed.includes(m.id))
  
      function modelInfo(id) {
-@@ -148,12 +154,24 @@ Singleton {
+@@ -79,6 +85,8 @@ Singleton {
+     property string errorModel: ""
+     property string errorMessage: ""
+     property bool cancelling: false
++    // The first model is fetched to have the effect: it turns on with it.
++    property bool firstModel: false
+ 
+     function download(id) {
+         if (root.downloadingModel !== "" || root.isInstalled(id))
+@@ -87,6 +95,7 @@ Singleton {
+         root.errorMessage = "";
+         root.downloadProgress = 0;
+         root.downloadPhase = "";
++        root.firstModel = !root.anyInstalled;
+         root.downloadingModel = id;
+         downloadProc.command = [root.script, "--root", root.dataDir, "download", id];
+         downloadProc.running = true;
+@@ -126,6 +135,8 @@ Singleton {
+                 root.errorModel = id;
+                 root.errorMessage = Translation.tr("The download stopped (exit code %1)").arg(exitCode);
+             }
++            if (exitCode === 0 && root.firstModel)
++                root.options.enable = true;
+             root.refreshStatus();
+         }
+     }
+@@ -148,12 +159,24 @@ Singleton {
          return entry ? String(entry.model ?? "") : "";
      }
      function setChoice(path, model) {
@@ -1316,7 +1390,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
          Config.options.background.depthEffect.wallpapers = list;
      }
      readonly property string defaultModel: {
-@@ -162,16 +180,24 @@ Singleton {
+@@ -162,16 +185,24 @@ Singleton {
              return wanted;
          return root.installedModels.length > 0 ? root.installedModels[0].id : "";
      }
@@ -1343,7 +1417,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
      }
  
      // ── Wallpaper planes ────────────────────────────────────────────────────
-@@ -191,6 +217,19 @@ Singleton {
+@@ -191,6 +222,19 @@ Singleton {
          root.planes = next;
      }
  
@@ -1363,7 +1437,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
      // ── Cutouts ─────────────────────────────────────────────────────────────
      // `${model}\n${path}` → the script's result: png, x/y/width/height in the
      // file's pixels, sourceWidth/sourceHeight, empty.
-@@ -206,18 +245,58 @@ Singleton {
+@@ -206,18 +250,58 @@ Singleton {
          const model = root.modelFor(path);
          return model === "" ? null : (root.cutouts[root.keyOf(model, path)] ?? null);
      }
@@ -1425,7 +1499,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
      }
      // Called by each screen's layer with the picture on its plane ("" for none).
      function want(screenName, path) {
-@@ -232,6 +311,15 @@ Singleton {
+@@ -232,6 +316,15 @@ Singleton {
          root.wanted = next;
          root.schedule();
      }
@@ -1441,7 +1515,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
      function dropCutoutsOf(model) {
          const next = {};
          for (const key in root.cutouts)
-@@ -272,9 +360,15 @@ Singleton {
+@@ -272,9 +365,15 @@ Singleton {
      }
  
      function pump() {
@@ -1458,7 +1532,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
          // Only the pictures on screen keep their cutout in memory; the files
          // stay, and one that comes back is a cache hit (no model run).
          const kept = {};
-@@ -287,11 +381,15 @@ Singleton {
+@@ -287,11 +386,15 @@ Singleton {
          }
          if (dropped)
              root.cutouts = kept;
@@ -1476,7 +1550,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
              segmentProc.running = true;
              return;
          }
-@@ -316,7 +414,11 @@ Singleton {
+@@ -316,7 +419,11 @@ Singleton {
          onExited: (exitCode, exitStatus) => {
              const key = root.workingKey;
              root.workingKey = "";
@@ -1489,7 +1563,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
                  const failures = Object.assign({}, root.failures);
                  failures[key] = Translation.tr("The cutout failed (exit code %1)").arg(exitCode);
                  root.failures = failures;
-@@ -354,7 +456,8 @@ Singleton {
+@@ -354,7 +461,8 @@ Singleton {
          root.notificationId = 0;
          notifyStartProc.command = ["notify-send", "-p", "-a", Translation.tr("Depth effect"),
              "-t", "120000", "--hint=boolean:suppress-sound:true",
@@ -1499,7 +1573,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
          notifyStartProc.running = true;
      }
      function notifyFinished(key, title, detail) {
-@@ -367,6 +470,14 @@ Singleton {
+@@ -367,6 +475,14 @@ Singleton {
          Quickshell.execDetached(args.concat([title, root.describe(key) + "\n" + detail]));
          root.notifiedKey = "";
      }
@@ -1514,7 +1588,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
      Process {
          id: notifyStartProc
          stdout: SplitParser {
-@@ -392,6 +503,7 @@ Singleton {
+@@ -392,6 +508,7 @@ Singleton {
              root.statusKnown = true;
              // A model that came back gets another try at what it failed.
              root.failures = ({});
@@ -1522,7 +1596,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
              root.prunedTo = null;
              root.schedule();
              break;
-@@ -399,6 +511,11 @@ Singleton {
+@@ -399,6 +516,11 @@ Singleton {
              root.downloadPhase = event.phase;
              root.downloadProgress = event.total > 0 ? Math.min(1, event.received / event.total) : 0;
              break;
@@ -1534,7 +1608,7 @@ index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5
          case "working":
              root.notifyStarted(root.workingKey);
              break;
-@@ -415,7 +532,8 @@ Singleton {
+@@ -415,7 +537,8 @@ Singleton {
                          Translation.tr("Widgets stay in front of this picture. Another model may find one."));
                  else
                      root.notifyFinished(key, Translation.tr("Subject cut out"),

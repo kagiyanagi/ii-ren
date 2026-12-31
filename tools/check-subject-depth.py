@@ -164,7 +164,36 @@ def presets():
     check(out == {"enable": True, "opacity": 0.5}, "a preset carries the lock's look, not its cut-out")
 
 
+
+def player():
+    """mpvpaper's lock on image effects must not hold the switch that moves the video off it,
+    and switchwall.sh has to name the same player as DepthEffect.playsVideo."""
+    page = (SHELL / "modules/settings/configs/BackgroundConfig.qml").read_text()
+    card = page[page.index('title: Translation.tr("Depth effect")'):]
+    card = card[:card.index("onToggled")]
+    check("videoLocked" not in card, "the depth card can be used while mpvpaper plays")
+    script = (SHELL / "scripts/colors/switchwall.sh").read_text()
+    body = re.search(r"^video_backend_is_shell\(\) \{\n.*?^\}", script, re.M | re.S).group()
+    own = [{"path": "a", "own": {"image": "/x.png"}}]
+    cases = [("shell", False, [], False, True), ("mpvpaper", False, own, True, False), ("mpvpaper", True, [], False, False),
+             ("mpvpaper", True, [{"path": "a", "model": "m"}], False, False), ("mpvpaper", True, own, False, True), ("mpvpaper", True, [], True, True)]
+    wrong = []
+    for backend, on, pictures, model, shell in cases:
+        with tempfile.TemporaryDirectory() as box:
+            models = pathlib.Path(box, "quickshell/depth/models")
+            models.mkdir(parents=True)
+            if model:
+                (models / "m.onnx").touch()
+            config = pathlib.Path(box, "config.json")
+            config.write_text(json.dumps({"background": {"videoBackend": backend, "depthEffect": {"enable": on, "wallpapers": pictures}}}))
+            run = subprocess.run(["bash", "-c", body + "\nvideo_backend_is_shell"], env=os.environ | {"XDG_STATE_HOME": box, "SHELL_CONFIG_FILE": str(config)})
+        if (run.returncode == 0) != shell:
+            wrong.append((backend, on, pictures, model))
+    check(not wrong, f"the shell plays with the effect on and something to show, else mpvpaper {wrong or ''}".strip())
+
+
 placement()
+player()
 video()
 wiring()
 presets()

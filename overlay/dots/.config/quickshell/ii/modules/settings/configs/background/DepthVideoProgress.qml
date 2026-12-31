@@ -4,8 +4,8 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-/** A video wallpaper's subject on its way: how far it is, or what it waits for. */
-ColumnLayout {
+/** A video wallpaper's subject on its way: how far it is, or what it waits for, and its button at the end. */
+RowLayout {
     id: root
 
     readonly property var paths: Object.values(DepthEffect.wanted)
@@ -15,22 +15,32 @@ ColumnLayout {
 
     visible: root.working || root.held !== "" || root.failed !== ""
     Layout.fillWidth: true
-    spacing: 8
+    // In line with the rows around it.
+    Layout.leftMargin: 16
+    Layout.rightMargin: 16
+    Layout.topMargin: 8
+    Layout.bottomMargin: 8
+    spacing: 16
 
-    StyledText {
+    ColumnLayout {
         Layout.fillWidth: true
-        text: root.working ? DepthEffect.bakeText
-            : root.failed !== "" ? Translation.tr("The subject of %1 could not be cut out.").arg(root.failed.split("/").pop())
-            : Translation.tr("%1 is a video: cutting it takes minutes, so it waits for the charger.").arg(root.held.split("/").pop())
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.pixelSize: Appearance.font.pixelSize.smaller
-        color: Appearance.colors.colSubtext
-    }
-    StyledProgressBar {
-        Layout.fillWidth: true
-        visible: root.working
-        value: DepthEffect.bakeProgress
+        spacing: 8
+
+        StyledText {
+            Layout.fillWidth: true
+            text: root.working ? DepthEffect.bakeText
+                : root.failed !== "" ? Translation.tr("The subject of %1 could not be cut out.").arg(root.failed.split("/").pop())
+                : Translation.tr("%1 is a video: cutting it takes minutes, so it waits for the charger.").arg(root.held.split("/").pop())
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: Appearance.colors.colSubtext
+        }
+        StyledProgressBar {
+            Layout.fillWidth: true
+            visible: root.working
+            value: DepthEffect.bakeProgress
+        }
     }
     AppRowButton {
         symbol: root.working ? "close" : root.failed !== "" ? "refresh" : "bolt"

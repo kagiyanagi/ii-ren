@@ -271,3 +271,5 @@ fixes/the-recording-pill-opens-and-closes-in-its-own-place.patch
 features/the-screen-translator-reads-and-translates-with-a-service-of.patch
 performance/the-graphics-chip-decodes-the-shell-s-videos.patch
 features/subject-depth-for-videos-and-your-own-cutouts.patch
+features/a-video-wallpaper-plays-on-in-edit-mode.patch
+features/the-desktop-menu-plays-the-videos-in-its-wallpaper-strip.patch
