@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 13:00:13 +0530
+Subject: [PATCH] performance: the graphics chip decodes the shell's videos
+
+- p3 turns FFmpeg's hardware decoders off for CUDA's sake: a 1080p60 wallpaper took a whole core
+- VA-API alone is allowed: 17 % instead; a sound does not load its driver
+---
+ dots/.config/quickshell/ii/shell.qml | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/shell.qml b/dots/.config/quickshell/ii/shell.qml
+index ddb576df509982c063173f768d45ec4143dfebe9..9960ad1058bebfcf03798a4c6ee68d8d3923d0f4 100755
+--- a/dots/.config/quickshell/ii/shell.qml
++++ b/dots/.config/quickshell/ii/shell.qml
+@@ -16,10 +16,9 @@
+ // No MALLOC_CONF pragma: jemalloc reads its options at the first allocation, before any pragma is
+ // applied, so it never reached the shell's own allocator; it only replaced the launcher's narenas:1
+ // for a crash-relaunched shell. The patched Quickshell compiles narenas:1 in (quickshell-build 0006).
+-// FFmpeg's hardware decoders on NVIDIA create a CUDA context on the first sound of a session
+-// (~40 MB that is never released). The shell only plays short sounds and two optional videos
+-// (lock screen wallpaper, video editor preview), so software decoding is enough.
+-//@ pragma Env QT_FFMPEG_DECODING_HW_DEVICE_TYPES=
++// VA-API and nothing else: a 1080p60 wallpaper decoded in software takes a whole core, and
++// CUDA's context is ~40 MB that is never released. Without VA-API it is software again.
++//@ pragma Env QT_FFMPEG_DECODING_HW_DEVICE_TYPES=vaapi
+ //@ pragma Env QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=
+ // Qt falls back to the basic render loop on NVIDIA's Wayland EGL, which renders every window in
+ // turn on the GUI thread. When the GPU has clocked down after a while idle, the driver spin-waits

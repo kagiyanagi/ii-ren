@@ -94,6 +94,9 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   `check-speech-highlight` for reading aloud; they read `build/`.
 - The screen translator (`services/ScreenTranslation.qml`, `scripts/screenTranslator/`) gets its keys from
   the keyring and hands them to the helper on stdin. After a change, run `tools/check-screen-translator.py`.
+- The wallpaper's subject (`services/DepthEffect.qml`, `OwnCutout.qml`, `scripts/depth/`) is p3's for stills; videos,
+  one's own cutouts, widgets in front and the lock are ours. While it is on, the shell plays the video itself instead
+  of mpvpaper. After a change, run `tools/check-subject-depth.py`.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 

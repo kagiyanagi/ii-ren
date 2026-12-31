@@ -1,0 +1,1590 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 13:00:13 +0530
+Subject: [PATCH] features: subject depth for videos and your own cutouts
+
+- A video wallpaper's subject is cut once into a small grey video that the shell plays in step
+- Any see-through picture can be the subject: moved, resized, turned and mirrored in Edit Mode
+- Each desktop widget can stay in front of the subject, from its menu
+- The lock screen has all three, a cutout of its own, and the clock and tiles in front or behind
+- A video is not cut on battery unless asked, and carries on from where it was stopped
+---
+ .../quickshell/ii/modules/common/Config.qml   |  21 ++-
+ .../ii/background/BackgroundWidgetsWindow.qml |  49 +++++-
+ .../ii/background/depth/DepthCutoutLayer.qml  | 152 +++++++++++++++---
+ .../ii/background/depth/DepthPlaneChain.qml   |  16 +-
+ .../background/depth/DepthWallpaperCopy.qml   |   7 +
+ .../background/wallpaper/QtVideoSurface.qml   |   3 +
+ .../background/wallpaper/VideoWallpaper.qml   |   6 +-
+ .../background/wallpaper/WallpaperImage.qml   |  32 ++++
+ .../ii/background/widgets/WidgetDelegate.qml  |   8 +
+ .../ii/modules/ii/editMode/EditModeDrawer.qml |   5 +
+ .../ii/editMode/EditWallpaperRootPage.qml     |  23 ++-
+ .../ii/modules/ii/editMode/EditWidgetMenu.qml |  21 +++
+ .../ii/modules/ii/lock/LockSurface.qml        |  15 ++
+ .../settings/configs/BackgroundConfig.qml     |   8 +-
+ .../settings/configs/background/qmldir        |   2 +
+ .../configs/widgets/DepthEffectConfig.qml     |  18 ++-
+ .../configs/widgets/VideoWallpaperConfig.qml  |   6 +-
+ .../ii/scripts/colors/switchwall.sh           |   8 +-
+ .../quickshell/ii/scripts/depth/depth.py      |  87 +++++++---
+ .../quickshell/ii/scripts/presets_helper.py   |   7 +
+ .../tests/test_edit_mode_scope_contract.py    |   2 +
+ .../quickshell/ii/services/ContextMenus.qml   |   1 +
+ .../quickshell/ii/services/DepthEffect.qml    | 150 +++++++++++++++--
+ .../quickshell/ii/services/Wallpapers.qml     |  25 ++-
+ 24 files changed, 573 insertions(+), 99 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 07a1da1c4cbd5324e8f1de4331f13f1d3bac0a59..61a566ec18c0519f59df8719fe10432510004a09 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -1173,6 +1173,16 @@ Singleton {
+         root._editWidgetEntry(instanceId, entry => WidgetPlacement.setShownOnAll(entry, all, monitorName));
+     }
+ 
++    // In front of the wallpaper's subject (services/DepthEffect.qml) instead of behind it.
++    function updateWidgetAboveSubject(instanceId, above) {
++        root._editWidgetEntry(instanceId, entry => {
++            if (above)
++                entry.aboveSubject = true;
++            else
++                delete entry.aboveSubject;
++        });
++    }
++
+     function updateWidgetPinned(instanceId, pinned) {
+         root._editWidgetEntry(instanceId, entry => {
+             if (pinned)
+@@ -5496,7 +5506,8 @@ Singleton {
+                     // when it is done.
+                     property bool notify: true
+                     // Per picture, from Edit Mode's Wallpaper tab:
+-                    //   [{ path, model }]   model "off" = no cutout for it
++                    //   [{ path, model, own }]   model "off" = no cutout for it; own = a
++                    //   cut-out of one's own and its place (services/OwnCutout.qml)
+                     property list<var> wallpapers: []
+                 }
+                 property JsonObject parallax: JsonObject {
+@@ -7394,6 +7405,14 @@ Singleton {
+                     property bool enable: false
+                     property string image: "" // a cut-out of one's own; "" = the Depth effect's
+                     property real opacity: 1
++                    // Where that cut-out sits (SubjectPlacement).
++                    property real x: 0.5
++                    property real y: 0.5
++                    property real zoom: 1
++                    property real angle: 0
++                    property bool flip: false
++                    property bool clockInFront: false
++                    property bool widgetsInFront: true
+                 }
+ 
+                 property real centerSpacing: 20 // spacing between multiple centered widgets
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+index 807b21d986b70582ec31caa940ad8233dee3080f..4185887feb8947727243e1667a7ecc28f19bcb10 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+@@ -68,6 +68,7 @@ PanelWindow {
+     // Edit Mode's viewport: the same pure function, on the same inputs, on the same scalar as the
+     // wallpaper surface (BackgroundRoot), so the canvas and the wallpaper shrink as one rectangle
+     // across the two scene graphs. Only the screen the mode is on shrinks (decision D4).
++    readonly property real surfaceScale: transformContainer.scale
+     readonly property string editScreenName: bgWidgetsWindow.screen ? bgWidgetsWindow.screen.name : ""
+     readonly property bool isEditMonitor: GlobalStates.editModeMonitor !== "" && GlobalStates.editModeMonitor === bgWidgetsWindow.editScreenName
+     readonly property real editProgress: bgWidgetsWindow.isEditMonitor ? GlobalStates.editProgress : 0
+@@ -260,7 +261,9 @@ PanelWindow {
+     }
+     Connections {
+         target: transformContainer.Window.window
++        // A video's subject moves in this layer, whatever the widgets do.
+         enabled: bgWidgetsWindow._pauseSettled && !bgWidgetsWindow._pauseWarned
++            && !(depthCutoutLoader.item?.erasing ?? false)
+         function onFrameSwapped() {
+             bgWidgetsWindow._pausedFrames++;
+         }
+@@ -338,16 +341,32 @@ PanelWindow {
+     // to the picture: the overlay below takes the pointer and the widgets step
+     // back. Also the one reason a screen that shows no widgets
+     // (`showOnlyOnSingleMonitor`) needs this surface at all.
+-    readonly property bool wallpaperFramingHere: bgWidgetsWindow.isEditMonitor
++    readonly property bool subjectPlacingHere: bgWidgetsWindow.isEditMonitor && OwnCutout.placing !== ""
++    function focusCanvas() {
++        widgetCanvas.forceActiveFocus();
++    }
++    readonly property bool wallpaperFramingHere: bgWidgetsWindow.isEditMonitor && !bgWidgetsWindow.subjectPlacingHere
+         && WallpaperLayout.liveScreen !== ""
+         && WallpaperLayout.liveScreen === bgWidgetsWindow.editScreenName
++    // The widgets in front of the subject. The lock's surface needs them too (LockDepth).
++    readonly property var frontWidgets: {
++        const front = [];
++        for (let i = 0; i < widgetRepeater.count; i++) {
++            const widget = widgetRepeater.itemAt(i);
++            if (widget && widget.aboveSubject && widget.visible)
++                front.push(widget);
++        }
++        return front;
++    }
++    onFrontWidgetsChanged: DepthEffect.setFront(bgWidgetsWindow.editScreenName, widgetCanvas, bgWidgetsWindow.frontWidgets)
++
+     property real wallpaperFramingProgress: bgWidgetsWindow.wallpaperFramingHere ? 1 : 0
+     Behavior on wallpaperFramingProgress {
+         enabled: !Appearance.reducedMotion
+         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(bgWidgetsWindow)
+     }
+ 
+-    visible: (isTargetMonitor || bgWidgetsWindow.wallpaperFramingHere) && widgetsNeedSurface && (GlobalStates.screenLocked || !bgWidgetsWindow.deferredFullscreen || !(Config && Config.options && Config.options.background && Config.options.background.hideWhenFullscreen))
++    visible: (isTargetMonitor || bgWidgetsWindow.wallpaperFramingHere || bgWidgetsWindow.subjectPlacingHere) && widgetsNeedSurface && (GlobalStates.screenLocked || !bgWidgetsWindow.deferredFullscreen || !(Config && Config.options && Config.options.background && Config.options.background.hideWhenFullscreen))
+ 
+     // Z-ordering fix: when BackgroundRoot transitions from WlrLayer.Overlay back to
+     // WlrLayer.Bottom after media mode closes, the compositor re-stacks it at the top
+@@ -365,7 +384,7 @@ PanelWindow {
+                     bgWidgetsWindow.visible = false;
+                     Qt.callLater(function() {
+                         bgWidgetsWindow.visible = Qt.binding(function() {
+-                            return (isTargetMonitor || bgWidgetsWindow.wallpaperFramingHere) && widgetsNeedSurface && (GlobalStates.screenLocked || !bgWidgetsWindow.deferredFullscreen || !(Config && Config.options && Config.options.background && Config.options.background.hideWhenFullscreen));
++                            return (isTargetMonitor || bgWidgetsWindow.wallpaperFramingHere || bgWidgetsWindow.subjectPlacingHere) && widgetsNeedSurface && (GlobalStates.screenLocked || !bgWidgetsWindow.deferredFullscreen || !(Config && Config.options && Config.options.background && Config.options.background.hideWhenFullscreen));
+                         });
+                     });
+                 }
+@@ -630,7 +649,10 @@ PanelWindow {
+     // Compositor blur behind the widgets steps aside while they blur themselves.
+     readonly property bool widgetSelfBlurShown: bgWidgetsWindow.visible && bgWidgetsWindow.windowBlurActive
+     onWidgetSelfBlurShownChanged: Appearance.setWidgetSelfBlur(bgWidgetsWindow.editScreenName, bgWidgetsWindow.widgetSelfBlurShown)
+-    Component.onDestruction: Appearance.forgetWidgetScreen(bgWidgetsWindow.editScreenName)
++    Component.onDestruction: {
++        Appearance.forgetWidgetScreen(bgWidgetsWindow.editScreenName);
++        DepthEffect.setFront(bgWidgetsWindow.editScreenName, null, []);
++    }
+     // Fades in alongside the wallpaper's blur and drops at once with it, like WindowBlur. It is
+     // the cross-fade's weight, never the radius: the wallpaper fades a fully blurred copy in over
+     // the sharp one, so the widgets do the same (see widgetBlurLoader). A growing radius read as
+@@ -761,6 +783,7 @@ PanelWindow {
+             visible: status === Loader.Ready && opacity > 0.001
+             sourceComponent: LockSurface {
+                 interactive: false
++                previewHost: bgWidgetsWindow
+                 context: LockPreviewContext {}
+             }
+         }
+@@ -790,6 +813,7 @@ PanelWindow {
+             anchors.fill: parent
+             z: -1
+             active: depthCutoutLoader.item !== null
++                && !depthCutoutLoader.item.erases
+                 && (Config.options.background.parallax.enableWorkspace || Config.options.background.parallax.enableSidebar)
+             visible: depthCutoutLoader.item?.copyActive ?? false
+             sourceComponent: DepthWallpaperCopy {
+@@ -873,6 +897,7 @@ PanelWindow {
+                         : Qt.rect(0, 0, 0, 0)
+                 ]
+                 holeItem: desktopIcons.item?.modalItem ?? null
++                frontWidgets: bgWidgetsWindow.frontWidgets
+             }
+         }
+ 
+@@ -1095,6 +1120,7 @@ PanelWindow {
+             }
+ 
+             Repeater {
++                id: widgetRepeater
+                 model: widgetStateManager.model
+                 delegate: WidgetDelegate {
+                     monitorName: bgWidgetsWindow.screen ? bgWidgetsWindow.screen.name : ""
+@@ -1232,5 +1258,20 @@ PanelWindow {
+                 cardRadius: Appearance.rounding.verylarge * bgWidgetsWindow.editProgress
+             }
+         }
++
++        // In its stead while a cut-out of the user's own is put in its place, on either tab.
++        FadeLoader {
++            id: subjectOverlay
++            anchors.fill: parent
++            z: 301
++            shown: bgWidgetsWindow.subjectPlacingHere
++            active: bgWidgetsWindow.subjectPlacingHere || subjectOverlay.opacity > 0
++            enabled: bgWidgetsWindow.subjectPlacingHere
++            sourceComponent: EditSubjectOverlay {
++                host: bgWidgetsWindow
++                contentScale: bgWidgetsWindow.contentScale
++                shown: bgWidgetsWindow.subjectPlacingHere
++            }
++        }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+index 2c5d0802e41497276ec86ebe8fc2ebf7f79a7f51..8a0b050b6a89f467e52f35ac32cb7f85017e5cfc 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+@@ -20,9 +20,15 @@ import qs.modules.common
+  * the surface stays transparent there and the screen is the wallpaper itself;
+  * over a widget the subject covers it, soft edges and all.
+  *
++ * Two other subjects land in the same place. A cut-out of the user's own
++ * (services/OwnCutout.qml) is painted as the still one is. A video's is only a
++ * mask, kept in step with the wallpaper's player (DepthVideoFollower.qml):
++ * the canvas is drawn here in its own stead, clear where the subject is
++ * (depthVideoErase.frag), and the playing wallpaper shows through.
++ *
+  * It is a picture of the wallpaper, so it leaves wherever the wallpaper stops
+  * looking like itself: the lock's blur/desaturation, the overview's dim, the
+- * AOD's black, a video, work safety. Edit Mode keeps it at reduced opacity,
++ * AOD's black, work safety. Edit Mode keeps it at reduced opacity,
+  * and a widget drag lowers it further, so whatever is being placed behind the
+  * subject stays visible while it is placed.
+  */
+@@ -52,6 +58,8 @@ Item {
+     // canvas's coordinates - an icon's dialog - by its own alpha).
+     property var holeRects: []
+     property Item holeItem: null
++    // The widgets in front of the subject: WidgetDelegates, at the canvas's origin.
++    property var frontWidgets: []
+     readonly property color dimColor: Qt.alpha(Appearance.colors.colLayer0, 0.6)
+ 
+     readonly property var plane: DepthEffect.planes[root.screenName] ?? null
+@@ -59,17 +67,23 @@ Item {
+     // The subject alone, unmasked, in window space: the window blur cuts its
+     // (blurred) silhouette out of the blurred widgets, whose spill would
+     // otherwise lie over it.
+-    readonly property Item subjectItem: cutoutPlane
++    readonly property Item subjectItem: root.erases ? null : cutoutPlane
+     readonly property var parallaxTranslate: cutoutChain.parallaxTranslate
+     readonly property Item framedItem: cutoutChain.framedItem
+     readonly property var wallpaperItem: root.plane ? root.plane.wallpaperItem : null
+ 
+     // The picture actually on the plane, when it is one a cutout can stand for.
++    readonly property bool planeUsable: root.plane !== null && !root.plane.wallpaperSafetyTriggered
++        && !Config.options.background.useWallpaperEngine
++    readonly property var own: root.planeUsable && root.plane.committedFramingKey !== ""
++        ? OwnCutout.shownFor(root.plane.committedFramingKey) : null
++    readonly property string ownImage: root.own?.image ?? ""
+     readonly property string planePath: {
+         const p = root.plane;
+-        if (!p || p.wallpaperIsVideo || p.shellVideoPath !== "" || p.wallpaperSafetyTriggered
+-                || Config.options.background.useWallpaperEngine)
++        if (!root.planeUsable || root.ownImage !== "" || p.wallpaperIsVideo)
+             return "";
++        if (p.shellVideoPath !== "")
++            return DepthEffect.cleanPath(p.shellVideoPath);
+         return DepthEffect.cleanPath(p.committedWallpaperSource);
+     }
+     onPlanePathChanged: DepthEffect.want(root.screenName, root.planePath)
+@@ -81,16 +95,23 @@ Item {
+     // place: the old cutout fades out with the wallpaper's transition and the
+     // new one comes in once the transition has landed.
+     readonly property var wantedCutout: {
++        if (root.ownImage !== "")
++            return { "own": true };
+         const c = DepthEffect.cutoutFor(root.planePath);
+-        return c && !c.empty && c.png ? c : null;
++        return c && !c.empty && (c.png || c.matte) ? c : null;
+     }
++    readonly property bool shownOwn: root.shownCutout?.own === true
++    // A video's: a mask that clears the canvas.
++    readonly property bool erases: (root.shownCutout?.matte ?? "") !== ""
++    readonly property bool loaded: root.shownOwn ? (ownLoader.item?.ready ?? false) && (root.plane?.ownCutoutReady ?? false)
++        : root.erases ? (videoLoader.item?.ready ?? false) : cutout.status === Image.Ready
+     property var shownCutout: null
+     readonly property bool transitioning: root.wallpaperItem ? root.wallpaperItem.transitioning : false
+     readonly property bool lockShowsOtherPicture: GlobalStates.lockLookFor(root.screenName) && root.plane
+         && root.plane.useSeparateLockscreenWallpaper && root.plane.lockscreenWallpaperPath !== ""
+         && root.plane.lockscreenWallpaperPath !== root.plane.wallpaperPath
+     readonly property bool present: root.shownCutout !== null && root.shownCutout === root.wantedCutout
+-        && !root.transitioning && !root.lockShowsOtherPicture && cutout.status === Image.Ready
++        && !root.transitioning && !root.lockShowsOtherPicture && root.loaded
+     property real presence: root.present ? 1 : 0
+     Behavior on presence {
+         NumberAnimation {
+@@ -189,7 +210,10 @@ Item {
+         function onCorrectionChanged() { root.noteMotion(); }
+     }
+     // The copy reproduces the plane and the bar overlay above it, nothing more.
+-    readonly property bool copyAllowed: root.editProgress <= 0.001
++    // A cleared canvas needs neither: what shows through it is the plane itself.
++    readonly property bool copyAllowed: !root.erases
++        && root.plane !== null && root.plane.shellVideoPath === "" && !root.plane.wallpaperIsVideo
++        && root.editProgress <= 0.001
+         && root.overviewProgress <= 0.001
+         && !GlobalStates.lockLookFor(root.screenName)
+         && root.lockFade <= 0.001
+@@ -197,7 +221,7 @@ Item {
+         && root.windowBlurProgress <= 0.001
+         && Math.abs(root.containerScale - 1) < 0.0001
+     readonly property bool copyActive: root.planeMoving && root.copyAllowed && root.present
+-    property real motionFade: root.planeMoving && !root.copyAllowed ? 1 : 0
++    property real motionFade: root.planeMoving && !root.copyAllowed && !root.erases ? 1 : 0
+     Behavior on motionFade {
+         NumberAnimation {
+             duration: root.planeMoving ? Math.round(70 * Appearance.animMultiplier) : Math.round(220 * Appearance.animMultiplier)
+@@ -205,15 +229,18 @@ Item {
+         }
+     }
+ 
+-    opacity: root.presence
++    // Placing it is the one time the subject is what is being looked at.
++    readonly property bool placing: root.shownOwn && OwnCutout.placing !== ""
++    readonly property real strength: root.presence
+         * (1 - root.lockFade)
+         * (1 - root.aodProgress)
+         * (1 - root.overviewProgress)
+         * (1 - root.motionFade)
+-        * (1 - 0.55 * root.editProgress)
++        * (root.placing ? 1 : 1 - 0.55 * root.editProgress)
+         * (1 - 0.65 * root.dragFade)
+-        * root.canvas.opacity
+-    visible: opacity > 0.001 && root.shownCutout !== null && root.plane !== null
++    opacity: root.erases ? 1 : root.strength * root.canvas.opacity
++    visible: root.strength > 0.001 && root.shownCutout !== null && root.plane !== null
++    readonly property bool erasing: root.erases && root.visible && root.canvas.visible
+ 
+     // ── Geometry ─────────────────────────────────────────────────────────────
+     // Fills the widget container: window coordinates under its transforms.
+@@ -233,11 +260,43 @@ Item {
+             containerEditMatrix: root.containerEditMatrix
+             containerScale: root.containerScale
+ 
++            Loader {
++                id: ownLoader
++                anchors.fill: parent
++                active: root.shownOwn
++                // Kept through its own fade-out, when there is none any more.
++                property var last: null
++                readonly property var current: root.own
++                onCurrentChanged: if (ownLoader.current)
++                    ownLoader.last = ownLoader.current
++                Component.onCompleted: ownLoader.last = ownLoader.current
++                sourceComponent: OwnCutoutPicture {
++                    own: ownLoader.last
++                    fileWidth: root.plane?.fileWidth ?? 1
++                    fileHeight: root.plane?.fileHeight ?? 1
++                }
++            }
++            Loader {
++                id: videoLoader
++                active: root.erases
++                x: cutout.offsetX
++                y: cutout.offsetY
++                width: cutout.fileW * cutout.cover
++                height: cutout.fileH * cutout.cover
++                sourceComponent: DepthVideoFollower {
++                    source: root.shownCutout?.matte ?? ""
++                    leader: root.plane?.videoPlayer ?? null
++                    // Under the window blur the mask's movement cannot be seen, and
++                    // every frame of it would run the blur again.
++                    following: root.strength > 0.001 && root.windowBlurProgress <= 0.001 || !root.present
++                }
++            }
++
+             // The picture is drawn PreserveAspectCrop, centred: the cutout's
+             // rectangle in file pixels maps through the same cover scale.
+             Image {
+                 id: cutout
+-                readonly property var info: root.shownCutout
++                readonly property var info: root.shownOwn ? null : root.shownCutout
+                 readonly property real fileW: cutout.info ? cutout.info.sourceWidth : 1
+                 readonly property real fileH: cutout.info ? cutout.info.sourceHeight : 1
+                 readonly property real cover: Math.max(cutoutChain.frameWidth / cutout.fileW, cutoutChain.frameHeight / cutout.fileH)
+@@ -252,8 +311,8 @@ Item {
+                 y: cutout.info ? cutout.offsetY + cutout.info.y * cutout.cover : 0
+                 width: cutout.info ? cutout.info.width * cutout.cover : 0
+                 height: cutout.info ? cutout.info.height * cutout.cover : 0
+-                source: cutout.info ? "file://" + cutout.info.png : ""
+-                sourceSize: cutout.info && cutout.decodeRatio < 1
++                source: cutout.info?.png ? "file://" + cutout.info.png : ""
++                sourceSize: cutout.info?.png && cutout.decodeRatio < 1
+                     ? Qt.size(Math.max(1, Math.round(cutout.info.width * cutout.decodeRatio)),
+                               Math.max(1, Math.round(cutout.info.height * cutout.decodeRatio)))
+                     : Qt.size(-1, -1)
+@@ -285,7 +344,7 @@ Item {
+         anchors.fill: parent
+         sourceItem: root.canvas
+         sourceRect: Qt.rect(-root.canvas.x, -root.canvas.y, root.width, root.height)
+-        hideSource: false
++        hideSource: root.erasing
+         live: true
+         visible: false
+         smooth: true
+@@ -302,14 +361,71 @@ Item {
+         visible: false
+         smooth: true
+     }
++    // The widgets in front, each at its own size and at full resolution: a rim a pixel
++    // short of the widget's own would show the subject around it.
++    readonly property bool hasFront: root.frontWidgets.length > 0
++    Item {
++        id: frontPlane
++        anchors.fill: parent
++        visible: root.hasFront
++        Repeater {
++            model: root.frontWidgets
++            delegate: ShaderEffectSource {
++                required property var modelData
++                readonly property Item widget: modelData.widgetItem
++                // Room for its shadow, and for the size it swells to under a drag.
++                readonly property real margin: 48 + 0.15 * Math.max(widget?.width ?? 0, widget?.height ?? 0)
++                sourceItem: modelData
++                sourceRect: Qt.rect((widget?.x ?? 0) - margin, (widget?.y ?? 0) - margin,
++                    (widget?.width ?? 0) + 2 * margin, (widget?.height ?? 0) + 2 * margin)
++                x: root.canvas.x + sourceRect.x
++                y: root.canvas.y + sourceRect.y
++                width: sourceRect.width
++                height: sourceRect.height
++                visible: widget !== null
++            }
++        }
++        ShaderEffectSource {
++            anchors.fill: parent
++            sourceItem: root.hasFront ? root.holeItem : null
++            sourceRect: Qt.rect(-root.canvas.x, -root.canvas.y, root.width, root.height)
++            visible: root.hasFront && root.holeItem !== null
++        }
++    }
++    ShaderEffectSource {
++        id: frontTexture
++        anchors.fill: parent
++        sourceItem: root.hasFront ? frontPlane : null
++        hideSource: true
++        visible: false
++        smooth: true
++    }
++    ShaderEffect {
++        anchors.fill: parent
++        visible: root.erasing
++        property var canvas: maskTexture
++        property var subject: cutoutTexture
++        property var front: paint.holeSource
++        property real strength: root.strength
++        property real canvasOpacity: root.canvas.opacity
++        property real saturation: 1 - root.aodProgress
++        property real holeOn: paint.holeMaskOn
++        property real outline: paint.outline
++        property vector2d texel: Qt.vector2d(2 / Math.max(1, width), 2 / Math.max(1, height))
++        property vector4d hole0: paint.hole0
++        property vector4d hole1: paint.hole1
++        fragmentShader: Qt.resolvedUrl("../shaders/depthVideoErase.frag.qsb")
++    }
+     ShaderEffect {
++        id: paint
+         anchors.fill: parent
++        visible: !root.erases
+         property var source: cutoutTexture
+         property var maskSource: maskTexture
+         property real maskThreshold: 0.02
+         // Without a dialog the hole sampler is bound to the mask and ignored.
+-        property var holeSource: root.holeItem ? holeTexture : maskTexture
+-        property real holeMaskOn: root.holeItem ? 1 : 0
++        property var holeSource: root.hasFront ? frontTexture : root.holeItem ? holeTexture : maskTexture
++        property real holeMaskOn: root.hasFront || root.holeItem ? 1 : 0
+         function holeUv(r) {
+             return r && r.width > 0 && r.height > 0
+                 ? Qt.vector4d(r.x / Math.max(1, width), r.y / Math.max(1, height),
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthPlaneChain.qml b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthPlaneChain.qml
+index e8a87758b95c2448cc59c444c653b942eaa86425..d5217fa96adc14401add96c8f5036a3101950589 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthPlaneChain.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthPlaneChain.qml
+@@ -23,6 +23,9 @@ Item {
+     required property matrix4x4 containerEditMatrix
+     required property real containerScale
+ 
++    // The lock's separate picture fills the plane: the desktop's framing is not its own.
++    property bool bare: false
++
+     default property alias content: framedBox.data
+     readonly property real frameWidth: framedBox.width
+     readonly property real frameHeight: framedBox.height
+@@ -87,13 +90,14 @@ Item {
+             // framedContent: placed, turned and mirrored inside the plane.
+             Item {
+                 id: framedBox
+-                readonly property bool framed: root.plane ? root.plane.framed : false
++                readonly property bool framed: root.plane && !root.bare ? root.plane.framed : false
+                 readonly property var frame: root.framedItem ? root.framedItem.frame : null
+-                x: root.framedItem ? root.framedItem.x : 0
+-                y: root.framedItem ? root.framedItem.y : 0
+-                width: root.framedItem ? root.framedItem.width : 0
+-                height: root.framedItem ? root.framedItem.height : 0
+-                rotation: root.framedItem ? root.framedItem.rotation : 0
++                readonly property Item box: root.bare ? null : root.framedItem
++                x: framedBox.box ? framedBox.box.x : 0
++                y: framedBox.box ? framedBox.box.y : 0
++                width: framedBox.box ? framedBox.box.width : contentBox.width
++                height: framedBox.box ? framedBox.box.height : contentBox.height
++                rotation: framedBox.box ? framedBox.box.rotation : 0
+                 transform: Scale {
+                     origin.x: framedBox.width / 2
+                     origin.y: framedBox.height / 2
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthWallpaperCopy.qml b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthWallpaperCopy.qml
+index 4a2bdc40b775a35e236118d272ebe009e8858ae6..ab5c3ebc4b4c276e8daa1c17c9e93d451755e87f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthWallpaperCopy.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthWallpaperCopy.qml
+@@ -1,4 +1,5 @@
+ import QtQuick
++import qs.services
+ import qs.modules.ii.background.blur
+ 
+ /**
+@@ -48,6 +49,12 @@ Item {
+             smooth: true
+             antialiasing: true
+         }
++        OwnCutoutPicture {
++            anchors.fill: parent
++            own: root.plane && root.plane.committedFramingKey !== "" ? OwnCutout.shownFor(root.plane.committedFramingKey) : null
++            fileWidth: root.plane?.fileWidth ?? 1
++            fileHeight: root.plane?.fileHeight ?? 1
++        }
+     }
+ 
+     BarGradientOverlay {
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
+index 4eb6b9d9c64447f2b129c085981db2954e17f609..834b7bec1d863e1227bafd70404f95b795398123 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
+@@ -9,6 +9,9 @@ Item {
+ 
+     property string videoSource: ""
+     property bool playing: true
++    // What a subject's cut-out keeps in step with (depth/DepthVideoFollower.qml).
++    readonly property alias player: player
++    readonly property rect pictureRect: output.sourceRect
+     readonly property string backendName: "qtmultimedia"
+     readonly property string decoder: ""
+     readonly property bool hasVideo: player.hasVideo && player.playbackState !== MediaPlayer.StoppedState
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/VideoWallpaper.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/VideoWallpaper.qml
+index 2edb5e05a92891b0a6f7043b4319b0598af97009..db2692e116c396ab6b2a76e8c9c4522aac26bcb5 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/VideoWallpaper.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/VideoWallpaper.qml
+@@ -13,6 +13,9 @@ Item {
+ 
+     property string source: ""
+     property bool playing: true
++    // The Depth effect follows the player's clock, which only QtMultimedia shares.
++    property bool followed: false
++    readonly property var player: qtLoader.item?.player ?? null
+ 
+     readonly property Item surface: mpvLoader.item ?? qtLoader.item
+     readonly property bool hasVideo: surface?.hasVideo ?? false
+@@ -29,6 +32,7 @@ Item {
+     Loader {
+         id: mpvLoader
+         anchors.fill: parent
++        active: !root.followed
+         source: Qt.resolvedUrl("MpvVideoSurface.qml")
+         onLoaded: {
+             item.videoSource = Qt.binding(() => root.resolvedSource);
+@@ -39,7 +43,7 @@ Item {
+     Loader {
+         id: qtLoader
+         anchors.fill: parent
+-        active: mpvLoader.status === Loader.Error
++        active: root.followed || mpvLoader.status === Loader.Error
+         source: Qt.resolvedUrl("QtVideoSurface.qml")
+         onLoaded: {
+             item.videoSource = Qt.binding(() => root.resolvedSource);
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+index ee7d603aee30bf1858e7bfac11a9ec9f4848169a..6c02ab226e7f94be807288e776a5a49b6b70c8bd 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+@@ -11,6 +11,7 @@ import qs.modules.common.widgets
+ import qs.modules.common.functions as CF
+ import qs.modules.ii.background.blur
+ import qs.modules.ii.background.overview
++import qs.modules.ii.background.depth
+ import qs.modules.common.widgets.widgetCanvas
+ import qs.modules.ii.background.widgets
+ 
+@@ -48,6 +49,13 @@ Item {
+     // frame as `wallpaperPath`, and keeps every image effect.
+     property string shellVideoPath: ""
+     readonly property bool videoEffectsDisabled: wallpaperIsVideo || Config.options.background.useWallpaperEngine
++    // What the Depth effect keeps a video's subject in step with.
++    readonly property var videoPlayer: shellVideoLoader.item?.player ?? null
++    readonly property var lockscreenVideoPlayer: lockscreenVideo.item?.player ?? null
++    readonly property rect lockscreenVideoRect: lockscreenVideo.item?.pictureRect ?? Qt.rect(0, 0, 0, 0)
++    readonly property bool lockShowsOwnPicture: lockscreenWallpaper.isActive
++    // Over the widgets it waits for this one, so both halves come at once.
++    readonly property bool ownCutoutReady: ownCutoutLoader.item?.ready ?? false
+ 
+     // ── This screen's framing (services/WallpaperLayout.qml) ─────────────────
+     // The picture is drawn into `framedContent`, an Item laid out inside the
+@@ -1210,6 +1218,30 @@ Item {
+                                 item.playbackPath = Qt.binding(() => Config.options.background.videoPlaybackSource === wallpaperImageRoot.shellVideoPath
+                                     ? (Config.options.background.videoPlaybackPath ?? "") : "");
+                                 item.playing = Qt.binding(() => wallpaperImageRoot.shellVideoPlaying);
++                                item.followed = Qt.binding(() => DepthEffect.playsVideo);
++                            }
++                        }
++
++                        // A cut-out of the user's own is part of the picture: every blur and
++                        // zoom above takes it along. The widgets window draws it again, over
++                        // the widgets (depth/DepthCutoutLayer.qml).
++                        Loader {
++                            id: ownCutoutLoader
++                            anchors.fill: parent
++                            readonly property var own: wallpaperSafetyTriggered || wallpaperImageRoot.committedFramingKey === "" ? null
++                                : OwnCutout.shownFor(wallpaperImageRoot.committedFramingKey)
++                            active: own !== null && !Config.options.background.useWallpaperEngine
++                            sourceComponent: OwnCutoutPicture {
++                                own: ownCutoutLoader.own
++                                fileWidth: wallpaperImageRoot.fileWidth
++                                fileHeight: wallpaperImageRoot.fileHeight
++                                // The lock's own takes its place there.
++                                readonly property bool replaced: wallpaperImageRoot.lockLook && Config.options.lock.depth.enable
++                                    && Config.options.lock.depth.image !== ""
++                                opacity: ready && !replaced && !wallpaper.transitioning ? 1 : 0
++                                Behavior on opacity {
++                                    animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
++                                }
+                             }
+                         }
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetDelegate.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetDelegate.qml
+index 2ff254dde1bfe2829a3e95ab7a34d62873f10a0c..2fbbba312f611ec0340be83f8be288a623b3b9e6 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetDelegate.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/WidgetDelegate.qml
+@@ -45,6 +45,14 @@ Item {
+     readonly property bool lockLookHere: GlobalStates.screenLocked || delegateRoot.editLockHere
+     // The entry itself, for the flags that are not placement (pinned).
+     readonly property var configEntry: WidgetPlacement.findEntry(Config.options.background.activeWidgets, delegateRoot.instanceId)
++    // In front of the wallpaper's subject, and so of every widget behind it.
++    readonly property bool aboveSubject: (DepthEffect.active || Config.options.lock.depth.enable)
++        && delegateRoot.configEntry?.aboveSubject === true
++    readonly property Item widgetItem: widgetLoader.item
++    z: delegateRoot.aboveSubject ? 1 : 0
++    // The depth layer takes its picture, and an item of no size has none.
++    width: delegateRoot.aboveSubject ? 1 : 0
++    height: width
+     // Remember the last valid monitor visibility & placement so that when a
+     // widget is removed from `activeWidgets` and flagged `exiting: true`, the
+     // delegate stays alive and in place for its 200ms exit animation instead of
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+index 789f0c6293fc418abec84467f7cd659b528931a2..f4f8897f6577f5d91cc45b9250c85afc731ad1d1 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditModeDrawer.qml
+@@ -1905,6 +1905,11 @@ Item {
+                     }
+                 }
+ 
++                EditLockSubjectRows {
++                    Layout.fillWidth: true
++                    screenName: root.screenName
++                }
++
+                 EditPanelRow {
+                     Layout.fillWidth: true
+                     Layout.topMargin: 10
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
+index 04d929555472c7398185d90d4d1a19880887bbfa..8e97dabe863bee73502e94c0be13f0dba13b9d5b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
+@@ -65,9 +65,12 @@ StyledFlickable {
+ 
+     // The depth cutout follows the picture actually on this screen's plane
+     // (the light-mode one in light mode), which the desktop layer reports.
+-    readonly property bool depthAvailable: !root.lockTab && WallpaperLayout.available && !root.wallpaperEngine
++    readonly property bool depthAvailable: !root.lockTab && !root.wallpaperEngine
++    readonly property bool depthUsable: DepthEffect.anyInstalled || OwnCutout.any
+     readonly property string depthPath: DepthEffect.wanted[root.screenName] ?? root.targetPath
+     readonly property string depthStatus: {
++        if (root.background.depthEffect.enable && OwnCutout.shownFor(root.depthPath) !== null)
++            return Translation.tr("Your own cutout sits over the widgets");
+         switch (DepthEffect.stateFor(root.depthPath)) {
+         case "working":
+             return Translation.tr("Cutting out the subject…");
+@@ -77,6 +80,8 @@ StyledFlickable {
+             return Translation.tr("No clear subject in this picture; try another model");
+         case "failed":
+             return Translation.tr("The cutout failed; see the shell log");
++        case "power":
++            return Translation.tr("The video waits for the charger");
+         case "waiting":
+             return Translation.tr("Waiting for the picture…");
+         default:
+@@ -429,10 +434,10 @@ StyledFlickable {
+ 
+         EditPanelRow {
+             Layout.fillWidth: true
+-            visible: root.depthAvailable && !DepthEffect.anyInstalled
++            visible: root.depthAvailable && !root.depthUsable
+             symbol: "layers"
+             title: Translation.tr("Subject in front of widgets")
+-            subtitle: Translation.tr("Download a model in Background settings first")
++            subtitle: Translation.tr("Download a model in Background settings, or use a cutout of your own")
+             subtitleWrap: true
+             trailingKind: "chevron"
+             onActivated: GlobalStates.openSettingsFromEditMode("wallpaper")
+@@ -440,7 +445,7 @@ StyledFlickable {
+ 
+         EditPanelRow {
+             Layout.fillWidth: true
+-            visible: root.depthAvailable && DepthEffect.anyInstalled
++            visible: root.depthAvailable && root.depthUsable
+             symbol: "layers"
+             title: Translation.tr("Subject in front of widgets")
+             subtitle: root.depthStatus
+@@ -452,7 +457,7 @@ StyledFlickable {
+ 
+         EditOptionChips {
+             Layout.topMargin: 8
+-            visible: root.depthAvailable && DepthEffect.anyInstalled && root.background.depthEffect.enable
++            visible: root.depthAvailable && DepthEffect.anyInstalled && OwnCutout.shownFor(root.depthPath) === null && root.background.depthEffect.enable
+             label: Translation.tr("Model for this picture")
+             compact: false
+             currentValue: DepthEffect.choiceFor(root.depthPath)
+@@ -462,10 +467,16 @@ StyledFlickable {
+             onSelected: value => DepthEffect.setChoice(root.depthPath, value)
+         }
+ 
++        EditSubjectRows {
++            Layout.fillWidth: true
++            visible: root.depthAvailable
++            path: root.depthPath
++        }
++
+         EditPanelRow {
+             Layout.fillWidth: true
+             Layout.topMargin: 8
+-            visible: root.depthAvailable && DepthEffect.anyInstalled && root.background.depthEffect.enable
++            visible: root.depthAvailable && root.depthUsable && root.background.depthEffect.enable
+             symbol: "border_outer"
+             title: Translation.tr("Widget outlines over the subject")
+             subtitle: Translation.tr("Covered widgets keep their outline, in their own colour")
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+index 18db157145c4bb1b5c8111dcca13652ff96eb2da..4eeb048c4c8511e9e9e98fed5459982792271a3f 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWidgetMenu.qml
+@@ -47,6 +47,9 @@ Item {
+     readonly property bool pinned: root.multiSelect
+         ? (root.targetWidgets.length > 0 && root.targetWidgets.every(w => w && w.pinned))
+         : (widget ? widget.pinned : false)
++    readonly property var targetIds: root.targetWidgets.map(w => w?.widgetInstance?.id ?? "").filter(id => id !== "")
++    readonly property bool aboveSubject: root.targetIds.length > 0
++        && root.targetIds.every(id => WidgetPlacement.findEntry(Config.options.background.activeWidgets, id)?.aboveSubject === true)
+     readonly property string lockBehavior: {
+         if (!root.multiSelect)
+             return widget ? (widget.lockBehavior || "hide") : "hide";
+@@ -182,6 +185,16 @@ Item {
+             "title": Translation.tr("Send to back"),
+             "enabled": root.stackIds.length > 0 && !root.stackIds.every((id, i) => root.stack[i] === id)
+         },
++        // Which side of the wallpaper's subject, while there is one to be on a side of.
++        {
++            "id": "aboveSubject",
++            "shown": DepthEffect.active || Config.options.lock.depth.enable,
++            "symbol": "layers",
++            "title": Translation.tr("In front of the subject"),
++            "toggle": true,
++            "checked": root.aboveSubject,
++            "enabled": root.targetIds.length > 0
++        },
+         {
+             "id": "lock",
+             "symbol": root.currentLockChoice.symbol,
+@@ -271,6 +284,14 @@ Item {
+             GlobalStates.editHistoryEndBatch();
+             break;
+         }
++        case "aboveSubject": {
++            const above = !root.aboveSubject;
++            GlobalStates.editHistoryBeginBatch();
++            for (const id of root.targetIds)
++                Config.updateWidgetAboveSubject(id, above);
++            GlobalStates.editHistoryEndBatch();
++            break;
++        }
+         case "lock":
+             if (from)
+                 root.lockRowY = from.mapToItem(root, 0, 0).y;
+diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+index b68c6e78da0fea74ae959625a2b0310aa89d4749..be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c 100755
+--- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
+@@ -27,6 +27,8 @@ MouseArea {
+     // False for the preview: nothing here takes a click or a key, and the
+     // password field never takes focus away from the desktop being edited.
+     property bool interactive: true
++    // Edit Mode's window, for a preview drawn over the real wallpaper (LockDepth).
++    property var previewHost: null
+     property bool active: false
+     // Example notifications for a preview (see LockNotifications.sampleList); null = the real ones.
+     property var sampleNotifications: null
+@@ -374,9 +376,17 @@ MouseArea {
+         }
+     }
+ 
++    // The clock, the wallpaper's subject and the widgets, in the order the user put them.
++    Item {
++        id: subjectStack
++        anchors.fill: parent
++    }
++
+     // Stays through the AOD, drifting with it, unless that draws a clock of its own.
+     LockClock {
+         id: lockClock
++        parent: subjectStack
++        z: Config.options.lock.depth.clockInFront ? 2 : 0
+         visible: root.builtInClock && opacity > 0
+         x: root.clockX - width / 2 + GlobalStates.aodBurnInShiftX * root.aodProgress
+         y: root.clockY + (GlobalStates.aodBurnInShiftY - root.aodClockLift) * root.aodProgress
+@@ -394,6 +404,8 @@ MouseArea {
+     }
+ 
+     Loader {
++        parent: subjectStack
++        z: 1
+         anchors.fill: parent
+         active: Config.options.lock.depth.enable
+         opacity: root.toolbarOpacity * (1 - root.aodProgress)
+@@ -401,12 +413,15 @@ MouseArea {
+         sourceComponent: LockDepth {
+             screenName: root.screenName
+             preview: !root.interactive
++            host: root.previewHost
+             dim: dimmer.amount
+         }
+     }
+ 
+     LockWidgets {
+         id: lockWidgets
++        parent: subjectStack
++        z: Config.options.lock.depth.widgetsInFront ? 2 : 0
+         x: (root.builtInClock ? root.clockX : root.width / 2) - width / 2
+         y: root.clockY + lockClock.implicitHeight + (lockClock.implicitHeight > 0 ? 32 : 0)
+         visible: root.builtInClock && opacity > 0
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+index 9f64446e0ef050acc6d13f239d5a24821ce86822..cdd15a802f67f96a1f0bed6838e67f19138a916d 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+@@ -176,7 +176,7 @@ Item {
+     readonly property string overviewName: nameOf(overviewStyles, overviewValue)
+ 
+     readonly property int depthModels: DepthEffect.installed.length
+-    readonly property bool depthOn: background.depthEffect.enable && DepthEffect.anyInstalled
++    readonly property bool depthOn: background.depthEffect.enable && (DepthEffect.anyInstalled || OwnCutout.any)
+ 
+     property alias contentY: page.contentY
+     property alias activeSubPage: subPageOverlay.activeSubPage
+@@ -589,7 +589,9 @@ Item {
+                     shapeOn: MaterialShape.Shape.Flower
+                     title: Translation.tr("Subject in front of widgets")
+                     summary: backgroundRoot.depthOn
+-                        ? Translation.tr("Subject in front of widgets · %1 model(s) installed").arg(backgroundRoot.depthModels)
++                        ? DepthEffect.bakingVideo ? DepthEffect.bakeText
++                            : backgroundRoot.depthModels === 0 ? Translation.tr("Your own cutout is in front of the widgets")
++                            : Translation.tr("Subject in front of widgets · %1 model(s) installed").arg(backgroundRoot.depthModels)
+                         : backgroundRoot.depthModels > 0
+                             ? Translation.tr("%1 model(s) installed").arg(backgroundRoot.depthModels)
+                             : Translation.tr("Cut the subject out so a clock can sit behind a person")
+@@ -597,7 +599,7 @@ Item {
+                     configurable: true
+                     onConfigureRequested: backgroundRoot.openSubPage("DepthEffectConfig.qml")
+                     onToggled: value => {
+-                        if (DepthEffect.anyInstalled)
++                        if (DepthEffect.anyInstalled || OwnCutout.any)
+                             backgroundRoot.background.depthEffect.enable = value;
+                         else
+                             backgroundRoot.openSubPage("DepthEffectConfig.qml");
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/background/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/background/qmldir
+index c6031476ccad213e1140782d16de17f93ac92f03..b7951f20fc7b4f1c6e9cfb48aa7fb95e78b3b6b5 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/background/qmldir
++++ b/dots/.config/quickshell/ii/modules/settings/configs/background/qmldir
+@@ -15,3 +15,5 @@ BackgroundWindowShape 1.0 BackgroundWindowShape.qml
+ VideoPlayerSetup 1.0 VideoPlayerSetup.qml
+ VideoColorFrame 1.0 VideoColorFrame.qml
+ SandTransitionSetup 1.0 SandTransitionSetup.qml
++OwnCutoutSection 1.0 OwnCutoutSection.qml
++DepthVideoProgress 1.0 DepthVideoProgress.qml
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
+index e1c34250c9572ab692df0db7ae911790b693b4e0..9135f88658e9550ad1dab4b088267b0b242cf91c 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/DepthEffectConfig.qml
+@@ -12,7 +12,7 @@ Item {
+     property bool showBackButton: false
+     signal goBack()
+ 
+-    readonly property bool videoLocked: Wallpapers.videoWallpaperActive
++    readonly property bool usable: DepthEffect.anyInstalled || OwnCutout.any
+ 
+     ContentPage {
+         id: root
+@@ -35,28 +35,30 @@ Item {
+                 wrapMode: Text.WordWrap
+                 color: Appearance.colors.colSubtext
+                 font.pixelSize: Appearance.font.pixelSize.small
+-                text: Translation.tr("Cuts the subject out of the wallpaper and draws it over the desktop widgets, so a clock can sit behind a person. A model runs once per picture, in the background, then exits; on the desktop it costs one image. Nothing is downloaded until you pick a model here.")
++                text: Translation.tr("Cuts the subject out of the wallpaper and draws it over the desktop widgets, so a clock can sit behind a person. A model runs once per picture, in the background, then exits; on the desktop it costs one image. A video takes minutes, once, and the shell plays it itself while this is on. Nothing is downloaded until you pick a model here.")
+             }
+ 
+             ConfigSwitch {
+                 buttonIcon: "layers"
+                 text: Translation.tr("Subject in front of widgets")
+-                enabled: DepthEffect.anyInstalled && !subPageRoot.videoLocked
++                enabled: subPageRoot.usable
+                 checked: Config.options.background.depthEffect.enable
+                 onCheckedChanged: {
+                     Config.options.background.depthEffect.enable = checked;
+                 }
+                 StyledToolTip {
+-                    text: DepthEffect.anyInstalled
+-                        ? Translation.tr("Each wallpaper can use another model, or none, from Edit Mode's Wallpaper tab.")
+-                        : Translation.tr("Download a model below first.")
++                    text: subPageRoot.usable
++                        ? Translation.tr("Each wallpaper can use another model, or none, from Edit Mode's Wallpaper tab. A widget goes in front of the subject from its own menu there.")
++                        : Translation.tr("Download a model below, or choose a cutout of your own first.")
+                 }
+             }
+ 
++            DepthVideoProgress {}
++
+             ConfigSwitch {
+                 buttonIcon: "border_outer"
+                 text: Translation.tr("Widget outlines over the subject")
+-                enabled: DepthEffect.anyInstalled && Config.options.background.depthEffect.enable
++                enabled: subPageRoot.usable && Config.options.background.depthEffect.enable
+                 checked: Config.options.background.depthEffect.outline ?? false
+                 onCheckedChanged: {
+                     Config.options.background.depthEffect.outline = checked;
+@@ -78,6 +80,8 @@ Item {
+                     text: Translation.tr("A notification when a model starts on a picture and when its cutout is ready. Pictures already cut out stay silent.")
+                 }
+             }
++
++            OwnCutoutSection {}
+         }
+ 
+         ContentSection {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
+index 70b3acf8bb758af62aff2951ee77a48bc01ea893..82966c2d428e2ac4d5a6d2545aec10b4bfceb46c 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
+@@ -15,6 +15,8 @@ Item {
+ 
+     readonly property var background: Config.options.background
+     readonly property bool shellBackend: (background.videoBackend ?? "mpvpaper") === "shell"
++    // The Depth effect has the shell play the video whichever player is chosen.
++    readonly property bool shellPlays: shellBackend || DepthEffect.playsVideo
+     readonly property real progressWidth: 240
+     readonly property real previewMaxWidth: 400
+     readonly property real previewAspect: 16 / 9
+@@ -49,7 +51,7 @@ Item {
+             ConfigSwitch {
+                 buttonIcon: "pause_circle"
+                 text: Translation.tr("Pause while windows are open")
+-                visible: subPageRoot.shellBackend
++                visible: subPageRoot.shellPlays
+                 checked: subPageRoot.background.videoPauseWhenWindowsOpen ?? false
+                 onCheckedChanged: {
+                     subPageRoot.background.videoPauseWhenWindowsOpen = checked;
+@@ -62,7 +64,7 @@ Item {
+             ConfigSwitch {
+                 buttonIcon: "lock"
+                 text: Translation.tr("Pause on the lock screen")
+-                visible: subPageRoot.shellBackend
++                visible: subPageRoot.shellPlays
+                 checked: subPageRoot.background.videoPauseOnLock ?? true
+                 onCheckedChanged: {
+                     subPageRoot.background.videoPauseOnLock = checked;
+diff --git a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
+index 7b66b34c02625da5795472ca3cf9328fee9ff284..d9fa69ed9bc64e2c0f565ad7ea8d06f3f035c363 100755
+--- a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
++++ b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
+@@ -219,9 +219,13 @@ is_desktop_target() {
+ 
+ # "shell" means Quickshell plays the video inside its own wallpaper plane
+ # (modules/ii/background/wallpaper/VideoWallpaper.qml); mpvpaper is then neither
+-# required nor started, and no restore script relaunches it at login.
++# required nor started, and no restore script relaunches it at login. So it does while
++# the Depth effect is on with a model: a video's subject follows the shell's own player
++# (services/Wallpapers.qml, videoRenderedByShell).
+ video_backend_is_shell() {
+-    [[ "$(jq -r '.background.videoBackend // "mpvpaper"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]]
++    [[ "$(jq -r '.background.videoBackend // "mpvpaper"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]] && return
++    [[ "$(jq -r '.background.depthEffect.enable // false' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]] \
++        && compgen -G "${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/depth/models/*.onnx" > /dev/null
+ }
+ 
+ PROXY_SCRIPT="$SCRIPT_DIR/../videos/video-proxy.sh"
+diff --git a/dots/.config/quickshell/ii/scripts/depth/depth.py b/dots/.config/quickshell/ii/scripts/depth/depth.py
+index 6ca2f0802369e5da4f1dec9fad2114fc12c5a174..9c2079b5b56a1e861853fdfe16d126b009208f49 100755
+--- a/dots/.config/quickshell/ii/scripts/depth/depth.py
++++ b/dots/.config/quickshell/ii/scripts/depth/depth.py
+@@ -17,6 +17,7 @@ Layout of <root>:
+     cutouts/<key>.png|json  one cutout per (wallpaper file, model); a cache: kept
+                             while the file is unchanged, least recently shown
+                             dropped past CUTOUT_CACHE_BYTES
++    cutouts/<key>.mp4       a video's cutout (depth_video.py), <key>.work/ while it is made
+ """
+ 
+ import argparse
+@@ -34,6 +35,8 @@ import time
+ import urllib.request
+ from pathlib import Path
+ 
++import depth_video
++
+ HERE = Path(__file__).resolve().parent
+ CATALOG = json.loads((HERE / "models.json").read_text())
+ # Bump when the cutout pipeline changes, so stale cutouts are recomputed.
+@@ -41,6 +44,7 @@ CUTOUT_VERSION = 3
+ # Cutouts of pictures no longer on screen stay for when they come back (a run of
+ # the large model is ~9 s and several GB); past this the least recently shown go.
+ CUTOUT_CACHE_BYTES = 256 * 1024 * 1024
++CUTOUT_FILES = (".png", ".mp4")
+ 
+ 
+ def emit(**fields):
+@@ -91,7 +95,8 @@ def cmd_remove(root, args):
+         for meta in root.cutouts.glob("*.json"):
+             try:
+                 if json.loads(meta.read_text()).get("model") == entry["id"]:
+-                    meta.with_suffix(".png").unlink(missing_ok=True)
++                    for suffix in CUTOUT_FILES:
++                        meta.with_suffix(suffix).unlink(missing_ok=True)
+                     meta.unlink(missing_ok=True)
+             except (OSError, ValueError):
+                 pass
+@@ -124,7 +129,7 @@ def cmd_prune(root, args):
+ 
+     def drop(meta_path):
+         nonlocal removed
+-        for path in (meta_path, meta_path.with_suffix(".png")):
++        for path in (meta_path, *map(meta_path.with_suffix, CUTOUT_FILES)):
+             path.unlink(missing_ok=True)
+         removed += 1
+ 
+@@ -136,13 +141,13 @@ def cmd_prune(root, args):
+             if cutout_stale(meta_path):
+                 drop(meta_path)
+                 continue
+-            png = meta_path.with_suffix(".png")
+             stat = meta_path.stat()
+-            size = stat.st_size + (png.stat().st_size if png.exists() else 0)
++            size = stat.st_size + sum(path.stat().st_size for path in map(meta_path.with_suffix, CUTOUT_FILES)
++                                      if path.exists())
+             entries.append((stat.st_mtime, size, meta_path))
+         total = sum(size for _, size, _ in entries)
+         for path in root.cutouts.iterdir():
+-            if path.stem in keep:
++            if path.stem in keep and path.is_file():
+                 total += path.stat().st_size
+         # Oldest first: a cache hit refreshes the metadata's mtime (cmd_segment).
+         for _, size, meta_path in sorted(entries):
+@@ -151,8 +156,9 @@ def cmd_prune(root, args):
+             drop(meta_path)
+             total -= size
+         # Halves left by an interrupted write.
++        depth_video.prune_work(root.cutouts)
+         for path in root.cutouts.iterdir():
+-            if path.suffix != ".json" and path.stem not in keep and not path.with_suffix(".json").exists():
++            if path.is_file() and path.suffix != ".json" and path.stem not in keep and not path.with_suffix(".json").exists():
+                 path.unlink(missing_ok=True)
+     emit(event="pruned", removed=removed)
+ 
+@@ -271,14 +277,12 @@ def cmd_download(root, args):
+ def cutout_key(image, model_id):
+     stat = os.stat(image)
+     raw = f"{os.path.realpath(image)}|{stat.st_size}|{stat.st_mtime_ns}|{model_id}|{CUTOUT_VERSION}"
++    if depth_video.is_video(image):
++        raw += f"|video{depth_video.VERSION}"
+     return hashlib.sha1(raw.encode()).hexdigest()[:24]
+ 
+ 
+-def run_model(root, entry, rgb):
+-    """Returns the subject's alpha at the image's full resolution, float32 0..1."""
+-    import numpy as np
+-    import cv2
+-
++def open_session(root, entry):
+     sys.path.insert(0, str(root.runtime))
+     import onnxruntime as ort
+ 
+@@ -290,7 +294,13 @@ def run_model(root, entry, rgb):
+     # whole graph alive at once: BiRefNet peaked at 7.7 GB with them on.
+     options.enable_cpu_mem_arena = False
+     options.enable_mem_pattern = False
+-    session = ort.InferenceSession(str(root.model_file(entry)), options, providers=["CPUExecutionProvider"])
++    return ort.InferenceSession(str(root.model_file(entry)), options, providers=["CPUExecutionProvider"])
++
++
++def run_model(session, entry, rgb):
++    """Returns the subject's alpha at the image's full resolution, float32 0..1."""
++    import numpy as np
++    import cv2
+ 
+     h0, w0 = rgb.shape[:2]
+     size = entry["input"]
+@@ -316,7 +326,6 @@ def run_model(root, entry, rgb):
+     x = (x - np.array(entry["mean"], np.float32)) / np.array(entry["std"], np.float32)
+     x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
+     out = session.run(None, {session.get_inputs()[0].name: x})[0]
+-    del session
+     pred = np.squeeze(out).astype(np.float32)
+     if pred.ndim == 3:
+         pred = pred[0]
+@@ -377,6 +386,24 @@ def drop_specks(alpha):
+     return alpha * mask
+ 
+ 
++def clean_alpha(alpha):
++    import numpy as np
++
++    # A slight pull-in of the edge: the model's outer fringe is mostly background.
++    alpha = np.clip((alpha - 0.06) / 0.94, 0, 1).astype(np.float32)
++    alpha = drop_specks(alpha)
++    # The subject's body is solid: a model's 0.97-0.99 inside it let ~1% of a
++    # widget behind show through, a faint ghost of the clock's glyphs.
++    alpha[alpha > 0.96] = 1.0
++    return alpha
++
++
++def no_subject(coverage):
++    """No subject (an abstract picture) or everything is "subject" (a model that
++    gave up): either way a cutout would only cover the widgets."""
++    return coverage < 0.004 or coverage > 0.85
++
++
+ def cmd_segment(root, args):
+     entry = model_entry(args.model)
+     if not root.runtime_ready() or not root.model_file(entry).exists():
+@@ -394,7 +421,8 @@ def cmd_segment(root, args):
+             meta = json.loads(meta_path.read_text())
+         except (OSError, ValueError):
+             meta = None
+-    if meta is not None and (meta.get("empty") or meta_path.with_suffix(".png").exists()):
++    video = depth_video.is_video(image)
++    if meta is not None and (meta.get("empty") or meta_path.with_suffix(".mp4" if video else ".png").exists()):
+         # Shown again: the last to go when the cache is pruned.
+         try:
+             os.utime(meta_path)
+@@ -402,34 +430,40 @@ def cmd_segment(root, args):
+             pass
+         emit(event="result", cached=True, **meta)
+         return
++    if args.ready_only:
++        return
++
++    started = time.monotonic()
++    emit(event="working", key=key, model=entry["id"])
++    if video:
++        session = open_session(root, entry)
++        try:
++            meta = depth_video.cut(image, meta_path, lambda rgb: clean_alpha(run_model(session, entry, rgb)),
++                                   no_subject, lambda **fields: emit(event="baking", **fields))
++        except depth_video.VideoError as error:
++            fail(str(error), image=image)
++        meta = {"version": CUTOUT_VERSION, "key": key, "model": entry["id"], "source": image, **meta}
++        write_meta(root, meta_path, meta)
++        emit(event="result", cached=False, ms=int((time.monotonic() - started) * 1000), **meta)
++        return
+ 
+     import numpy as np
+     import cv2
+     from PIL import Image
+ 
+-    started = time.monotonic()
+-    emit(event="working", key=key, model=entry["id"])
+     with Image.open(image) as img:
+         # Qt draws the file without EXIF rotation (Image.autoTransform defaults to
+         # false), so the cutout keeps the raw orientation too.
+         rgb = np.asarray(img.convert("RGB"))
+     h0, w0 = rgb.shape[:2]
+-    alpha = run_model(root, entry, rgb)
+-    # A slight pull-in of the edge: the model's outer fringe is mostly background.
+-    alpha = np.clip((alpha - 0.06) / 0.94, 0, 1).astype(np.float32)
+-    alpha = drop_specks(alpha)
+-    # The subject's body is solid: a model's 0.97-0.99 inside it let ~1% of a
+-    # widget behind show through, a faint ghost of the clock's glyphs.
+-    alpha[alpha > 0.96] = 1.0
++    alpha = clean_alpha(run_model(open_session(root, entry), entry, rgb))
+ 
+     coverage = float(alpha.mean())
+     meta = {
+         "version": CUTOUT_VERSION, "key": key, "model": entry["id"], "source": image,
+         "sourceWidth": int(w0), "sourceHeight": int(h0), "coverage": round(coverage, 4),
+     }
+-    # No subject (an abstract picture) or everything is "subject" (a model that
+-    # gave up): either way a cutout would only cover the widgets.
+-    if coverage < 0.004 or coverage > 0.85:
++    if no_subject(coverage):
+         meta.update(empty=True, x=0, y=0, width=0, height=0, png="")
+         write_meta(root, meta_path, meta)
+         emit(event="result", cached=False, ms=int((time.monotonic() - started) * 1000), **meta)
+@@ -476,6 +510,7 @@ def main():
+     p = sub.add_parser("segment")
+     p.add_argument("--model", required=True)
+     p.add_argument("--image", required=True)
++    p.add_argument("--ready-only", action="store_true", help="say what is there, cut nothing")
+     args = parser.parse_args()
+     # The shell cancels with SIGTERM; exiting through SystemExit runs the
+     # cleanup in install_runtime instead of orphaning pip.
+diff --git a/dots/.config/quickshell/ii/scripts/presets_helper.py b/dots/.config/quickshell/ii/scripts/presets_helper.py
+index 21ad0d0985fc69489ec2aef3537000db60b5877d..e666f3e8a10f78ed5cfaf953b165f85832aa8f7d 100755
+--- a/dots/.config/quickshell/ii/scripts/presets_helper.py
++++ b/dots/.config/quickshell/ii/scripts/presets_helper.py
+@@ -150,6 +150,13 @@ PERSONAL_PATHS = (
+     # that carried it would switch the effect on (or off) for someone who
+     # never downloaded a model, the next time they fetch one.
+     "background.depthEffect",
++    # The lock's own cutout is a file of the author's, and its place belongs to it.
++    "lock.depth.image",
++    "lock.depth.x",
++    "lock.depth.y",
++    "lock.depth.zoom",
++    "lock.depth.angle",
++    "lock.depth.flip",
+     "todo",
+     "googleDrive",
+     "cheatsheet",
+diff --git a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+index bd02555533098f9eae3d63367c4682ebd368e288..8f15be4734f846ae14f43bc94977663833756cb4 100644
+--- a/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
++++ b/dots/.config/quickshell/ii/scripts/tests/test_edit_mode_scope_contract.py
+@@ -123,6 +123,7 @@ PREFERENCE_PATHS = {
+ # the one place that also runs the switch script.
+ STYLE_PATHS = {
+     "background.useSeparateLockscreenWallpaper",
++    "lock.depth",
+     "background.useSeparateLightModeWallpaper",
+     # The scheme, written back by a history replay of the swatch grid's pick.
+     "appearance.palette.type",
+@@ -141,6 +142,7 @@ ALLOWED_HELPERS = {
+     "updateWidgetLockBehavior",
+     "updateWidgetScale",
+     "updateWidgetPinned",
++    "updateWidgetAboveSubject",
+     "clearWidgetLockPositions",
+     "setLockIslandOrder",
+     "setLockIslandHidden",
+diff --git a/dots/.config/quickshell/ii/services/ContextMenus.qml b/dots/.config/quickshell/ii/services/ContextMenus.qml
+index 29a5ca8a3c1817acc16b4020c99c2d658a42db33..336fdb4a03940f301f6477798c49230bbe5ddeaa 100644
+--- a/dots/.config/quickshell/ii/services/ContextMenus.qml
++++ b/dots/.config/quickshell/ii/services/ContextMenus.qml
+@@ -278,6 +278,7 @@ Singleton {
+                 { "id": "duplicate", "symbol": "content_copy", "title": "Duplicate", "bar": true },
+                 { "id": "toFront", "symbol": "flip_to_front", "title": "Bring to front", "bar": true },
+                 { "id": "toBack", "symbol": "flip_to_back", "title": "Send to back", "bar": true },
++                { "id": "aboveSubject", "symbol": "layers", "title": "In front of the subject" },
+                 { "id": "lock", "symbol": "lock", "title": "On lock screen", "submenu": true },
+                 { "id": "monitors", "symbol": "desktop_windows", "title": "Show on monitors" },
+                 { "id": "separator", "separator": true },
+diff --git a/dots/.config/quickshell/ii/services/DepthEffect.qml b/dots/.config/quickshell/ii/services/DepthEffect.qml
+index 3133e6d24d843cb69748cc39df145f46cd4f699e..55835a1b08242a115b1fd7432f1ec5b5ca95ad26 100644
+--- a/dots/.config/quickshell/ii/services/DepthEffect.qml
++++ b/dots/.config/quickshell/ii/services/DepthEffect.qml
+@@ -36,8 +36,14 @@ Singleton {
+     property bool runtimeReady: false
+     property bool statusKnown: false
+     readonly property bool anyInstalled: root.installed.length > 0
+-    // On and runnable. Read by every surface that draws or offers the effect.
+-    readonly property bool active: Config.ready && (root.options?.enable ?? false) && root.anyInstalled
++    readonly property bool enabled: Config.ready && (root.options?.enable ?? false)
++    // On and runnable. Read by every surface that draws or offers the effect: with a model,
++    // or with a cut-out of the user's own (services/OwnCutout.qml), which needs none.
++    readonly property bool active: root.enabled && (root.anyInstalled || OwnCutout.any)
++    // A video's subject follows the player that shows the video, so the shell has to be the
++    // one playing it (Wallpapers.videoRenderedByShell, switchwall.sh). Until the models are
++    // counted, one that was turned on is taken to have one.
++    readonly property bool playsVideo: root.enabled && (root.anyInstalled || !root.statusKnown)
+     readonly property var installedModels: root.models.filter(m => root.installed.includes(m.id))
+ 
+     function modelInfo(id) {
+@@ -148,12 +154,24 @@ Singleton {
+         return entry ? String(entry.model ?? "") : "";
+     }
+     function setChoice(path, model) {
++        root.editEntry(path, { "model": model === "" ? undefined : model });
++    }
++    // One picture's entry, gone once nothing is left in it.
++    function editEntry(path, changes) {
+         const clean = root.cleanPath(path);
+         if (clean === "")
+             return;
+-        const list = Array.from(root.options.wallpapers ?? []).filter(e => e && e.path !== clean);
+-        if (model !== "")
+-            list.push({ "path": clean, "model": model });
++        const list = Array.from(root.options.wallpapers ?? []).filter(e => e);
++        const at = list.findIndex(e => e.path === clean);
++        const entry = Object.assign({ "path": clean }, list[at], changes);
++        if (entry.model === undefined)
++            delete entry.model;
++        if (entry.own === undefined)
++            delete entry.own;
++        const empty = entry.model === undefined && entry.own === undefined;
++        if (at === -1 && empty)
++            return;
++        list.splice(at === -1 ? list.length : at, at === -1 ? 0 : 1, ...(empty ? [] : [entry]));
+         Config.options.background.depthEffect.wallpapers = list;
+     }
+     readonly property string defaultModel: {
+@@ -162,16 +180,24 @@ Singleton {
+             return wanted;
+         return root.installedModels.length > 0 ? root.installedModels[0].id : "";
+     }
++    // A video is hundreds of cuts: without a choice of its own it goes to the default model
++    // only if that is a quick one, else to the quickest there is.
++    readonly property real quickSeconds: 3
++    readonly property string videoModel: {
++        const first = root.modelInfo(root.defaultModel);
++        const quick = root.installedModels.filter(m => m.kind === "salient").sort((a, b) => a.seconds - b.seconds)[0];
++        return !first || first.seconds <= root.quickSeconds || !quick ? root.defaultModel : quick.id;
++    }
+     // The model that cuts this picture, or "" when it gets no cutout.
+     function modelFor(path) {
+-        if (!root.active || root.cleanPath(path) === "")
++        if (!root.enabled || !root.anyInstalled || root.cleanPath(path) === "")
+             return "";
+         const choice = root.choiceFor(path);
+         if (choice === "off")
+             return "";
+         if (choice !== "" && root.isInstalled(choice))
+             return choice;
+-        return root.defaultModel;
++        return Wallpapers.isVideoFile(path) ? root.videoModel : root.defaultModel;
+     }
+ 
+     // ── Wallpaper planes ────────────────────────────────────────────────────
+@@ -191,6 +217,19 @@ Singleton {
+         root.planes = next;
+     }
+ 
++    // The widgets each screen keeps in front of the subject, { canvas, widgets }.
++    property var fronts: ({})
++    function setFront(screenName, canvas, widgets) {
++        if (widgets.length === 0 && !root.fronts[screenName])
++            return;
++        const next = Object.assign({}, root.fronts);
++        if (widgets.length > 0)
++            next[screenName] = { "canvas": canvas, "widgets": widgets };
++        else
++            delete next[screenName];
++        root.fronts = next;
++    }
++
+     // ── Cutouts ─────────────────────────────────────────────────────────────
+     // `${model}\n${path}` → the script's result: png, x/y/width/height in the
+     // file's pixels, sourceWidth/sourceHeight, empty.
+@@ -206,18 +245,58 @@ Singleton {
+         const model = root.modelFor(path);
+         return model === "" ? null : (root.cutouts[root.keyOf(model, path)] ?? null);
+     }
+-    // "off", "working", "ready", "empty" (no subject found), "failed", "waiting".
++    // "off", "working", "ready", "empty" (no subject found), "failed", "waiting", and for a
++    // video "power": it runs for minutes, which a battery is not spent on unasked.
+     function stateFor(path) {
+         const model = root.modelFor(path);
+         if (model === "")
+             return "off";
+         const key = root.keyOf(model, path);
+-        if (root.workingKey === key)
++        if (root.workingKey === key && !root.peeking)
+             return "working";
+         const cutout = root.cutouts[key];
+         if (cutout)
+             return cutout.empty ? "empty" : "ready";
+-        return root.failures[key] !== undefined ? "failed" : "waiting";
++        if (root.failures[key] !== undefined)
++            return "failed";
++        return root.heldForPower(path) ? "power" : "waiting";
++    }
++
++    // ── Videos ──────────────────────────────────────────────────────────────
++    // depth_video.py reports as it goes and keeps what it has made, so stopping one to cut
++    // a still first, or because its wallpaper left, loses nothing.
++    property int bakeDone: 0
++    property int bakeTotal: 0
++    property int bakeSeconds: -1 // what is left, once it can be told
++    readonly property bool bakingVideo: root.workingKey !== "" && Wallpapers.isVideoFile(root.workingKey)
++    readonly property real bakeProgress: root.bakeTotal > 0 ? root.bakeDone / root.bakeTotal : 0
++    readonly property int bakePercent: Math.floor(root.bakeProgress * 100)
++    readonly property string bakeLeft: root.bakeSeconds < 0 ? ""
++        : root.bakeSeconds < 60 ? Translation.tr("less than a minute left")
++        : Translation.tr("about %1 min left").arg(Math.round(root.bakeSeconds / 60))
++    readonly property string bakeText: Translation.tr("Cutting the subject out of the video… %1%").arg(root.bakePercent)
++        + (root.bakeLeft !== "" ? ", " + root.bakeLeft : "")
++    property bool stopping: false
++    // While held for power one is still looked for among those made before (`peeking`);
++    // `unmade` are the keys known not to be there.
++    property bool peeking: false
++    property var unmade: ({})
++    property bool onBatteryToo: false
++    readonly property bool powerSaved: Battery.available && !Battery.isPluggedIn && !root.onBatteryToo
++    onPowerSavedChanged: root.schedule()
++    function heldForPower(path) {
++        return root.powerSaved && Wallpapers.isVideoFile(path);
++    }
++    function stopBaking() {
++        root.stopping = true;
++        segmentProc.running = false;
++    }
++    // Another try at one that failed.
++    function retry(path) {
++        const next = Object.assign({}, root.failures);
++        delete next[root.keyOf(root.modelFor(path), path)];
++        root.failures = next;
++        root.schedule();
+     }
+     // Called by each screen's layer with the picture on its plane ("" for none).
+     function want(screenName, path) {
+@@ -232,6 +311,15 @@ Singleton {
+         root.wanted = next;
+         root.schedule();
+     }
++    // The lock's own picture is wanted before the screen locks: its subject is there from the
++    // first moment, and a video's minutes are not spent behind the lock.
++    readonly property string lockPath: {
++        const background = Config.options.background;
++        const own = background.useSeparateLockscreenWallpaper && !background.useWallpaperEngine
++            && Config.options.lock.depth.enable && !Config.options.lock.useHyprlock && !OwnCutout.shownFor(OwnCutout.lockKey);
++        return root.enabled && own ? root.cleanPath(background.lockscreenWallpaperPath) : "";
++    }
++    onLockPathChanged: root.want("lock", root.lockPath)
+     function dropCutoutsOf(model) {
+         const next = {};
+         for (const key in root.cutouts)
+@@ -272,9 +360,15 @@ Singleton {
+     }
+ 
+     function pump() {
++        const keys = root.wantedKeys();
++        const missing = keys.filter(key => root.cutouts[key] === undefined && root.failures[key] === undefined
++            && !(root.unmade[key] && root.heldForPower(key)));
++        // Stills first: each is seconds.
++        const next = missing.find(key => !Wallpapers.isVideoFile(key)) ?? missing[0];
++        if (segmentProc.running && root.bakingVideo && !root.stopping && next !== root.workingKey)
++            root.stopBaking();
+         if (segmentProc.running || pruneProc.running)
+             return;
+-        const keys = root.wantedKeys();
+         // Only the pictures on screen keep their cutout in memory; the files
+         // stay, and one that comes back is a cache hit (no model run).
+         const kept = {};
+@@ -287,11 +381,15 @@ Singleton {
+         }
+         if (dropped)
+             root.cutouts = kept;
+-        const next = keys.find(key => root.cutouts[key] === undefined && root.failures[key] === undefined);
+         if (next !== undefined) {
++            root.bakeDone = 0;
++            root.bakeTotal = 0;
++            root.bakeSeconds = -1;
+             const parts = next.split("\n");
+             root.workingKey = next;
+-            segmentProc.command = [root.script, "--root", root.dataDir, "segment", "--model", parts[0], "--image", parts[1]];
++            root.peeking = root.heldForPower(next);
++            segmentProc.command = [root.script, "--root", root.dataDir, "segment", "--model", parts[0], "--image", parts[1]]
++                .concat(root.peeking ? ["--ready-only"] : []);
+             segmentProc.running = true;
+             return;
+         }
+@@ -316,7 +414,11 @@ Singleton {
+         onExited: (exitCode, exitStatus) => {
+             const key = root.workingKey;
+             root.workingKey = "";
+-            if (key !== "" && root.cutouts[key] === undefined && root.failures[key] === undefined) {
++            root.unmade[key] = root.cutouts[key] === undefined;
++            if (root.stopping) {
++                root.stopping = false;
++                root.notifyStopped(key);
++            } else if (!root.peeking && key !== "" && root.cutouts[key] === undefined && root.failures[key] === undefined) {
+                 const failures = Object.assign({}, root.failures);
+                 failures[key] = Translation.tr("The cutout failed (exit code %1)").arg(exitCode);
+                 root.failures = failures;
+@@ -354,7 +456,8 @@ Singleton {
+         root.notificationId = 0;
+         notifyStartProc.command = ["notify-send", "-p", "-a", Translation.tr("Depth effect"),
+             "-t", "120000", "--hint=boolean:suppress-sound:true",
+-            Translation.tr("Cutting out the subject"), root.describe(key)];
++            Translation.tr("Cutting out the subject"), root.describe(key)
++                + (Wallpapers.isVideoFile(key) ? "\n" + Translation.tr("A video takes minutes. Settings, Depth Effect shows how far it is.") : "")];
+         notifyStartProc.running = true;
+     }
+     function notifyFinished(key, title, detail) {
+@@ -367,6 +470,14 @@ Singleton {
+         Quickshell.execDetached(args.concat([title, root.describe(key) + "\n" + detail]));
+         root.notifiedKey = "";
+     }
++    // Stopped by hand or by another wallpaper: its card just goes.
++    function notifyStopped(key) {
++        if (key !== root.notifiedKey)
++            return;
++        root.notifiedKey = "";
++        if (root.notificationId > 0)
++            Notifications.discardNotification(root.notificationId);
++    }
+     Process {
+         id: notifyStartProc
+         stdout: SplitParser {
+@@ -392,6 +503,7 @@ Singleton {
+             root.statusKnown = true;
+             // A model that came back gets another try at what it failed.
+             root.failures = ({});
++            root.unmade = ({});
+             root.prunedTo = null;
+             root.schedule();
+             break;
+@@ -399,6 +511,11 @@ Singleton {
+             root.downloadPhase = event.phase;
+             root.downloadProgress = event.total > 0 ? Math.min(1, event.received / event.total) : 0;
+             break;
++        case "baking":
++            root.bakeDone = event.done;
++            root.bakeTotal = event.total;
++            root.bakeSeconds = event.eta ?? -1;
++            break;
+         case "working":
+             root.notifyStarted(root.workingKey);
+             break;
+@@ -415,7 +532,8 @@ Singleton {
+                         Translation.tr("Widgets stay in front of this picture. Another model may find one."));
+                 else
+                     root.notifyFinished(key, Translation.tr("Subject cut out"),
+-                        Translation.tr("Ready in %1 s.").arg((event.ms / 1000).toFixed(1)));
++                        event.video ? Translation.tr("The video's subject is in front of the widgets now.")
++                            : Translation.tr("Ready in %1 s.").arg((event.ms / 1000).toFixed(1)));
+             }
+             break;
+         }
+diff --git a/dots/.config/quickshell/ii/services/Wallpapers.qml b/dots/.config/quickshell/ii/services/Wallpapers.qml
+index f5c6c8185f57cc919796b52bcd41c0be61c0b683..51151c71ad858f174f168b45d1936a7b252f88f2 100755
+--- a/dots/.config/quickshell/ii/services/Wallpapers.qml
++++ b/dots/.config/quickshell/ii/services/Wallpapers.qml
+@@ -262,8 +262,24 @@ Singleton {
+ 
+     // The shell plays video wallpapers itself (VideoWallpaper.qml) instead of
+     // handing them to mpvpaper. Wallpaper Engine always stays external.
+-    readonly property bool videoRenderedByShell: (Config.options?.background?.videoBackend ?? "mpvpaper") === "shell"
++    // So does a video whose subject the Depth effect puts in front of the widgets,
++    // whatever the setting says; it takes over again once the effect is off.
++    readonly property bool videoRenderedByShell: ((Config.options?.background?.videoBackend ?? "mpvpaper") === "shell" || root.depthPlaysVideo)
+         && Config.options?.background?.useWallpaperEngine !== true
++    readonly property bool depthPlaysVideo: DepthEffect.playsVideo
++    onDepthPlaysVideoChanged: {
++        // At startup the video is applied anyway.
++        if (Config.ready && DepthEffect.statusKnown && Config.options.background.videoBackend !== "shell")
++            Qt.callLater(root.handVideoOver);
++    }
++    function handVideoOver() {
++        const path = Config.options.background.wallpaperPath;
++        if (!Config.options.background.useWallpaperEngine && root.isVideoFile(path)) {
++            Config.saveOptionsNow(); // the script reads the backend from disk
++            root.apply(path, Appearance.m3colors.darkmode);
++        }
++        root.enforceVideoWallpaperConstraints();
++    }
+ 
+     // True while the desktop is painted by another process (mpvpaper or
+     // Wallpaper Engine): image effects have nothing to sample and are locked.
+@@ -384,12 +400,7 @@ Singleton {
+             }
+         }
+         function onVideoBackendChanged() {
+-            const path = Config.options.background.wallpaperPath;
+-            if (!Config.options.background.useWallpaperEngine && root.isVideoFile(path)) {
+-                Config.saveOptionsNow(); // the script reads the backend from disk
+-                root.apply(path, Appearance.m3colors.darkmode);
+-            }
+-            root.enforceVideoWallpaperConstraints();
++            Qt.callLater(root.handVideoOver);
+         }
+     }
+     
