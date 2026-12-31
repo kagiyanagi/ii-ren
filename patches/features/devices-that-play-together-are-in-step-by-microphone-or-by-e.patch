@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <amanme9285@gmail.com>
+Date: Thu, 31 Dec 2026 12:18:43 +0530
+Subject: [PATCH] features: devices that play together are in step, by
+ microphone or by ear
+
+- Bluetooth devices do not report their real delay, so the combined sink's compensation missed it
+- Sync plays a sweep on each, times it by microphone and saves what is missing on the device
+- Sliders set the same by ear, for headphones no microphone hears
+---
+ .../volumeMixer/VolumeDialogContent.qml            | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 4a965390b5722c83da400f34d5ba8c313734b490..8915293f7acbdf7287080ab8e65d4370c31fb088 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -384,6 +384,20 @@ StyledFlickable {
+                 }
+             }
+ 
++            Unfold {
++                id: syncFold
++                Layout.fillWidth: true
++                shown: root.isSink && root.multiActive
++                Loader {
++                    active: syncFold.shown || syncFold.height > 0
++                    height: item?.implicitHeight ?? 0
++                    sourceComponent: MultiOutputSyncCard {
++                        list: root
++                        looking: root.visible
++                    }
++                }
++            }
++
+             StyledText {
+                 Layout.fillWidth: true
+                 visible: root.outputSwitching || root.analogSwitchFailed

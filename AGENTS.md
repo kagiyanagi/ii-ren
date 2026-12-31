@@ -97,6 +97,9 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - The wallpaper's subject (`services/DepthEffect.qml`, `OwnCutout.qml`, `scripts/depth/`) is p3's for stills; videos,
   one's own cutouts, widgets in front and the lock are ours. While it is on, the shell plays the video itself instead
   of mpvpaper. After a change, run `tools/check-subject-depth.py`.
+- Multi-output keeps its devices in step (`services/MultiOutputSync.qml`, `scripts/audio/multi-output-sync.py`):
+  what a Bluetooth device does not report goes into its own latency offset, which WirePlumber keeps. After a
+  change, run `tools/check-multi-output-sync.py`; it has a PipeWire of its own and makes no sound.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 

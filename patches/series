@@ -280,3 +280,4 @@ features/every-part-of-the-lock-screen-moves-in-edit-mode.patch
 features/a-video-wallpaper-does-all-a-picture-does.patch
 performance/a-video-s-mask-plays-only-over-something.patch
 features/a-video-wallpaper-plays-in-every-preview-of-it.patch
+features/devices-that-play-together-are-in-step-by-microphone-or-by-e.patch
