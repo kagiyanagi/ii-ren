@@ -4,7 +4,8 @@ own: nothing of this computer's SDDM is read or changed.
 
 What it holds: the theme packs, and asks only for settings it is sent; the login's look has the
 lock's names and defaults; install, sync, status and remove do what Settings says, for this user
-alone; a home file never becomes theme code; SDDM's own greeter loads it without a word.
+alone; a home file never becomes theme code; SDDM's own greeter loads it without a word, and
+goes dark without one with each clock of the Always On Display.
 """
 import base64
 import json
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 SHELL = pathlib.Path(__file__).resolve().parents[1] / "build/dots/.config/quickshell/ii"
 SCRIPT = SHELL / "scripts/login/login_theme.py"
@@ -108,11 +110,20 @@ def forms(theme):
     found = list(differences(look, lock))
     check(f"the look has the lock's names and defaults {found or ''}", len(look) > 10 and not found)
 
+    dark = schema(config[re.search(r"property JsonObject oledSaver: JsonObject \{\n", config).end():])
+    own = schema(config[re.search(r"property JsonObject aod: JsonObject \{[^\n]*\n", config).end():])
+    own.pop("started")
+    found = list(differences(own, dark))
+    check(f"so has its Always On Display {found or ''}", len(own) > 5 and not found)
+
     texts = [re.sub(r"//[^\n]*|/\*.*?\*/", "", file.read_text(), flags=re.S) for file in theme.rglob("*.qml")]
+    # What only a session has is not asked for.
+    texts = [re.sub(r"root\.signedIn && [^?\n]*", "", text) for text in texts]
     node = shutil.which("node")
     if node:
         source = (SHELL / "login/options.js").read_text().replace(".pragma library", "") + "\nconsole.log(JSON.stringify(DEFAULTS))"
         defaults = json.loads(subprocess.run([node, "-e", source], capture_output=True, text=True, check=True).stdout)
+        check("all of that one is sent", set(defaults["oledSaver"]) == set(own))
         lost = missing(texts, r"\bConfig\.options", {**defaults, "lock": look})
         check(f"every setting the theme reads is sent to it {sorted(lost) or ''}", not lost)
     lost = missing(texts, r"\broot\.look", look)
@@ -169,11 +180,8 @@ def life(root, theme):
           and not data.exists() and not (root / "usr/share/sddm/themes/ii-ren").exists() and [f.name for f in (root / "etc/sddm.conf.d").iterdir()] == ["kde.conf"])
 
 
-def greeter(theme):
-    program = shutil.which("sddm-greeter-qt6")
-    if not program:
-        print("skip  no SDDM greeter here to load it")
-        return
+def greeter(program, theme, seconds):
+    """What it said, and whether it still ran at the end."""
     environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software", "QML_XHR_ALLOW_FILE_READ": "1", "QT_LOGGING_RULES": ""}
     for key in ("WAYLAND_DISPLAY", "DISPLAY"):
         environment.pop(key, None)
@@ -181,7 +189,7 @@ def greeter(theme):
     ours, its = pty.openpty()
     running = subprocess.Popen([program, "--test-mode", "--theme", str(theme)], env=environment, stdin=subprocess.DEVNULL, stdout=its, stderr=its)
     os.close(its)
-    said, end = b"", time.monotonic() + 5
+    said, end = b"", time.monotonic() + seconds
     while (left := end - time.monotonic()) > 0:
         if select.select([ours], [], [], left)[0]:
             try:
@@ -191,10 +199,33 @@ def greeter(theme):
     alive = running.poll() is None
     running.kill()
     running.wait()
-    lines = said.decode(errors="replace").splitlines()
-    wrong = [line for line in lines if re.search(r"\.(qml|js):\d|TypeError|ReferenceError|[Ff]allback", line)]
-    check("SDDM's greeter loads it without a word" + "".join("\n        " + line for line in wrong[:12]),
-          alive and any(line.startswith("Loading file:") and line.endswith("theme/Main.qml...") for line in lines) and not wrong)
+    return said.decode(errors="replace").splitlines(), alive
+
+
+def greeters(root, theme):
+    program = shutil.which("sddm-greeter-qt6")
+    if not program:
+        print("skip  no SDDM greeter here to load it")
+        return
+    faces = re.findall(r'root\.style === "(\w+)"', (theme / "modules/ii/oledSaver/AodClockFace.qml").read_text())
+    check("the clocks are found", len(faces) > 5)
+
+    def run_one(face):
+        folder = theme
+        if face:
+            folder = root / f"dark-{face}"
+            shutil.copytree(theme, folder)
+            look = {"options": {"oledSaver": {"enable": True, "lockTimeout": 0.01, "clockStyle": face, "antiBurnIn": True}}}
+            (folder / "theme.conf.user").write_text(f"[General]\nlook={base64.b64encode(json.dumps(look).encode()).decode()}\n")
+        lines, alive = greeter(program, folder, 5)
+        wrong = [line for line in lines if re.search(r"\.(qml|js):\d|TypeError|ReferenceError|[Ff]allback", line)]
+        loaded = any(line.startswith("Loading file:") and line.endswith(f"{folder.name}/Main.qml...") for line in lines)
+        return face, alive and loaded and not wrong, wrong
+
+    with ThreadPoolExecutor(3) as pool:
+        for face, right, wrong in pool.map(run_one, ["", "widgets", *faces]):
+            check((f"it goes dark with {face}" if face else "SDDM's greeter loads it without a word")
+                  + "".join("\n        " + line for line in wrong[:12]), right)
 
 
 def main():
@@ -209,7 +240,7 @@ def main():
         check(f"nothing of Quickshell's is left in it {alien or ''}", not alien)
         forms(theme)
         life(root, theme)
-        greeter(theme)
+        greeters(root, theme)
     print(f"{len(failures)} wrong" if failures else "all right")
     return 1 if failures else 0
 

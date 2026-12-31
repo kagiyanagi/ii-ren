@@ -165,6 +165,12 @@ Item {
                 description: Translation.tr("Where everything stands, what the corners hold, the password field")
                 configPage: Qt.resolvedUrl("LoginLayoutConfig.qml")
             }
+            ConfigSubpageRow {
+                buttonIcon: "brightness_empty"
+                title: Translation.tr("Login Always On Display")
+                description: Translation.tr("A clock on black once nobody has touched anything for a while")
+                configPage: Qt.resolvedUrl("LoginAodConfig.qml")
+            }
             AppRowButton {
                 Layout.topMargin: 4
                 symbol: "content_copy"

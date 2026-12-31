@@ -105,6 +105,9 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   the lock's names (`LoginLook.qml`), so the lock's Settings pages edit it through `LockTarget.lock`: write that there,
   never `Config.options.lock`, and `!LockTarget.login ? tr(lock's) : tr(login's)`. After a change here or in what it
   shares with the lock, run `tools/check-login.py`; `tools/login-greeter.py THEME` shows a theme in SDDM's own greeter.
+- Its Always On Display is the lock's (`AodClockFace`, `AodLens`); `LoginRest.qml` says when, `login.aod` holds its own
+  settings, and screens wake each other through `sddm.objectName`. Draw nothing after the password is accepted on X11
+  before a Wayland session: SDDM leaves that VT at once, a frame begun there never ends, and the greeter stays for good.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 

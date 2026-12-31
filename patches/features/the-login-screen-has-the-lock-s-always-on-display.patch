@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:28:13 +0530
+Subject: [PATCH] features: the login screen has the lock's Always On Display
+
+- left alone it goes dark but for a clock and the wallpaper's glass ball; a letter, a click or a moving mouse wakes every screen
+- the lock's nine clocks draw it, less what only a session has: music, alarms, notifications
+- it follows the lock's settings, or its own on a page under Login screen
+- a video stands still while it is dark, and the ball after ten minutes
+---
+ .../quickshell/ii/modules/common/Config.qml    |  9 +++++++++
+ .../modules/ii/oledSaver/AodAlmanacClock.qml   |  9 ++++++---
+ .../ii/modules/ii/oledSaver/AodClockFace.qml   | 18 +++++++++++++++---
+ .../ii/oledSaver/AodExpressiveClock.qml        |  3 ++-
+ .../ii/modules/ii/oledSaver/AodInfoClock.qml   |  8 +++++---
+ 5 files changed, 37 insertions(+), 10 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 810486f676cd7e7be6d51bac76e61273e703d336..1a805c1df0e0c60312347e88ce7593c6069e1e24 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7418,6 +7418,15 @@ Singleton {
+                 property bool started: false // that one was begun, as a copy of the lock's
+                 property string wallpaper: "lock" // "lock" | "desktop" | a file
+                 property LoginLook look: LoginLook {}
++                property JsonObject aod: JsonObject { // its own Always On Display, as oledSaver below has it
++                    property bool started: false
++                    property bool enable: false
++                    property bool antiBurnIn: false
++                    property int cursorHideDelay: 5
++                    property int lockTimeout: 10
++                    property string clockStyle: "widgets"
++                    property bool wallpaperLens: true
++                }
+             }
+ 
+             property JsonObject lock: JsonObject {
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodAlmanacClock.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodAlmanacClock.qml
+index 1a3aeb3f222d6bb04cc017e76aa492ad1a910e19..6101e3c7263cd4ba5f0fd56bb90619accea57756 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodAlmanacClock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodAlmanacClock.qml
+@@ -12,13 +12,16 @@ Item {
+     required property int notificationCount
+     property bool running: true
+ 
++    property var look: Config.options.lock
++    property bool signedIn: true
++
+     readonly property bool stacked: width < height * 1.1
+     readonly property real unit: Math.min(width / (stacked ? 11 : 22), height / (stacked ? 20 : 12))
+     readonly property color ink: "#e4e4e4"
+     readonly property color muted: "#999999"
+-    readonly property var player: Config.options.lock.nowPlaying ? MprisController.activePlayer : null
+-    readonly property bool weatherAvailable: Config.options.lock.showWeather && Weather.data?.wCode != null
+-    readonly property var alarm: running && Config.options.lock.showAlarm ? AlarmService.nextAlarm(DateTime.clock.date) : null
++    readonly property var player: root.signedIn && root.look.nowPlaying ? MprisController.activePlayer : null
++    readonly property bool weatherAvailable: root.look.showWeather && Weather.data?.wCode != null
++    readonly property var alarm: running && root.signedIn && root.look.showAlarm ? AlarmService.nextAlarm(DateTime.clock.date) : null
+ 
+     component Label: Text {
+         property int emphasis: 500
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
+index 60bdfe96666862657edb1dbc15cbfb2000ece6e9..6f876700d21b293fbd8fc95eb1264a347896cb58 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodClockFace.qml
+@@ -20,13 +20,20 @@ Item {
+     property bool running: true
+     // LockSurface supplies its filtered count, or -1 when notifications are disabled.
+     property int notificationCount: Notifications.list.length
++    // The login screen (LoginSurface) has a look of its own, and nobody's music, alarms or
++    // notifications to tell of.
++    property var look: Config.options.lock
++    property bool signedIn: true
++    property bool lens: GlobalStates.aodUsesLens
++    property real shiftX: GlobalStates.aodBurnInShiftX
++    property real shiftY: GlobalStates.aodBurnInShiftY
+ 
+     Loader {
+         id: faceLoader
+         width: root.width
+-        height: GlobalStates.aodUsesLens ? Aod.ballTop(root.width, root.height) : root.height
+-        x: GlobalStates.aodBurnInShiftX
+-        y: GlobalStates.aodBurnInShiftY
++        height: root.lens ? Aod.ballTop(root.width, root.height) : root.height
++        x: root.shiftX
++        y: root.shiftY
+         Behavior on x {
+             animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(faceLoader)
+         }
+@@ -61,6 +68,7 @@ Item {
+         id: expressiveFace
+         AodExpressiveClock {
+             running: root.running
++            signedIn: root.signedIn
+         }
+     }
+     Component {
+@@ -80,6 +88,8 @@ Item {
+         AodAlmanacClock {
+             running: root.running
+             notificationCount: root.notificationCount
++            look: root.look
++            signedIn: root.signedIn
+         }
+     }
+     Component {
+@@ -92,6 +102,8 @@ Item {
+         id: infoFace
+         AodInfoClock {
+             running: root.running
++            look: root.look
++            signedIn: root.signedIn
+         }
+     }
+ }
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodExpressiveClock.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodExpressiveClock.qml
+index 0aeeab85d66ec32c5c2295b0e5cbdab84acee862..a5d6a539f4acf7f3ed316febcdd828417cb96a55 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodExpressiveClock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodExpressiveClock.qml
+@@ -24,7 +24,8 @@ Item {
+     readonly property real digitSize: Math.min(root.height * 0.30, root.width * 0.17)
+     readonly property real sideWidth: Math.min(root.width * 0.30, root.digitSize * 2.4)
+ 
+-    readonly property var player: MprisController.activePlayer
++    property bool signedIn: true
++    readonly property var player: root.signedIn ? MprisController.activePlayer : null
+     readonly property bool hasMedia: !!root.player && (root.player.trackTitle ?? "") !== ""
+ 
+     Row {
+diff --git a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodInfoClock.qml b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodInfoClock.qml
+index f31d4d1322519f31b75307b7f3f17fff2d5c5ea9..36a98a0928522c63164006fd3307cb31b4f8b7ab 100644
+--- a/dots/.config/quickshell/ii/modules/ii/oledSaver/AodInfoClock.qml
++++ b/dots/.config/quickshell/ii/modules/ii/oledSaver/AodInfoClock.qml
+@@ -17,22 +17,24 @@ Item {
+     id: root
+ 
+     property bool running: true
++    property var look: Config.options.lock
++    property bool signedIn: true
+ 
+     readonly property color brightColor: "#ededed"
+     readonly property color midColor: "#9a9a9a"
+ 
+     readonly property real unit: Math.min(root.height * 0.1, root.width * 0.06)
+ 
+-    readonly property var nextAlarm: AlarmService.nextAlarm(DateTime.clock.date)
++    readonly property var nextAlarm: root.signedIn ? AlarmService.nextAlarm(DateTime.clock.date) : null
+     readonly property string alarmText: root.nextAlarm
+         ? Qt.locale().toString(root.nextAlarm.at, Config.options?.time.format ?? "hh:mm") : ""
+-    readonly property bool showWeather: (Config.options.lock.showWeather ?? true) && Weather.data !== null && Weather.data.wCode !== undefined
++    readonly property bool showWeather: (root.look.showWeather ?? true) && Weather.data !== null && Weather.data.wCode !== undefined
+ 
+     // One icon per app with notifications, newest first.
+     readonly property var notifyingApps: {
+         const seen = [];
+         const apps = [];
+-        const list = Notifications.list;
++        const list = root.signedIn ? Notifications.list : [];
+         for (let i = list.length - 1; i >= 0; i--) {
+             const n = list[i];
+             if (!n)

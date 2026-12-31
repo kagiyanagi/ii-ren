@@ -1,15 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Window
 import Qt5Compat.GraphicalEffects as Classic
 import qs.modules.common
 import qs.modules.common.functions
+import qs.modules.ii.oledSaver
 import qs.services
 
 /**
  * One screen of the login: the wallpaper under the lock's own treatments, the surface over it,
  * and the way in. Once the password is right, the lock's circle opens from the field onto the
- * bare wallpaper, which is what the desktop then starts with.
+ * bare wallpaper, which is what the desktop then starts with. Left alone, it goes dark but for a
+ * clock and the wallpaper as a turning ball: the Always On Display (LoginRest.qml says when).
  */
 Item {
     id: root
@@ -22,6 +25,23 @@ Item {
     property alias interactive: surface.interactive
     readonly property alias surface: surface
     property bool playing: true
+    // The screen's pixels to one of ours.
+    property real density: Screen.devicePixelRatio
+
+    property var aod: Config.options.oledSaver
+    // Settings shows it dark.
+    property bool resting: false
+    LoginRest {
+        id: rest
+        context: root.context
+        conf: root.aod
+        live: surface.interactive
+        held: surface.leaving
+        resting: root.resting
+    }
+    readonly property bool ball: root.aod.wallpaperLens && !Appearance.reducedMotion && (root.picture?.path ?? "") !== ""
+    // Nothing of the picture is to be seen.
+    readonly property bool covered: root.ball && wallpaper.ready ? (lens.item?.cover ?? 0) >= 1 : rest.progress >= 1
 
     // Settings tries a look on: { blur, desaturate, colorWash, vignette }, 0 for off.
     property var trying: null
@@ -40,7 +60,10 @@ Item {
         id: wallpaper
         anchors.fill: parent
         picture: root.picture
-        playing: root.playing
+        // A video that starts at rest still has its first frame to give.
+        playing: root.playing && !(rest.resting && wallpaper.seen)
+        property bool seen: false
+        onReadyChanged: Qt.callLater(() => wallpaper.seen = wallpaper.ready)
         opacity: wallpaper.ready ? 1 : 0
         Behavior on opacity {
             animation: Appearance.animation.elementMoveSlow.numberAnimation.createObject(this)
@@ -51,62 +74,103 @@ Item {
         id: dressed
         anchors.fill: parent
 
-        // Half size, and the real Gaussian: the reasons are LockBlur's.
-        ShaderEffectSource {
-            id: small
+        Item {
+            id: treated
             anchors.fill: parent
-            sourceItem: root.blur > 0 || root.desaturation > 0 ? wallpaper : null
-            textureSize: root.blur > 0 ? Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2))) : Qt.size(0, 0)
-            smooth: true
-            visible: false
-        }
-        Classic.GaussianBlur {
-            id: blurred
-            anchors.fill: parent
-            source: small
-            radius: root.blur
-            samples: Math.max(3, Math.round(root.blur * 2 + 1))
-            transparentBorder: false
-            cached: root.picture?.video !== true
-            visible: root.blur > 0 && root.desaturation === 0
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: root.blur > 0 ? blurred : small
-            autoPaddingEnabled: false
-            saturation: -root.desaturation
-            visible: root.desaturation > 0
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.7)
-            visible: root.blur > 0
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: Appearance.colors.colPrimary
-            opacity: root.trying ? root.trying.colorWash : root.look.colorWash.enable ? root.look.colorWash.amount : 0
-            visible: opacity > 0
-        }
-        Canvas {
-            id: vignette
-            anchors.fill: parent
-            opacity: root.trying ? root.trying.vignette : root.look.vignette.enable ? root.look.vignette.amount : 0
-            visible: opacity > 0
-            onPaint: {
-                const ctx = vignette.getContext("2d");
-                const reach = Math.hypot(vignette.width / 2, vignette.height / 2);
-                ctx.clearRect(0, 0, vignette.width, vignette.height);
-                const fade = ctx.createRadialGradient(vignette.width / 2, vignette.height / 2, reach * 0.35, vignette.width / 2, vignette.height / 2, reach);
-                fade.addColorStop(0, "rgba(0, 0, 0, 0)");
-                fade.addColorStop(0.5, "rgba(0, 0, 0, 0.3)");
-                fade.addColorStop(0.8, "rgba(0, 0, 0, 0.7)");
-                fade.addColorStop(1, "rgba(0, 0, 0, 0.95)");
-                ctx.fillStyle = fade;
-                ctx.fillRect(0, 0, vignette.width, vignette.height);
+            visible: !root.covered
+
+            // Half size, and the real Gaussian: the reasons are LockBlur's.
+            ShaderEffectSource {
+                id: small
+                anchors.fill: parent
+                sourceItem: root.blur > 0 || root.desaturation > 0 ? wallpaper : null
+                textureSize: root.blur > 0 ? Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2))) : Qt.size(0, 0)
+                smooth: true
+                visible: false
             }
-            onWidthChanged: vignette.requestPaint()
-            onHeightChanged: vignette.requestPaint()
+            Classic.GaussianBlur {
+                id: blurred
+                anchors.fill: parent
+                source: small
+                radius: root.blur
+                samples: Math.max(3, Math.round(root.blur * 2 + 1))
+                transparentBorder: false
+                cached: root.picture?.video !== true
+                visible: root.blur > 0 && root.desaturation === 0
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: root.blur > 0 ? blurred : small
+                autoPaddingEnabled: false
+                saturation: -root.desaturation
+                visible: root.desaturation > 0
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.7)
+                visible: root.blur > 0
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: Appearance.colors.colPrimary
+                opacity: root.trying ? root.trying.colorWash : root.look.colorWash.enable ? root.look.colorWash.amount : 0
+                visible: opacity > 0
+            }
+            Canvas {
+                id: vignette
+                anchors.fill: parent
+                opacity: root.trying ? root.trying.vignette : root.look.vignette.enable ? root.look.vignette.amount : 0
+                visible: opacity > 0
+                onPaint: {
+                    const ctx = vignette.getContext("2d");
+                    const reach = Math.hypot(vignette.width / 2, vignette.height / 2);
+                    ctx.clearRect(0, 0, vignette.width, vignette.height);
+                    const fade = ctx.createRadialGradient(vignette.width / 2, vignette.height / 2, reach * 0.35, vignette.width / 2, vignette.height / 2, reach);
+                    fade.addColorStop(0, "rgba(0, 0, 0, 0)");
+                    fade.addColorStop(0.5, "rgba(0, 0, 0, 0.3)");
+                    fade.addColorStop(0.8, "rgba(0, 0, 0, 0.7)");
+                    fade.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+                    ctx.fillStyle = fade;
+                    ctx.fillRect(0, 0, vignette.width, vignette.height);
+                }
+                onWidthChanged: vignette.requestPaint()
+                onHeightChanged: vignette.requestPaint()
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: root.ball && wallpaper.ready ? 0 : rest.progress
+            visible: opacity > 0
+        }
+        // Up until it has opened again.
+        Loader {
+            id: lens
+            anchors.fill: parent
+            property bool up: rest.resting
+            active: root.ball && lens.up
+            sourceComponent: AodLens {
+                shown: rest.resting
+                instant: rest.progress >= 1
+                overLock: true
+                running: root.playing && rest.watched
+                screenName: Screen.name
+                density: root.density
+                picture: wallpaper
+                pictureReady: wallpaper.ready
+                shiftX: rest.shiftX
+                shiftY: rest.shiftY
+                onDrawingChanged: if (!drawing && !rest.resting)
+                    lens.up = false
+            }
+            Connections {
+                target: rest
+                function onRestingChanged(): void {
+                    if (rest.resting)
+                        lens.up = true;
+                }
+            }
         }
 
         LoginSurface {
@@ -114,6 +178,9 @@ Item {
             anchors.fill: parent
             context: root.context
             look: root.look
+            rest: rest
+            ball: root.ball
+            seen: root.playing
             subject: root.look.depth.enable && root.picture?.subject ? subject : null
         }
     }

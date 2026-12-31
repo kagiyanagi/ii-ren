@@ -21,6 +21,8 @@ RoundedClip {
     property bool arranging: false
     /// A look being tried on: one of LockLook.js's presets, or null.
     property var trying: null
+    /// Dark, as after a while without a touch, where that is on.
+    property bool resting: false
     signal placed(id: string, x: real, y: real)
 
     readonly property var screen: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0] ?? null
@@ -55,6 +57,9 @@ RoundedClip {
         }
         sourceComponent: LoginScene {
             look: LoginScreen.look
+            aod: LoginScreen.aod
+            resting: root.resting && LoginScreen.aod.enable
+            density: root.factor * Screen.devicePixelRatio
             trying: root.trying
             interactive: false
             playing: GlobalStates.settingsOpen && !GlobalStates.screenLocked

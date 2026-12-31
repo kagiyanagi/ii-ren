@@ -24,9 +24,11 @@ QtObject {
     signal accepted
     signal refused
     signal said(message: string)
+    signal stirred
 
     function login(user: string, password: string, session: int): void {}
     function sleep(): void {}
     function powerOff(): void {}
     function reboot(): void {}
+    function stir(): void {}
 }

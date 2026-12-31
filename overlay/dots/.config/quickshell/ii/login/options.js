@@ -29,8 +29,9 @@ var DEFAULTS = {
     battery: { low: 20, critical: 5 },
     dock: { height: 60 },
     interactions: { scrolling: { fasterTouchpadScroll: false, touchpadKinetic: true, mouseScrollDeltaThreshold: 120, mouseScrollFactor: 120, touchpadScrollFactor: 450 } },
+    oledSaver: { enable: false, antiBurnIn: false, cursorHideDelay: 5, lockTimeout: 10, clockStyle: "widgets", wallpaperLens: true },
     search: { appearance: { accentPanels: true, accentStrength: 0.12 } },
-    time: { format: "hh:mm", firstDayOfWeek: 6 },
+    time: { format: "hh:mm", dateFormat: "MM/dd, ddd", firstDayOfWeek: 6 },
     userProfile: { imageStyle: "initial", avatarShape: "Cookie9Sided", avatarColor: "primary", customName: "", imagePath: "" }
 };
 

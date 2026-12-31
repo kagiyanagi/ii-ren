@@ -28,6 +28,8 @@ Item {
     property Item picture: null
     property rect pictureRect: Qt.rect(0, 0, root.width, root.height)
     property bool pictureReady: true
+    // Off where it is up but not looked at: the ball stands still.
+    property bool running: true
     property real shiftX: 0
     property real shiftY: 0
     Behavior on shiftX {
@@ -51,7 +53,7 @@ Item {
     property real turn: 0     // degrees
 
     readonly property real unit: Math.min(root.width, root.height)
-    readonly property real density: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
+    property real density: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
     readonly property real restRadius: Aod.BALL_RADIUS
     // The phone's 1.24 leaves an ultrawide's corners out.
     readonly property real openRadius: Math.max(1.24, Math.hypot(root.width, root.height) / 2 / Math.max(1, root.unit) + 0.05)
@@ -133,7 +135,7 @@ Item {
         root.lastStep = now;
         Aod.rememberTurn(root.screenName, root.turn);
     }
-    readonly property bool turning: root.wanted && root.visible && !Lid.covers(root.screenName)
+    readonly property bool turning: root.wanted && root.visible && root.running && !Lid.covers(root.screenName)
     onTurningChanged: root.lastStep = Date.now()
     FrameAnimation {
         running: root.turning && closing.running

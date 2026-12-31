@@ -160,9 +160,9 @@ class Theme:
         for path in sorted(self.files):
             if not path.endswith(".qml"):
                 continue
-            alien = re.search(r"^\s*import\s+Quickshell\.(?!Io\b)(\S+)", self.files[path].read_text(), re.M)
-            if alien:
-                raise Missing(f"{self.chain(path)} needs Quickshell.{alien.group(1)}: give login/standins/ its own {path}")
+            for part in re.findall(r"^\s*import\s+Quickshell\.(\S+)", self.files[path].read_text(), re.M):
+                if not (self.shell / STANDINS / "Quickshell" / part.replace(".", "/")).is_dir():
+                    raise Missing(f"{self.chain(path)} needs Quickshell.{part}: give login/standins/ its own {path}")
 
     def write(self, out):
         self.collect()

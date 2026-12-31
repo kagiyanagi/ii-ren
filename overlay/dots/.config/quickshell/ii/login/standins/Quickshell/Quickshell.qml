@@ -8,6 +8,9 @@ QtObject {
     function shellPath(path: string): string {
         return Qt.resolvedUrl(`../${path}`);
     }
+    function iconPath(name: string, fallback: string): string {
+        return "";
+    }
     function env(name: string): string {
         return "";
     }

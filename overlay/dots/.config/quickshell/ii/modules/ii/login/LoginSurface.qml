@@ -7,7 +7,9 @@ import qs.modules.common.functions
 import qs.modules.common.panels.lock
 import qs.modules.common.widgets
 import qs.modules.ii.lock
+import qs.modules.ii.oledSaver
 import qs.services
+import "../../common/functions/aod.js" as Aod
 import "../../common/functions/lock_islands.js" as LockIslands
 
 /**
@@ -19,6 +21,7 @@ MouseArea {
     id: root
 
     required property LoginContext context
+    required property LoginRest rest
     // The lock's settings, or a set of the same form (LoginLook.qml).
     property var look: Config.options.lock
     // Off for a screen that only shows the time.
@@ -36,6 +39,52 @@ MouseArea {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
     onPressed: root.focusField()
+
+    // ── At rest ─────────────────────────────────────────────────────────────
+    // As the lock does it: islands slide off, all else fades, and the clock stays unless the
+    // Always On Display has one of its own.
+    readonly property real away: root.rest.progress
+    // The wallpaper's glass ball is behind it, and somebody looks.
+    property bool ball: false
+    property bool seen: true
+    readonly property bool ownClock: root.rest.conf.clockStyle !== "widgets"
+    // The ball stands where the clock's lower half is: the clock moves up off it.
+    readonly property real clockLeft: root.pieceX("clock", clock.width, root.clockX - clock.width / 2)
+    readonly property real clockTop: root.pieceY("clock", clock.height, root.clockY, false)
+    readonly property real clockLift: {
+        // Asked before the clock is laid out, its size would change under the question.
+        if (root.away <= 0 || !root.ball || !root.rest.started)
+            return 0;
+        if (Math.abs(root.clockLeft + clock.width / 2 - root.width / 2) > Math.min(root.width, root.height) * Aod.BALL_RADIUS + clock.width / 2)
+            return 0;
+        return Math.max(0, Math.min(root.clockTop + clock.height + 24 - Aod.ballTop(root.width, root.height), root.clockTop - root.edgeMargin));
+    }
+    function slide(item: Item): real {
+        return (root.height - item.y + 20) * root.away;
+    }
+    Connections {
+        target: root.rest
+        function onRestingChanged(): void {
+            Aod.resetMotion();
+            if (!root.interactive)
+                return;
+            if (root.rest.resting) {
+                root.closeMenus();
+                root.forceActiveFocus();
+            } else {
+                root.focusField();
+            }
+        }
+    }
+    // Whatever changes by a hand on it.
+    readonly property var touched: [root.context.currentText, root.Window.activeFocusItem, people.cursor, layoutMenu.cursor, sessionMenu.cursor]
+    onTouchedChanged: root.rest.stir()
+    HoverHandler {
+        id: hand
+    }
+    // The handler's `point` changes with every frame drawn under a still pointer.
+    readonly property point handAt: hand.point.position
+    onHandAtChanged: root.rest.stir()
 
     // ── Where things stand (LockSurface's own sums) ─────────────────────────
     readonly property bool fieldUnderClock: root.layoutConf.field !== "bottom"
@@ -186,7 +235,7 @@ MouseArea {
         return root.withForm ? field.mapToItem(root, field.width / 2, field.height / 2) : Qt.point(root.width / 2, root.height / 2);
     }
     function focusField(): void {
-        if (root.interactive && root.withForm)
+        if (root.interactive && root.withForm && !root.rest.resting)
             input.forceActiveFocus();
     }
     Component.onCompleted: {
@@ -208,12 +257,22 @@ MouseArea {
     // ── Keys ────────────────────────────────────────────────────────────────
     // A letter typed with a button in focus is still the password's.
     Keys.onPressed: event => {
+        const typed = event.text > " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier));
         if (root.shuttingDown) {
             root.wake();
+        } else if (root.rest.resting) {
+            if (!Aod.keyWakes(event.key))
+                return;
+            root.rest.wake();
+            // The first letter counts. Space and Enter only wake.
+            if (typed && root.withForm)
+                input.insert(input.length, event.text);
+        } else if (!root.withForm) {
+            root.rest.wake();
         } else if (event.key === Qt.Key_Escape) {
             root.context.back();
             root.focusField();
-        } else if (!input.activeFocus && event.text !== "" && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+        } else if (!input.activeFocus && (typed || event.text === " ")) {
             root.focusField();
             input.insert(input.length, event.text);
         } else {
@@ -226,7 +285,7 @@ MouseArea {
     Rectangle {
         anchors.fill: parent
         color: Appearance.m3colors.m3scrim
-        opacity: root.look.dim * root.dimProgress
+        opacity: root.look.dim * root.dimProgress * (1 - root.away)
         visible: opacity > 0
     }
 
@@ -239,7 +298,7 @@ MouseArea {
         z: 1
         anchors.fill: parent
         sourceComponent: root.subject
-        opacity: root.toolbarOpacity * root.look.depth.opacity
+        opacity: root.toolbarOpacity * root.look.depth.opacity * (1 - root.away)
         visible: opacity > 0
     }
 
@@ -250,8 +309,8 @@ MouseArea {
         linesHost: root.behindSubject("clock") ? clockWords : null
         look: root.look
         widgets: false
-        x: root.pieceX("clock", width, root.clockX - width / 2)
-        y: root.pieceY("clock", height, root.clockY, false)
+        x: root.clockLeft + root.rest.shiftX * root.away
+        y: root.clockTop + (root.rest.shiftY - root.clockLift) * root.away
         Behavior on x { enabled: root.glide; Glide {} }
         Behavior on y { enabled: root.glide; Glide {} }
         clockSize: Math.round(Math.min(root.height * 208 / 1080, (root.oneColumn ? root.width : root.width * 0.6) / 3))
@@ -260,8 +319,9 @@ MouseArea {
         // Nothing until a forecast has come.
         showWeather: root.look.showWeather && (Weather.data?.wDesc ?? "") !== "" && !root.hidden("weather")
         crisp: root.interactive
+        still: root.rest.resting
         scale: root.toolbarScale
-        opacity: root.toolbarOpacity
+        opacity: root.toolbarOpacity * (root.ownClock ? 1 - root.away : 1)
     }
     Item {
         id: clockWords
@@ -288,7 +348,7 @@ MouseArea {
         Behavior on y { enabled: root.glide; Glide {} }
         maximumWidth: Math.min(root.width - 2 * root.edgeMargin, root.width * (root.oneColumn ? 0.9 : 0.42))
         scale: root.toolbarScale
-        opacity: root.toolbarOpacity
+        opacity: root.toolbarOpacity * (1 - root.away)
     }
 
     // ── The field ───────────────────────────────────────────────────────────
@@ -306,7 +366,10 @@ MouseArea {
         Behavior on x { enabled: root.glide; Glide {} }
         Behavior on y { enabled: root.glide; Glide {} }
         scale: root.toolbarScale
-        opacity: root.toolbarOpacity
+        opacity: root.toolbarOpacity * (1 - root.away)
+        transform: Translate {
+            y: root.fieldUnderClock || root.places.field ? 0 : root.slide(field)
+        }
 
         RippleButton {
             id: who
@@ -454,7 +517,7 @@ MouseArea {
         y: under ? field.y + field.height + 12 : field.y - height - 12
         transformOrigin: under ? Item.Top : Item.Bottom
         maximumWidth: Math.min(480, root.width - 2 * root.edgeMargin)
-        message: root.withForm && root.interactive && !root.leaving ? root.context.message : ""
+        message: root.withForm && root.interactive && !root.leaving && !root.rest.resting ? root.context.message : ""
     }
 
     // ── The islands ─────────────────────────────────────────────────────────
@@ -471,7 +534,10 @@ MouseArea {
         Behavior on x { enabled: root.glide; Glide {} }
         Behavior on y { enabled: root.glide; Glide {} }
         scale: root.toolbarScale
-        opacity: root.toolbarOpacity
+        opacity: root.toolbarOpacity * (root.places.left ? 1 - root.away : 1)
+        transform: Translate {
+            y: root.places.left ? 0 : root.slide(leftIsland)
+        }
         visible: root.withForm && [battery, capsLock, layoutButton, sessionButton, keyboardButton].some(item => item.wanted)
 
         LoginBattery {
@@ -543,7 +609,10 @@ MouseArea {
         Behavior on x { enabled: root.glide; Glide {} }
         Behavior on y { enabled: root.glide; Glide {} }
         scale: root.toolbarScale
-        opacity: root.toolbarOpacity
+        opacity: root.toolbarOpacity * (root.places.right ? 1 - root.away : 1)
+        transform: Translate {
+            y: root.places.right ? 0 : root.slide(rightIsland)
+        }
         visible: root.withForm && [sleepButton, powerButton, rebootButton].some(item => item.wanted)
 
         PowerButton {
@@ -716,6 +785,9 @@ MouseArea {
         }
         // Explicit: anchored on three sides it has no height of its own, which bottomLift reads.
         height: keyboard.item?.implicitHeight ?? 0
+        transform: Translate {
+            y: root.slide(keyboard)
+        }
         opacity: root.keyboardShown ? 1 : 0
         Behavior on opacity {
             animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
@@ -727,6 +799,48 @@ MouseArea {
             mode: root.context.askingName ? "text" : root.look.touchKeyboard.mode
             onSubmitRequested: root.context.submit()
             onCollapseRequested: root.keyboardOpen = false
+        }
+    }
+
+    // The Always On Display's own clock, and over it all what a press or a moved mouse wakes.
+    Loader {
+        anchors.fill: parent
+        z: 15
+        active: root.ownClock && root.away > 0
+        sourceComponent: AodClockFace {
+            style: root.rest.conf.clockStyle
+            look: root.look
+            signedIn: false
+            notificationCount: -1
+            lens: root.ball
+            shiftX: root.rest.shiftX
+            shiftY: root.rest.shiftY
+            running: root.rest.resting && root.seen
+            opacity: root.away
+        }
+    }
+    MouseArea {
+        id: catcher
+        anchors.fill: parent
+        z: 16
+        visible: root.interactive && root.rest.resting
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        property bool pointer: false
+        // None while it waits: only an item's first cursor reaches a pointer that lies still.
+        cursorShape: !catcher.visible ? undefined : catcher.pointer ? Qt.ArrowCursor : Qt.BlankCursor
+        onVisibleChanged: catcher.pointer = false
+        onPositionChanged: mouse => {
+            catcher.pointer = true;
+            unmoved.restart();
+            if (Aod.registerMouseMove(Screen.name, mouse.x, mouse.y))
+                root.rest.wake();
+        }
+        onPressed: root.rest.wake()
+        Timer {
+            id: unmoved
+            interval: root.rest.conf.cursorHideDelay * 1000
+            onTriggered: catcher.pointer = false
         }
     }
 

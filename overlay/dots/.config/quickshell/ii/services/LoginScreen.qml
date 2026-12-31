@@ -20,6 +20,7 @@ Singleton {
     readonly property var conf: Config.options.login
     // The lock's settings, or the login screen's own of the same form.
     readonly property var look: root.conf.follow ? Config.options.lock : root.conf.look
+    readonly property var aod: root.conf.follow ? Config.options.oledSaver : root.conf.aod
 
     readonly property string script: `${Directories.scriptPath}/login/login_theme.py`
     readonly property string packedDir: FileUtils.trimFileProtocol(`${Directories.cache}/login-theme`)
@@ -180,7 +181,7 @@ Singleton {
 
     readonly property string payload: !root.mine || !Config.ready ? "" : JSON.stringify({
         "look": Options.over(root.look, Options.plain(root.conf.look)),
-        "options": Options.over(Config.options),
+        "options": Object.assign(Options.over(Config.options), { "oledSaver": Options.over(root.aod, Options.DEFAULTS.oledSaver) }),
         "paletteFile": Directories.generatedMaterialThemePath,
         // Read by nobody: a change of the file's colours has to change this text.
         "paletteOf": ["m3primary", "m3secondary", "m3tertiary", "m3background", "m3surfaceContainer", "m3error", "m3primaryFixed"]
@@ -243,6 +244,8 @@ Singleton {
     function setFollow(follow: bool): void {
         if (!follow && !root.conf.started)
             root.copyLock();
+        else if (!follow && !root.conf.aod.started)
+            root.copyAod();
         root.conf.follow = follow;
     }
     function copyLock(): void {
@@ -252,5 +255,10 @@ Singleton {
             look.clock.style = "line";
         Options.apply(root.conf.look, look);
         root.conf.started = true;
+        root.copyAod();
+    }
+    function copyAod(): void {
+        Options.apply(root.conf.aod, Options.over(Config.options.oledSaver, Options.DEFAULTS.oledSaver));
+        root.conf.aod.started = true;
     }
 }

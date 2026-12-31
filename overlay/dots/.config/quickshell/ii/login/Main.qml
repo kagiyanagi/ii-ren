@@ -61,16 +61,17 @@ Rectangle {
         return items;
     }
 
+    readonly property bool hasForm: primaryScreen || Qt.application.screens.length === 1
     Loader {
         anchors.fill: parent
         active: root.told
         focus: true
         sourceComponent: LoginScene {
-            onOpened: if (!root.stays)
-                root.Window.window.close()
+            onOpened: root.Window.window.close()
+            playing: !root.closed
             picture: (Config.given.pictures ?? ({}))[Screen.name] ?? (Config.given.pictures ?? ({}))[""] ?? null
             // One screen has the field; the others show the time.
-            withForm: primaryScreen || Qt.application.screens.length === 1
+            withForm: root.hasForm
             context: LoginContext {
                 id: context
                 backend: backend
@@ -80,17 +81,19 @@ Rectangle {
         }
     }
 
-    // SDDM closes the window the moment the password is right, and the way in is not drawn yet.
-    // Only that close is refused: quitting asks again, and SDDM stops the greeter 5 s in.
+    // SDDM closes the window the moment the password is right, and the way in is not drawn yet:
+    // that one close is refused. Not on X11 before a Wayland session, which has a VT of its own:
+    // a frame begun once X has lost the screen never ends, and the greeter with it.
     property bool closeRefused: false
-    // The wallpaper then stands until the session has its own screen. An X11 session comes up on
-    // this very one, so there the window goes.
-    readonly property bool stays: Qt.platform.pluginName === "xcb" && desktops.objectAt(backend.session)?.type === 2
+    property bool closed: false
     Connections {
         target: root.Window.window
         function onClosing(close): void {
-            if (root.closeRefused || !root.told)
+            const leavesX = Qt.platform.pluginName === "xcb" && desktops.objectAt(backend.session)?.type !== 1;
+            if (root.closeRefused || !root.told || leavesX) {
+                root.closed = true;
                 return;
+            }
             root.closeRefused = true;
             close.accepted = false;
         }
@@ -123,6 +126,7 @@ Rectangle {
         signal accepted
         signal refused
         signal said(message: string)
+        signal stirred
 
         function login(user: string, password: string, session: int): void {
             sddm.login(user, password, session);
@@ -136,9 +140,19 @@ Rectangle {
         function reboot(): void {
             sddm.reboot();
         }
+        // Each screen has an engine of its own, and SDDM's object is the one thing they share.
+        function stir(): void {
+            sddm.objectName = `stirred ${Date.now()}`;
+        }
     }
     Connections {
         target: sddm
+        function onObjectNameChanged(): void {
+            backend.stirred();
+            // A click on another screen took the keyboard there, where nothing can be typed.
+            if (root.hasForm && !root.Window.active)
+                root.Window.window?.requestActivate();
+        }
         function onLoginSucceeded(): void {
             backend.accepted();
         }

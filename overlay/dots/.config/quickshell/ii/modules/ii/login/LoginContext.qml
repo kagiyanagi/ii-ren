@@ -6,8 +6,9 @@ import qs.services
  * SDDM, only a `backend` (login/Main.qml's, or LoginPreviewBackend) with
  *   users [{ name, realName, icon }], lastUser, allUsers, sessions [name], session, layouts
  *   [{ short, long }], layout, capsLock, canSleep, canPowerOff, canReboot,
- *   login(user, password, session), sleep(), powerOff(), reboot(),
- *   and the signals accepted(), refused() and said(message).
+ *   login(user, password, session), sleep(), powerOff(), reboot(), stir(),
+ *   and the signals accepted(), refused(), said(message) and stirred(), which every screen
+ *   gets after a stir() on any of them.
  */
 QtObject {
     id: root
@@ -82,6 +83,11 @@ QtObject {
     function clear(): void {
         root.currentText = "";
         root.words = "";
+        root.wrong = false;
+    }
+    // The screen goes dark. What PAM said stays: it is still why nothing works.
+    function leave(): void {
+        root.currentText = "";
         root.wrong = false;
     }
     function resetClearTimer(): void {
