@@ -13,7 +13,7 @@ ColumnLayout {
 
     required property var stage
 
-    readonly property var clock: Config.options.lock.clock
+    readonly property var clock: LockTarget.lock.clock
     readonly property bool custom: root.stage?.styleId === "custom"
     readonly property var parts: root.stage?.parts ?? []
     readonly property var part: root.stage?.selectedPart ?? null

@@ -12,8 +12,9 @@ ColumnLayout {
     id: root
 
     property Flickable flick: null
-    readonly property var conf: Config.options.lock.widgets
-    readonly property var items: Array.from(root.conf.items ?? []).filter(item => Catalog.byId(item?.id) !== null)
+    readonly property var conf: LockTarget.lock.widgets
+    readonly property var offered: LockTarget.login ? Catalog.ALL.filter(entry => entry.login) : Catalog.ALL
+    readonly property var items: Array.from(root.conf.items ?? []).filter(item => root.offered.some(entry => entry.id === item?.id))
     readonly property var names: ({
         "battery": Translation.tr("Battery"), "weather": Translation.tr("Weather"), "media": Translation.tr("Now playing"),
         "timer": Translation.tr("Timer"), "alarm": Translation.tr("Next alarm"), "cpu": Translation.tr("Processor"),
@@ -32,7 +33,7 @@ ColumnLayout {
     spacing: 2
 
     ContentSubsection {
-        title: root.items.length > 0 ? Translation.tr("On the lock screen") : Translation.tr("No widgets yet. Add one below.")
+        title: root.items.length > 0 ? (!LockTarget.login ? Translation.tr("On the lock screen") : Translation.tr("On the login screen")) : Translation.tr("No widgets yet. Add one below.")
         icon: "widgets"
         Layout.fillWidth: true
 
@@ -75,7 +76,7 @@ ColumnLayout {
             spacing: 8
             Repeater {
                 id: choices
-                model: Catalog.ALL.filter(entry => !root.items.some(item => item.id === entry.id))
+                model: root.offered.filter(entry => !root.items.some(item => item.id === entry.id))
                 ColorsChip {
                     required property var modelData
                     symbol: modelData.icon

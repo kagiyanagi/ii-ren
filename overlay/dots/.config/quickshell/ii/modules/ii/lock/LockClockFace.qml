@@ -25,7 +25,9 @@ Item {
     // { id, x, y } of a part under the hand, before it is saved.
     property var live: null
 
-    readonly property var conf: Config.options.lock.clock
+    // The lock's settings, or the login screen's of the same form.
+    property var look: Config.options.lock
+    readonly property var conf: root.look.clock
     // Read once: every read of a list in the config copies it.
     readonly property var edits: root.pristine ? [] : ClockStyles.toArray(root.conf.edits)
     readonly property var style: ClockStyles.resolve(root.styleId, root.styleId === "custom" ? root.conf.elements : [], root.edits)

@@ -4,16 +4,17 @@
 // (modules/common/models/quickToggles); without one the tile only shows, or opens nothing.
 // Left out on purpose: anything that opens a window, which the lock would hide, and the
 // VPNs and DNS, which a passer-by must not be able to switch off.
+// `login`: the login screen has it too (modules/ii/login), where no session runs yet.
 var ALL = [
-    { id: "battery", icon: "battery_full" },
-    { id: "weather", icon: "partly_cloudy_day" },
+    { id: "battery", icon: "battery_full", login: true },
+    { id: "weather", icon: "partly_cloudy_day", login: true },
     { id: "media", icon: "music_note", buttons: true },
     { id: "timer", icon: "timer", buttons: true },
     { id: "alarm", icon: "alarm" },
     { id: "cpu", icon: "memory" },
     { id: "memory", icon: "memory_alt" },
-    { id: "uptime", icon: "schedule" },
-    { id: "device", icon: "computer" },
+    { id: "uptime", icon: "schedule", login: true },
+    { id: "device", icon: "computer", login: true },
     { id: "network", icon: "wifi", toggle: "NetworkToggle" },
     { id: "bluetooth", icon: "bluetooth", toggle: "BluetoothToggle" },
     { id: "hotspot", icon: "wifi_tethering", toggle: "HotspotToggle" },

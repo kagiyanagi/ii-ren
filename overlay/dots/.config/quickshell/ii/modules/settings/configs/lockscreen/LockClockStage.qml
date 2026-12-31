@@ -16,7 +16,7 @@ RoundedClip {
     id: root
 
     readonly property real aspect: 16 / 9
-    readonly property var lock: Config.options.lock
+    readonly property var lock: LockTarget.lock
     readonly property bool editable: root.lock.clock.show && !clock.usesWidget
     readonly property string styleId: root.lock.clock.style
     readonly property var parts: root.editable ? clock.face.parts : []
@@ -61,6 +61,8 @@ RoundedClip {
 
     LockClock {
         id: clock
+        look: root.lock
+        widgets: !LockTarget.login
         anchors.centerIn: parent
         // Closer than on the lock, so that a small part can be taken hold of.
         crisp: true

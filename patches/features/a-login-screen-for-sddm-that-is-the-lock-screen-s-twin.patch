@@ -1,0 +1,232 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:53:36 +0530
+Subject: [PATCH] features: a login screen for SDDM that is the lock screen's
+ twin
+
+- the lock's own clock, widgets, islands, depth and reveal, packed into an SDDM theme with stand-ins for Quickshell
+- user, session and layout menus, battery, touch keyboard, power buttons; the form on one screen only
+- it wears the lock's look or one of its own, edited on the lock's pages through LockTarget
+- Settings puts it in place, updates it and takes it off; later changes are copied without a password
+- search and the assistant's index read the pages that serve both
+---
+ dots/.config/quickshell/ii/modules/common/Config.qml   |  8 ++++++++
+ .../ii/modules/common/SettingsPageRegistry.qml         |  4 ++--
+ .../modules/common/panels/lock/LockTouchKeyboard.qml   |  2 +-
+ .../ii/modules/common/startup/DeferredServices.qml     |  1 +
+ .../ii/modules/settings/configs/LockScreenConfig.qml   |  6 ++++++
+ .../settings/configs/colors/ColorsWallpaperImage.qml   |  6 +++++-
+ .../settings/configs/lockscreen/LockEffectLayer.qml    |  4 ++++
+ .../settings/configs/lockscreen/LockEffectsPane.qml    |  2 +-
+ .../settings/configs/lockscreen/LockPresetStrip.qml    |  5 ++++-
+ .../ii/modules/settings/configs/lockscreen/qmldir      |  4 ++++
+ .../quickshell/ii/scripts/ai/ai_settings_index.py      | 10 +++++++---
+ 11 files changed, 43 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index a7e4bdb4c9c6cae43e65b75d6fe006c38aaf753a..810486f676cd7e7be6d51bac76e61273e703d336 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -7412,6 +7412,14 @@ Singleton {
+                 property bool openToAod: true // Opening shows the Always On Display before the lock
+             }
+ 
++            // SDDM's login screen, once ours is installed (services/LoginScreen.qml).
++            property JsonObject login: JsonObject {
++                property bool follow: true // it wears the lock's look; off, its own below
++                property bool started: false // that one was begun, as a copy of the lock's
++                property string wallpaper: "lock" // "lock" | "desktop" | a file
++                property LoginLook look: LoginLook {}
++            }
++
+             property JsonObject lock: JsonObject {
+                 property bool useHyprlock: false
+                 property bool launchOnStartup: false
+diff --git a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+index bd10d82b60c675747d77999d02da0658efc93e3d..5888b4802dd4ca2dcda9bd2d9c755335b4c2e56c 100644
+--- a/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/common/SettingsPageRegistry.qml
+@@ -484,9 +484,9 @@ Singleton {
+             "name": "Lock Screen",
+             "icon": "lock",
+             "component": "modules/settings/configs/LockScreenConfig.qml",
+-            "subPages": ["widgets/LockscreenNotificationsConfig.qml", "widgets/FingerprintConfig.qml"],
++            "subPages": ["widgets/LockscreenNotificationsConfig.qml", "widgets/FingerprintConfig.qml", "widgets/LoginConfig.qml"],
+             "searchSources": ["sections/LockLookSection.qml", "sections/LockGeneralSection.qml"],
+-            "aliases": ["Fingerprint", "Biometrics", "fprintd", "Fingerprint reader", "Lock blur", "Vignette", "Color wash", "Desaturate"]
++            "aliases": ["Fingerprint", "Biometrics", "fprintd", "Fingerprint reader", "Lock blur", "Vignette", "Color wash", "Desaturate", "Login screen", "SDDM", "Greeter"]
+         },
+         {
+             "id": "about",
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/lock/LockTouchKeyboard.qml b/dots/.config/quickshell/ii/modules/common/panels/lock/LockTouchKeyboard.qml
+index fd6c6a955ea0ae612ab7406d33c3b50c6c85acb8..79908e0bd23d56f8304141f1888c9ce5eebd354d 100644
+--- a/dots/.config/quickshell/ii/modules/common/panels/lock/LockTouchKeyboard.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/lock/LockTouchKeyboard.qml
+@@ -29,7 +29,7 @@ import qs.modules.common.widgets
+ Item {
+     id: root
+ 
+-    required property LockContext context
++    required property QtObject context
+     /// Whether the sheet is on screen. The host animates around this.
+     property bool shown: false
+     /// "text" (qwerty + symbols) or "pin" (numeric pad).
+diff --git a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+index db8590ea9498ad8f04c5d74faa4e51a818443afc..36e9fd5906d0b283cafc5900aaef6991cd62a3fd 100644
+--- a/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
++++ b/dots/.config/quickshell/ii/modules/common/startup/DeferredServices.qml
+@@ -100,6 +100,7 @@ Scope {
+         TouchpadGestures.enabled; // Keeps the compositor's touchpad gesture snapshot in step with the config
+         if (Config.options?.bar?.workspaces?.arranger?.autoCloseGaps ?? false)
+             WorkspaceArranger.enabled; // Start the arranger's watcher only when auto-close gaps is enabled
++        LoginScreen.mine; // Touch singleton: keeps an installed login screen in the shell's look; idle without one
+         WorkspaceHomes.count; // Keeps Hyprland's copy of the home workspaces in step with config and Modes
+         // IconThemes is loaded by the settings page when its data is actually needed.
+         IiIconPack.busy; // Touch singleton: registers the iconPack IPC; idle until Settings or IPC asks for something
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+index 785e7d86d1436038d2930cd055834aeab1f2690e..157692d39ef93ff34229ca8bad28f24334e0fd73 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/LockScreenConfig.qml
+@@ -65,6 +65,12 @@ Item {
+                 description: Translation.tr("Where the clock, the cards and the password field stand")
+                 configPage: Qt.resolvedUrl("widgets/LockLayoutConfig.qml")
+             }
++            ConfigSubpageRow {
++                buttonIcon: "login"
++                title: Translation.tr("Login screen")
++                description: Translation.tr("The same look before you log in: put it on SDDM, or give it its own")
++                configPage: Qt.resolvedUrl("widgets/LoginConfig.qml")
++            }
+         }
+ 
+         // ── What the lock draws ─────────────────────────────────────────
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
+index 52a117dad86ecce67575c2ed6ecf10e0f75b3694..72c0f5561e77396daa65eeed23d8f8b7171c77d9 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
+@@ -14,16 +14,20 @@ Item {
+ 
+     /// "desktop", "lockscreen" or "lightmode".
+     property string targetMode: "desktop"
++    /// A file to show instead of the target's.
++    property string path: ""
+ 
+     readonly property var background: Config.options.background
+     readonly property string effectivePath: {
++        if (root.path !== "")
++            return root.path;
+         if (root.targetMode === "lockscreen" && (root.background.lockscreenWallpaperPath ?? "") !== "")
+             return root.background.lockscreenWallpaperPath;
+         if (root.targetMode === "lightmode" && (root.background.lightModeWallpaperPath ?? "") !== "")
+             return root.background.lightModeWallpaperPath;
+         return root.background.wallpaperPath ?? "";
+     }
+-    readonly property bool usesWallpaperEngine: root.targetMode === "desktop" && root.background.useWallpaperEngine
++    readonly property bool usesWallpaperEngine: root.path === "" && root.targetMode === "desktop" && root.background.useWallpaperEngine
+     readonly property string defaultPath: `${Directories.assetsPath}/images/default_wallpaper.png`
+ 
+     readonly property string fileName: {
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectLayer.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectLayer.qml
+index 125917466254b95eb1c68826828953d10f60eb7f..1cd312f46124d02770a9bdef38ea45d04d2315a5 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectLayer.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectLayer.qml
+@@ -23,6 +23,9 @@ Item {
+     property real screenScale: 0.4
+     property bool animated: true
+ 
++    /// Another picture than the lock's wallpaper.
++    property string path: ""
++
+     readonly property bool separateWallpaper: Config.options.background.useSeparateLockscreenWallpaper
+ 
+     // Eased copies, so a slider or a preset glides the picture into its new look.
+@@ -50,6 +53,7 @@ Item {
+     ColorsWallpaperImage {
+         id: picture
+         anchors.fill: parent
++        path: root.path
+         targetMode: root.separateWallpaper ? "lockscreen" : "desktop"
+     }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
+index 277dbd233f1db647cb8185d2b59ec39e691692b9..ab93e89d237613c8cb96fa9a891367d9e2c6332e 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockEffectsPane.qml
+@@ -17,7 +17,7 @@ Rectangle {
+     /// A preset being tried on, named instead while the pointer is on it.
+     property string tryingName: ""
+ 
+-    readonly property var lock: Config.options.lock
++    property var lock: Config.options.lock
+     readonly property int padding: 20
+     readonly property int activeCount: LockLook.activeCount(root.lock)
+ 
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
+index 74cb7c710cbe3887fd4edfd31c24f99dbc01253a..6d3d6ba9e38706dbac7adfc74f16414cf8855350 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPresetStrip.qml
+@@ -61,7 +61,9 @@ Item {
+ 
+     /// The preset under the pointer, or null.
+     property var hoveredPreset: null
+-    readonly property var lock: Config.options.lock
++    property var lock: Config.options.lock
++    /// Another picture than the lock's wallpaper.
++    property string path: ""
+     readonly property var names: ({
+         "clear": Translation.tr("Clear"),
+         "soft": Translation.tr("Soft"),
+@@ -125,6 +127,7 @@ Item {
+                     LockEffectLayer {
+                         anchors.fill: parent
+                         animated: false
++                        path: root.path
+                         screenScale: width / 1920
+                         blurRadius: cell.modelData.blur
+                         desaturation: cell.modelData.desaturate
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
+index 92ffd95b790fe97f3192ff97c133de1b11893a6b..25034891227d8f850fb02bbccddc75626af75de4 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/qmldir
+@@ -18,3 +18,7 @@ LockColorRow 1.0 LockColorRow.qml
+ LockFontRow 1.0 LockFontRow.qml
+ LockFilePicker 1.0 LockFilePicker.qml
+ LockDepthRow 1.0 LockDepthRow.qml
++singleton LockTarget 1.0 LockTarget.qml
++LoginStage 1.0 LoginStage.qml
++LoginTarget 1.0 LoginTarget.qml
++LoginPageFrame 1.0 LoginPageFrame.qml
+diff --git a/dots/.config/quickshell/ii/scripts/ai/ai_settings_index.py b/dots/.config/quickshell/ii/scripts/ai/ai_settings_index.py
+index 7212c4794cf746c0b083a07217b8a0ae85ed2c09..353bacdaa39790b7ff90f0935533ddb9cfb76f79 100644
+--- a/dots/.config/quickshell/ii/scripts/ai/ai_settings_index.py
++++ b/dots/.config/quickshell/ii/scripts/ai/ai_settings_index.py
+@@ -237,14 +237,18 @@ def text_from_expression(expression: str) -> str:
+     return literal.group(2) if literal else ""
+ 
+ 
++# The lock pages name theirs `LockTarget.lock.*`, as they edit the login screen's look too.
++OPTIONS = r"(?:Config\.options|LockTarget(?=\.lock\.))\."
++
++
+ def config_key(expression: str) -> str:
+-    match = re.search(r"\bConfig\.options\.([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)", expression)
++    match = re.search(r"\b" + OPTIONS + r"([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)", expression)
+     return match.group(1) if match else ""
+ 
+ 
+ 
+ CONFIG_ASSIGNMENT = re.compile(
+-    r"\bConfig\.options\.([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)"
++    r"\b" + OPTIONS + r"([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)"
+     r"\s*(?<![+\-*/%&|^=!<>])=(?![=>])"
+ )
+ 
+@@ -263,7 +267,7 @@ def direct_binding(expression: str) -> str:
+     """The config path when a binding reads exactly one, bare."""
+     expression = expression.strip()
+     match = re.fullmatch(
+-        r"Config\.options\.([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)",
++        OPTIONS + r"([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)",
+         expression,
+     )
+     # A computed value (`Config.options.x * 100`, a ternary, a helper) cannot

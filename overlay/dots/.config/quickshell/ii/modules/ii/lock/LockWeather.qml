@@ -12,16 +12,17 @@ Rectangle {
     property real baseSize: 24
     property color colAutomatic: Appearance.m3colors.m3primaryFixed
 
-    readonly property var conf: Config.options.lock.weather
+    property var look: Config.options.lock
+    readonly property var conf: root.look.weather
     readonly property var weather: Weather.data ?? ({})
     readonly property int textSize: Math.max(8, Math.round(root.baseSize * root.conf.size))
-    readonly property string look: root.conf.style
-    readonly property bool chip: root.look !== "plain"
+    readonly property string dress: root.conf.style
+    readonly property bool chip: root.dress !== "plain"
     readonly property color colChosen: LockTheme.resolve(root.conf.color, root.colAutomatic)
-    readonly property bool filled: root.look === "filled" || root.look === "gradient"
+    readonly property bool filled: root.dress === "filled" || root.dress === "gradient"
     // In a filled chip the chosen colour is the chip's, and the letters stand out from it.
     readonly property color colContent: root.filled ? LockTheme.on(root.colChosen)
-        : root.look === "surface" ? (root.conf.color === "" ? Appearance.colors.colOnSurface : root.colChosen) : root.colChosen
+        : root.dress === "surface" ? (root.conf.color === "" ? Appearance.colors.colOnSurface : root.colChosen) : root.colChosen
 
     readonly property var fields: {
         const w = root.weather;
@@ -43,15 +44,15 @@ Rectangle {
 
     implicitWidth: row.implicitWidth + (root.chip ? 2 * root.textSize * 0.8 : 0)
     implicitHeight: row.implicitHeight + (root.chip ? root.textSize * 0.8 : 0)
-    radius: root.look === "box" || root.look === "outlineBox" ? Appearance.rounding.small : height / 2
-    color: root.look === "filled" ? root.colChosen
-        : root.look === "surface" ? Appearance.colors.colBackgroundSurfaceContainer
-        : root.look === "tonal" || root.look === "box" ? ColorUtils.applyAlpha(root.colChosen, 0.18) : "transparent"
+    radius: root.dress === "box" || root.dress === "outlineBox" ? Appearance.rounding.small : height / 2
+    color: root.dress === "filled" ? root.colChosen
+        : root.dress === "surface" ? Appearance.colors.colBackgroundSurfaceContainer
+        : root.dress === "tonal" || root.dress === "box" ? ColorUtils.applyAlpha(root.colChosen, 0.18) : "transparent"
     border {
-        width: root.look === "outline" || root.look === "outlineBox" ? Math.max(2, Math.round(root.textSize / 12)) : 0
+        width: root.dress === "outline" || root.dress === "outlineBox" ? Math.max(2, Math.round(root.textSize / 12)) : 0
         color: root.colChosen
     }
-    gradient: root.look === "gradient" ? sweep : null
+    gradient: root.dress === "gradient" ? sweep : null
     Gradient {
         id: sweep
         orientation: Gradient.Horizontal

@@ -11,10 +11,16 @@ Item {
     property bool usable: true
     property string alarmText: ""
 
-    readonly property var conf: Config.options.lock.widgets
+    property var look: Config.options.lock
+    // The login screen's: no session, so no more than some of them.
+    property bool login: false
+    readonly property var conf: root.look.widgets
     readonly property real zoom: root.conf.scale
     readonly property real gap: 8 * root.zoom
-    readonly property var items: Array.from(root.conf.items ?? []).filter(item => Catalog.byId(item?.id) !== null)
+    readonly property var items: Array.from(root.conf.items ?? []).filter(item => {
+        const entry = Catalog.byId(item?.id);
+        return entry !== null && (!root.login || entry.login === true);
+    })
 
     // Rows of whole tiles: a Flow would leave the last one hanging at the left.
     readonly property var rows: {
@@ -51,6 +57,7 @@ Item {
                     model: line.modelData
                     LockWidgetTile {
                         required property var modelData
+                        conf: root.conf
                         widgetId: modelData.id
                         large: modelData.size !== "mini"
                         zoom: root.zoom

@@ -16,7 +16,7 @@ Item {
     id: root
 
     property bool desktop: false
-    readonly property var clock: Config.options.lock.clock
+    readonly property var clock: LockTarget.lock.clock
     readonly property var entries: root.desktop
         ? WidgetsRegistry.allWidgets.filter(widget => widget.category === "Clock")
             .map(widget => ({ "id": `widget:${widget.widgetId}`, "name": widget.name ?? widget.title ?? widget.widgetId, "path": widget.qmlPath }))
@@ -68,6 +68,7 @@ Item {
                         // The page opens on the cards; the clocks follow into them.
                         asynchronous: true
                         sourceComponent: LockClockFace {
+                            look: LockTarget.lock
                             styleId: card.modelData.id
                             pristine: card.modelData.id !== "custom"
                             still: true

@@ -29,8 +29,12 @@ Item {
     // digits may go behind it, a date cut in half reads as nothing.
     property Item linesHost: null
 
-    readonly property var conf: Config.options.lock.clock
-    readonly property bool usesWidget: root.conf.style.startsWith("widget:")
+    // The lock's settings, or the login screen's of the same form.
+    property var look: Config.options.lock
+    readonly property var conf: root.look.clock
+    // False where the desktop's widgets are not: such a style is then the default face.
+    property bool widgets: true
+    readonly property bool usesWidget: root.widgets && root.conf.style.startsWith("widget:")
     readonly property var widgetMeta: root.usesWidget
         ? WidgetsRegistry.allWidgets.find(widget => widget.widgetId === root.conf.style.slice(7)) ?? null : null
     readonly property color colContent: LockTheme.resolve(root.conf.colorMain, Appearance.m3colors.m3primaryFixed)
@@ -38,7 +42,7 @@ Item {
     readonly property real dateSize: Math.round(root.base * 24)
     readonly property var style: face.style
     readonly property bool dateShown: root.conf.showDate && !(root.conf.show && !root.usesWidget && root.style.date === true)
-    readonly property bool weatherBeside: Config.options.lock.weather.placement === "date"
+    readonly property bool weatherBeside: root.look.weather.placement === "date"
 
     // The size asked for, or the largest there is room for.
     readonly property real unit: root.base * Math.min(root.conf.size,
@@ -53,9 +57,10 @@ Item {
 
     LockClockFace {
         id: face
+        look: root.look
         anchors.horizontalCenter: parent.horizontalCenter
         visible: root.conf.show && !root.usesWidget
-        styleId: root.usesWidget ? "line" : root.conf.style
+        styleId: root.conf.style.startsWith("widget:") ? "line" : root.conf.style
         unit: root.unit
         still: root.still
         crisp: root.crisp
@@ -112,6 +117,7 @@ Item {
                     : Translation.tr("%1, %2 %3").arg(DateTime.dayNameLong).arg(DateTime.dayOfMonth).arg(DateTime.monthNameLong)
             }
             LockWeather {
+                look: root.look
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.showWeather && root.weatherBeside
                 baseSize: root.dateSize
@@ -134,6 +140,7 @@ Item {
             }
         }
         LockWeather {
+            look: root.look
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.showWeather && !root.weatherBeside
             baseSize: root.dateSize

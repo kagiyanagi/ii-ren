@@ -9,7 +9,7 @@ import qs.modules.settings.configs.lockscreen
 /** Settings → Lock screen → Clock. Search clones the rows: they name nothing of this page. */
 LockPageFrame {
     id: pageRoot
-    title: Translation.tr("Lock clock")
+    title: !LockTarget.login ? Translation.tr("Lock clock") : Translation.tr("Login clock")
     stage: Component {
         LockClockStage {}
     }
@@ -21,8 +21,8 @@ LockPageFrame {
         ConfigSwitch {
             buttonIcon: "schedule"
             text: Translation.tr("Show the clock")
-            checked: Config.options.lock.clock.show
-            onCheckedChanged: Config.options.lock.clock.show = checked
+            checked: LockTarget.lock.clock.show
+            onCheckedChanged: LockTarget.lock.clock.show = checked
         }
         ContentSubsection {
             title: Translation.tr("Clocks")
@@ -32,6 +32,8 @@ LockPageFrame {
         }
         ContentSubsection {
             id: desktopClocks
+            // They come with the desktop, which a login screen is before.
+            visible: !LockTarget.login
             title: Translation.tr("Desktop clocks")
             icon: "desktop_windows"
             Layout.fillWidth: true
@@ -49,7 +51,7 @@ LockPageFrame {
     }
 
     ContentSection {
-        visible: Config.options.lock.clock.show && !Config.options.lock.clock.style.startsWith("widget:")
+        visible: LockTarget.lock.clock.show && !LockTarget.lock.clock.style.startsWith("widget:")
         icon: "touch_app"
         title: Translation.tr("Parts")
         LockPartPanel {
@@ -66,8 +68,8 @@ LockPageFrame {
             icon: "font_download"
             Layout.fillWidth: true
             LockFontRow {
-                value: Config.options.lock.clock.font
-                onPicked: family => Config.options.lock.clock.font = family
+                value: LockTarget.lock.clock.font
+                onPicked: family => LockTarget.lock.clock.font = family
             }
         }
         ConfigSlider {
@@ -76,35 +78,35 @@ LockPageFrame {
             from: 0
             to: 1000
             stepSize: 50
-            value: Config.options.lock.clock.weight
+            value: LockTarget.lock.clock.weight
             tooltipContent: value < 1 ? Translation.tr("Automatic") : `${Math.round(value)}`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.weight = Math.round(value)
+            onMoved: LockTarget.lock.clock.weight = Math.round(value)
         }
         // Only the shell's own font has these two.
         ConfigSlider {
             buttonIcon: "width"
             text: Translation.tr("Clock letter width")
-            visible: Config.options.lock.clock.font === "" || Config.options.lock.clock.font === "Google Sans Flex"
+            visible: LockTarget.lock.clock.font === "" || LockTarget.lock.clock.font === "Google Sans Flex"
             from: 20
             to: 150
             stepSize: 5
-            value: Config.options.lock.clock.width || 20
+            value: LockTarget.lock.clock.width || 20
             tooltipContent: value < 25 ? Translation.tr("Automatic") : `${Math.round(value)}%`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.width = value < 25 ? 0 : Math.round(value)
+            onMoved: LockTarget.lock.clock.width = value < 25 ? 0 : Math.round(value)
         }
         ConfigSlider {
             buttonIcon: "rounded_corner"
             text: Translation.tr("Clock letter roundness")
-            visible: Config.options.lock.clock.font === "" || Config.options.lock.clock.font === "Google Sans Flex"
+            visible: LockTarget.lock.clock.font === "" || LockTarget.lock.clock.font === "Google Sans Flex"
             from: -10
             to: 100
             stepSize: 10
-            value: Config.options.lock.clock.roundness < 0 ? -10 : Config.options.lock.clock.roundness
+            value: LockTarget.lock.clock.roundness < 0 ? -10 : LockTarget.lock.clock.roundness
             tooltipContent: value < 0 ? Translation.tr("Automatic") : `${Math.round(value)}%`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.roundness = value < 0 ? -1 : Math.round(value)
+            onMoved: LockTarget.lock.clock.roundness = value < 0 ? -1 : Math.round(value)
         }
         ConfigSlider {
             buttonIcon: "format_letter_spacing"
@@ -112,10 +114,10 @@ LockPageFrame {
             from: -0.1
             to: 0.3
             stepSize: 0.01
-            value: Config.options.lock.clock.spacing
+            value: LockTarget.lock.clock.spacing
             tooltipContent: `${Math.round(value * 100)}%`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.spacing = Math.round(value * 100) / 100
+            onMoved: LockTarget.lock.clock.spacing = Math.round(value * 100) / 100
         }
         ConfigSlider {
             buttonIcon: "format_size"
@@ -123,10 +125,10 @@ LockPageFrame {
             from: 0.4
             to: 2.5
             stepSize: 0.05
-            value: Config.options.lock.clock.size
+            value: LockTarget.lock.clock.size
             tooltipContent: `${Math.round(value * 100)}%`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.size = Math.round(value * 100) / 100
+            onMoved: LockTarget.lock.clock.size = Math.round(value * 100) / 100
         }
         ConfigSlider {
             buttonIcon: "format_line_spacing"
@@ -134,10 +136,10 @@ LockPageFrame {
             from: 0.6
             to: 1.6
             stepSize: 0.05
-            value: Config.options.lock.clock.lineHeight
+            value: LockTarget.lock.clock.lineHeight
             tooltipContent: `${Math.round(value * 100)}%`
             badgeText: tooltipContent
-            onMoved: Config.options.lock.clock.lineHeight = Math.round(value * 100) / 100
+            onMoved: LockTarget.lock.clock.lineHeight = Math.round(value * 100) / 100
         }
     }
 
@@ -150,23 +152,23 @@ LockPageFrame {
             Layout.fillWidth: true
             LockColorRow {
                 label: Translation.tr("Main")
-                value: Config.options.lock.clock.colorMain
-                onPicked: value => Config.options.lock.clock.colorMain = value
+                value: LockTarget.lock.clock.colorMain
+                onPicked: value => LockTarget.lock.clock.colorMain = value
             }
             LockColorRow {
                 label: Translation.tr("Accent")
-                value: Config.options.lock.clock.colorAccent
-                onPicked: value => Config.options.lock.clock.colorAccent = value
+                value: LockTarget.lock.clock.colorAccent
+                onPicked: value => LockTarget.lock.clock.colorAccent = value
             }
             LockColorRow {
                 label: Translation.tr("Second shape")
-                value: Config.options.lock.clock.colorSoft
-                onPicked: value => Config.options.lock.clock.colorSoft = value
+                value: LockTarget.lock.clock.colorSoft
+                onPicked: value => LockTarget.lock.clock.colorSoft = value
             }
             LockColorRow {
                 label: Translation.tr("On a shape")
-                value: Config.options.lock.clock.colorInverse
-                onPicked: value => Config.options.lock.clock.colorInverse = value
+                value: LockTarget.lock.clock.colorInverse
+                onPicked: value => LockTarget.lock.clock.colorInverse = value
             }
         }
     }
@@ -175,12 +177,12 @@ LockPageFrame {
         icon: "123"
         title: Translation.tr("Time format")
         ContentSubsection {
-            title: Translation.tr("Lock clock hours")
+            title: !LockTarget.login ? Translation.tr("Lock clock hours") : Translation.tr("Login clock hours")
             icon: "schedule"
             Layout.fillWidth: true
             ConfigSelectionArray {
-                currentValue: Config.options.lock.clock.hours
-                onSelected: value => Config.options.lock.clock.hours = value
+                currentValue: LockTarget.lock.clock.hours
+                onSelected: value => LockTarget.lock.clock.hours = value
                 options: [
                     { displayName: Translation.tr("As the bar"), icon: "sync", value: "auto" },
                     { displayName: Translation.tr("12 hours"), value: "12" },
@@ -193,8 +195,8 @@ LockPageFrame {
             icon: "exposure_zero"
             Layout.fillWidth: true
             ConfigSelectionArray {
-                currentValue: Config.options.lock.clock.leadingZero
-                onSelected: value => Config.options.lock.clock.leadingZero = value
+                currentValue: LockTarget.lock.clock.leadingZero
+                onSelected: value => LockTarget.lock.clock.leadingZero = value
                 options: [
                     { displayName: Translation.tr("As the bar"), icon: "sync", value: "auto" },
                     { displayName: "09:41", value: "on" },
@@ -210,7 +212,7 @@ LockPageFrame {
         label: Translation.tr("Back to the default clock")
         tooltip: Translation.tr("Your own clock and the fonts you added stay")
         onClicked: {
-            const clock = Config.options.lock.clock;
+            const clock = LockTarget.lock.clock;
             Object.assign(clock, { show: true, style: "line", font: "", weight: 0, width: 0, roundness: -1, size: 1, lineHeight: 1,
                 spacing: 0, hours: "auto", leadingZero: "auto", colorMain: "", colorAccent: "", colorSoft: "", colorInverse: "" });
             clock.edits = Array.from(clock.edits).filter(edit => edit.style === "custom");

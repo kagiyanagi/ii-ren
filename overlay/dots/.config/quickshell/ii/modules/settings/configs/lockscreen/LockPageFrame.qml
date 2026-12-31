@@ -16,7 +16,18 @@ Item {
     signal goBack()
 
     property Component stage: Component {
-        LockPreview {}
+        Loader {
+            readonly property real aspect: item?.aspect ?? 16 / 9
+            sourceComponent: LockTarget.login ? login : lock
+            Component {
+                id: lock
+                LockPreview {}
+            }
+            Component {
+                id: login
+                LoginStage {}
+            }
+        }
     }
     readonly property alias stageItem: stageLoader.item
     readonly property alias flickable: page.flickable

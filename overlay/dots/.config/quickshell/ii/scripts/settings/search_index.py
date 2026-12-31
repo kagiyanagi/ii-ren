@@ -41,9 +41,12 @@ NAME_RE = re.compile(r"\w+", re.A)
 TR_RE = re.compile(r'Translation\.tr\(\s*"((?:\\.|[^"\\])*)"\s*\)')
 QUOTED_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
 CONFIG_PAGE_RE = re.compile(r"\bconfigPage\s*:", re.A)
+# `!LockTarget.login ? tr("A") : tr("B")`: the lock's name first, as a result opens the lock's page.
+LOGIN_ONLY_RE = re.compile(r'!LockTarget\.login\s*\?\s*Translation\.tr\([^()]*\)\s*:\s*Translation\.tr\(\s*"([^"]+)"')
 PROPERTY_RES = {
     prop: tuple(re.compile(prop + tail) for tail in (
-        r"""\s*:\s*Translation\.tr\(\s*["']([^"']+)["']\s*\)""", r'\s*:\s*"([^"]+)"', r"\s*:\s*'([^']+)'"))
+        r"""\s*:\s*(?:![\w.]+\s*\?\s*)?Translation\.tr\(\s*["']([^"']+)["']\s*\)""",
+        r'\s*:\s*"([^"]+)"', r"\s*:\s*'([^']+)'"))
     for prop in {*TITLE_PROPS, "icon"}
 }
 
@@ -282,8 +285,12 @@ def build(shell_root: str, pages_json: str, language: str, dirs: list[str]):
                                 for s, i, own in subs],
             })
 
+    login_only = {key for source in (Path(shell_root) / CONFIGS).rglob("*.qml")
+                  for key in LOGIN_ONLY_RE.findall(source.read_text(encoding="utf-8"))}
     landmarks = []
     for lm in crawled:
+        if lm["key"] in login_only and "Login" not in lm["subPage"]:
+            continue
         text = tr(lm["key"])
         sub_title = tr(lm["subPageTitle"]) if lm["subPageTitle"] else ""
         page_name = tr((by_id.get(lm["pageId"]) or {}).get("name") or "")
