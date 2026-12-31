@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 15:05:34 +0530
+Subject: [PATCH] features: recording picks its region with the screenshot's
+ selector
+
+- record.sh asks the shell for it; slurp stays for when no shell answers
+- the toolbar leaves the screen before the selector opens
+---
+ .../modules/ii/recordingToolbar/RecordingToolbar.qml  | 11 +++++++++++
+ dots/.config/quickshell/ii/scripts/videos/record.sh   |  7 ++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/recordingToolbar/RecordingToolbar.qml b/dots/.config/quickshell/ii/modules/ii/recordingToolbar/RecordingToolbar.qml
+index 78df854c977042b71c9c0e369aa9131af37eb41b..1320d63b60994510fbd12b361ae6d4897a95c95b 100644
+--- a/dots/.config/quickshell/ii/modules/ii/recordingToolbar/RecordingToolbar.qml
++++ b/dots/.config/quickshell/ii/modules/ii/recordingToolbar/RecordingToolbar.qml
+@@ -143,10 +143,21 @@ Scope {
+             }
+         }
+ 
++        // The selector works on a picture of the screen: not before the toolbar has left it.
++        Timer {
++            id: regionDelay
++            interval: Appearance.animation.elementMoveFast.duration + 50
++            onTriggered: GlobalStates.startRegionRecording(Config.options.screenRecord.recordAudio)
++        }
++
+         function executeRecording() {
+             const mode = toolbarContent.selectedMode || Config.options.screenRecord.mode || "fullscreen";
+             if (mode !== "fullscreen" && mode !== "region" && mode !== "window")
+                 return;
++            if (mode === "region") {
++                regionDelay.restart();
++                return;
++            }
+             const args = [Directories.recordScriptPath, "--force-record", `--${mode}`];
+             if (Config.options.screenRecord.recordAudio) args.push("--sound");
+             if (Config.options.screenRecord.recordMic) args.push("--mic");
+diff --git a/dots/.config/quickshell/ii/scripts/videos/record.sh b/dots/.config/quickshell/ii/scripts/videos/record.sh
+index 7cd52f4cd2e7a332c9c710c5bce399850fa36cc8..7eeb94ea7771fb775b820c41572689099cc975c5 100755
+--- a/dots/.config/quickshell/ii/scripts/videos/record.sh
++++ b/dots/.config/quickshell/ii/scripts/videos/record.sh
+@@ -647,7 +647,12 @@ if [[ $WINDOW_FLAG -eq 1 && -z "$MANUAL_REGION" ]]; then
+ fi
+ 
+ if [[ $REGION_FLAG -eq 1 && -z "$MANUAL_REGION" ]]; then
+-    # Interactive region selection
++    # The shell's own selector, the screenshot's, calls back with the region; slurp stands in for it.
++    # A microphone asked for on the command line only would be lost on that way.
++    if [[ $MIC_FLAG -eq 0 || "$REC_RECORD_MIC" == "true" ]] \
++        && qs -c ii ipc call recordingToolbar recordRegion "$SOUND_FLAG" >/dev/null 2>&1; then
++        exit 0
++    fi
+     MANUAL_REGION=$(slurp)
+     if [[ -z "$MANUAL_REGION" ]]; then
+         # notify-send "Recording cancelled" "No region selected" -a 'Recorder' & disown

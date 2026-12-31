@@ -26,7 +26,7 @@ ColumnLayout {
         first: true
         last: !root.depth.enable
         symbol: "layers"
-        title: Translation.tr("Subject in front of the clock")
+        title: Translation.tr("Subject in front")
         subtitle: root.depth.enable && !DepthEffect.active && root.depth.image === ""
             ? Translation.tr("Nothing to show yet: use a cutout of your own, or turn on the Depth effect in Settings") : ""
         subtitleWrap: true
@@ -34,29 +34,27 @@ ColumnLayout {
         switchChecked: root.depth.enable
         onActivated: Config.options.lock.depth.enable = !root.depth.enable
     }
-    EditPanelRow {
-        Layout.fillWidth: true
-        visible: root.depth.enable
-        first: false
-        last: false
-        symbol: "schedule"
-        title: Translation.tr("Keep the clock in front")
-        trailingKind: "switch"
-        switchChecked: root.depth.clockInFront
-        onActivated: Config.options.lock.depth.clockInFront = !root.depth.clockInFront
-    }
-    EditPanelRow {
-        Layout.fillWidth: true
-        visible: root.depth.enable
-        first: false
-        last: true
-        symbol: "widgets"
-        title: Translation.tr("Keep the tiles in front")
-        subtitle: Translation.tr("Those under the clock. A desktop widget has this in its own menu")
-        subtitleWrap: true
-        trailingKind: "switch"
-        switchChecked: root.depth.widgetsInFront
-        onActivated: Config.options.lock.depth.widgetsInFront = !root.depth.widgetsInFront
+    Repeater {
+        model: [
+            { "piece": "clock", "symbol": "schedule", "title": Translation.tr("Clock behind it") },
+            { "piece": "tiles", "symbol": "widgets", "title": Translation.tr("Lock widgets behind it") },
+            { "piece": "cards", "symbol": "notifications", "title": Translation.tr("Notifications behind it") }
+        ]
+        EditPanelRow {
+            required property var modelData
+            required property int index
+            Layout.fillWidth: true
+            visible: root.depth.enable
+            first: false
+            last: index === 2
+            symbol: modelData.symbol
+            title: modelData.title
+            subtitle: index === 2 ? Translation.tr("A desktop widget has this in its own menu") : ""
+            subtitleWrap: true
+            trailingKind: "switch"
+            switchChecked: Config.lockPieceBehind(modelData.piece)
+            onActivated: Config.setLockPieceBehind(modelData.piece, !Config.lockPieceBehind(modelData.piece))
+        }
     }
     EditSubjectRows {
         Layout.fillWidth: true

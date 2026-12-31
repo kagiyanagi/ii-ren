@@ -273,3 +273,7 @@ performance/the-graphics-chip-decodes-the-shell-s-videos.patch
 features/subject-depth-for-videos-and-your-own-cutouts.patch
 features/a-video-wallpaper-plays-on-in-edit-mode.patch
 features/the-desktop-menu-plays-the-videos-in-its-wallpaper-strip.patch
+fixes/the-bar-s-round-plates-are-true-circles-and-hover-fills-them.patch
+features/recording-picks-its-region-with-the-screenshot-s-selector.patch
+performance/a-palette-lands-a-few-colours-a-frame.patch
+features/every-part-of-the-lock-screen-moves-in-edit-mode.patch

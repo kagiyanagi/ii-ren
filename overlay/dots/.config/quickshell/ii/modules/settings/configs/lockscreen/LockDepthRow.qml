@@ -17,18 +17,24 @@ ColumnLayout {
 
     ConfigSwitch {
         buttonIcon: "schedule"
-        text: Translation.tr("Keep the clock in front")
-        checked: root.conf.clockInFront
-        onCheckedChanged: root.conf.clockInFront = checked
+        text: Translation.tr("Clock behind the subject")
+        checked: Config.lockPieceBehind("clock")
+        onCheckedChanged: Config.setLockPieceBehind("clock", checked)
     }
     ConfigSwitch {
         buttonIcon: "widgets"
-        text: Translation.tr("Keep the tiles in front")
-        checked: root.conf.widgetsInFront
-        onCheckedChanged: root.conf.widgetsInFront = checked
+        text: Translation.tr("Lock widgets behind the subject")
+        checked: Config.lockPieceBehind("tiles")
+        onCheckedChanged: Config.setLockPieceBehind("tiles", checked)
         StyledToolTip {
             text: Translation.tr("Those under the clock. For a desktop widget kept on the lock screen, choose it in the widget's own menu in Edit Mode.")
         }
+    }
+    ConfigSwitch {
+        buttonIcon: "notifications"
+        text: Translation.tr("Notifications behind the subject")
+        checked: Config.lockPieceBehind("cards")
+        onCheckedChanged: Config.setLockPieceBehind("cards", checked)
     }
     StyledText {
         Layout.fillWidth: true

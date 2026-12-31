@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
@@ -13,6 +14,24 @@ LockPageFrame {
     ContentSection {
         icon: "dashboard"
         title: Translation.tr("Places")
+        ConfigRow {
+            Layout.fillWidth: true
+            RippleButtonWithIcon {
+                materialIcon: "dashboard_customize"
+                mainText: Translation.tr("Move everything by hand")
+                onClicked: {
+                    GlobalStates.openEditMode();
+                    if (GlobalStates.editMode)
+                        GlobalStates.editTab = EditModeLogic.lockscreenTab;
+                }
+            }
+            RippleButtonWithIcon {
+                visible: Config.options.lock.layout.places.length > 0
+                materialIcon: "undo"
+                mainText: Translation.tr("Put everything back")
+                onClicked: Config.clearLockPlaces()
+            }
+        }
         ContentSubsection {
             title: Translation.tr("Lock clock place")
             icon: "align_horizontal_center"

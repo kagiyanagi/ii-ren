@@ -19,11 +19,23 @@ FocusScope {
 
     // Example notifications for a preview; null = the real ones.
     property var sampleList: null
+    // Edit Mode: with no card of its own yet, two examples show where the cards will be.
+    property bool showExamples: false
     property bool alignLeft: false
     // The room it may take, and where its middle goes while nothing holds it.
     property real availableTop: 0
     property real availableBottom: 0
     property bool centered: true
+    // Put somewhere by hand: its top there, kept inside the room.
+    property bool placed: false
+    property real placedY: 0
+    // In the hand of Edit Mode: it goes where the pointer does, at the size it was picked up.
+    property bool carried: false
+    property real carriedY: 0
+    property real carriedListHeight: 0
+    function pickUp(): void {
+        root.carriedListHeight = list.height;
+    }
 
     readonly property var conf: Config.options.lock.notifications
     readonly property real zoom: root.conf.zoomPercent / 100
@@ -37,18 +49,34 @@ FocusScope {
     readonly property string criticalUrgency: NotificationUrgency.Critical.toString()
     readonly property string lowUrgency: NotificationUrgency.Low.toString()
     // A preview's samples pass the same rules, minus "only since lock", which they would always fail.
-    readonly property var filtered: !root.conf.enable ? [] : Array.from(root.sampleList ?? Notifications.list ?? []).filter(notif => {
-        if (!notif || (!root.sampleList && root.conf.onlySinceLock && notif.time < root.lockTime))
-            return false;
-        if (root.conf.filters.skipTransient && notif.isTransient)
-            return false;
-        if (root.conf.filters.skipLowUrgency && notif.urgency === root.lowUrgency)
-            return false;
-        const appName = notif.appName.toLowerCase();
-        if (root.conf.neverShowApps.some(app => app.toLowerCase() === appName))
-            return false;
-        return root.conf.defaultPolicy !== "hide" || root.conf.alwaysShowApps.some(app => app.toLowerCase() === appName);
-    })
+    readonly property var filtered: {
+        if (!root.conf.enable)
+            return [];
+        const cards = root.passing(root.sampleList ?? Notifications.list ?? [], root.sampleList === null);
+        return cards.length > 0 || !root.showExamples || root.mediaShown ? cards : root.examples;
+    }
+    readonly property var examples: !root.showExamples ? [] : [
+        root.example(1, Translation.tr("Messages"), Translation.tr("A notification"), Translation.tr("This is where they will be")),
+        root.example(2, Translation.tr("Calendar"), Translation.tr("Another one"), Translation.tr("Drag them anywhere"))
+    ]
+    function example(index: int, appName: string, summary: string, body: string): var {
+        return { "notificationId": -index, "appName": appName, "appIcon": "", "image": "", "summary": summary, "body": body,
+            "time": Date.now() - index * 60000, "urgency": "normal", "isTransient": false };
+    }
+    function passing(list: var, real: bool): var {
+        return Array.from(list).filter(notif => {
+            if (!notif || (real && root.conf.onlySinceLock && notif.time < root.lockTime))
+                return false;
+            if (root.conf.filters.skipTransient && notif.isTransient)
+                return false;
+            if (root.conf.filters.skipLowUrgency && notif.urgency === root.lowUrgency)
+                return false;
+            const appName = notif.appName.toLowerCase();
+            if (root.conf.neverShowApps.some(app => app.toLowerCase() === appName))
+                return false;
+            return root.conf.defaultPolicy !== "hide" || root.conf.alwaysShowApps.some(app => app.toLowerCase() === appName);
+        });
+    }
     function tellsAll(notif): bool {
         return root.conf.privacy === "full"
             || (root.conf.filters.criticalOverride === "full" && notif.urgency === root.criticalUrgency);
@@ -117,9 +145,11 @@ FocusScope {
 
     width: Appearance.sizes.notificationPopupWidth * root.zoom
     height: root.listTop + list.height + root.footerHeight
-    y: root.availableTop + (root.centered ? Math.max(0, (root.room - root.settledHeight) / 2) : 0)
+    y: root.carried ? root.carriedY
+        : root.placed ? Math.max(root.availableTop, Math.min(root.placedY, root.availableBottom - root.settledHeight))
+        : root.availableTop + (root.centered ? Math.max(0, (root.room - root.settledHeight) / 2) : 0)
     Behavior on y {
-        enabled: root.settled
+        enabled: root.settled && !root.carried
         animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
     }
 
@@ -151,7 +181,7 @@ FocusScope {
         id: list
         y: root.listTop
         width: parent.width
-        height: Math.min(contentHeight, Math.max(0, root.availableBottom - root.y - root.listTop - root.footerHeight))
+        height: root.carried ? root.carriedListHeight : Math.min(contentHeight, Math.max(0, root.availableBottom - root.y - root.listTop - root.footerHeight))
         Behavior on y {
             enabled: root.settled
             animation: Appearance.animation.elementMove.numberAnimation.createObject(this)

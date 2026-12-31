@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 15:05:34 +0530
+Subject: [PATCH] fixes: the bar's round plates are true circles and hover
+ fills them
+
+- a plate round at both ends is at least as wide as it is high
+- the launcher and dashboard buttons fill their plate, so hover is one shape
+---
+ .../ii/modules/ii/bar/BarComponent.qml         | 18 ++++++++++++++++--
+ .../widgets/dashboard/DashboardPanelButton.qml |  2 ++
+ .../widgets/policies/PoliciesPanelButton.qml   |  3 ++-
+ 3 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+index 1487f9039aeb6afe9aada62e875146801f8ec71b..3f661e576f65a3bb1471436168418f2a3c864fa4 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/BarComponent.qml
+@@ -628,9 +628,19 @@ Item {
+         readonly property real touchExtra: rootItem.touchMinimumWidth > 0
+             ? Math.max(0, rootItem.touchMinimumWidth - itemLoader.implicitWidth - sidePadding * 2)
+             : 0
+-        leftPadding: sidePadding - bearingLeft + (rootItem.vertical ? 0 : reachBefore)
++        // A plate round at both ends is never narrower than it is tall: that would be an
++        // oval. The room goes to both sides, so the ink stays centred.
++        readonly property real roundExtra: {
++            const plate = Appearance.sizes.baseBarHeight - 8;
++            if (rootItem.vertical || !rootItem.inkSpaced || !rootItem.platedGroups || !itemIsVisible
++                || Math.min(rootItem.startRadius, rootItem.endRadius) < plate / 2)
++                return 0;
++            return Math.max(0, plate - itemLoader.implicitWidth - touchExtra
++                - sidePadding * 2 + bearingLeft + bearingRight - reachBefore - reachAfter);
++        }
++        leftPadding: sidePadding - bearingLeft + (rootItem.vertical ? 0 : reachBefore) + roundExtra / 2
+             + (rootItem.atBarStart ? 0 : (rootItem.atBarEnd ? touchExtra : touchExtra / 2))
+-        readonly property real rightPaddingRaw: sidePadding - bearingRight + (rootItem.vertical ? 0 : reachAfter)
++        readonly property real rightPaddingRaw: sidePadding - bearingRight + (rootItem.vertical ? 0 : reachAfter) + roundExtra / 2
+             + (rootItem.atBarEnd ? 0 : (rootItem.atBarStart ? touchExtra : touchExtra / 2))
+         readonly property real bottomPaddingRaw: rootItem.vertical ? axisPadding - bearingBottom + reachAfter : 0
+         // Joined plates must butt on whole pixels: the layout rounds positions, so a
+@@ -664,6 +674,10 @@ Item {
+                 if (item) {
+                     rootItem.layoutReady = false;
+                     readyTimer.restart();
++                    if (item.hasOwnProperty("fillsPlate") && !rootItem.vertical) {
++                        item.leftInset = Qt.binding(() => rootItem.platedGroups ? -wrapper.leftPadding : 0);
++                        item.rightInset = Qt.binding(() => rootItem.platedGroups ? -wrapper.rightPadding : 0);
++                    }
+                     if (item.hasOwnProperty("onActivatedColor")) {
+                         item.onActivatedColor = Qt.binding(() => groupTheme.colOnBackgroundHighlight);
+                     }
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
+index e421dc4ca99c0686627fda41cbb0865ada60e076..3b61355adddd0ba9b6c2251f626a7e68bab6b9be 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/dashboard/DashboardPanelButton.qml
+@@ -26,6 +26,8 @@ RippleButton { // Right sidebar button
+     // Slim sides: the first and last glyph are trimmed to their ink on the outside,
+     // so this is the gap the eye sees at either end, whichever icons those are.
+     property real horizontalMargin: BarWidgetRegistry.widgetInset
++    // Its hover pill reaches the plate's ends (BarComponent sets the insets).
++    readonly property bool fillsPlate: true
+     // The hover pill's sides are blank at rest: space the icons, not the pill.
+     readonly property real barBearingLeft: horizontalMargin
+     readonly property real barBearingRight: horizontalMargin
+diff --git a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
+index 816881c680400c243f0e387d24f74703dcb8f31b..6c65777d1e45d71ae76dfa02805a4eafbb1c2743 100755
+--- a/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
++++ b/dots/.config/quickshell/ii/modules/ii/bar/widgets/policies/PoliciesPanelButton.qml
+@@ -24,7 +24,8 @@ RippleButton {
+     readonly property real barBearingRight: barBearingLeft
+     readonly property real barBearingTop: (height - (distroIcon.visible ? distroIcon.height : materialIcon.iconSize * 20 / 24)) / 2
+     readonly property real barBearingBottom: barBearingTop
+-    implicitHeight: Math.round(34 * leftSidebarButton.contentScale)
++    // As tall as its plate, which it covers.
++    implicitHeight: Appearance.sizes.baseBarHeight - 8
+ 
+     property real startRadius: Appearance.rounding.full
+     property real endRadius: Appearance.rounding.full
