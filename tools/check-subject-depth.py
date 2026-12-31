@@ -175,7 +175,8 @@ def player():
     script = (SHELL / "scripts/colors/switchwall.sh").read_text()
     body = re.search(r"^video_backend_is_shell\(\) \{\n.*?^\}", script, re.M | re.S).group()
     own = [{"path": "a", "own": {"image": "/x.png"}}]
-    cases = [("shell", False, [], False, True), ("mpvpaper", False, own, True, False), ("mpvpaper", True, [], False, False),
+    # None: a file from before `videoPlayer`, with only the old key's default in it.
+    cases = [("shell", False, [], False, True), (None, False, [], False, True), ("mpvpaper", False, own, True, False), ("mpvpaper", True, [], False, False),
              ("mpvpaper", True, [{"path": "a", "model": "m"}], False, False), ("mpvpaper", True, own, False, True), ("mpvpaper", True, [], True, True)]
     wrong = []
     for backend, on, pictures, model, shell in cases:
@@ -185,7 +186,7 @@ def player():
             if model:
                 (models / "m.onnx").touch()
             config = pathlib.Path(box, "config.json")
-            config.write_text(json.dumps({"background": {"videoBackend": backend, "depthEffect": {"enable": on, "wallpapers": pictures}}}))
+            config.write_text(json.dumps({"background": {"videoBackend": "mpvpaper", **({"videoPlayer": backend} if backend else {}), "depthEffect": {"enable": on, "wallpapers": pictures}}}))
             run = subprocess.run(["bash", "-c", body + "\nvideo_backend_is_shell"], env=os.environ | {"XDG_STATE_HOME": box, "SHELL_CONFIG_FILE": str(config)})
         if (run.returncode == 0) != shell:
             wrong.append((backend, on, pictures, model))

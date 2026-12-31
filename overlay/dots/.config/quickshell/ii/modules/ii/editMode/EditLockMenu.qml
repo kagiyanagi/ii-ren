@@ -121,7 +121,7 @@ Rectangle {
             pieces?.centre(piece, entry.id === "centerX");
             break;
         case "ownPlace":
-            Config.setLockPlace(piece, null);
+            Config.setLockPlaces({ [piece]: null });
             break;
         case "settings":
             GlobalStates.openSettingsFromEditMode("lockScreen", page);

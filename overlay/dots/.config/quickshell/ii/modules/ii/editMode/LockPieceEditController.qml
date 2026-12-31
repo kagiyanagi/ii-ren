@@ -190,13 +190,22 @@ Item {
     }
     // Written first: the piece then stands where it was let go, with nothing to travel.
     function commit(piece: string): void {
+        root.write(piece, root.placeAt(piece, root.surface.heldX, root.surface.heldY));
+        root.surface.heldPiece = "";
+    }
+    function placeAt(piece: string, x: real, y: real): var {
         const item = root.item(piece);
         const share = (at, room) => room <= 1 ? 0.5 : WidgetDragMath.clamp(at / room, 0, 1);
-        Config.setLockPlace(piece, {
-            "x": share(root.surface.heldX, root.surface.width - item.width),
-            "y": share(root.surface.heldY, root.surface.height - item.height)
-        });
-        root.surface.heldPiece = "";
+        return { "x": share(x, root.surface.width - item.width), "y": share(y, root.surface.height - item.height) };
+    }
+    // What hangs under the clock stays where it is when only the clock was moved.
+    function write(piece: string, place: var): void {
+        const changes = { [piece]: place };
+        if (piece === "clock")
+            for (const id of root.surface.underClock)
+                if (!root.isPlaced(id) && root.shown(id))
+                    changes[id] = root.placeAt(id, root.item(id).x, root.item(id).y);
+        Config.setLockPlaces(changes);
     }
 
     function endMove(): void {
@@ -254,12 +263,8 @@ Item {
 
     // ── From the menu ────────────────────────────────────────────────────────
     function centre(piece: string, horizontal: bool): void {
-        const item = root.item(piece);
-        const share = (at, room) => room <= 1 ? 0.5 : WidgetDragMath.clamp(at / room, 0, 1);
-        Config.setLockPlace(piece, {
-            "x": horizontal ? 0.5 : share(item.x, root.surface.width - item.width),
-            "y": horizontal ? share(item.y, root.surface.height - item.height) : 0.5
-        });
+        const place = root.placeAt(piece, root.item(piece).x, root.item(piece).y);
+        root.write(piece, horizontal ? { "x": 0.5, "y": place.y } : { "x": place.x, "y": 0.5 });
     }
 
     Connections {

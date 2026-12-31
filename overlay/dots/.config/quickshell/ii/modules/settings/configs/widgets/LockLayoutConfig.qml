@@ -9,7 +9,21 @@ import qs.modules.settings.configs.lockscreen
 
 /** Settings → Lock screen → Layout: where the clock, the field and the cards stand. */
 LockPageFrame {
+    id: root
     title: Translation.tr("Lock layout")
+    Component.onDestruction: Config.lockLayoutBefore = null
+
+    function openEditor(): void {
+        GlobalStates.openEditMode();
+        if (GlobalStates.editMode)
+            GlobalStates.editTab = EditModeLogic.lockscreenTab;
+    }
+    function choose(piece: string, value: string): void {
+        if (value !== "hand")
+            Config.chooseLockPlace(piece, value);
+        else if (!Config.lockPlace(piece))
+            root.openEditor();
+    }
 
     ContentSection {
         icon: "dashboard"
@@ -19,17 +33,19 @@ LockPageFrame {
             RippleButtonWithIcon {
                 materialIcon: "dashboard_customize"
                 mainText: Translation.tr("Move everything by hand")
-                onClicked: {
-                    GlobalStates.openEditMode();
-                    if (GlobalStates.editMode)
-                        GlobalStates.editTab = EditModeLogic.lockscreenTab;
-                }
+                onClicked: root.openEditor()
             }
             RippleButtonWithIcon {
-                visible: Config.options.lock.layout.places.length > 0
-                materialIcon: "undo"
+                enabled: Config.options.lock.layout.places.length > 0
+                materialIcon: "restart_alt"
                 mainText: Translation.tr("Put everything back")
                 onClicked: Config.clearLockPlaces()
+            }
+            RippleButtonWithIcon {
+                visible: Config.lockLayoutBefore !== null
+                materialIcon: "undo"
+                mainText: Translation.tr("Undo")
+                onClicked: Config.undoLockLayout()
             }
         }
         ContentSubsection {
@@ -37,13 +53,15 @@ LockPageFrame {
             icon: "align_horizontal_center"
             Layout.fillWidth: true
             ConfigSelectionArray {
-                currentValue: Config.options.lock.layout.clock
-                onSelected: value => Config.options.lock.layout.clock = value
+                currentValue: Config.lockPlace("clock") ? "hand" : Config.options.lock.layout.clock
+                onSelected: value => root.choose("clock", value)
                 options: [
                     { displayName: Translation.tr("Automatic"), icon: "hdr_auto", value: "auto",
                         tooltip: Translation.tr("In the middle, and beside the cards when there are some") },
                     { displayName: Translation.tr("Always in the middle"), icon: "align_horizontal_center", value: "center" },
-                    { displayName: Translation.tr("Always at the side"), icon: "view_sidebar", value: "side" }
+                    { displayName: Translation.tr("Always at the side"), icon: "view_sidebar", value: "side" },
+                    { displayName: Translation.tr("By hand"), icon: "pan_tool", value: "hand",
+                        tooltip: Translation.tr("Where you put it in Edit Mode") }
                 ]
             }
         }
@@ -52,11 +70,13 @@ LockPageFrame {
             icon: "notifications"
             Layout.fillWidth: true
             ConfigSelectionArray {
-                currentValue: Config.options.lock.notifications.position.endsWith("left") ? "top_left" : "top_right"
-                onSelected: value => Config.options.lock.notifications.position = value
+                currentValue: Config.lockPlace("cards") ? "hand" : Config.options.lock.notifications.position.endsWith("left") ? "top_left" : "top_right"
+                onSelected: value => root.choose("cards", value)
                 options: [
                     { displayName: Translation.tr("Left"), icon: "align_horizontal_left", value: "top_left" },
-                    { displayName: Translation.tr("Right"), icon: "align_horizontal_right", value: "top_right" }
+                    { displayName: Translation.tr("Right"), icon: "align_horizontal_right", value: "top_right" },
+                    { displayName: Translation.tr("By hand"), icon: "pan_tool", value: "hand",
+                        tooltip: Translation.tr("Where you put it in Edit Mode") }
                 ]
             }
         }
@@ -66,10 +86,10 @@ LockPageFrame {
             from: -1
             to: 1
             stepSize: 0.05
-            value: Config.options.lock.layout.vertical
+            value: Config.lockClockHeight()
             tooltipContent: Math.abs(value) < 0.03 ? Translation.tr("Middle") : value < 0 ? Translation.tr("%1% up").arg(Math.round(-value * 100)) : Translation.tr("%1% down").arg(Math.round(value * 100))
             badgeText: tooltipContent
-            onMoved: Config.options.lock.layout.vertical = Math.round(value * 100) / 100
+            onMoved: Config.setLockClockHeight(value)
         }
     }
     ContentSection {
@@ -80,11 +100,13 @@ LockPageFrame {
             icon: "vertical_align_bottom"
             Layout.fillWidth: true
             ConfigSelectionArray {
-                currentValue: Config.options.lock.layout.field
-                onSelected: value => Config.options.lock.layout.field = value
+                currentValue: Config.lockPlace("field") ? "hand" : Config.options.lock.layout.field
+                onSelected: value => root.choose("field", value)
                 options: [
                     { displayName: Translation.tr("Under the clock"), icon: "vertical_align_center", value: "clock" },
-                    { displayName: Translation.tr("At the bottom"), icon: "vertical_align_bottom", value: "bottom" }
+                    { displayName: Translation.tr("At the bottom"), icon: "vertical_align_bottom", value: "bottom" },
+                    { displayName: Translation.tr("By hand"), icon: "pan_tool", value: "hand",
+                        tooltip: Translation.tr("Where you put it in Edit Mode") }
                 ]
             }
         }

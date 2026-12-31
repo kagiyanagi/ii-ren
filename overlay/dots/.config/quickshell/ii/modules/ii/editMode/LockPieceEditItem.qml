@@ -117,6 +117,7 @@ Item {
             ResizeGrip {
                 id: grip
                 shown: !root.moving
+                sideways: root.piece === "field"
                 // From the piece's middle as it was: the piece moves under the pointer as it grows.
                 function reach(mouse: var): real {
                     const at = root.pieces.toSurface(grip.mapToItem(null, mouse.x, mouse.y));
@@ -167,10 +168,10 @@ Item {
     }
 
     // ── Menu ─────────────────────────────────────────────────────────────────
-    // On a side toolbar it hangs at the left: the last button's remove badge is at the right.
+    // On a toolbar it hangs at the left: at the right are the last button's badge and the grip.
     Item {
         id: menuHandle
-        readonly property bool atLeft: root.piece === "left" || root.piece === "right"
+        readonly property bool atLeft: root.isToolbar
         visible: opacity > 0.001
         opacity: root.moving || root.sizing !== null ? 0 : 1
         scale: opacity > 0.5 ? 1 : 0.7

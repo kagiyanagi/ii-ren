@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 16:38:15 +0530
+Subject: [PATCH] performance: a video's mask plays only over something
+
+- with nothing behind the subject the second player stands still
+- the mask is drawn at its own 720 lines, not the screen's
+---
+ .../ii/background/BackgroundWidgetsWindow.qml      | 14 ++++++++++++++
+ .../ii/background/depth/DepthCutoutLayer.qml       |  9 +++++++--
+ 2 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+index ba8fcd20f17b40a7eadbaa6480ef7a1a80004aab..d198791975231cb71ed4fc0f828f4095a2fce7d9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundWidgetsWindow.qml
+@@ -359,6 +359,19 @@ PanelWindow {
+         }
+         return front;
+     }
++    // Nothing for the subject to cover: a video's mask need not play.
++    readonly property bool subjectCovers: {
++        if (!bgWidgetsWindow.visible)
++            return false;
++        if (desktopIcons.wanted)
++            return true;
++        for (let i = 0; i < widgetRepeater.count; i++) {
++            const widget = widgetRepeater.itemAt(i);
++            if (widget && !widget.aboveSubject && widget.visible)
++                return true;
++        }
++        return false;
++    }
+     onFrontWidgetsChanged: DepthEffect.setFront(bgWidgetsWindow.editScreenName, widgetCanvas, bgWidgetsWindow.frontWidgets)
+ 
+     property real wallpaperFramingProgress: bgWidgetsWindow.wallpaperFramingHere ? 1 : 0
+@@ -899,6 +912,7 @@ PanelWindow {
+                 ]
+                 holeItem: desktopIcons.item?.modalItem ?? null
+                 frontWidgets: bgWidgetsWindow.frontWidgets
++                covers: bgWidgetsWindow.subjectCovers
+             }
+         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+index 473f0f9f79942f28a8d6b6155da17ccd57342402..551cc67ff63b0f6750ec8cf5f47768fd9fb4a5e5 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+@@ -60,6 +60,8 @@ Item {
+     property Item holeItem: null
+     // The widgets in front of the subject: WidgetDelegates, at the canvas's origin.
+     property var frontWidgets: []
++    // Something is behind it.
++    property bool covers: true
+     readonly property color dimColor: Qt.alpha(Appearance.colors.colLayer0, 0.6)
+ 
+     readonly property var plane: DepthEffect.planes[root.screenName] ?? null
+@@ -291,7 +293,7 @@ Item {
+                     leader: root.plane?.videoPlayer ?? null
+                     // Under the window blur the mask's movement cannot be seen, and
+                     // every frame of it would run the blur again.
+-                    following: root.strength > 0.001 && root.windowBlurProgress <= 0.001 || !root.present
++                    following: root.covers && (root.strength > 0.001 && root.windowBlurProgress <= 0.001 || !root.present)
+                 }
+             }
+ 
+@@ -330,11 +332,14 @@ Item {
+         }
+     }
+ 
+-    // At the window's own pixel grid, so the composite below copies it 1:1.
++    readonly property real maskScale: Math.min(1, 720 / Math.max(1, Math.min(root.width, root.height)))
++    // At the window's own pixel grid, so the composite below copies it 1:1. A video's mask
++    // holds no more than 720 lines, and is drawn anew for every frame of it.
+     ShaderEffectSource {
+         id: cutoutTexture
+         anchors.fill: parent
+         sourceItem: cutoutPlane
++        textureSize: root.erases ? Qt.size(Math.round(width * root.maskScale), Math.round(height * root.maskScale)) : Qt.size(0, 0)
+         hideSource: true
+         live: true
+         visible: false

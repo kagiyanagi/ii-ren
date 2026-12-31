@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 17:16:29 +0530
+Subject: [PATCH] features: a video wallpaper plays in every preview of it
+
+- One player per window and video, shared by all its previews, in step with the wallpaper
+- It stops when scrolled away, covered by the lock or closed
+- Photo widgets without a picture of their own show the video's still frame
+---
+ .../widgets/ConfigWallpaperSelector.qml       | 12 +++++++++
+ .../widgets/photo/Photo1x1Widget.qml          |  2 +-
+ .../background/widgets/photo/PlainPhoto.qml   |  2 +-
+ .../modules/ii/editMode/EditWallpaperPage.qml |  5 ++++
+ .../ii/editMode/EditWallpaperRootPage.qml     |  4 +++
+ .../ii/editMode/EditWallpaperScreenMap.qml    |  7 ++++-
+ .../SidebarDashboardContent.qml               | 18 ++++++++++++-
+ .../WallpaperDirectoryItem.qml                | 15 +++++++++++
+ .../settings/configs/BackgroundConfig.qml     |  1 +
+ .../background/BackgroundPreviewHero.qml      |  2 ++
+ .../configs/background/BackgroundStage.qml    | 26 +++++++++++++++++++
+ .../configs/colors/ColorsWallpaperImage.qml   |  8 +++++-
+ .../quickshell/ii/services/Wallpapers.qml     |  3 +++
+ 13 files changed, 100 insertions(+), 5 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ConfigWallpaperSelector.qml b/dots/.config/quickshell/ii/modules/common/widgets/ConfigWallpaperSelector.qml
+index 1410a02186ee7b430a9189dabee73f7592f97aa0..94f3070f8b31a4ecd686c254bd46b3b2e01093e0 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ConfigWallpaperSelector.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ConfigWallpaperSelector.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import Qt5Compat.GraphicalEffects
+ import Quickshell
++import Quickshell.Widgets
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+@@ -110,6 +111,17 @@ Item {
+         }
+     }
+ 
++    ClippingRectangle {
++        anchors.fill: parent
++        visible: wallpaperSelectorRoot.usesVideoPreview
++        radius: Appearance.rounding.normal
++        color: "transparent"
++        LiveWallpaper {
++            anchors.fill: parent
++            path: wallpaperSelectorRoot.effectivePath
++        }
++    }
++
+     RippleButton {
+         anchors.fill: parent
+         colBackground: "transparent"
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/Photo1x1Widget.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/Photo1x1Widget.qml
+index 7f33838c88bf12718cb146a19deb9c9fd35b383b..181e598b09a26ecc36ace85565bb0fc00ed04160 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/Photo1x1Widget.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/Photo1x1Widget.qml
+@@ -46,7 +46,7 @@ AbstractBackgroundWidget {
+             return customPath.startsWith("file://") ? customPath : ("file://" + customPath);
+         }
+         // Fallback to desktop wallpaper if no custom photo set
+-        let wallPath = Config.options?.background?.wallpaperPath;
++        let wallPath = Wallpapers.stillPath;
+         if (wallPath && wallPath !== "") {
+             const qIdx = wallPath.indexOf("?");
+             if (qIdx !== -1) wallPath = wallPath.substring(0, qIdx);
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/PlainPhoto.qml b/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/PlainPhoto.qml
+index 8d6b399952ba33de939551c97af32c0d3bac7a34..778887ff475a2dfe2649ce37ceba3d1921366b78 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/PlainPhoto.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/widgets/photo/PlainPhoto.qml
+@@ -53,7 +53,7 @@ AbstractBackgroundWidget {
+         const own = root.instanceImagePath !== undefined ? root.instanceImagePath : root.options?.imagePath;
+         if (own && own !== "")
+             return root.fileUrl(own);
+-        return root.fileUrl(Config.options?.background?.wallpaperPath ?? "");
++        return root.fileUrl(Wallpapers.stillPath ?? "");
+     }
+ 
+     readonly property bool isAnimated: {
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperPage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperPage.qml
+index 7b20d8a750db67b38d477832a12709adbd3de5a5..0f28d8dce62162a03e894250af2ea1aa15613918 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperPage.qml
+@@ -151,6 +151,11 @@ Item {
+                         fillMode: Image.PreserveAspectCrop
+                         cache: false
+                     }
++                    LiveWallpaper {
++                        anchors.fill: parent
++                        path: cell.modelData.filePath
++                        playing: tileMouse.containsMouse || cell.applied
++                    }
+                 }
+ 
+                 Rectangle {
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
+index 8e97dabe863bee73502e94c0be13f0dba13b9d5b..ccd803ef6ff9817784c36674737d6fda05d571a9 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperRootPage.qml
+@@ -141,6 +141,10 @@ StyledFlickable {
+                         cache: false
+                     }
+                 }
++                LiveWallpaper {
++                    anchors.fill: parent
++                    path: preview.showsEngine ? "" : root.targetPath
++                }
+ 
+                 // The hover scrim: the picture answers the pointer as one
+                 // button.
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
+index 6621ce66006192f44a1012d1f7ceebc0c423ddfc..683e5045d328653aad7dc263218ca73b39a4f354 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
+@@ -55,7 +55,7 @@ Item {
+         readonly property bool coloursHere: WallpaperLayout.distinctWallpapers && WallpaperLayout.colourScreen === tile.name
+         readonly property string picture: WallpaperLayout.sourcePathFor(tile.name)
+         // A video by the frame its colours come from.
+-        readonly property string still: Wallpapers.isVideoFile(tile.picture) ? (Config.options.background.thumbnailPath ?? "") : tile.picture
++        readonly property string still: Wallpapers.isVideoFile(tile.picture) ? Wallpapers.stillPath : tile.picture
+         readonly property bool hovered: tileHover.hovered
+         // Small screens get small actions; the pills keep one height.
+         readonly property int actionSize: tile.height >= 76 ? 32 : 26
+@@ -98,6 +98,11 @@ Item {
+                 }
+             }
+ 
++            LiveWallpaper {
++                anchors.fill: parent
++                path: tile.picture
++            }
++
+             MaterialSymbol {
+                 anchors.centerIn: parent
+                 visible: tile.still === ""
+diff --git a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+index 2c2bb98f4e38947696b7376cb9a0f3a69d66888f..710ec222d9be4416da2227843f49227d28ba36b2 100755
+--- a/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
++++ b/dots/.config/quickshell/ii/modules/ii/sidebarDashboard/SidebarDashboardContent.qml
+@@ -12,6 +12,7 @@ import QtQuick.Window
+ import QtQuick.Layouts
+ import QtQuick.Effects
+ import Quickshell
++import Quickshell.Widgets
+ import Quickshell.Bluetooth
+ import Quickshell.Hyprland
+ import Qt5Compat.GraphicalEffects
+@@ -1015,8 +1016,11 @@ Item {
+                     return Config.options.background.wallpaperPath || "";
+                 }
+ 
++                // A video plays over the still frame its colours come from.
++                readonly property string bannerVideo: Wallpapers.isVideoFile(wallpaperArea.rawBannerSource) ? wallpaperArea.rawBannerSource : ""
+                 readonly property string cleanBannerSource: {
+-                    let p = wallpaperArea.rawBannerSource;
++                    let p = wallpaperArea.bannerVideo !== "" && !Config.options.sidebar.useCustomBanner
++                        ? Wallpapers.stillPath : wallpaperArea.rawBannerSource;
+                     if (!p) return "";
+                     const qIdx = p.indexOf("?");
+                     if (qIdx !== -1) p = p.substring(0, qIdx);
+@@ -1074,6 +1078,18 @@ Item {
+                     }
+                 }
+ 
++                ClippingRectangle {
++                    anchors.fill: parent
++                    visible: wallpaperArea.bannerVideo !== ""
++                    radius: imageMask.radius
++                    color: "transparent"
++                    LiveWallpaper {
++                        anchors.fill: parent
++                        path: wallpaperArea.bannerVideo
++                        playing: GlobalStates.dashboardPanelOpen
++                    }
++                }
++
+                 // Animated GIF Banner (only built when banner is actually animated)
+                 Loader {
+                     id: bannerAnimatedLoader
+diff --git a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
+index e446ba13a8f72e7cb38899b16794e5ed4637f475..0f40166f65563ea7b44455f41a705cd7adb35d84 100755
+--- a/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
++++ b/dots/.config/quickshell/ii/modules/ii/wallpaperSelector/WallpaperDirectoryItem.qml
+@@ -5,6 +5,7 @@ import qs.modules.common.widgets
+ import qs.modules.common.functions
+ import QtQuick
+ import QtQuick.Layouts
++import Quickshell.Widgets
+ import Qt5Compat.GraphicalEffects
+ 
+ MouseArea {
+@@ -154,6 +155,20 @@ MouseArea {
+                     }
+                 }
+ 
++                // The one under the pointer plays, and the one that is the wallpaper.
++                Loader {
++                    anchors.fill: thumbnailImageLoader
++                    active: root.isVideo && root.useThumbnail && root.shouldLoad && (root.containsMouse || root.isApplied)
++                    sourceComponent: ClippingRectangle {
++                        radius: root.thumbnailRadius
++                        color: "transparent"
++                        LiveWallpaper {
++                            anchors.fill: parent
++                            path: FileUtils.trimFileProtocol(String(root.fileModelData.filePath || ""))
++                        }
++                    }
++                }
++
+                 Loader {
+                     id: videoIconLoader
+                     active: root.isVideo && root.useThumbnail && root.shouldLoad
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+index e1bb2038c41f0faf81112477d30f5f92a01524ff..d27d474622ad87a6eae9a703577aec48b4062a13 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+@@ -246,6 +246,7 @@ Item {
+         detail: backgroundRoot.heroDetail
+         caption: backgroundRoot.heroCaption
+         source: backgroundRoot.heroSource
++        video: backgroundRoot.frameVideo
+         alternate: backgroundRoot.heroAlternate
+         zoom: backgroundRoot.zoomPercent / 100
+         blurAmount: backgroundRoot.blurPercent / 100
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundPreviewHero.qml b/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundPreviewHero.qml
+index 6a0fdd1bd4c252369df9b9a347fa92a53c10bf1b..87398e92adce2978cbe2a326cb3947603e209d52 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundPreviewHero.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundPreviewHero.qml
+@@ -41,6 +41,7 @@ ClippingRectangle {
+     property string detail: ""
+     property string caption: ""
+     property string source: ""
++    property string video: ""
+     property string alternate: ""
+     property real zoom: 1.07
+     property real blurAmount: 0.8
+@@ -74,6 +75,7 @@ ClippingRectangle {
+         anchors.fill: parent
+         mode: root.mode
+         source: root.source
++        video: root.video
+         alternate: root.alternate
+         zoom: root.zoom
+         blurAmount: root.blurAmount
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundStage.qml b/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundStage.qml
+index ec02ac6f0c0670bb9b46ec18a1709b4d185e8c64..1c2fa4b4508ce454ba41b958a2346c41b3711110 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundStage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/background/BackgroundStage.qml
+@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Effects
+ import Quickshell.Widgets
++import qs
+ import qs.services
+ import qs.modules.common
+ import qs.modules.common.widgets
+@@ -35,6 +36,8 @@ Item {
+     /// "parallax", "blur" or "transition".
+     property string mode: "parallax"
+     property string source: ""
++    // A video wallpaper; `source` is its still frame.
++    property string video: ""
+     property string alternate: ""
+     property real zoom: 1.07
+     property real blurAmount: 0.8
+@@ -130,12 +133,35 @@ Item {
+             mipmap: false
+         }
+ 
++        LiveWallpaper {
++            anchors.fill: parent
++            path: root.video
++            playing: GlobalStates.settingsOpen && root.mode !== "transition"
++        }
++
+         // Built fresh each time the mode is entered, so a change never meets a stale one.
+         Loader {
+             anchors.fill: parent
+             active: root.mode === "transition"
+ 
+             sourceComponent: TransitionImage {
++                id: change
++                // The change leaves from the playing video, and it is back once the frame is.
++                property bool videoUp: true
++                function settleVideo(): void {
++                    if (!change.transitioning)
++                        change.videoUp = !root.flipped;
++                }
++                onTransitioningChanged: Qt.callLater(change.settleVideo)
++                cover: changeVideo.shows && change.videoUp ? changeVideo : null
++                LiveWallpaper {
++                    id: changeVideo
++                    anchors.fill: parent
++                    z: change.coverZ
++                    visible: change.videoUp
++                    path: root.video
++                    playing: GlobalStates.settingsOpen
++                }
+                 imageSource: root.flipped ? root.alternate : root.source
+                 animated: root.transitionAnimated
+                 animationDuration: root.transitionDuration
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
+index b0ea0fef192595075c02d72ad4b2cfd2d1499df6..52a117dad86ecce67575c2ed6ecf10e0f75b3694 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/colors/ColorsWallpaperImage.qml
+@@ -6,7 +6,7 @@ import qs.modules.common.widgets
+ 
+ /**
+  * The picture a wallpaper target is showing, cropped to fill: the image itself, the
+- * Wallpaper Engine screenshot, or a video's thumbnail, falling back to the shipped
++ * Wallpaper Engine screenshot, or a video playing over its thumbnail, falling back to the shipped
+  * default when the file cannot be read. Unclipped — the card around it owns the shape.
+  */
+ Item {
+@@ -63,6 +63,12 @@ Item {
+         fillMode: Image.PreserveAspectCrop
+     }
+ 
++    LiveWallpaper {
++        anchors.fill: parent
++        path: root.thumbnailSource
++        playing: GlobalStates.settingsOpen
++    }
++
+     StyledImage {
+         id: engineShot
+         anchors.fill: parent
+diff --git a/dots/.config/quickshell/ii/services/Wallpapers.qml b/dots/.config/quickshell/ii/services/Wallpapers.qml
+index 2d8faa2c0bde1317906cd2e5f4153efe43eb8086..d101e43d5a7e066701acc2a073b92f88a69ab1e9 100755
+--- a/dots/.config/quickshell/ii/services/Wallpapers.qml
++++ b/dots/.config/quickshell/ii/services/Wallpapers.qml
+@@ -259,6 +259,9 @@ Singleton {
+         const path = String(background.wallpaperPath || "");
+         return path !== "" ? path : Directories.defaultWallpaperImagePath;
+     }
++    // The same as a picture an Image can load: a video by its still frame.
++    readonly property string stillPath: root.isVideoFile(Config.options?.background?.wallpaperPath)
++        ? (Config.options.background.thumbnailPath ?? "") : (Config.options?.background?.wallpaperPath ?? "")
+ 
+     // The shell plays video wallpapers itself (VideoWallpaper.qml) instead of
+     // handing them to mpvpaper. Wallpaper Engine always stays external.

@@ -10,16 +10,19 @@ Subject: [PATCH] features: every part of the lock screen moves in Edit Mode
 - the power buttons show in the preview again
 ---
  dots/.config/quickshell/ii/GlobalStates.qml   |   2 +
- .../quickshell/ii/modules/common/Config.qml   |  56 +++++-
+ .../quickshell/ii/modules/common/Config.qml   | 119 ++++++++-
+ .../ii/modules/common/widgets/ResizeGrip.qml  |  13 +-
  .../widgets/widgetCanvas/WidgetCanvas.qml     |  16 +-
  .../ii/background/BackgroundWidgetsWindow.qml |   1 +
- .../ii/editMode/EditModeChromeSurface.qml     |  34 +++-
+ .../ii/editMode/EditModeChromeSurface.qml     |  34 ++-
  .../ii/modules/ii/editMode/EditModeDrawer.qml |  19 +-
- .../ii/editMode/LockIslandEditController.qml  |  40 +++-
+ .../ii/editMode/LockIslandEditController.qml  |  40 ++-
  .../ii/editMode/LockIslandEditItem.qml        |  16 +-
- .../ii/modules/ii/lock/LockSurface.qml        | 182 +++++++++++++-----
+ .../ii/modules/ii/lock/LockSurface.qml        | 227 ++++++++++++++----
+ .../configs/lockscreen/LockPreview.qml        |   5 +-
+ .../widgets/LockscreenNotificationsConfig.qml |   7 +-
  .../quickshell/ii/services/ContextMenus.qml   |  20 ++
- 10 files changed, 327 insertions(+), 59 deletions(-)
+ 13 files changed, 448 insertions(+), 71 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/GlobalStates.qml b/dots/.config/quickshell/ii/GlobalStates.qml
 index 6ae9a5cc29b0549d7129673cc45e195b88bde1b6..8c22e704d433a9d358a0629dddb6b6f4a4b53cee 100755
@@ -35,10 +38,10 @@ index 6ae9a5cc29b0549d7129673cc45e195b88bde1b6..8c22e704d433a9d358a0629dddb6b6f4
      property string editBarMenuScreenName: ""
      property var editBarMenuController: null
 diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
-index 61a566ec18c0519f59df8719fe10432510004a09..b99a63c6422a03efb976989c69fa37e50c6610de 100644
+index 61a566ec18c0519f59df8719fe10432510004a09..2c7c671da302252bd32565d958defe5cb2840fe2 100644
 --- a/dots/.config/quickshell/ii/modules/common/Config.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Config.qml
-@@ -889,6 +889,55 @@ Singleton {
+@@ -889,6 +889,113 @@ Singleton {
          });
      }
  
@@ -54,31 +57,89 @@ index 61a566ec18c0519f59df8719fe10432510004a09..b99a63c6422a03efb976989c69fa37e5
 +        });
 +    }
 +
-+    // Where a piece of the lock screen was put by hand; null gives it its own place back.
-+    function setLockPlace(piece, place): void {
-+        const before = EditModeLogic.listCopy(root.options.lock.layout.places).map(entry => Object.assign({}, entry));
-+        const after = before.filter(entry => entry.id !== piece);
-+        if (place)
-+            after.push({ "id": piece, "x": Math.round(place.x * 10000) / 10000, "y": Math.round(place.y * 10000) / 10000 });
++    // Where pieces of the lock screen were put by hand, as { piece: { x, y } }; null gives a
++    // piece its own place back.
++    function setLockPlaces(changes): void {
++        const before = root._lockPlaces();
++        const after = before.filter(entry => changes[entry.id] === undefined);
++        for (const piece of Object.keys(changes))
++            if (changes[piece])
++                after.push({ "id": piece, "x": Math.round(changes[piece].x * 10000) / 10000, "y": Math.round(changes[piece].y * 10000) / 10000 });
++        root.lockLayoutBefore = null;
 +        root._recordLockEdit(before, after, value => root.options.lock.layout.places = value);
++    }
++    function _lockPlaces(): var {
++        return EditModeLogic.listCopy(root.options.lock.layout.places).map(entry => Object.assign({}, entry));
++    }
++    function lockPlace(piece): var {
++        return Array.from(root.options.lock.layout.places).find(entry => entry.id === piece) ?? null;
 +    }
 +
 +    function clearLockPlaces(): void {
-+        const before = EditModeLogic.listCopy(root.options.lock.layout.places).map(entry => Object.assign({}, entry));
-+        root._recordLockEdit(before, [], value => root.options.lock.layout.places = value);
++        root._keepLockLayout();
++        root._recordLockEdit(root._lockPlaces(), [], value => root.options.lock.layout.places = value);
++    }
++
++    // The layout as it was before a choice in Settings took hand-made places away: its Undo.
++    property var lockLayoutBefore: null
++    function _keepLockLayout(): void {
++        const layout = root.options.lock.layout;
++        root.lockLayoutBefore = { "places": root._lockPlaces(), "clock": layout.clock, "field": layout.field,
++            "position": root.options.lock.notifications.position };
++    }
++    function undoLockLayout(): void {
++        const before = root.lockLayoutBefore;
++        if (!before)
++            return;
++        root.lockLayoutBefore = null;
++        root.options.lock.layout.clock = before.clock;
++        root.options.lock.layout.field = before.field;
++        root.options.lock.notifications.position = before.position;
++        root.options.lock.layout.places = before.places;
++    }
++
++    // A place chosen by name wins over the one made by hand. Clock and cards are one layout:
++    // naming either's place lays out both, and the field with them where it hangs under the clock.
++    function chooseLockPlace(piece, value): void {
++        const layout = root.options.lock.layout;
++        const freed = piece === "field" ? ["field"] : ["clock", "tiles", "cards"].concat(layout.field === "clock" ? ["field"] : []);
++        const frees = entry => freed.indexOf(entry.id) !== -1;
++        const places = root._lockPlaces();
++        if (places.some(frees)) {
++            root._keepLockLayout();
++            layout.places = places.filter(entry => !frees(entry));
++        }
++        if (piece === "cards")
++            root.options.lock.notifications.position = value;
++        else
++            layout[piece] = value;
++    }
++
++    // The clock's height, -1 (top) to 1 (bottom), wherever it stands: a margin short of the edges.
++    function lockClockHeight(): real {
++        const place = root.lockPlace("clock");
++        return place ? Math.max(-1, Math.min(1, (place.y - 0.5) / 0.455)) : root.options.lock.layout.vertical;
++    }
++    function setLockClockHeight(value): void {
++        const height = Math.round(value * 100) / 100;
++        const place = root.lockPlace("clock");
++        if (place)
++            root.setLockPlaces({ "clock": { "x": place.x, "y": 0.5 + height * 0.455 } });
++        else
++            root.options.lock.layout.vertical = height;
 +    }
 +
 +    // Whether the wallpaper's subject stands in front of a piece of the lock screen.
 +    function lockPieceBehind(piece): bool {
-+        return Array.from(root.options.lock.depth.behind).indexOf(piece) !== -1;
++        return Array.from(root.options.lock.depth.behindSubject).indexOf(piece) !== -1;
 +    }
 +
 +    function setLockPieceBehind(piece, behind): void {
-+        const before = Array.from(root.options.lock.depth.behind);
++        const before = Array.from(root.options.lock.depth.behindSubject);
 +        const after = before.filter(entry => entry !== piece);
 +        if (behind)
 +            after.push(piece);
-+        root._recordLockEdit(before, after, value => root.options.lock.depth.behind = value);
++        root._recordLockEdit(before, after, value => root.options.lock.depth.behindSubject = value);
 +    }
 +
 +    // A piece's size, already on screen while it was dragged: only the history is due.
@@ -94,7 +155,23 @@ index 61a566ec18c0519f59df8719fe10432510004a09..b99a63c6422a03efb976989c69fa37e5
      function setLockIslandOrder(island, list) {
          const islands = root.options.lock.islands;
          const before = EditModeLogic.listCopy(island === "main" ? islands.main : island === "left" ? islands.left : islands.right);
-@@ -7331,6 +7380,9 @@ Singleton {
+@@ -2307,11 +2414,14 @@ Singleton {
+     // setting not applying" case. Nothing here deletes anything: the drop is
+     // already the runtime's behaviour. This only finds them so they can be
+     // reported while the file still contains them.
++    // Ours, given up for another name: no news to anybody.
++    readonly property list<string> retiredKeys: ["lock.depth.behind", "lock.depth.clockInFront", "lock.depth.widgetsInFront"]
+     function collectUnknownKeys(rawObject, defaultObject, prefix, unknown) {
+         for (const key in rawObject) {
+             const path = prefix ? `${prefix}.${key}` : key;
+             if (!(key in defaultObject)) {
+-                unknown.push(path);
++                if (root.retiredKeys.indexOf(path) === -1)
++                    unknown.push(path);
+                 continue;
+             }
+             const rawValue = rawObject[key];
+@@ -7331,6 +7441,9 @@ Singleton {
                      property real vertical: 0 // -1 top, 1 bottom
                      property int fieldWidth: 360
                      property string placeholder: "" // "" = "Enter password"
@@ -104,17 +181,69 @@ index 61a566ec18c0519f59df8719fe10432510004a09..b99a63c6422a03efb976989c69fa37e5
                  }
                  // Styles and their parts: modules/ii/lock/ClockStyles.js. Colours: services/LockTheme.qml.
                  property JsonObject clock: JsonObject {
-@@ -7411,8 +7463,8 @@ Singleton {
+@@ -7411,8 +7524,8 @@ Singleton {
                      property real zoom: 1
                      property real angle: 0
                      property bool flip: false
 -                    property bool clockInFront: false
 -                    property bool widgetsInFront: true
 +                    // The pieces the subject stands in front of: "clock", "tiles", "cards", "left", "right"
-+                    property list<string> behind: ["clock", "tiles"]
++                    property list<string> behindSubject: ["clock"]
                  }
  
                  property real centerSpacing: 20 // spacing between multiple centered widgets
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/ResizeGrip.qml b/dots/.config/quickshell/ii/modules/common/widgets/ResizeGrip.qml
+index 96036e59dda3241f747766ac77034a2baa6ceb81..c70d0850cc244b444e671f885ba15c86f21e58b9 100644
+--- a/dots/.config/quickshell/ii/modules/common/widgets/ResizeGrip.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/ResizeGrip.qml
+@@ -17,6 +17,8 @@ Item {
+ 
+     // Whether the host offers the grip right now (hover, the mode, ...).
+     property bool shown: false
++    // One that only widens: a two-way arrow at the middle of the right edge.
++    property bool sideways: false
+     // Rasterises the glyph at the size it is shown at, when the host draws
+     // itself scaled.
+     property real renderScale: 1
+@@ -43,8 +45,9 @@ Item {
+         animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(root)
+     }
+     anchors.right: parent.right
+-    anchors.bottom: parent.bottom
+-    anchors.rightMargin: -6
++    anchors.bottom: root.sideways ? undefined : parent.bottom
++    anchors.verticalCenter: root.sideways ? parent.verticalCenter : undefined
++    anchors.rightMargin: root.sideways ? -23 : -6
+     anchors.bottomMargin: -6
+     width: 40
+     height: 40
+@@ -54,7 +57,7 @@ Item {
+         id: grip
+         anchors.centerIn: parent
+         anchors.horizontalCenterOffset: -3
+-        anchors.verticalCenterOffset: -3
++        anchors.verticalCenterOffset: root.sideways ? 0 : -3
+         width: 22
+         height: 22
+         radius: 7
+@@ -70,7 +73,7 @@ Item {
+         // rendered bitmap, and the host's own scale only stretched it.
+         MaterialSymbol {
+             anchors.centerIn: parent
+-            text: "open_in_full"
++            text: root.sideways ? "arrow_range" : "open_in_full"
+             iconSize: 13 * root.renderScale
+             scale: 1 / root.renderScale
+             font.variableAxes: ({ "FILL": 0, "wght": 400, "opsz": 20 })
+@@ -84,7 +87,7 @@ Item {
+         id: area
+         anchors.fill: parent
+         hoverEnabled: true
+-        cursorShape: Qt.SizeFDiagCursor
++        cursorShape: root.sideways ? Qt.SizeHorCursor : Qt.SizeFDiagCursor
+         preventStealing: true
+ 
+         onPressed: mouse => root.pressed(mouse)
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml b/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml
 index 7fb53328ca0f481f1e3584bcf8af587f9e964774..8cb00b7b5adf96b633a62181c25657b72e1b08ad 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/widgetCanvas/WidgetCanvas.qml
@@ -423,10 +552,10 @@ index 874ba125b79d5066dd5e57aba0dbc214698f80c6..1773ad21b0d6538f05e010eb70524ddc
  
      // The grab holds over the whole window: the pointer leaves the item mid-drag.
 diff --git a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e12df458ee 100755
+index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..76b73fe490928c008bb02ac167362ee0e12808c0 100755
 --- a/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/lock/LockSurface.qml
-@@ -114,7 +114,8 @@ MouseArea {
+@@ -114,8 +114,10 @@ MouseArea {
          const middle = Math.min(root.width * 0.3125, root.cardsRightX / 2);
          return root.cardsOnLeft ? root.width - middle : middle;
      }
@@ -434,9 +563,11 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
 +    property real splitProgress: root.clockCentered ? 0
 +        : (lockStack.populated && !root.places.cards && !root.places.clock) || root.layoutConf.clock === "side" ? 1 : 0
      Behavior on splitProgress {
++        enabled: !root.glide
          animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
      }
-@@ -130,13 +131,15 @@ MouseArea {
+     readonly property real clockX: root.width / 2 + (root.clockSideX - root.width / 2) * root.splitProgress
+@@ -130,13 +132,17 @@ MouseArea {
          const lowest = root.height - root.bottomLift - root.clockBlockHeight + (root.fieldUnderClock ? 60 : -root.islandHeight) - 20;
          return root.touchKeyboardShown || !root.fieldUnderClock ? Math.min(top, lowest) : top;
      }
@@ -444,6 +575,8 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
 +    readonly property real clockTop: root.pieceY("clock", lockClock.height, root.clockY, false)
      // The AOD's glass ball stands where the clock's lower half is: the clock moves up off it.
      readonly property real aodClockLift: {
++        if (root.aodProgress <= 0)
++            return 0;
          const reach = Math.min(root.width, root.height) * Aod.BALL_RADIUS + lockClock.implicitWidth / 2;
 -        if (!GlobalStates.aodUsesLens || Math.abs(root.clockX - root.width / 2) > reach)
 +        if (!GlobalStates.aodUsesLens || Math.abs(root.clockLeft + lockClock.width / 2 - root.width / 2) > reach)
@@ -455,7 +588,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
      }
      // What the bottom row stands on: the screen's edge, or the keyboard while it is up.
      property real bottomLift: root.touchKeyboardShown
-@@ -145,6 +148,55 @@ MouseArea {
+@@ -145,6 +151,83 @@ MouseArea {
          animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
      }
  
@@ -471,14 +604,42 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
 +    }
 +    readonly property var pieces: ({ "clock": lockClock, "tiles": lockWidgets, "field": mainIsland,
 +        "cards": lockStack, "left": leftIsland, "right": rightIsland, "sports": topToolbars })
++    // What hangs under the clock, and from where: also under one put somewhere by hand.
++    readonly property list<string> underClock: root.fieldUnderClock ? ["tiles", "field"] : ["tiles"]
++    readonly property real columnX: root.places.clock
++        ? root.places.clock.x * (root.width - lockClock.width) + lockClock.width / 2 : root.clockX
++    readonly property real columnTop: root.places.clock
++        ? root.places.clock.y * (root.height - lockClock.height) : root.clockY
++    // Under the clock, or over it where the screen ends.
++    function hangY(drop: real, height: real): real {
++        const under = root.columnTop + lockClock.implicitHeight + drop;
++        return !root.places.clock || under + height <= root.height - root.edgeMargin ? under
++            : Math.max(root.edgeMargin, root.columnTop - drop - height);
++    }
++    function hangX(width: real): real {
++        const own = root.columnX - width / 2;
++        return root.places.clock ? Math.max(root.edgeMargin, Math.min(own, root.width - width - root.edgeMargin)) : own;
++    }
 +    // The piece under the pointer stands where it is held.
 +    property string heldPiece: ""
 +    property real heldX: 0
 +    property real heldY: 0
 +    // Put back or undone, a piece travels; dragged, resized or on the real lock, never.
 +    property bool resizingPiece: false
-+    readonly property bool glide: root.editingIslands && root.heldPiece === "" && !root.resizingPiece
++    readonly property bool glide: (root.editingIslands || chosenPlaces.running) && root.heldPiece === "" && !root.resizingPiece
 +        && root.toolbarScale === 1
++    // A layout chosen by name in Settings, seen in its preview: everything goes there together.
++    Timer {
++        id: chosenPlaces
++        interval: Appearance.animation.elementMove.duration
++    }
++    Connections {
++        target: Config
++        enabled: !root.interactive
++        function onLockLayoutBeforeChanged(): void {
++            chosenPlaces.restart();
++        }
++    }
 +
 +    function pieceX(id: string, width: real, own: real): real {
 +        return root.heldPiece === id ? root.heldX
@@ -511,7 +672,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
      // ── Island order ─────────────────────────────────────────────────────────
      // The islands' children stay declared in their default order; the stored
      // lists reorder them by reparenting, which a RowLayout reads as a new
-@@ -356,6 +408,8 @@ MouseArea {
+@@ -356,6 +439,8 @@ MouseArea {
          id: dimmer
          anchors.fill: parent
          readonly property real amount: Config.options.lock.dim
@@ -520,12 +681,13 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          visible: opacity > 0
          color: Appearance.m3colors.m3scrim
          opacity: dimmer.amount * root.dimProgress * (1 - root.aodProgress)
-@@ -386,10 +440,12 @@ MouseArea {
+@@ -386,10 +471,13 @@ MouseArea {
      LockClock {
          id: lockClock
          parent: subjectStack
 -        z: Config.options.lock.depth.clockInFront ? 2 : 0
 +        z: root.behindSubject("clock") ? 0 : 2
++        linesHost: root.behindSubject("clock") ? clockWords : null
          visible: root.builtInClock && opacity > 0
 -        x: root.clockX - width / 2 + GlobalStates.aodBurnInShiftX * root.aodProgress
 -        y: root.clockY + (GlobalStates.aodBurnInShiftY - root.aodClockLift) * root.aodProgress
@@ -536,7 +698,27 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          clockSize: Math.round(Math.min(root.height * 208 / 1080, (root.oneColumn ? root.width : root.width * 0.6) / 3))
          maximumWidth: root.width * (root.oneColumn || (root.clockCentered && !lockStack.populated) ? 0.9 : 0.56)
          maximumHeight: root.height - 2 * root.edgeMargin - root.tilesHeight - root.fieldSlot
-@@ -421,9 +477,11 @@ MouseArea {
+@@ -403,6 +491,19 @@ MouseArea {
+         opacity: root.toolbarOpacity * (GlobalStates.aodUsesClockFace ? 1 - root.aodProgress : 1)
+     }
+ 
++    Item {
++        id: clockWords
++        parent: subjectStack
++        z: 2
++        x: lockClock.x
++        y: lockClock.y
++        width: lockClock.width
++        height: lockClock.height
++        scale: lockClock.scale
++        opacity: lockClock.opacity
++        visible: lockClock.visible
++    }
++
+     Loader {
+         parent: subjectStack
+         z: 1
+@@ -421,9 +522,11 @@ MouseArea {
      LockWidgets {
          id: lockWidgets
          parent: subjectStack
@@ -544,14 +726,14 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
 -        x: (root.builtInClock ? root.clockX : root.width / 2) - width / 2
 -        y: root.clockY + lockClock.implicitHeight + (lockClock.implicitHeight > 0 ? 32 : 0)
 +        z: root.behindSubject("tiles") ? 0 : 2
-+        x: root.pieceX("tiles", width, (root.builtInClock ? root.clockX : root.width / 2) - width / 2)
-+        y: root.pieceY("tiles", height, root.clockY + lockClock.implicitHeight + (lockClock.implicitHeight > 0 ? 32 : 0), false)
++        x: root.pieceX("tiles", width, root.hangX(width))
++        y: root.pieceY("tiles", height, root.hangY(lockClock.implicitHeight > 0 ? 32 : 0, height), false)
 +        Behavior on x { enabled: root.glide; Glide {} }
 +        Behavior on y { enabled: root.glide; Glide {} }
          visible: root.builtInClock && opacity > 0
          maximumWidth: Math.min(root.width - 2 * root.edgeMargin, root.width * (root.oneColumn ? 0.9 : 0.42))
          usable: root.interactive
-@@ -434,13 +492,25 @@ MouseArea {
+@@ -434,13 +537,25 @@ MouseArea {
  
      LockStack {
          id: lockStack
@@ -580,7 +762,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          scale: root.toolbarScale
          // Set in the binding: a Behavior reads its spec when the write happens.
          property QtObject fadeSpec: Appearance.animation.elementMoveFast
-@@ -464,15 +534,16 @@ MouseArea {
+@@ -464,15 +579,16 @@ MouseArea {
      // Top row (Sports)
      Row {
          id: topToolbars
@@ -603,15 +785,15 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          }
  
          // Sports island
-@@ -729,15 +800,17 @@ MouseArea {
+@@ -729,15 +845,17 @@ MouseArea {
          padding: 8
          width: Math.min(root.width - 2 * root.edgeMargin, Math.max(implicitWidth, root.layoutConf.fieldWidth))
          height: root.islandHeight
 -        x: (root.fieldUnderClock ? root.clockX : root.width / 2) - width / 2
 -        y: root.fieldUnderClock ? root.clockY + lockClock.implicitHeight + root.tilesHeight + 52
 -            : root.height - height - root.bottomLift
-+        x: root.pieceX("field", width, (root.fieldUnderClock ? root.clockX : root.width / 2) - width / 2)
-+        y: root.pieceY("field", height, root.fieldUnderClock ? root.clockY + lockClock.implicitHeight + root.tilesHeight + 52
++        x: root.pieceX("field", width, root.fieldUnderClock ? root.hangX(width) : (root.width - width) / 2)
++        y: root.pieceY("field", height, root.fieldUnderClock ? root.hangY((root.places.clock && root.places.tiles ? 0 : root.tilesHeight) + 52, height)
 +            : root.height - height - root.bottomLift, true)
 +        Behavior on x { enabled: root.glide; Glide {} }
 +        Behavior on y { enabled: root.glide; Glide {} }
@@ -625,7 +807,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          }
  
          // Fingerprint
-@@ -963,9 +1036,11 @@ MouseArea {
+@@ -963,9 +1081,11 @@ MouseArea {
  
      // PAM's own words, then the plain failure. Caps Lock has its pill at the bottom left.
      LockMessage {
@@ -640,7 +822,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          maximumWidth: Math.min(480, root.width - 2 * root.edgeMargin)
          message: !root.interactive || root.aodActive ? ""
              : root.context.authMessage.length > 0 ? root.context.authMessage
-@@ -977,16 +1052,16 @@ MouseArea {
+@@ -977,16 +1097,16 @@ MouseArea {
          id: leftIsland
          padding: 8
          height: root.islandHeight
@@ -665,7 +847,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          }
          // Off its own width: a child's `visible` is false while the island is hidden, so a
          // battery that reports late could never bring it back.
-@@ -1484,21 +1559,21 @@ MouseArea {
+@@ -1484,21 +1604,21 @@ MouseArea {
          id: rightIsland
          padding: 8
          height: root.islandHeight
@@ -696,7 +878,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
  
          IconToolbarButton {
              id: sleepButton
-@@ -1625,10 +1700,12 @@ MouseArea {
+@@ -1625,10 +1745,12 @@ MouseArea {
          visible: opacity > 0.01
          opacity: 0
          scale: 0.8
@@ -712,7 +894,7 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
          
          width: 140
          height: layoutList.implicitHeight + 16
-@@ -1796,6 +1873,17 @@ MouseArea {
+@@ -1796,6 +1918,17 @@ MouseArea {
          active: root.editingIslands
          anchors.fill: parent
          z: 50
@@ -731,6 +913,47 @@ index be5e0f0cd5e7ba3f92ee0a95ff44630ba57de12c..01293c6ca3da274f9ee9176a57af65e1
 +        }
      }
  }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+index 2909d874ce0f4ff87feb9c7673e746e159b5a363..8624b080cc60df3a0b2272c26b3dc3957ab46dd5 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/lockscreen/LockPreview.qml
+@@ -90,7 +90,8 @@ RoundedClip {
+             required property string modelData
+             readonly property var conf: root.lock.notifications
+             readonly property real zoom: (corner.conf.zoomPercent ?? 100) / 100
+-            readonly property bool current: corner.conf.position.endsWith("left") === corner.modelData.endsWith("left")
++            readonly property var place: Config.lockPlace("cards")
++            readonly property bool current: (corner.place ? corner.place.x < 0.5 : corner.conf.position.endsWith("left")) === corner.modelData.endsWith("left")
+             readonly property bool offered: corner.conf.enable && root.engaged && !root.usesHyprlock && !corner.current
+             readonly property real margin: 32 * root.scaleFactor
+ 
+@@ -133,7 +134,7 @@ RoundedClip {
+                 enabled: corner.offered
+                 hoverEnabled: true
+                 cursorShape: Qt.PointingHandCursor
+-                onClicked: corner.conf.position = corner.modelData
++                onClicked: Config.chooseLockPlace("cards", corner.modelData)
+             }
+         }
+     }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
+index e400a695ceba9a2c28866849976444d8231b28b1..0fef7e3ce68520ff5615419bb983ce0ac7739407 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/LockscreenNotificationsConfig.qml
+@@ -63,10 +63,9 @@ Item {
+ 
+                 ConfigSelectionArray {
+                     // The cards sit beside the clock, so only the side of the stored corner counts.
+-                    currentValue: Config.options.lock.notifications.position.endsWith("left") ? "top_left" : "top_right"
+-                    onSelected: newValue => {
+-                        Config.options.lock.notifications.position = newValue;
+-                    }
++                    // Put somewhere by hand, neither side is chosen; choosing one takes over.
++                    currentValue: Config.lockPlace("cards") ? "" : Config.options.lock.notifications.position.endsWith("left") ? "top_left" : "top_right"
++                    onSelected: newValue => Config.chooseLockPlace("cards", newValue)
+                     options: [
+                         {
+                             displayName: Translation.tr("Left"),
 diff --git a/dots/.config/quickshell/ii/services/ContextMenus.qml b/dots/.config/quickshell/ii/services/ContextMenus.qml
 index 336fdb4a03940f301f6477798c49230bbe5ddeaa..bcb680bed35f5f4b7d023f4b937d74be383a9723 100644
 --- a/dots/.config/quickshell/ii/services/ContextMenus.qml

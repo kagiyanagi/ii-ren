@@ -1,0 +1,599 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 16:38:15 +0530
+Subject: [PATCH] features: a video wallpaper does all a picture does
+
+- the shell plays videos unless mpvpaper is chosen; the key is new, as the old default
+  sits in every config file
+- a change of wallpaper leaves from the playing video and lands on the next one's first frame
+- the pictures under a playing video are not drawn
+- effects an outside player turns off come back once it is gone
+- the window switcher's peek and Edit Mode's screen map know a video too
+---
+ .../quickshell/ii/modules/common/Config.qml   |  13 ++-
+ .../windowSwitcher/WindowSwitcherPeek.qml     |   4 +-
+ .../common/widgets/TransitionImage.qml        |  18 ++-
+ .../modules/ii/background/BackgroundRoot.qml  |   2 +-
+ .../ii/background/depth/DepthCutoutLayer.qml  |   9 +-
+ .../background/wallpaper/QtVideoSurface.qml   |  12 +-
+ .../background/wallpaper/WallpaperImage.qml   | 108 +++++++++++++++---
+ .../ii/editMode/EditWallpaperScreenMap.qml    |   8 +-
+ .../settings/configs/BackgroundConfig.qml     |  30 ++---
+ .../sections/BackgroundOptionsSection.qml     |   8 +-
+ .../configs/widgets/VideoWallpaperConfig.qml  |   2 +-
+ .../ii/scripts/colors/switchwall.sh           |   2 +-
+ .../quickshell/ii/services/Wallpapers.qml     |  32 +++++-
+ 13 files changed, 187 insertions(+), 61 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 2c7c671da302252bd32565d958defe5cb2840fe2..a7e4bdb4c9c6cae43e65b75d6fe006c38aaf753a 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2415,7 +2415,7 @@ Singleton {
+     // already the runtime's behaviour. This only finds them so they can be
+     // reported while the file still contains them.
+     // Ours, given up for another name: no news to anybody.
+-    readonly property list<string> retiredKeys: ["lock.depth.behind", "lock.depth.clockInFront", "lock.depth.widgetsInFront"]
++    readonly property list<string> retiredKeys: ["background.videoBackend", "lock.depth.behind", "lock.depth.clockInFront", "lock.depth.widgetsInFront"]
+     function collectUnknownKeys(rawObject, defaultObject, prefix, unknown) {
+         for (const key in rawObject) {
+             const path = prefix ? `${prefix}.${key}` : key;
+@@ -5551,11 +5551,12 @@ Singleton {
+                 // so presets leave it alone (presets_helper.py).
+                 property list<var> monitorWallpapers: []
+                 property string thumbnailPath: ""
+-                // Who plays a video wallpaper: "mpvpaper" (separate layer, the
+-                // shell only shows its poster frame and turns image effects off)
+-                // or "shell" (played inside the wallpaper plane, so blur,
+-                // parallax and the overview zoom apply to it).
+-                property string videoBackend: "mpvpaper"
++                // Who plays a video wallpaper: "shell" (inside the wallpaper plane, so
++                // every effect of a picture applies) or "mpvpaper" (a separate layer,
++                // image effects off). Was `videoBackend`, whose old default sits in every file.
++                property string videoPlayer: "shell"
++                // The effects an outside player turned off, as JSON; put back once it is gone.
++                property string effectsHeld: ""
+                 // Shell backend only: also pause while any window is open on the
+                 // active workspace. Fullscreen/maximized windows always pause it.
+                 property bool videoPauseWhenWindowsOpen: false
+diff --git a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/WindowSwitcherPeek.qml b/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/WindowSwitcherPeek.qml
+index da7ed87d90deb7977d9b6e93737a51d31a124f21..8f52c80b7c219fc9991ea6b2f9697d888bafea11 100644
+--- a/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/WindowSwitcherPeek.qml
++++ b/dots/.config/quickshell/ii/modules/common/panels/windowSwitcher/WindowSwitcherPeek.qml
+@@ -65,8 +65,8 @@ Scope {
+     readonly property bool wallpaperIsVideo: /\.(mp4|webm|mkv|avi|mov)$/i.test(root.wallpaperPath)
+     readonly property string wallpaperSource: root.wallpaperPath === "" ? ""
+         : Qt.resolvedUrl(root.wallpaperIsVideo ? (Config.options?.background?.thumbnailPath ?? "") : root.wallpaperPath)
+-    /// The background blurs the wallpaper behind open windows, except for moving wallpapers.
+-    readonly property bool wallpaperMoving: root.wallpaperIsVideo || (Config.options?.background?.useWallpaperEngine ?? false)
++    /// The background blurs the wallpaper behind open windows, except for one another program paints.
++    readonly property bool wallpaperMoving: Wallpapers.videoWallpaperActive
+     readonly property bool wallpaperBlurred: (Config.options?.background?.blurWhenWindowsOpen ?? false) && !root.wallpaperMoving
+     /// The background's zoom (BackgroundRoot.recalcWallpaperScale): the workspace zoom, and 3 %
+     /// more whenever a blur is on, which pushes the blur's dark edges off the screen.
+diff --git a/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml b/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
+index 7cfb714756023f87e98c451ac7b7121319d19010..14efa0b1e4c6dbb8c8b95eff9ec87c88b4759707 100755
+--- a/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
++++ b/dots/.config/quickshell/ii/modules/common/widgets/TransitionImage.qml
+@@ -13,7 +13,9 @@ Item {
+     readonly property int status: imgAIsBack ? imgA.status : imgB.status
+     // True from a source change until the new image is fully shown; `status` reports the
+     // outgoing image until then.
+-    readonly property bool transitioning: pendingTransition || fadeAnim.running || shaderProgressAnim.running
++    readonly property bool transitioning: pendingTransition || starting || fadeAnim.running || shaderProgressAnim.running
++    // Between the wait and the animation: one change, not two.
++    property bool starting: false
+ 
+     property int animationDuration: 1000
+     property var fillMode: Image.PreserveAspectCrop
+@@ -28,6 +30,12 @@ Item {
+     property bool smooth: true
+     property bool mipmap: true
+ 
++    // Drawn by the owner in place of the shown picture (a video over its poster frame): the
++    // picture under it is not drawn, and the next change starts from it. As big as this item,
++    // a child of it, at `coverZ`: under the picture that fades in, over all at rest.
++    property Item cover: null
++    readonly property real coverZ: root.transitioning ? 0.5 : 1.5
++
+     // Shader transition support
+     property string transitionShader: ""
+     property var shadersPath: ""
+@@ -213,8 +221,10 @@ Item {
+             return;
+         if (image.status !== Image.Ready && image.status !== Image.Error)
+             return;
++        root.starting = true;
+         root.pendingTransition = false;
+         root.startTransition();
++        root.starting = false;
+     }
+ 
+     // A preset holding motion: the transition would play through its stalls.
+@@ -226,8 +236,10 @@ Item {
+                 return;
+             const image = root.toImage;
+             if (image.status === Image.Ready || image.status === Image.Error) {
++                root.starting = true;
+                 root.pendingTransition = false;
+                 root.startTransition();
++                root.starting = false;
+             }
+         }
+     }
+@@ -345,7 +357,7 @@ Item {
+                 id: fromSource
+                 // The slot, not the Image: a held picture is moved/turned
+                 // inside it, and only the slot's capture includes that.
+-                sourceItem: root.imgAIsBack ? slotA : slotB
++                sourceItem: root.cover ?? (root.imgAIsBack ? slotA : slotB)
+                 hideSource: shaderProgressAnim.running
+                 live: shaderProgressAnim.running
+                 visible: false
+@@ -498,6 +510,7 @@ Item {
+         id: slotA
+         anchors.fill: parent
+         z: imgA.z
++        visible: root.cover === null || !root.imgAIsBack
+         Image {
+             id: imgA
+             property bool pinned: false
+@@ -535,6 +548,7 @@ Item {
+         id: slotB
+         anchors.fill: parent
+         z: imgB.z
++        visible: root.cover === null || root.imgAIsBack
+         Image {
+             id: imgB
+             property bool pinned: false
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+index 0fad62b23fa7916038412d720116b70115b25247..5a55348d9420904d218cef2ac8de59cdb35e92fa 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/BackgroundRoot.qml
+@@ -417,7 +417,7 @@ PanelWindow {
+         const path = Config.options && Config.options.background && Config.options.background.wallpaperPath ? Config.options.background.wallpaperPath : "";
+         return Wallpapers.isVideoFile(path);
+     }
+-    // The shell plays the video itself (background.videoBackend "shell"): image
++    // The shell plays the video itself (background.videoPlayer "shell"): image
+     // effects keep working on it, and mpvpaper is not running.
+     readonly property bool videoInShell: wallpaperIsVideo && Wallpapers.videoRenderedByShell
+         && !(!Appearance.m3colors.darkmode && useSeparateLightModeWallpaper && lightModeWallpaperPath !== "")
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+index 8a0b050b6a89f467e52f35ac32cb7f85017e5cfc..473f0f9f79942f28a8d6b6155da17ccd57342402 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/depth/DepthCutoutLayer.qml
+@@ -82,8 +82,11 @@ Item {
+         const p = root.plane;
+         if (!root.planeUsable || root.ownImage !== "" || p.wallpaperIsVideo)
+             return "";
+-        if (p.shellVideoPath !== "")
+-            return DepthEffect.cleanPath(p.shellVideoPath);
++        if (p.playedVideoPath !== "")
++            return DepthEffect.cleanPath(p.playedVideoPath);
++        // Its poster frame is on the plane, and is no picture to cut out.
++        if (p.shellVideoPath !== "" && !p.posterPending)
++            return "";
+         return DepthEffect.cleanPath(p.committedWallpaperSource);
+     }
+     onPlanePathChanged: DepthEffect.want(root.screenName, root.planePath)
+@@ -212,7 +215,7 @@ Item {
+     // The copy reproduces the plane and the bar overlay above it, nothing more.
+     // A cleared canvas needs neither: what shows through it is the plane itself.
+     readonly property bool copyAllowed: !root.erases
+-        && root.plane !== null && root.plane.shellVideoPath === "" && !root.plane.wallpaperIsVideo
++        && root.plane !== null && root.plane.shellVideoPath === "" && root.plane.playedVideoPath === "" && !root.plane.wallpaperIsVideo
+         && root.editProgress <= 0.001
+         && root.overviewProgress <= 0.001
+         && !GlobalStates.lockLookFor(root.screenName)
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
+index 834b7bec1d863e1227bafd70404f95b795398123..dd6a531963a831c28f569f06941c817fba2123c3 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/QtVideoSurface.qml
+@@ -14,7 +14,17 @@ Item {
+     readonly property rect pictureRect: output.sourceRect
+     readonly property string backendName: "qtmultimedia"
+     readonly property string decoder: ""
+-    readonly property bool hasVideo: player.hasVideo && player.playbackState !== MediaPlayer.StoppedState
++    // Not before a first frame is there to show.
++    readonly property bool hasVideo: surface.framed && player.hasVideo && player.playbackState !== MediaPlayer.StoppedState
++    property bool framed: false
++    onVideoSourceChanged: surface.framed = false
++    Connections {
++        target: output.videoSink
++        enabled: !surface.framed
++        function onVideoFrameChanged(): void {
++            surface.framed = true;
++        }
++    }
+     readonly property string errorString: player.errorString
+ 
+     MediaPlayer {
+diff --git a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+index 1b75e9ef05992f616e58c766b944b9122977618d..3150466e050d7defa86aed8d27c23a9b1f98491e 100644
+--- a/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
++++ b/dots/.config/quickshell/ii/modules/ii/background/wallpaper/WallpaperImage.qml
+@@ -48,6 +48,45 @@ Item {
+     // a video the shell plays itself arrives here instead, with the poster
+     // frame as `wallpaperPath`, and keeps every image effect.
+     property string shellVideoPath: ""
++    // The one on the plane. It stays through a change of wallpaper, which leaves from it, and
++    // the next begins once its poster frame has landed: its own first picture.
++    property string playedVideoPath: ""
++    // The file opened for it (its screen-sized copy, once there is one). Kept while the script
++    // already names the next video's, or the one on its way out would start over. A copy is
++    // called after its video; the script writes the two names one after the other.
++    property string playedCopyPath: ""
++    readonly property string namedCopyPath: playedVideoPath !== ""
++        && CF.FileUtils.fileNameForPath(Config.options.background.videoPlaybackPath ?? "").startsWith(CF.FileUtils.trimFileExt(CF.FileUtils.fileNameForPath(playedVideoPath)))
++        ? Config.options.background.videoPlaybackPath : ""
++    onNamedCopyPathChanged: if (namedCopyPath !== "") playedCopyPath = namedCopyPath === playedVideoPath ? "" : namedCopyPath
++    // The switch script takes a new video's poster frame a moment after the change of path.
++    property bool posterOverdue: true
++    readonly property bool posterPending: shellVideoPath !== "" && !posterOverdue
++        && wallpaperPath === (Config.options.background.thumbnailPath ?? "")
++        && !CF.FileUtils.fileNameForPath(wallpaperPath).startsWith(CF.FileUtils.fileNameForPath(shellVideoPath))
++    onShellVideoPathChanged: {
++        posterOverdue = false;
++        posterWait.restart();
++        Qt.callLater(wallpaperImageRoot._syncVideo);
++    }
++    onPosterPendingChanged: {
++        _commitCommittedSource();
++        Qt.callLater(wallpaperImageRoot._syncVideo);
++    }
++    onCommittedWallpaperSourceChanged: Qt.callLater(wallpaperImageRoot._syncVideo)
++    Timer {
++        id: posterWait
++        interval: 5000
++        onTriggered: wallpaperImageRoot.posterOverdue = true
++    }
++    function _syncVideo() {
++        if (playedVideoPath === shellVideoPath || posterPending || wallpaper.transitioning
++                || (rawWallpaperSource !== "" && committedWallpaperSource !== rawWallpaperSource))
++            return;
++        playedCopyPath = "";
++        playedVideoPath = shellVideoPath;
++        namedCopyPathChanged();
++    }
+     readonly property bool videoEffectsDisabled: wallpaperIsVideo || Config.options.background.useWallpaperEngine
+     // What the Depth effect keeps a video's subject in step with.
+     readonly property var videoPlayer: shellVideoLoader.item?.player ?? null
+@@ -326,6 +365,8 @@ Item {
+     // crossfade already does for the decode, without a black gap.
+     property string committedWallpaperSource: ""
+     function _commitCommittedSource() {
++        if (posterPending)
++            return;
+         const firstPicture = allowInitialDecode && committedWallpaperSource === "" && !wallpaperEverReady;
+         if (!decodeGeometryFresh && !(firstPicture && decodeSizeSettled))
+             return;
+@@ -364,6 +405,7 @@ Item {
+         _syncWallpaperSource();
+         _commitDecodeSize();
+         _commitCommittedSource();
++        _syncVideo();
+     }
+ 
+     // The committed decode no longer matches the file's native pixel count, so
+@@ -470,7 +512,7 @@ Item {
+         || wallpaperImageRoot.overviewAnimationVisible || wallpaperImageRoot.scrollingOverviewProgress > 0
+         || wallpaperImageRoot.editProgress > 0 || wallpaperImageRoot.lockAnimationActive || GlobalStates.lockLookActive
+         || wallpaperImageRoot.mediaModeOpen || wallpaperImageRoot.anyWidgetIsDragging
+-        || wallpaperImageRoot.shellVideoPath !== "" || wallpaperImageRoot.videoEffectsDisabled
++        || wallpaperImageRoot.shellVideoPath !== "" || wallpaperImageRoot.playedVideoPath !== "" || wallpaperImageRoot.videoEffectsDisabled
+         || Config.options.background.blurWhenWindowsOpen
+ 
+     // ── Decode cap ────────────────────────────────────────────────────────────
+@@ -646,6 +688,9 @@ Item {
+             : wallpaperImageRoot.overviewController.useBackingImage && wallpaperImageRoot.overviewAnimationVisible && !wallpaperSafetyTriggered)
+             && !wallpaperIsVideo && !Config.options.background.useWallpaperEngine
+             && wallpaperImageRoot.wallpaperEverReady
++            // Under a playing video it would be drawn anew for every frame of it.
++            && !(shellVideoLoader.covers && !wallpaperImageRoot.overviewAnimationVisible
++                && !wallpaperImageRoot.lockAnimationActive && wallpaperImageRoot.editProgress <= 0)
+         opacity: 1.0
+         mipmap: false
+         antialiasing: false
+@@ -1156,7 +1201,7 @@ Item {
+                                     Qt.callLater(wallpaperImageRoot._refreshVisibleDecode);
+                                 }
+                             }
+-                            opacity: (((wallpaper.status === Image.Ready) || (wallpaperImageRoot.wallpaperEverReady && !wallpaperSafetyTriggered)) && !Config.options.background.useWallpaperEngine && (!wallpaperIsVideo || (windowBlur && windowBlur.shouldBlur))) ? 1 : 0
++                            opacity: (((wallpaper.status === Image.Ready) || shellVideoLoader.shows || (wallpaperImageRoot.wallpaperEverReady && !wallpaperSafetyTriggered)) && !Config.options.background.useWallpaperEngine && (!wallpaperIsVideo || (windowBlur && windowBlur.shouldBlur))) ? 1 : 0
+                             // GPU: the decode is capped at the plane's device size with zoom
+                             // headroom (decodeSizeFor) whenever the file is larger than the plane,
+                             // and never upscales. The committed source only arrives after the size
+@@ -1194,31 +1239,56 @@ Item {
+                             antialiasing: true
+                             smooth: true
+                             lockAnimationActive: wallpaperImageRoot.lockAnimationActive
++                            cover: shellVideoLoader.covers ? videoSlot : null
++                            onTransitioningChanged: if (!transitioning) wallpaperImageRoot._syncVideo()
+                         }
+ 
+-                        // Desktop video played by the shell (background.videoBackend
++                        // Desktop video played by the shell (background.videoPlayer
+                         // "shell"). Inside wallpaperVisualContainer, so the blur layers
+-                        // below sample it and the plane's transforms move it; it fades
+-                        // in over the poster frame once it has a picture.
+-                        Loader {
+-                            id: shellVideoLoader
++                        // below sample it and the plane's transforms move it, and a part of
++                        // the wallpaper's own change; it fades in over the poster frame.
++                        Item {
++                            id: videoSlot
++                            parent: wallpaper
+                             anchors.fill: parent
+-                            active: wallpaperImageRoot.shellVideoPath !== "" && !wallpaperSafetyTriggered
+-                            visible: active && opacity > 0
+-                            opacity: active && (item?.hasVideo ?? false) ? 1 : 0
+-                            Behavior on opacity {
++                            z: wallpaper.coverZ
++
++                            Loader {
++                                id: shellVideoLoader
++                                // Held where the outgoing picture is, like the picture.
++                                readonly property var pin: wallpaper.fromImage.pin
++                                width: pin ? pin.w : videoSlot.width
++                                height: pin ? pin.h : videoSlot.height
++                                transform: Matrix4x4 {
++                                    matrix: shellVideoLoader.pin ? shellVideoLoader.pin.m : Qt.matrix4x4()
++                                }
++                                active: wallpaperImageRoot.playedVideoPath !== "" && !wallpaperSafetyTriggered
++                                readonly property bool shows: active && (item?.hasVideo ?? false)
++                                readonly property bool covers: shows && opacity === 1
++                                visible: opacity > 0
++                                opacity: 0
++                                onShowsChanged: {
++                                    videoFadeIn.stop();
++                                    if (shows)
++                                        videoFadeIn.start();
++                                    else
++                                        opacity = 0;
++                                }
+                                 NumberAnimation {
++                                    id: videoFadeIn
++                                    target: shellVideoLoader
++                                    property: "opacity"
++                                    to: 1
+                                     duration: Math.round(400 * Appearance.animMultiplier)
+                                     easing.type: Easing.OutCubic
+                                 }
+-                            }
+-                            source: Qt.resolvedUrl("VideoWallpaper.qml")
+-                            onLoaded: {
+-                                item.source = Qt.binding(() => wallpaperImageRoot.shellVideoPath);
+-                                item.playbackPath = Qt.binding(() => Config.options.background.videoPlaybackSource === wallpaperImageRoot.shellVideoPath
+-                                    ? (Config.options.background.videoPlaybackPath ?? "") : "");
+-                                item.playing = Qt.binding(() => wallpaperImageRoot.shellVideoPlaying);
+-                                item.followed = Qt.binding(() => DepthEffect.playsVideo);
++                                source: Qt.resolvedUrl("VideoWallpaper.qml")
++                                onLoaded: {
++                                    item.source = Qt.binding(() => wallpaperImageRoot.playedVideoPath);
++                                    item.playbackPath = Qt.binding(() => wallpaperImageRoot.playedCopyPath);
++                                    item.playing = Qt.binding(() => wallpaperImageRoot.shellVideoPlaying);
++                                    item.followed = Qt.binding(() => DepthEffect.playsVideo);
++                                }
+                             }
+                         }
+ 
+diff --git a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
+index f9c4a0586c235c2b666ebe541672baa27d49e6b9..6621ce66006192f44a1012d1f7ceebc0c423ddfc 100644
+--- a/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
++++ b/dots/.config/quickshell/ii/modules/ii/editMode/EditWallpaperScreenMap.qml
+@@ -54,6 +54,8 @@ Item {
+         readonly property bool current: tile.name === root.screenName
+         readonly property bool coloursHere: WallpaperLayout.distinctWallpapers && WallpaperLayout.colourScreen === tile.name
+         readonly property string picture: WallpaperLayout.sourcePathFor(tile.name)
++        // A video by the frame its colours come from.
++        readonly property string still: Wallpapers.isVideoFile(tile.picture) ? (Config.options.background.thumbnailPath ?? "") : tile.picture
+         readonly property bool hovered: tileHover.hovered
+         // Small screens get small actions; the pills keep one height.
+         readonly property int actionSize: tile.height >= 76 ? 32 : 26
+@@ -87,9 +89,9 @@ Item {
+ 
+             Loader {
+                 anchors.fill: parent
+-                active: tile.picture !== "" && !Wallpapers.isVideoFile(tile.picture)
++                active: tile.still !== ""
+                 sourceComponent: ThumbnailImage {
+-                    sourcePath: tile.picture
++                    sourcePath: tile.still
+                     thumbnailService: Wallpapers
+                     fillMode: Image.PreserveAspectCrop
+                     cache: false
+@@ -98,7 +100,7 @@ Item {
+ 
+             MaterialSymbol {
+                 anchors.centerIn: parent
+-                visible: tile.picture === "" || Wallpapers.isVideoFile(tile.picture)
++                visible: tile.still === ""
+                 text: Wallpapers.isVideoFile(tile.picture) ? "movie" : "monitor"
+                 iconSize: Appearance.font.pixelSize.larger
+                 color: Appearance.colors.colOnLayer2
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+index 2d60c93e41435adfea435ba88d201619603c381f..e1bb2038c41f0faf81112477d30f5f92a01524ff 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/BackgroundConfig.qml
+@@ -46,7 +46,7 @@ Item {
+     readonly property real heroCollapse: (heroFullHeight - heroHeight) / Math.max(1, heroFullHeight - heroFoldedHeight)
+     readonly property var background: Config.options.background
+     readonly property bool videoLocked: Wallpapers.videoWallpaperActive
+-    readonly property bool shellBackend: (background.videoBackend ?? "mpvpaper") === "shell"
++    readonly property bool shellBackend: (background.videoPlayer ?? "shell") === "shell"
+     readonly property bool animateChanges: background.animateWallpaperChanges ?? true
+     readonly property bool overviewAlways: background.useBackgroundOverviewAlways ?? false
+     readonly property bool parallaxOn: background.parallax.enableWorkspace && !videoLocked
+@@ -296,7 +296,7 @@ Item {
+                 visible: !backgroundRoot.background.useWallpaperEngine
+                 symbol: "wallpaper"
+                 label: Translation.tr("Play it in the shell")
+-                onClicked: backgroundRoot.background.videoBackend = "shell"
++                onClicked: backgroundRoot.background.videoPlayer = "shell"
+             }
+         }
+ 
+@@ -546,18 +546,6 @@ Item {
+                         width: parent.width
+                         spacing: backgroundRoot.cardGap
+ 
+-                        BackgroundBackendCard {
+-                            width: backends.cardWidth
+-                            symbol: "layers"
+-                            shapeChosen: MaterialShape.Shape.Cookie12Sided
+-                            title: Translation.tr("mpvpaper")
+-                            description: Translation.tr("mpvpaper draws the video on its own layer below the shell. It needs no setup, but image effects (window blur, parallax, overview designs) are turned off while it plays.")
+-                            pillSymbol: DepthEffect.playsVideo ? "layers" : "block"
+-                            pillText: DepthEffect.playsVideo ? Translation.tr("Shell plays, for the Depth effect") : Translation.tr("Image effects off")
+-                            chosen: !backgroundRoot.shellBackend
+-                            onPicked: backgroundRoot.background.videoBackend = "mpvpaper"
+-                        }
+-
+                         BackgroundBackendCard {
+                             width: backends.cardWidth
+                             symbol: "wallpaper"
+@@ -567,7 +555,19 @@ Item {
+                             pillSymbol: "auto_awesome"
+                             pillText: Translation.tr("Image effects on")
+                             chosen: backgroundRoot.shellBackend
+-                            onPicked: backgroundRoot.background.videoBackend = "shell"
++                            onPicked: backgroundRoot.background.videoPlayer = "shell"
++                        }
++
++                        BackgroundBackendCard {
++                            width: backends.cardWidth
++                            symbol: "layers"
++                            shapeChosen: MaterialShape.Shape.Cookie12Sided
++                            title: Translation.tr("mpvpaper")
++                            description: Translation.tr("mpvpaper draws the video on its own layer below the shell. Image effects (window blur, parallax, overview designs, wallpaper changes) are off while it plays, and come back as you had them.")
++                            pillSymbol: DepthEffect.playsVideo ? "layers" : "block"
++                            pillText: DepthEffect.playsVideo ? Translation.tr("Shell plays, for the Depth effect") : Translation.tr("Image effects off")
++                            chosen: !backgroundRoot.shellBackend
++                            onPicked: backgroundRoot.background.videoPlayer = "mpvpaper"
+                         }
+                     }
+                 }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/sections/BackgroundOptionsSection.qml b/dots/.config/quickshell/ii/modules/settings/configs/sections/BackgroundOptionsSection.qml
+index fc60dd124a498559636e58145fa030d13d2e4298..4c72dc9406954bcf3e307b71537c05782a8327a4 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/sections/BackgroundOptionsSection.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/sections/BackgroundOptionsSection.qml
+@@ -203,13 +203,13 @@ ColumnLayout {
+             Layout.fillWidth: true
+ 
+             ConfigSelectionArray {
+-                currentValue: Config.options.background.videoBackend ?? "mpvpaper"
++                currentValue: Config.options.background.videoPlayer ?? "shell"
+                 onSelected: newValue => {
+-                    Config.options.background.videoBackend = newValue;
++                    Config.options.background.videoPlayer = newValue;
+                 }
+                 options: [
+-                    { displayName: Translation.tr("mpvpaper"), icon: "layers", value: "mpvpaper" },
+-                    { displayName: Translation.tr("Shell"), icon: "wallpaper", value: "shell" }
++                    { displayName: Translation.tr("Shell"), icon: "wallpaper", value: "shell" },
++                    { displayName: Translation.tr("mpvpaper"), icon: "layers", value: "mpvpaper" }
+                 ]
+             }
+         }
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
+index 82966c2d428e2ac4d5a6d2545aec10b4bfceb46c..f49ea04b91bf585fb6bde7c54015b391d0b2c679 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/widgets/VideoWallpaperConfig.qml
+@@ -14,7 +14,7 @@ Item {
+     signal goBack()
+ 
+     readonly property var background: Config.options.background
+-    readonly property bool shellBackend: (background.videoBackend ?? "mpvpaper") === "shell"
++    readonly property bool shellBackend: (background.videoPlayer ?? "shell") === "shell"
+     // The Depth effect has the shell play the video whichever player is chosen.
+     readonly property bool shellPlays: shellBackend || DepthEffect.playsVideo
+     readonly property real progressWidth: 240
+diff --git a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
+index 41f799c3e874da90c5eba4b8fb47edfd1c8ebc41..4887fbf9dd3c6cd5b4d9dab17469e6d6dd05f181 100755
+--- a/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
++++ b/dots/.config/quickshell/ii/scripts/colors/switchwall.sh
+@@ -223,7 +223,7 @@ is_desktop_target() {
+ # the Depth effect is on with a model or a cutout to show: a video's subject follows the shell's own player
+ # (services/Wallpapers.qml, videoRenderedByShell).
+ video_backend_is_shell() {
+-    [[ "$(jq -r '.background.videoBackend // "mpvpaper"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]] && return
++    [[ "$(jq -r '.background.videoPlayer // "shell"' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "shell" ]] && return
+     [[ "$(jq -r '.background.depthEffect.enable // false' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]] || return
+     compgen -G "${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/depth/models/*.onnx" > /dev/null \
+         || jq -e '.background.depthEffect.wallpapers // [] | any(.own.image // "" | . != "")' "$SHELL_CONFIG_FILE" > /dev/null 2>&1
+diff --git a/dots/.config/quickshell/ii/services/Wallpapers.qml b/dots/.config/quickshell/ii/services/Wallpapers.qml
+index 51151c71ad858f174f168b45d1936a7b252f88f2..2d8faa2c0bde1317906cd2e5f4153efe43eb8086 100755
+--- a/dots/.config/quickshell/ii/services/Wallpapers.qml
++++ b/dots/.config/quickshell/ii/services/Wallpapers.qml
+@@ -264,12 +264,12 @@ Singleton {
+     // handing them to mpvpaper. Wallpaper Engine always stays external.
+     // So does a video whose subject the Depth effect puts in front of the widgets,
+     // whatever the setting says; it takes over again once the effect is off.
+-    readonly property bool videoRenderedByShell: ((Config.options?.background?.videoBackend ?? "mpvpaper") === "shell" || root.depthPlaysVideo)
++    readonly property bool videoRenderedByShell: ((Config.options?.background?.videoPlayer ?? "shell") === "shell" || root.depthPlaysVideo)
+         && Config.options?.background?.useWallpaperEngine !== true
+     readonly property bool depthPlaysVideo: DepthEffect.playsVideo
+     onDepthPlaysVideoChanged: {
+         // At startup the video is applied anyway.
+-        if (Config.ready && DepthEffect.statusKnown && Config.options.background.videoBackend !== "shell")
++        if (Config.ready && DepthEffect.statusKnown && Config.options.background.videoPlayer !== "shell")
+             Qt.callLater(root.handVideoOver);
+     }
+     function handVideoOver() {
+@@ -326,6 +326,8 @@ Singleton {
+             return;
+ 
+         root.enforcingVideoWallpaperConstraints = true;
++        if (background.effectsHeld === "")
++            background.effectsHeld = JSON.stringify({ background: root._pick(background, root.lockedEffects), parallax: root._pick(parallax, root.lockedParallax) });
+ 
+         background.blurWhenWindowsOpen = false;
+         background.zoomOutEnabled = false;
+@@ -349,6 +351,29 @@ Singleton {
+         Config.saveOptionsNow();
+     }
+ 
++    readonly property list<string> lockedEffects: ["blurWhenWindowsOpen", "zoomOutEnabled", "zoomOutStyle", "windowZoomOnOverview",
++        "windowZoomLiveCapture", "cheatsheetZoomOut", "overviewZoomOut", "workspaceBlur"]
++    readonly property list<string> lockedParallax: ["vertical", "autoVertical", "enableWorkspace", "enableSidebar", "loop",
++        "invertHorizontal", "invertVertical", "workspaceZoom"]
++    function _pick(from, keys) {
++        return keys.reduce((held, key) => {
++            held[key] = from[key];
++            return held;
++        }, {});
++    }
++    // The shell paints the wallpaper again: the effects go back to how they were set.
++    onVideoWallpaperActiveChanged: Qt.callLater(root._returnEffects)
++    function _returnEffects() {
++        const background = Config.options?.background;
++        if (!Config.ready || root.videoWallpaperActive || !background || background.effectsHeld === "")
++            return;
++        const held = JSON.parse(background.effectsHeld);
++        background.effectsHeld = "";
++        Object.assign(background, held.background);
++        Object.assign(background.parallax, held.parallax);
++        Config.saveOptionsNow();
++    }
++
+     // Executions
+     Process {
+         id: applyProc
+@@ -367,6 +392,7 @@ Singleton {
+                 root.apply(Config.options.background.wallpaperPath, Appearance.m3colors.darkmode);
+             }
+             root.enforceVideoWallpaperConstraints();
++            root._returnEffects();
+             root.recordRecent(Config.options.background.wallpaperPath);
+             // Pre-generate lockscreen colors if configured but missing
+             if (Config.options.background.useSeparateLockscreenWallpaper) {
+@@ -399,7 +425,7 @@ Singleton {
+                 root.apply(path, Appearance.m3colors.darkmode);
+             }
+         }
+-        function onVideoBackendChanged() {
++        function onVideoPlayerChanged() {
+             Qt.callLater(root.handVideoOver);
+         }
+     }

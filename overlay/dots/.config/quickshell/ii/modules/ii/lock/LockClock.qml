@@ -25,6 +25,9 @@ Item {
     property bool still: false
     property bool crisp: false
     readonly property alias face: face
+    // Something of this clock's size in front of the wallpaper's subject, for the words: the
+    // digits may go behind it, a date cut in half reads as nothing.
+    property Item linesHost: null
 
     readonly property var conf: Config.options.lock.clock
     readonly property bool usesWidget: root.conf.style.startsWith("widget:")
@@ -88,6 +91,7 @@ Item {
 
     Column {
         id: lines
+        parent: root.linesHost ?? root
         anchors {
             horizontalCenter: parent.horizontalCenter
             top: parent.top

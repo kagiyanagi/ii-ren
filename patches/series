@@ -277,3 +277,6 @@ fixes/the-bar-s-round-plates-are-true-circles-and-hover-fills-them.patch
 features/recording-picks-its-region-with-the-screenshot-s-selector.patch
 performance/a-palette-lands-a-few-colours-a-frame.patch
 features/every-part-of-the-lock-screen-moves-in-edit-mode.patch
+features/a-video-wallpaper-does-all-a-picture-does.patch
+performance/a-video-s-mask-plays-only-over-something.patch
+features/a-video-wallpaper-plays-in-every-preview-of-it.patch
