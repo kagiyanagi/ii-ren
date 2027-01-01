@@ -8,6 +8,7 @@ exported is never thrown away, a conflicting bump stops on the right patch and r
 with git am --continue, and an overlay path p3 starts shipping stops the build.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -53,6 +54,7 @@ def main():
         sup.mkdir()
         shutil.copy2(REN, sup / "ren")
         git("init", "-q", cwd=sup)
+        git("commit", "-q", "--allow-empty", "-m", "ours: start", cwd=sup)
         git("clone", "-q", str(p3), "upstream", cwd=sup)
 
         # An empty series builds p3 exactly as pinned.
@@ -127,7 +129,41 @@ def main():
             out = ren("install").splitlines()
             assert ("builder install" in out) == (state == "absent") and "installed" in out, out
         shutil.rmtree(build / "dots")
-        (build / "setup-ii-p3drovfx.sh").unlink()
+
+        # The installed shell is told which ii-ren it is, and the note is no change in build/.
+        ii = build / "dots/.config/quickshell/ii"
+        note = lambda: json.loads((ii / ".active-ren").read_text())
+        top = lambda *a: git(*a, cwd=sup).strip()
+        put(ii / "shell.qml", "ours\n")
+        git("add", "-A", cwd=build)
+        git("commit", "-qm", "design: a shell", cwd=build)
+        ren("install")
+        assert note()["content"] == [] and note()["modified"]  # not exported: no commit of ours holds it
+        put(sup / ".gitignore", "/build/\n")
+        ren("export")
+        top("add", "-A")
+        top("commit", "-qm", "ours: first")
+        ren("install")
+        ids = top("rev-parse", "HEAD:patches", "HEAD:overlay", "HEAD:upstream").split()
+        assert note()["content"] == ids and not note()["modified"] and note()["commit"] == top("rev-parse", "HEAD")
+        assert note()["root"] == str(sup) and git("status", "--porcelain", cwd=build) == ""
+
+        # update pulls, rebuilds and installs; work in build/ not yet exported stops it first.
+        far, other = tmp / "far.git", tmp / "other"
+        git("clone", "-q", "--bare", str(sup), str(far))
+        top("remote", "add", "origin", f"file://u:secret@localhost{far}")
+        top("fetch", "-q")
+        top("branch", "-q", "--set-upstream-to=origin/main")
+        git("clone", "-q", str(far), str(other))
+        put(other / "overlay/dir/new.txt", "newer\n")
+        git("commit", "-qam", "ours: second", cwd=other)
+        git("push", "-q", cwd=other)
+        put(build / "a.txt", "dirty\n")
+        assert "uncommitted changes" in ren("update", ok=False) and "newer" not in (sup / "overlay/dir/new.txt").read_text()
+        git("checkout", "-q", "a.txt", cwd=build)
+        assert "installed" in ren("update").splitlines()
+        assert (build / "dir/new.txt").read_text() == "newer\n" and note()["commit"] == top("rev-parse", "HEAD")
+        assert not note()["modified"] and "secret" not in (ii / ".active-ren").read_text()
 
         # p3 starting to ship a path the overlay has stops the build by name.
         put(p3 / "dir/new.txt", "theirs\n")

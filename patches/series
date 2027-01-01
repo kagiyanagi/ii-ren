@@ -283,3 +283,4 @@ features/a-video-wallpaper-plays-in-every-preview-of-it.patch
 features/devices-that-play-together-are-in-step-by-microphone-or-by-e.patch
 features/a-login-screen-for-sddm-that-is-the-lock-screen-s-twin.patch
 features/the-login-screen-has-the-lock-s-always-on-display.patch
+features/about-updates-knows-ii-ren-and-updates-it.patch

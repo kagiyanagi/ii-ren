@@ -1,3 +1,4 @@
 module qs.modules.settings.configs.about
 
 EasterEggWindow 1.0 EasterEggWindow.qml
+IiRenMark 1.0 IiRenMark.qml

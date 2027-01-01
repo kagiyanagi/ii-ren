@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +30,9 @@ UPSTREAM_BRANCH = "origin/main"
 INSTALLER = "setup-ii-p3drovfx.sh"
 QS_BUILDER = "dots/.config/quickshell/ii/scripts/quickshell-build/qs-build.sh"
 OVERLAY_SUBJECT = "ren: overlay"
+# What decides how the shell turns out. Everything else here is docs and tools.
+CONTENT = ("patches", "overlay", "upstream")
+MARKER = "dots/.config/quickshell/ii/.active-ren"  # tells the installed shell what it is
 REF_PIN = "refs/ren/pin"      # the p3 commit build/ was assembled on
 REF_BUILT = "refs/ren/built"  # build/'s HEAD as of the last build or export
 # build/'s own commits are scratch: never signed, never under the owner's name.
@@ -91,7 +95,7 @@ def busy():
             return name
 
 
-def guard(action):
+def guard(action, force=True):
     """Refuse to throw away work in build/ that export has not written back."""
     if not has_build():
         return
@@ -99,12 +103,31 @@ def guard(action):
         raise Fail(f"build/ is in the middle of a git {busy()}: finish it "
                    "(git -C build am --continue) or abort it first")
     if run("status", "--porcelain"):
-        raise Fail(f"build/ has uncommitted changes: commit them and run ./ren export, "
-                   f"or pass --force to {action} anyway")
+        raise Fail(f"build/ has uncommitted changes: commit them and run ./ren export"
+                   + (f", or pass --force to {action} anyway" if force else ""))
     built = run("rev-parse", "-q", "--verify", REF_BUILT, check=False)
     if built and built != run("rev-parse", "HEAD"):
-        raise Fail(f"build/ has commits ./ren export has not written back: run it, "
-                   f"or pass --force to {action} anyway")
+        raise Fail(f"build/ has commits ./ren export has not written back: run it"
+                   + (f", or pass --force to {action} anyway" if force else ""))
+
+
+def content():
+    """The git ids patches/, overlay/ and upstream have as they are on disk, committed or not."""
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": f"{tmp}/index"}
+        there = [c for c in CONTENT if (ROOT / c).exists()]
+        run("-c", "advice.addEmbeddedRepo=false", "add", "-A", "--", *there, cwd=ROOT, env=env)
+        ids = run("write-tree", cwd=ROOT, env=env)
+    return content_of(ids)
+
+
+def content_of(rev):
+    return [run("rev-parse", "-q", "--verify", f"{rev}:{c}", cwd=ROOT, check=False) for c in CONTENT]
+
+
+def built_from():
+    """Where a build or export notes the content() that build/ holds."""
+    return BUILD / run("rev-parse", "--git-path", "ren-content")
 
 
 def ensure_upstream():
@@ -149,6 +172,7 @@ def cmd_build(args):
         run("reset", "-q", "--hard", pin)
         run("clean", "-q", "-fd")
     run("submodule", "update", "-q", "--init", "--recursive")
+    built_from().unlink(missing_ok=True)
     run("update-ref", REF_PIN, pin)
     run("update-ref", REF_BUILT, pin)
     apply_overlay(pin)
@@ -172,6 +196,7 @@ def cmd_build(args):
                        "  ./ren export\n"
                        "Or drop the patch with: git -C build am --skip")
         run("update-ref", REF_BUILT, run("rev-parse", "HEAD"))
+    built_from().write_text("\n".join(content()))
     print(f"build/ is p3 {short(pin)}\n  + {len(overlay_files())} overlay files, {len(patches)} patches")
 
 
@@ -274,6 +299,7 @@ def cmd_export(args):
         if not any(d.iterdir()):
             d.rmdir()
     run("update-ref", REF_BUILT, run("rev-parse", "HEAD"))
+    built_from().write_text("\n".join(content()))
     print(f"exported {len(names)} patches and {n_overlay} overlay files; review with git status, then commit")
 
 
@@ -354,6 +380,35 @@ def screen_locked():
         return False  # no Hyprland to ask, so none that is locked
 
 
+def write_marker():
+    """Leave the shell a note of which ii-ren it is, for Settings, About & Updates."""
+    marker = BUILD / MARKER
+    if not marker.parent.is_dir():
+        return
+    exclude = BUILD / run("rev-parse", "--git-path", "info/exclude")
+    if f"/{MARKER}" not in (exclude.read_text().splitlines() if exclude.exists() else []):
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open("a") as f:
+            f.write(f"/{MARKER}\n")
+    exported = not run("status", "--porcelain") and \
+        run("rev-parse", "-q", "--verify", REF_BUILT, check=False) == run("rev-parse", "HEAD")
+    holds = built_from().read_text().splitlines() if exported and built_from().exists() else []
+    pin = run("rev-parse", REF_PIN)
+    branch = run("rev-parse", "--abbrev-ref", "HEAD", cwd=ROOT)
+    remote = run("remote", "get-url", "origin", cwd=ROOT, check=False)
+    marker.write_text(json.dumps({
+        "root": str(ROOT),
+        "remote": re.sub(r"//[^/@]*@", "//", remote),  # a token in the address stays here
+        "branch": "" if branch == "HEAD" else branch,
+        "commit": run("rev-parse", "HEAD", cwd=ROOT),
+        "content": holds,
+        "modified": holds != content_of("HEAD"),
+        "patches": len(series()),
+        "pin": pin,
+        "pinDate": run("log", "-1", "--format=%cs", pin),
+    }, indent=1) + "\n")
+
+
 def cmd_install(args):
     if not has_build():
         raise Fail("there is no build/ yet: run ./ren build")
@@ -371,10 +426,26 @@ def cmd_install(args):
         state = subprocess.run(["bash", str(builder), "check"], capture_output=True, text=True).stdout.strip()
         if state == "absent":
             subprocess.run(["bash", str(builder), "install"])
+    write_marker()
     rest = args.rest[1:] if args.rest[:1] == ["--"] else args.rest
     cmd = ["bash", str(script), "install" if args.fresh else "update", "--local", str(BUILD), *rest]
     print("+ " + " ".join(cmd), flush=True)
     os.execvp(cmd[0], cmd)
+
+
+def cmd_update(args):
+    guard("update", force=False)
+    if screen_locked():
+        raise Fail("the screen is locked, and the shell draws the lock screen; unlock it, then update")
+    print("+ git pull --ff-only --recurse-submodules", flush=True)
+    if subprocess.run(["git", "pull", "--ff-only", "--recurse-submodules"], cwd=ROOT).returncode:
+        raise Fail("git could not pull; nothing was changed")
+    # The pull may have brought a newer ren: from here on it is that one that runs.
+    me = [sys.executable, str(ROOT / "ren")]
+    print("+ ./ren build", flush=True)
+    if subprocess.run([*me, "build"]).returncode:
+        raise Fail("the build stopped, so nothing was installed")
+    os.execv(me[0], [*me, "install", *args.rest])
 
 
 def main():
@@ -392,9 +463,12 @@ def main():
     p = sub.add_parser("install", help=f"deploy build/ with p3's own {INSTALLER} (update --local)")
     p.add_argument("--fresh", action="store_true", help="run its full install instead of update")
     p.add_argument("rest", nargs=argparse.REMAINDER, help="extra arguments for p3's installer, after --")
+    p = sub.add_parser("update", help="git pull, build and install, in one go")
+    p.add_argument("rest", nargs=argparse.REMAINDER, help="extra arguments for p3's installer, after --")
     args = ap.parse_args()
     handlers = {"build": cmd_build, "export": cmd_export, "bump": cmd_bump,
-                "status": cmd_status, "which": cmd_which, "install": cmd_install}
+                "status": cmd_status, "which": cmd_which, "install": cmd_install,
+                "update": cmd_update}
     try:
         handlers[args.cmd](args)
     except Fail as e:

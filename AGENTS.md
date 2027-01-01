@@ -37,7 +37,10 @@ are ported from, never merged back.
   `setup-ii-p3drovfx.sh update --local build` (`install` with `--fresh`). It replaces the
   running shell: run it only when the owner asks. It refuses while the screen is locked, as
   the shell draws the lock screen. While another Quickshell than p3's patched one is in place,
-  it offers to build that first
+  it offers to build that first. It leaves `.active-ren` in the shell: which commit this is, and
+  which `patches/`, `overlay/` and pin it holds
+- `./ren update [-- args]`: `git pull --ff-only`, build and install in one go; the Update button in
+  Settings runs it. Run it only when the owner asks, as `install`
 - `python3 tools/check-ren.py`: after any change to `ren`. A toy p3, no network
 - `python3 tools/probe-load.py [seconds]`: what the running shell costs. It only watches
 
@@ -108,6 +111,9 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
 - Its Always On Display is the lock's (`AodClockFace`, `AodLens`); `LoginRest.qml` says when, `login.aod` holds its own
   settings, and screens wake each other through `sddm.objectName`. Draw nothing after the password is accepted on X11
   before a Wayland session: SDDM leaves that VT at once, a frame begun there never ends, and the greeter stays for good.
+- About & Updates compares what is installed with the remote by content, not by commit
+  (`scripts/updates/checkout_commits.py`), so docs commits and a rewritten history are no update. It moves
+  no ref in the checkout. After a change to it or to `.active-ren`, run `tools/check-ren-updates.py`.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
 
