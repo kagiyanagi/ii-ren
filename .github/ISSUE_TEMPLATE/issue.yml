@@ -1,0 +1,26 @@
+name: Something is broken
+description: A bug, a failed install, or a part that looks wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "See [Common issues](https://github.com/kagiyanagi/ii-ren#readme) first. For an idea, open a blank issue."
+
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got. A screenshot helps.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Version and state
+      description: The output of `./ren status | head -5` and `./build/setup-ii-p3drovfx.sh doctor`, run in the ii-ren folder.
+      render: text
+
+  - type: textarea
+    attributes:
+      label: Log
+      description: The output of `qs -c ii log | tail -50`, or of the failed install. Remove anything private first.
+      render: text
