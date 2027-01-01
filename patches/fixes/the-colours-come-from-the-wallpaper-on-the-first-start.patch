@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:29:28 +0530
+Subject: [PATCH] fixes: the colours come from the wallpaper on the first start
+
+- Nothing made a palette until a wallpaper was picked, so a new desktop stayed grey
+---
+ .../ii/services/MaterialThemeLoader.qml       | 24 ++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml b/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
+index 6ff1a6c20201d2b9f28bbcc390621979b50541ba..e6ec82295522cb4ac929bcdb9151f01b7c98eb71 100644
+--- a/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
++++ b/dots/.config/quickshell/ii/services/MaterialThemeLoader.qml
+@@ -226,7 +226,29 @@ Singleton {
+             if (themeFileView.loaded)
+                 root.applyCurrentPalette(false)
+         }
+-        onLoadFailed: root.resetFilePathNextTime()
++        onLoadFailed: error => {
++            root.resetFilePathNextTime();
++            if (error === FileViewError.FileNotFound)
++                root.paletteMissing = true;
++        }
++    }
++
++    // A first start has no palette, and until a wallpaper is picked nothing else makes one:
++    // the shell stayed grey. Made once from the wallpaper it shows, the default one's.
++    property bool paletteMissing: false
++    readonly property bool wantsFirstPalette: paletteMissing && Config.ready
++    onWantsFirstPaletteChanged: {
++        if (root.wantsFirstPalette)
++            firstPalette.running = true;
++    }
++    Process {
++        id: firstPalette
++        command: [
++            "env", "-u", "LD_LIBRARY_PATH", "-u", "PYTHONHOME", "-u", "PYTHONPATH",
++            `PATH=${Wallpapers.envBinPath}`, "bash", Directories.wallpaperSwitchScriptPath,
++            "--noswitch", "--mode", Appearance.m3colors.darkmode ? "dark" : "light"
++        ]
++        onExited: root.reapplyTheme()
+     }
+ 
+     function toggleLightDark() {

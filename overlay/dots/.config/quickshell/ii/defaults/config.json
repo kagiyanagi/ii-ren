@@ -1,0 +1,560 @@
+{
+  "appearance": {
+    "blur": {
+      "ignoreOpacity": false,
+      "mode": "off",
+      "noise": 0,
+      "passes": 1
+    },
+    "blurSize": 0,
+    "ignoreAlpha": 0.456,
+    "palette": {
+      "type": "scheme-auto"
+    },
+    "transparency": {
+      "backgroundTransparency": 0.92,
+      "popups": true
+    }
+  },
+  "background": {
+    "activeWidgets": [],
+    "blurWhenWindowsOpenRadius": 38,
+    "cheatsheetZoomOut": false,
+    "desktopIcons": {
+      "hidden": true
+    },
+    "overviewBackgroundStyle": "gnome",
+    "overviewZoomOut": false,
+    "parallax": {
+      "invertHorizontal": true,
+      "invertVertical": true,
+      "workspaceZoom": 1.09
+    },
+    "wallpaperAnimation": "circleSelect",
+    "widgets": {
+      "enableGrid": true,
+      "media": {
+        "enable": false
+      }
+    },
+    "windowZoomLiveCapture": false,
+    "windowZoomOnOverview": false,
+    "zoomOutEnabled": false,
+    "zoomOutStyle": 0
+  },
+  "bar": {
+    "barGroupStyle": 1,
+    "battery": {
+      "colorByPowerProfile": false,
+      "colorMode": "primaryContainer",
+      "custom": {
+        "percentage": 2,
+        "style": "landscape_musku"
+      },
+      "showPercentage": "inside"
+    },
+    "dashboardButton": {
+      "showPowerProfile": true,
+      "showTailscale": false,
+      "showVolume": true
+    },
+    "dropShadow": true,
+    "layouts": {
+      "center": [
+        {
+          "centered": false,
+          "id": "clock",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "system_monitor",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "weather",
+          "visible": true
+        }
+      ],
+      "left": [
+        {
+          "centered": false,
+          "id": "policies_panel_button",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "workspaces",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "active_window",
+          "visible": true
+        }
+      ],
+      "right": [
+        {
+          "centered": false,
+          "id": "privacy_pill",
+          "visible": false
+        },
+        {
+          "centered": false,
+          "id": "screen_share_indicator",
+          "visible": false
+        },
+        {
+          "centered": false,
+          "id": "system_tray",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "record_indicator",
+          "visible": false
+        },
+        {
+          "centered": false,
+          "id": "battery",
+          "visible": true
+        },
+        {
+          "centered": false,
+          "id": "dashboard_panel_button",
+          "visible": true
+        }
+      ]
+    },
+    "mediaPlayer": {
+      "lyrics": {
+        "style": "scroller"
+      }
+    },
+    "onlyShowOnSingleMonitor": false,
+    "resources": {
+      "alwaysShowCpuTemp": true
+    },
+    "sizes": {
+      "height": 42
+    },
+    "styles": {
+      "battery": "material",
+      "clock": "material",
+      "dashboard": "default",
+      "policies": "default",
+      "power": "default",
+      "recordIndicator": "android",
+      "resources": "cookie",
+      "systray": "default"
+    },
+    "systray": {
+      "colorMode": "primaryContainer"
+    },
+    "vertical": false,
+    "weatherWidget": {
+      "colorMode": "primaryContainer"
+    },
+    "workspaces": {
+      "activeIndicatorOpacity": 96,
+      "activeIndicatorShape": "Sunny",
+      "alwaysShowNumbers": false,
+      "maxWindowCount": 1,
+      "monochromeIcons": true,
+      "numberMap": [
+        "α",
+        "β",
+        "γ",
+        "δ",
+        "ε",
+        "ζ",
+        "η",
+        "θ",
+        "ι",
+        "κ",
+        "λ",
+        "μ",
+        "ν",
+        "ξ",
+        "ο",
+        "π",
+        "ρ",
+        "σ",
+        "τ",
+        "υ"
+      ],
+      "showAppIcons": true,
+      "shown": 7
+    }
+  },
+  "battery": {
+    "style": "custom"
+  },
+  "cheatsheet": {
+    "enablePeriodicTable": true
+  },
+  "cornerPopups": {
+    "colorPicker": {
+      "corner": "top_right"
+    },
+    "displayModes": {
+      "corner": "top_right"
+    },
+    "screenshot": {
+      "corner": "top_right"
+    },
+    "videoEditor": {
+      "corner": "top_right"
+    }
+  },
+  "dock": {
+    "dockRadius": 34,
+    "dockStyle": "dynamic_island",
+    "enable": true,
+    "enableMediaWidget": true,
+    "enableShapeMask": false,
+    "height": 50,
+    "iconShadow": false,
+    "iconSpacing": 0,
+    "launchAnimation": "none",
+    "mediaPopupOnHover": true,
+    "monochromeIcons": true,
+    "notificationAnimation": "wiggle",
+    "order": [
+      "pin",
+      "runningApps",
+      "app:kitty",
+      "app:org.kde.dolphin",
+      "media",
+      "weather",
+      "sports",
+      "livePreview",
+      "phone",
+      "trash",
+      "util:shelf",
+      "overview"
+    ],
+    "overviewButton": {
+      "alwaysShowShape": true,
+      "iconFile": "app_search.svg",
+      "shape": "Cookie9Sided"
+    },
+    "pinButton": {
+      "shape": "Circle"
+    },
+    "runningIndicatorLength": 11,
+    "runningIndicatorStyle": "pill",
+    "runningIndicatorThickness": 4,
+    "utilityWidgets": [
+      {
+        "kind": "shelf",
+        "wide": false
+      }
+    ],
+    "widgetStackItems": [
+      "media",
+      "livePreview"
+    ]
+  },
+  "lock": {
+    "blur": {
+      "radius": 20
+    },
+    "clock": {
+      "lineHeight": 0.95,
+      "size": 0.75,
+      "spacing": -0.01,
+      "style": "seconds",
+      "width": 150
+    },
+    "desaturate": {
+      "amount": 0.8,
+      "enable": false
+    },
+    "islands": {
+      "main": [
+        "confirm",
+        "fingerprint",
+        "password"
+      ]
+    },
+    "layout": {
+      "clock": "side",
+      "vertical": -0.2
+    },
+    "rippleEffect": false,
+    "showWeather": false,
+    "sports": false,
+    "weather": {
+      "style": "tonal"
+    },
+    "widgets": {
+      "items": [
+        {
+          "id": "network",
+          "size": "large"
+        },
+        {
+          "id": "audio",
+          "size": "large"
+        },
+        {
+          "id": "bluetooth",
+          "size": "large"
+        }
+      ]
+    }
+  },
+  "login": {
+    "look": {
+      "blur": {
+        "radius": 20
+      },
+      "clock": {
+        "lineHeight": 0.95,
+        "size": 0.75,
+        "spacing": -0.01,
+        "style": "echo",
+        "width": 150
+      },
+      "desaturate": {
+        "amount": 0.8,
+        "enable": false
+      },
+      "islands": {
+        "main": [
+          "confirm",
+          "fingerprint",
+          "password"
+        ]
+      },
+      "layout": {
+        "clock": "side",
+        "vertical": -0.2
+      },
+      "showWeather": false,
+      "weather": {
+        "style": "tonal"
+      },
+      "widgets": {
+        "items": [
+          {
+            "id": "network",
+            "size": "large"
+          },
+          {
+            "id": "audio",
+            "size": "large"
+          },
+          {
+            "id": "bluetooth",
+            "size": "large"
+          }
+        ]
+      }
+    }
+  },
+  "oledSaver": {
+    "clockStyle": "petal"
+  },
+  "osd": {
+    "height": 400,
+    "material": {
+      "rotateShape": true,
+      "shapedValues": false
+    },
+    "showValues": false,
+    "timeout": 2500
+  },
+  "overview": {
+    "cardDesign": "recents",
+    "enableCascadeAnimation": false,
+    "showWorkspacesOverview": true
+  },
+  "search": {
+    "appearance": {
+      "resultsStyle": "expressive"
+    },
+    "clipboard": {
+      "copyToast": {
+        "corner": "top_right"
+      }
+    }
+  },
+  "sidebar": {
+    "bottomGroup": {
+      "notesTab": false
+    },
+    "dashboardHeader": {
+      "avatarShape": "Circle",
+      "buttonsDesign": "default",
+      "textMode": "uptime"
+    },
+    "quickToggles": {
+      "android": {
+        "pages": [
+          [
+            {
+              "id": "micSlider",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "micSlider"
+            },
+            {
+              "id": "network",
+              "sizeH": 2,
+              "sizeW": 1,
+              "type": "network"
+            },
+            {
+              "id": "bluetooth",
+              "sizeH": 2,
+              "sizeW": 1,
+              "type": "bluetooth"
+            },
+            {
+              "id": "volumeSlider",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "volumeSlider"
+            },
+            {
+              "id": "idleInhibitor",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "idleInhibitor"
+            },
+            {
+              "id": "powerProfile",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "powerProfile"
+            },
+            {
+              "id": "gammaSlider",
+              "sizeH": 1,
+              "sizeW": 4,
+              "type": "gammaSlider"
+            },
+            {
+              "id": "dns",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "dns"
+            }
+          ],
+          [
+            {
+              "id": "nightLight",
+              "sizeH": 2,
+              "sizeW": 1,
+              "type": "nightLight"
+            },
+            {
+              "id": "easyEffects",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "easyEffects"
+            },
+            {
+              "id": "gameMode",
+              "sizeH": 2,
+              "sizeW": 1,
+              "type": "gameMode"
+            },
+            {
+              "id": "onScreenKeyboard",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "onScreenKeyboard"
+            },
+            {
+              "id": "keyboardBacklight",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "keyboardBacklight"
+            },
+            {
+              "id": "darkMode",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "darkMode"
+            },
+            {
+              "id": "vpn",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "vpn"
+            },
+            {
+              "id": "location",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "location"
+            },
+            {
+              "id": "dnsOverTls",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "dnsOverTls"
+            }
+          ],
+          [
+            {
+              "id": "kdeConnect",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "kdeConnect"
+            },
+            {
+              "id": "localSend",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "localSend"
+            },
+            {
+              "id": "readingMode",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "readingMode"
+            },
+            {
+              "id": "autoDnd",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "autoDnd"
+            },
+            {
+              "id": "comfortView",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "comfortView"
+            },
+            {
+              "id": "floatingMode",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "floatingMode"
+            },
+            {
+              "id": "keypressDisplay",
+              "sizeH": 1,
+              "sizeW": 2,
+              "type": "keypressDisplay"
+            },
+            {
+              "id": "screenShader",
+              "sizeH": 1,
+              "sizeW": 1,
+              "type": "screenShader"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "sounds": {
+    "theme": "aosp"
+  }
+}

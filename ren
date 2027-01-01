@@ -32,6 +32,8 @@ QS_BUILDER = "dots/.config/quickshell/ii/scripts/quickshell-build/qs-build.sh"
 OVERLAY_SUBJECT = "ren: overlay"
 # What decides how the shell turns out. Everything else here is docs and tools.
 CONTENT = ("patches", "overlay", "upstream")
+# What the shell cannot run without, and how each says its version.
+NEEDS = (("Hyprland", ("Hyprland", "--version"), (0, 56, 1)), ("Matugen", ("matugen", "--version"), (4, 1, 0)))
 MARKER = "dots/.config/quickshell/ii/.active-ren"  # tells the installed shell what it is
 REF_PIN = "refs/ren/pin"      # the p3 commit build/ was assembled on
 REF_BUILT = "refs/ren/built"  # build/'s HEAD as of the last build or export
@@ -380,6 +382,30 @@ def screen_locked():
         return False  # no Hyprland to ask, so none that is locked
 
 
+def check_machine(fresh):
+    """Say what this machine lacks before p3's installer changes anything on it."""
+    lacks = []
+    for name, ask, needs in NEEDS:
+        wanted = ".".join(map(str, needs))
+        try:
+            said = subprocess.run(ask, capture_output=True, text=True, timeout=10).stdout
+        except FileNotFoundError:
+            if not fresh:  # the full install brings both
+                lacks.append(f"{name} is not installed, and ii-ren needs {wanted} or newer")
+            continue
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        has = re.search(r"(\d+)\.(\d+)\.(\d+)", said)
+        if has and tuple(map(int, has.groups())) < needs:
+            lacks.append(f"{name} is {has[0]}, and ii-ren needs {wanted} or newer")
+    if lacks:
+        raise Fail("nothing was changed, as this machine is not ready:\n  " + "\n  ".join(lacks) +
+                   "\nUpdate the system (on Arch: sudo pacman -Syu)" +
+                   ("" if fresh else ", or use ./ren install --fresh if illogical-impulse was never here") + ", then try again")
+    if not (shutil.which("pacman") or shutil.which("dnf")):
+        print("note: ii-ren runs on Arch. Here its patched Quickshell cannot be built, so the shell will be slower.", flush=True)
+
+
 def write_marker():
     """Leave the shell a note of which ii-ren it is, for Settings, About & Updates."""
     marker = BUILD / MARKER
@@ -419,6 +445,7 @@ def cmd_install(args):
         raise Fail(f"p3 no longer ships {INSTALLER}; look at build/ for its installer")
     if screen_locked():
         raise Fail("the screen is locked, and the shell draws the lock screen; unlock it, then install")
+    check_machine(args.fresh)
     # p3's update rebuilds its patched Quickshell but never puts it in place of another one.
     # Its builder asks first; after a "no" the shell runs on the Quickshell that is there.
     builder = BUILD / QS_BUILDER

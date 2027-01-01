@@ -117,11 +117,31 @@ def main():
         put(build / "setup-ii-p3drovfx.sh", "echo installed\n")
         hyprctl = tmp / "bin/hyprctl"
         os.environ["PATH"] = f"{hyprctl.parent}:{os.environ['PATH']}"
+        # Stand-ins for what the shell needs, so the gate does not depend on this machine's own.
+        def has(name, says):
+            put(tmp / "bin" / name, f"#!/bin/sh\necho '{says}'\n")
+            (tmp / "bin" / name).chmod(0o755)
+        has("Hyprland", "Hyprland 0.57.2 built from branch v0.57.2")
+        has("matugen", "matugen 4.1.0")
         for answer, locked in (('{"locked": true}', True), ('{"locked": false}', False), ("no such request", False)):
             put(hyprctl, f"#!/bin/sh\necho '{answer}'\n")
             hyprctl.chmod(0o755)
             out = ren("install", ok=not locked)
             assert ("screen is locked" in out) == locked and ("installed" in out.splitlines()) != locked, out
+        # Too old a Hyprland or Matugen stops it before anything is touched, a full install too.
+        has("Hyprland", "Hyprland 0.56.0 built from branch v0.56.0")
+        has("matugen", "matugen 3.9.12")
+        for how in ((), ("--fresh",)):
+            out = ren("install", *how, ok=False)
+            assert "Hyprland is 0.56.0" in out and "Matugen is 3.9.12" in out and "installed" not in out.splitlines(), out
+        # Missing, only a full install goes on: it brings them.
+        for name, ask in (("Hyprland", "no-such-hyprland"), ("matugen", "no-such-matugen")):
+            (sup / "ren").write_text((sup / "ren").read_text().replace(f'("{name}", "--version")', f'("{ask}", "--version")'))
+        assert "Hyprland is not installed" in ren("install", ok=False)
+        assert "installed" in ren("install", "--fresh").splitlines()
+        shutil.copy2(REN, sup / "ren")
+        has("Hyprland", "Hyprland 0.57.2 built from branch v0.57.2")
+        has("matugen", "matugen 4.1.0")
         # p3's patched Quickshell is offered while another one is in its place, and only then.
         builder = build / "dots/.config/quickshell/ii/scripts/quickshell-build/qs-build.sh"
         for state in ("absent", "current"):

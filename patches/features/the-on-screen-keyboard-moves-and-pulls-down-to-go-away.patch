@@ -1,0 +1,344 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:15:44 +0530
+Subject: [PATCH] features: the on-screen keyboard moves, and pulls down to go
+ away
+
+- both keyboards have a handle along the top
+- classic: drag it anywhere, it opens there again; double-click or a drop near home sends it back
+- classic: pinned it holds still, and reserves its space only at home
+- deck: pulled down or flicked, it goes away
+- the line beside the classic keys is whitespace now
+---
+ .../ii/modules/common/Persistent.qml          |   6 +
+ .../common/onScreenKeyboard/DeckWindow.qml    |  68 ++++++++++-
+ .../onScreenKeyboard/OnScreenKeyboard.qml     | 110 +++++++++++++++---
+ .../configs/overlays/KeyboardConfig.qml       |   4 +-
+ 4 files changed, 167 insertions(+), 21 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Persistent.qml b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+index 5944b3bea03e7b760060fb7b7150edb80bb4d2bc..442ba1b93e03a0c49bd95d771ea68c554b1cf80d 100755
+--- a/dots/.config/quickshell/ii/modules/common/Persistent.qml
++++ b/dots/.config/quickshell/ii/modules/common/Persistent.qml
+@@ -620,6 +620,12 @@ Singleton {
+                 property string sessionId: ""
+             }
+ 
++            // Where the classic on-screen keyboard floats, 0..1 of the room it has.
++            property JsonObject osk: JsonObject {
++                property real x: 0.5
++                property real y: 1
++            }
++
+             property JsonObject keyboardBacklight: JsonObject {
+                 property bool idleOffActive: false // Whether the idle monitor is the reason it's off
+                 property int savedLevel: 0 // Level to return to once input resumes
+diff --git a/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/DeckWindow.qml b/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/DeckWindow.qml
+index abcdd9d567073206c422f0fbed581998a7d8addf..7fe32ab49c1962a9064a31f7778773759a725a21 100644
+--- a/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/DeckWindow.qml
++++ b/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/DeckWindow.qml
+@@ -24,7 +24,48 @@ PanelWindow {
+     signal hideRequested
+ 
+     readonly property real heightPercent: Config.options?.osk.heightPercent ?? 35
++    // The handle comes on top of that share, so the keys keep the size the setting gives them.
+     readonly property real dockHeight: Math.round((root.screen?.height ?? 0) * root.heightPercent / 100)
++        + handle.height - root.padding
++
++    // How far the handle has pulled the deck down, and whether it is on its way out.
++    property real pull: 0
++    property bool leaving: false
++    // Compose's sheet threshold, and SwipeHelper's escape velocity as in SwipeToDismiss.
++    readonly property real pullThreshold: 56
++    readonly property real flingThreshold: 500
++
++    function settle() {
++        const speed = handle.velocity.y;
++        root.leaving = speed > root.flingThreshold || (root.pull > root.pullThreshold && speed > -root.flingThreshold);
++        if (!root.leaving) {
++            backAnim.restart();
++            return;
++        }
++        const left = root.dockHeight + root.shadowMargin - root.pull;
++        const calm = Appearance.animation.elementMoveExit.duration;
++        leaveAnim.duration = speed > 0 ? Math.min(calm, left * 1000 / speed) : calm;
++        leaveAnim.restart();
++    }
++
++    NumberAnimation {
++        id: backAnim
++        target: root
++        property: "pull"
++        to: 0
++        duration: Appearance.animation.elementMoveSmall.duration
++        easing.type: Appearance.animation.elementMoveSmall.type
++        easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
++    }
++    NumberAnimation {
++        id: leaveAnim
++        target: root
++        property: "pull"
++        to: root.dockHeight + root.shadowMargin
++        easing.type: Easing.BezierSpline
++        easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
++        onFinished: root.hideRequested()
++    }
+ 
+     // Empty strip above the dock for the shadow to fall into. It stays outside the mask, so
+     // clicks land on whatever window is up there.
+@@ -52,14 +93,14 @@ PanelWindow {
+     // summoned it — and Android has always pushed the content up instead. Auto-show only ever
+     // fires for a touch or a pen, so this needs no family condition: a mouse-driven session
+     // never reaches it.
+-    exclusiveZone: (root.pinned || OskAutoShow.autoShown) ? root.dockHeight : 0
++    exclusiveZone: !root.leaving && (root.pinned || OskAutoShow.autoShown) ? root.dockHeight : 0
+ 
+     WlrLayershell.namespace: "quickshell:osk"
+     WlrLayershell.layer: WlrLayer.Overlay
+     color: "transparent"
+ 
+     mask: Region {
+-        item: deckBackground
++        item: handle.held ? root.contentItem : deckBackground
+     }
+ 
+     // Normalized so OskAutoShow can test touches against it without knowing which output the
+@@ -95,6 +136,7 @@ PanelWindow {
+         anchors.left: parent.left
+         anchors.right: parent.right
+         anchors.bottom: parent.bottom
++        anchors.bottomMargin: -root.pull
+         height: root.dockHeight
+         color: Appearance.colors.colLayer0
+ 
+@@ -108,11 +150,29 @@ PanelWindow {
+                 root.hideRequested();
+         }
+ 
++        OskHandle {
++            id: handle
++            anchors.left: parent.left
++            anchors.right: parent.right
++            anchors.top: parent.top
++            enabled: !root.leaving
++
++            property real pullStart: 0
++            onDragStarted: {
++                backAnim.stop();
++                handle.pullStart = root.pull;
++            }
++            onDragMoved: (dx, dy) => root.pull = Math.max(0, handle.pullStart + dy)
++            onDragEnded: root.settle()
++        }
++
+         DeckContent {
+-            anchors.fill: parent
++            anchors.left: parent.left
++            anchors.right: parent.right
++            anchors.bottom: parent.bottom
++            anchors.top: handle.bottom
+             anchors.leftMargin: root.padding
+             anchors.rightMargin: root.padding
+-            anchors.topMargin: root.padding
+             pinned: root.pinned
+             split: Config.options?.osk?.split ?? false
+ 
+diff --git a/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/OnScreenKeyboard.qml b/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/OnScreenKeyboard.qml
+index 51acfefd7144d98b776e80df561d8909afce66c7..beefa658ccdced18c1ecf3ca51c6d2af8a92bf1e 100755
+--- a/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/OnScreenKeyboard.qml
++++ b/dots/.config/quickshell/ii/modules/common/onScreenKeyboard/OnScreenKeyboard.qml
+@@ -58,18 +58,76 @@ Scope { // Scope
+             id: oskRoot
+             visible: oskLoader.active && !GlobalStates.screenLocked
+ 
++            // Where it floats: 0..1 of the room it has on each axis, home being the middle of
++            // the bottom edge.
++            property real placeX: Persistent.states.osk.x
++            property real placeY: Persistent.states.osk.y
++            readonly property bool home: Persistent.states.osk.x === 0.5 && Persistent.states.osk.y === 1
++            readonly property real margin: Appearance.sizes.elevationMargin
++            readonly property real roomX: Math.max(1, oskRoot.width - oskRoot.insets[0] - oskRoot.insets[2] - oskBackground.width - oskRoot.margin * 2)
++            readonly property real roomY: Math.max(1, oskRoot.height - oskRoot.insets[1] - oskRoot.insets[3] - oskBackground.height - oskRoot.margin * 2)
++            readonly property bool reserves: root.pinned && oskRoot.home
++
++            readonly property real zone: oskBackground.height + oskRoot.margin * 2 - Appearance.sizes.hyprlandGapsOut
++
++            // What the bars keep for themselves: left, top, right, bottom. No bar is as tall as
++            // the keyboard, so a bottom that is has the keyboard's own strip in it.
++            readonly property var insets: {
++                const [left, top, right, bottom] = HyprlandData.monitors.find(m => m.name === oskRoot.screen?.name)?.reserved ?? [0, 0, 0, 0];
++                return [left, top, right, bottom >= oskRoot.zone ? bottom - oskRoot.zone : bottom];
++            }
++
++            function place(x, y) {
++                Persistent.states.osk.x = x;
++                Persistent.states.osk.y = y;
++                glideX.to = x;
++                glideY.to = y;
++                glide.restart();
++            }
++
++            ParallelAnimation {
++                id: glide
++                NumberAnimation {
++                    id: glideX
++                    target: oskRoot
++                    property: "placeX"
++                    duration: Appearance.animation.elementMove.duration
++                    easing.type: Appearance.animation.elementMove.type
++                    easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                }
++                NumberAnimation {
++                    id: glideY
++                    target: oskRoot
++                    property: "placeY"
++                    duration: Appearance.animation.elementMove.duration
++                    easing.type: Appearance.animation.elementMove.type
++                    easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
++                }
++            }
++
++            // The whole screen, always: Hyprland animates a layer that changes size, and the
++            // keyboard would jump. The strip below does the reserving.
+             anchors {
++                top: true
+                 bottom: true
+                 left: true
+                 right: true
+             }
++            exclusionMode: ExclusionMode.Ignore
++
++            ExclusiveZoneReserver {
++                screen: oskRoot.screen
++                namespace: "quickshell:oskSpaceReserver"
++                visible: oskRoot.visible && oskRoot.reserves
++                anchorBottom: true
++                anchorLeft: true
++                anchorRight: true
++                exclusiveZone: oskRoot.zone
++            }
+ 
+             function hide() {
+                 GlobalStates.oskOpen = false
+             }
+-            exclusiveZone: root.pinned ? implicitHeight - Appearance.sizes.hyprlandGapsOut : 0
+-            implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
+-            implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin * 2
+             WlrLayershell.namespace: "quickshell:osk"
+             WlrLayershell.layer: WlrLayer.Overlay
+             // Hyprland 0.49: Focus is always exclusive and setting this breaks mouse focus grab
+@@ -77,7 +135,7 @@ Scope { // Scope
+             color: "transparent"
+ 
+             mask: Region {
+-                item: oskBackground
++                item: handle.held ? oskRoot.contentItem : oskBackground
+             }
+ 
+             // Normalized so OskAutoShow can test touches against it without knowing
+@@ -86,7 +144,7 @@ Scope { // Scope
+                 target: OskAutoShow
+                 property: "keyboardBounds"
+                 when: oskRoot.visible && oskRoot.screen
+-                value: Qt.rect(oskBackground.x / oskRoot.screen.width, (oskRoot.screen.height - oskRoot.implicitHeight + oskBackground.y) / oskRoot.screen.height, oskBackground.width / oskRoot.screen.width, oskBackground.height / oskRoot.screen.height)
++                value: Qt.rect(oskBackground.x / oskRoot.screen.width, oskBackground.y / oskRoot.screen.height, oskBackground.width / oskRoot.screen.width, oskBackground.height / oskRoot.screen.height)
+             }
+ 
+             Binding {
+@@ -98,6 +156,7 @@ Scope { // Scope
+             // Make it usable with other panels
+             Component.onCompleted: {
+                 GlobalFocusGrab.addPersistent(oskRoot);
++                HyprlandData.updateMonitors();
+             }
+             Component.onDestruction: {
+                 GlobalFocusGrab.removePersistent(oskRoot);
+@@ -109,12 +168,13 @@ Scope { // Scope
+             }
+             Rectangle {
+                 id: oskBackground
+-                anchors.centerIn: parent
++                x: oskRoot.insets[0] + oskRoot.margin + oskRoot.roomX * oskRoot.placeX
++                y: oskRoot.insets[1] + oskRoot.margin + oskRoot.roomY * oskRoot.placeY
+                 color: Appearance.colors.colLayer0
+                 radius: Appearance.rounding.windowRounding
+                 property real padding: 10
+                 implicitWidth: oskRowLayout.implicitWidth + padding * 2
+-                implicitHeight: oskRowLayout.implicitHeight + padding * 2
++                implicitHeight: handle.height + oskRowLayout.implicitHeight + padding
+ 
+                 Keys.onPressed: (event) => { // Esc to close
+                     if (event.key === Qt.Key_Escape) {
+@@ -122,11 +182,38 @@ Scope { // Scope
+                     }
+                 }
+ 
++                OskHandle {
++                    id: handle
++                    anchors.left: parent.left
++                    anchors.right: parent.right
++                    anchors.top: parent.top
++                    enabled: !root.pinned
++
++                    property point start
++                    onDragStarted: {
++                        glide.stop();
++                        handle.start = Qt.point(oskRoot.placeX, oskRoot.placeY);
++                    }
++                    onDragMoved: (dx, dy) => {
++                        oskRoot.placeX = Math.max(0, Math.min(1, handle.start.x + dx / oskRoot.roomX));
++                        oskRoot.placeY = Math.max(0, Math.min(1, handle.start.y + dy / oskRoot.roomY));
++                    }
++                    // Let go near home it goes home, where pinning can reserve its space.
++                    onDragEnded: {
++                        const near = Math.abs(oskRoot.placeX - 0.5) * oskRoot.roomX < handle.height
++                            && (1 - oskRoot.placeY) * oskRoot.roomY < handle.height;
++                        oskRoot.place(near ? 0.5 : oskRoot.placeX, near ? 1 : oskRoot.placeY);
++                    }
++                    onDoubleTapped: oskRoot.place(0.5, 1)
++                }
++
+                 RowLayout {
+                     id: oskRowLayout
+-                    anchors.centerIn: parent
++                    anchors.horizontalCenter: parent.horizontalCenter
++                    anchors.top: handle.bottom
+                     spacing: 5
+                     VerticalButtonGroup {
++                        Layout.rightMargin: 8
+                         OskControlButton { // Pin button
+                             toggled: root.pinned
+                             downAction: () => root.pinned = !root.pinned
+@@ -148,13 +235,6 @@ Scope { // Scope
+                             }
+                         }
+                     }
+-                    Rectangle {
+-                        Layout.topMargin: 20
+-                        Layout.bottomMargin: 20
+-                        Layout.fillHeight: true
+-                        implicitWidth: 1
+-                        color: Appearance.colors.colOutlineVariant
+-                    }
+                     OskContent {
+                         id: oskContent
+                         Layout.fillWidth: true
+diff --git a/dots/.config/quickshell/ii/modules/settings/configs/overlays/KeyboardConfig.qml b/dots/.config/quickshell/ii/modules/settings/configs/overlays/KeyboardConfig.qml
+index fee42172df06dbcdb869f777ec7ddb891d561bce..d8c83185140942bcce047959b01e2687955fa2ee 100644
+--- a/dots/.config/quickshell/ii/modules/settings/configs/overlays/KeyboardConfig.qml
++++ b/dots/.config/quickshell/ii/modules/settings/configs/overlays/KeyboardConfig.qml
+@@ -66,12 +66,12 @@ Item {
+                     options: [{
+                         "displayName": Translation.tr("Deck"),
+                         "icon": "keyboard",
+-                        "tooltip": Translation.tr("Spans the bottom of the screen"),
++                        "tooltip": Translation.tr("Spans the bottom of the screen. Pull its handle down to put it away"),
+                         "value": "deck"
+                     }, {
+                         "displayName": Translation.tr("Classic"),
+                         "icon": "keyboard_alt",
+-                        "tooltip": Translation.tr("Floats above the screen edge"),
++                        "tooltip": Translation.tr("Floats. Drag its handle to move it, double-click it to send it back"),
+                         "value": "classic"
+                     }]
+                 }

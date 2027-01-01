@@ -284,3 +284,9 @@ features/devices-that-play-together-are-in-step-by-microphone-or-by-e.patch
 features/a-login-screen-for-sddm-that-is-the-lock-screen-s-twin.patch
 features/the-login-screen-has-the-lock-s-always-on-display.patch
 features/about-updates-knows-ii-ren-and-updates-it.patch
+features/the-on-screen-keyboard-moves-and-pulls-down-to-go-away.patch
+fixes/the-upscaler-finds-the-engine-of-arch-s-upscayl-bin.patch
+features/a-fresh-config-starts-with-ii-ren-s-own-look.patch
+fixes/the-colours-come-from-the-wallpaper-on-the-first-start.patch
+fixes/the-volume-dialog-survives-the-sound-server-going-away.patch
+features/the-welcome-is-ii-ren-s-with-a-page-of-its-own.patch

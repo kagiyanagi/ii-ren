@@ -156,7 +156,7 @@ Longest standstill in ms at full speed; one frame is 16.7. Nobody has noticed th
 
 ## 8. Our Quickshell
 
-p3's patched package, `quickshell-ii-git`, with seven patches of ours after its own 19. All are in
+p3's patched package, `quickshell-ii-git`, with eight patches of ours after its own 19. All are in
 `scripts/quickshell-build/patches/`; ours are `0101` and up, and p3's `qs-build.sh` takes them along.
 p3's README there explains its patches: the import scan, compiled QML kept on disk, memory given
 back at rest.
@@ -167,6 +167,7 @@ back at rest.
 | `lay-out-hidden`, `draw-hidden` | `layOutHidden()` and `drawHidden()` of a window: laid out, and drawn once off screen, before it is shown. Drawing needs a render thread: the window's own, or that of a window that is gone. `LayOutAhead` sees to all of it |
 | `keep-gbm-device` | the previews' GPU device outlives the last preview |
 | `cheap-fonts`, `cheap-settings`, `cheap-icons` | fewer font look-ups; a saved setting wakes only the readers of what changed; a missing icon costs half |
+| `pipewire-registry-gone` | no crash when PipeWire stops: nothing is bound on a connection that is gone |
 
 Against our package of before (v0.3.2, nine patches), same shell: 0.90 GB resident at rest, not
 1.12; windows open as fast.

@@ -1,0 +1,33 @@
+Bind nothing on a PipeWire registry that is gone.
+
+When PipeWire goes, the registry is destroyed first and its nodes after it, one by one. Each
+removal wakes the QML bindings over the node list, which ask for the nodes still in it, and
+binding one of those on the dead registry crashed the shell. They stay unbound now.
+
+diff --git a/src/services/pipewire/registry.cpp b/src/services/pipewire/registry.cpp
+index 4b670b1..08bb26b 100644
+--- a/src/services/pipewire/registry.cpp
++++ b/src/services/pipewire/registry.cpp
+@@ -65,6 +65,10 @@ void PwBindableObject::unref() {
+ }
+ 
+ void PwBindableObject::registryBind(const char* interface, quint32 version) {
++	// The registry goes before its objects when PipeWire does, and a QML binding woken by the
++	// first object's removal asks for the next one. It stays unbound, as it is removed too.
++	if (this->registry->object == nullptr) return;
++
+ 	// NOLINTNEXTLINE
+ 	auto* object = pw_registry_bind(this->registry->object, this->id, interface, version, 0);
+ 	this->object = static_cast<pw_proxy*>(object);
+diff --git a/src/services/pipewire/registry.hpp b/src/services/pipewire/registry.hpp
+index ec0a9ea..7b6063d 100644
+--- a/src/services/pipewire/registry.hpp
++++ b/src/services/pipewire/registry.hpp
+@@ -74,6 +74,7 @@ protected:
+ 	void bind() override {
+ 		if (this->object != nullptr) return;
+ 		this->registryBind(INTERFACE, VERSION);
++		if (this->object == nullptr) return;
+ 		this->PwBindableObject::bind();
+ 	}
+ 

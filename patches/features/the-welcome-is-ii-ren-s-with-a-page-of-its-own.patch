@@ -1,0 +1,252 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:33:22 +0530
+Subject: [PATCH] features: the Welcome is ii-ren's, with a page of its own
+
+- The mark on its first page, and the name where p3's sentences say II, in every language
+- Only in ii-ren: asking about the screen, translating it, typing by voice, floating windows
+- Its links lead to ii-ren
+---
+ .../welcome/WelcomeFeatureRegistry.qml        | 45 ++++++++++++++++++-
+ .../ii/modules/welcome/WelcomeFinishPage.qml  |  2 +-
+ .../ii/modules/welcome/WelcomeHelloPage.qml   |  6 +++
+ .../welcome/WelcomeKeybindRegistry.qml        | 20 +++++++++
+ .../modules/welcome/WelcomePageRegistry.qml   | 21 +++++++--
+ .../ii/modules/welcome/WelcomeProfilePage.qml |  2 +-
+ .../modules/welcome/WelcomeProjectLinks.qml   |  4 +-
+ .../quickshell/ii/modules/welcome/qmldir      |  1 +
+ 8 files changed, 92 insertions(+), 9 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml
+index e95dcd73230f83ecb399340e4d76a31485183145..309024ae98e01f783c15e6d0c7fbab5352adf777 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml
+@@ -78,6 +78,38 @@ QtObject {
+         "icon": "instant_mix",
+         "shape": MaterialShape.Shape.Pentagon,
+         "enabled": () => Config.options.easyEffects?.appEnable ?? true
++    }, {
++        "id": "assist",
++        "page": "ren",
++        "titleKey": "Ask about the screen",
++        "descriptionKey": "Claude Code, Codex or Antigravity, on the plan you already have. It sees what you see.",
++        "icon": "neurology",
++        "shape": MaterialShape.Shape.Cookie9Sided,
++        "enabled": () => Config.options.policies.agent !== 0
++    }, {
++        "id": "translate",
++        "page": "ren",
++        "titleKey": "Translate the screen",
++        "descriptionKey": "Puts the translation over the words themselves, in their size and colours.",
++        "icon": "g_translate",
++        "shape": MaterialShape.Shape.Clover4Leaf,
++        "enabled": () => true
++    }, {
++        "id": "dictate",
++        "page": "ren",
++        "titleKey": "Type by voice",
++        "descriptionKey": "Talk, and it types where your cursor is. On this computer, or through Groq.",
++        "icon": "mic",
++        "shape": MaterialShape.Shape.Pill,
++        "enabled": () => true
++    }, {
++        "id": "float",
++        "page": "ren",
++        "titleKey": "Floating windows",
++        "descriptionKey": "Every window floats, with a title bar and a place for the minimized ones. Again to go back.",
++        "icon": "select_window",
++        "shape": MaterialShape.Shape.Gem,
++        "enabled": () => true
+     }]
+ 
+     function featuresFor(pageId: string): var {
+@@ -91,6 +123,8 @@ QtObject {
+     function noteFor(featureId: string): string {
+         if (featureId === "easyEffects" && !EasyEffects.available)
+             return Translation.tr("Needs the EasyEffects package, which isn't installed yet.");
++        if (featureId === "dictate" && !Config.options.dictation.enabled)
++            return Translation.tr("Turned off until you pick how it listens, in Settings.");
+         return "";
+     }
+ 
+@@ -117,8 +151,15 @@ QtObject {
+         case "easyEffects":
+             GlobalStates.openEasyEffectsApp();
+             break;
+-        default:
+-            return;
++        case "dictate":
++            if (!Config.options.dictation.enabled)
++                GlobalStates.openSettingsPage("speechToText");
++            else
++                WelcomeKeybindRegistry.trigger(featureId);
++            break;
++        default: // ours do what their key does
++            if (!WelcomeKeybindRegistry.trigger(featureId))
++                return;
+         }
+         // Ticked here as well as by the watcher: having opened it from the
+         // row is exactly as true as having pressed the key.
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeFinishPage.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeFinishPage.qml
+index 7096d28f173a23fdfb813587b53ae3b6429e8412..e7f0ba8b6ee2284018bf2f77a7337cf34a6afd7c 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeFinishPage.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeFinishPage.qml
+@@ -100,7 +100,7 @@ Item {
+ 
+         StyledText {
+             Layout.fillWidth: true
+-            text: Translation.tr("You're ready to start using II.")
++            text: WelcomePageRegistry.named(Translation.tr("You're ready to start using II."))
+             color: Appearance.colors.colOnLayer2
+             font.pixelSize: Appearance.font.pixelSize.large
+             horizontalAlignment: Text.AlignHCenter
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
+index ce55ad4cb214f9ec701f05911e5decdfbade3819..4a8d5673b527d67f7c71072bd828747e423b552e 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import qs.modules.common
+ import qs.modules.common.widgets
++import qs.modules.settings.configs.about
+ import qs.services
+ 
+ Item {
+@@ -250,6 +251,11 @@ Item {
+ 
+         Item { Layout.fillHeight: true }
+ 
++        IiRenMark {
++            Layout.alignment: Qt.AlignHCenter
++            Layout.bottomMargin: Appearance.rounding.small
++        }
++
+         AnimatedStyledText {
+             Layout.fillWidth: true
+             text: root.greetings[root.greetingIndex]
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml
+index 6b48a0b0e3376716b53c0473f17f4054ae6dac51..a59a297e33e4dd624c4969fe7569ddf84541486e 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml
+@@ -125,6 +125,26 @@ QtObject {
+         "labelKey": "EasyEffects",
+         "icon": "instant_mix",
+         "matchers": ["Shell: Toggle EasyEffects"]
++    }, {
++        "id": "assist",
++        "labelKey": "Ask about the screen",
++        "icon": "neurology",
++        "matchers": ["Shell: Ask the agent about what is on screen"]
++    }, {
++        "id": "translate",
++        "labelKey": "Translate the screen",
++        "icon": "g_translate",
++        "matchers": ["Utilities: Translate screen content"]
++    }, {
++        "id": "dictate",
++        "labelKey": "Type by voice",
++        "icon": "mic",
++        "matchers": ["Shell: Toggle dictation"]
++    }, {
++        "id": "float",
++        "labelKey": "Floating windows",
++        "icon": "select_window",
++        "matchers": ["Window: Floating mode (all windows)"]
+     }]
+ 
+     readonly property var actions: [...everydayActions, ...exploreActions, ...featureActions]
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomePageRegistry.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomePageRegistry.qml
+index f73a981ac595bb85c29418c75ee221dc10274096..a8f20ae258952762bcd8f71cac08708b8f1b68d6 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomePageRegistry.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomePageRegistry.qml
+@@ -149,9 +149,19 @@ QtObject {
+         "icon": "apps",
+         "headerShape": MaterialShape.Shape.Cookie9Sided,
+         "accentRole": "secondary",
++        "nextLabelKey": "Only in ii-ren",
++        "nextIcon": "local_florist",
++        "component": "WelcomeShellAppsPage.qml"
++    }, {
++        "id": "ren",
++        "titleKey": "Only in ii-ren",
++        "subtitleKey": "A few things to try, each on a key of its own.",
++        "icon": "local_florist",
++        "headerShape": MaterialShape.Shape.Flower,
++        "accentRole": "tertiary",
+         "nextLabelKey": "Finish setup",
+         "nextIcon": "check",
+-        "component": "WelcomeShellAppsPage.qml"
++        "component": "WelcomeRenPage.qml"
+     }, {
+         "id": "finish",
+         "titleKey": "All set!",
+@@ -177,6 +187,11 @@ QtObject {
+         return index >= 0 ? root.pages[index] : null;
+     }
+ 
++    /** p3's sentences call the shell II. Renamed after translation, so every language keeps its own. */
++    function named(text: string): string {
++        return text.replace(/\bII\b/g, "ii-ren");
++    }
++
+     function titleFor(id: string): string {
+         const page = root.pageById(id);
+         return page ? Translation.tr(page.titleKey) : "";
+@@ -184,7 +199,7 @@ QtObject {
+ 
+     function subtitleFor(id: string): string {
+         const page = root.pageById(id);
+-        return page ? Translation.tr(page.subtitleKey) : "";
++        return page ? root.named(Translation.tr(page.subtitleKey)) : "";
+     }
+ 
+     function headerShapeFor(id: string): var {
+@@ -194,7 +209,7 @@ QtObject {
+ 
+     function nextLabelFor(id: string): string {
+         const page = root.pageById(id);
+-        return page ? Translation.tr(page.nextLabelKey) : Translation.tr("Continue");
++        return page ? root.named(Translation.tr(page.nextLabelKey)) : Translation.tr("Continue");
+     }
+ 
+     function nextIconFor(id: string): string {
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeProfilePage.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeProfilePage.qml
+index a67daabe38b7a8a1a7a49e2cd372e15f95b4abb0..5ba04b59ca559619aa7993f879f66b75efaae9ef 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeProfilePage.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeProfilePage.qml
+@@ -67,7 +67,7 @@ Item {
+             Layout.topMargin: Appearance.rounding.verysmall
+             text: root.effectiveName.length > 0
+                 ? Translation.tr("Hello, %1").arg(root.effectiveName)
+-                : Translation.tr("Tell II what to call you")
++                : WelcomePageRegistry.named(Translation.tr("Tell II what to call you"))
+             color: Appearance.colors.colOnLayer0
+             font.family: Appearance.font.family.title
+             font.variableAxes: Appearance.font.variableAxes.titleRounded
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeProjectLinks.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeProjectLinks.qml
+index 9e12c3c5fa4d8945bdd3abec6991be74fe566f78..5f8b968930f6fce00d656f48bf2b895ecb0da9bc 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeProjectLinks.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeProjectLinks.qml
+@@ -8,8 +8,8 @@ import Quickshell
+  * The fork documentation URL stays empty until the project publishes it.
+  */
+ QtObject {
+-    readonly property string repositoryUrl: "https://github.com/P3DROVFX/ii-p3drovfx"
+-    readonly property string documentationUrl: "https://github.com/P3DROVFX/ii-p3drovfx/wiki"
++    readonly property string repositoryUrl: "https://github.com/kagiyanagi/ii-ren"
++    readonly property string documentationUrl: "https://github.com/kagiyanagi/ii-ren#readme"
+     readonly property string discordUrl: "https://discord.gg/GtdRBXgMwq"
+     readonly property bool documentationAvailable: true
+ }
+diff --git a/dots/.config/quickshell/ii/modules/welcome/qmldir b/dots/.config/quickshell/ii/modules/welcome/qmldir
+index de760fdabdd7c87613f5ab81ca0fe3020b35bef5..cec59e025a0a8f2d53948f5fd92a24e6ea617312 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/qmldir
++++ b/dots/.config/quickshell/ii/modules/welcome/qmldir
+@@ -18,6 +18,7 @@ WelcomeShortcutsPage 1.0 WelcomeShortcutsPage.qml
+ WelcomeSearchPage 1.0 WelcomeSearchPage.qml
+ WelcomeFeaturesPage 1.0 WelcomeFeaturesPage.qml
+ WelcomeFeatureRow 1.0 WelcomeFeatureRow.qml
++WelcomeRenPage 1.0 WelcomeRenPage.qml
+ WelcomeAppsPage 1.0 WelcomeAppsPage.qml
+ WelcomeSystemPage 1.0 WelcomeSystemPage.qml
+ WelcomeDisplaysPage 1.0 WelcomeDisplaysPage.qml

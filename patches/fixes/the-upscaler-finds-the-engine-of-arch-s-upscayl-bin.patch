@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:22:35 +0530
+Subject: [PATCH] fixes: the upscaler finds the engine of Arch's upscayl-bin
+
+---
+ dots/.config/quickshell/ii/services/Upscayl.qml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/dots/.config/quickshell/ii/services/Upscayl.qml b/dots/.config/quickshell/ii/services/Upscayl.qml
+index e8f0fa45d7d069aa176cf06ea0f2a8b880cda114..4b25db9d0a148c2c688e974c3ea575a0e0e59673 100644
+--- a/dots/.config/quickshell/ii/services/Upscayl.qml
++++ b/dots/.config/quickshell/ii/services/Upscayl.qml
+@@ -164,6 +164,7 @@ Singleton {
+                      /opt/Upscayl/resources/bin/upscayl-bin /opt/upscayl/resources/bin/upscayl-bin \\
+                      /opt/upscayl/bin/upscayl-bin /usr/lib/upscayl/resources/bin/upscayl-bin \\
+                      /usr/lib/upscayl/bin/upscayl-bin /usr/share/upscayl/resources/bin/upscayl-bin \\
++                     /usr/share/upscayl/bin/upscayl-bin \\
+                      "$(dirname "$(readlink -f "$(command -v upscayl 2>/dev/null)" 2>/dev/null)" 2>/dev/null)/resources/bin/upscayl-bin"; do
+                 [ -n "$b" ] && [ -x "$b" ] || continue
+                 d="$(dirname "$b")"

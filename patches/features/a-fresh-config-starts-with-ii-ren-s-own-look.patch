@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:29:28 +0530
+Subject: [PATCH] features: a fresh config starts with ii-ren's own look
+
+- defaults/config.json holds only what differs from p3's defaults: bar, dock, lock, overview, tiles, sounds
+- Merged in when there is no config.json yet, and by Settings' reset; a config that is there takes nothing from it
+- No paths, accounts, places or apps of anyone's in it
+---
+ .../quickshell/ii/modules/common/Config.qml   | 36 +++++++++++++++----
+ 1 file changed, 29 insertions(+), 7 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/Config.qml b/dots/.config/quickshell/ii/modules/common/Config.qml
+index 1a805c1df0e0c60312347e88ce7593c6069e1e24..dffc15cd72c1e5d845870d19b254162ced3ddbce 100644
+--- a/dots/.config/quickshell/ii/modules/common/Config.qml
++++ b/dots/.config/quickshell/ii/modules/common/Config.qml
+@@ -2549,6 +2549,33 @@ Singleton {
+         root.notifyConfigHealth("recovered", []);
+     }
+ 
++    // ii-ren's own look over p3's defaults, for a config that does not exist yet or is reset.
++    // Read only then: no config that is there takes anything from it.
++    FileView {
++        id: lookFileView
++        path: Qt.resolvedUrl("../../defaults/config.json")
++        preload: false
++        blockLoading: true
++    }
++    function freshConfigText() {
++        const merge = (base, over) => {
++            for (const key in over) {
++                const value = over[key];
++                const nested = value !== null && typeof value === "object" && !Array.isArray(value);
++                base[key] = nested ? merge(base[key] ?? {}, value) : value;
++            }
++            return base;
++        };
++        const fresh = JSON.parse(JSON.stringify(root.defaultOptions));
++        try {
++            merge(fresh, JSON.parse(lookFileView.text()));
++        } catch (e) {
++            console.warn("[Config] No look of ii-ren's own, p3's defaults stay:", e);
++        }
++        fresh.configVersion = root.currentConfigVersion;
++        return JSON.stringify(LocalPreferences.overlayOntoDefaults(fresh), null, 2);
++    }
++
+     // Escape hatch for a user who can't or doesn't want to hand-fix a
+     // malformed config.json — wired to ConfigHealthBanner's reset action.
+     function resetConfigToDefaults() {
+@@ -2557,14 +2584,10 @@ Singleton {
+         console.warn("[Config] Resetting config.json to defaults at user request");
+         root.configMalformed = false;
+         root.blockWrites = false;
+-        // Object spread ({...obj}) isn't supported by this JS engine
+-        // (only array spread is) — use Object.assign instead.
+         // The protected machine-local settings survive the reset: a bare
+         // defaults payload would otherwise be the one write that silently
+         // defeats LocalPreferences.
+-        const payload = JSON.stringify(LocalPreferences.overlayOntoDefaults(Object.assign({}, root.defaultOptions, {
+-            configVersion: root.currentConfigVersion
+-        })), null, 2);
++        const payload = root.freshConfigText();
+         Qt.callLater(() => {
+             configFileView.setText(payload);
+             root._adapterMatchesDisk();
+@@ -2641,8 +2664,7 @@ Singleton {
+                 // user manually deleted it). Safe to seed defaults.
+                 // Stamp the schema version so a brand-new file is not mistaken
+                 // for a pre-versioning one and re-migrated on next start.
+-                root.options.configVersion = root.currentConfigVersion;
+-                writeAdapter();
++                configFileView.setText(root.freshConfigText());
+                 // Mark ready so subsequent user-triggered writes go through
+                 // (fileWriteTimer guards on `root.ready`).
+                 root.ready = true;

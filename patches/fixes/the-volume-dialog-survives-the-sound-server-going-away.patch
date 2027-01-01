@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 12:29:28 +0530
+Subject: [PATCH] fixes: the volume dialog survives the sound server going away
+
+- Its link trackers are remade after PipeWire's nodes are gone, not once for each in the middle of it
+---
+ .../volumeMixer/VolumeDialogContent.qml                  | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+index 8915293f7acbdf7287080ab8e65d4370c31fb088..d20bcf15a4eb55a7c235c6d24d2053cffb142ba6 100755
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/volumeMixer/VolumeDialogContent.qml
+@@ -47,6 +47,13 @@ StyledFlickable {
+         if (!isSink) return [];
+         return root.multiOutputNode ? [root.multiOutputNode, ...Audio.outputDevices] : Audio.outputDevices;
+     }
++    // Handed on once the change is over: when PipeWire goes, its nodes go one by one, and
++    // remaking the trackers in the middle of that crashes the shell.
++    property var settledTargets: []
++    function settleTargets() {
++        root.settledTargets = root.trackedTargets;
++    }
++    onTrackedTargetsChanged: Qt.callLater(root.settleTargets)
+ 
+ 
+     // Where each app plays now, read off the links (a move shows up only once
+@@ -55,7 +62,7 @@ StyledFlickable {
+     property var streamTargets: ({})
+     Instantiator {
+         id: targetLinkTrackers
+-        model: root.trackedTargets
++        model: root.settledTargets
+         delegate: PwNodeLinkTracker {
+             required property var modelData
+             node: modelData
