@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 15:48:59 +0530
+Subject: [PATCH] fixes: the installer sees when Python GObject is missing
+
+- at-spi2-core leaves a gi folder on every new system, which passed for the module: Bluetooth pairing, the file picker and media controls then failed without a word
+- python-cairo comes along, for the emoji combinations
+---
+ dots/.config/quickshell/ii/defaults/dependencies.json | 7 +++++--
+ dots/.config/quickshell/ii/scripts/deps/deps.py       | 5 ++++-
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/defaults/dependencies.json b/dots/.config/quickshell/ii/defaults/dependencies.json
+index b9f76449ba4e5f47a9afcdfc7094c6aae44beac3..e6f17dcc3fb8f52d69d454917698fa001f0dfe65 100644
+--- a/dots/.config/quickshell/ii/defaults/dependencies.json
++++ b/dots/.config/quickshell/ii/defaults/dependencies.json
+@@ -22,8 +22,11 @@
+             "id": "python-gobject",
+             "tier": "required",
+             "label": "Python GObject",
+-            "description": "Bluetooth pairing, job progress, image picker, desktop shortcuts, media bridge.",
+-            "packages": [{ "arch": "python-gobject", "fedora": "python3-gobject", "python": "gi" }]
++            "description": "Bluetooth pairing, job progress, image picker, desktop shortcuts, media bridge, emoji combinations.",
++            "packages": [
++                { "arch": "python-gobject", "fedora": "python3-gobject", "python": "gi" },
++                { "arch": "python-cairo", "fedora": "python3-cairo", "python": "cairo" }
++            ]
+         },
+         {
+             "id": "python-dbus",
+diff --git a/dots/.config/quickshell/ii/scripts/deps/deps.py b/dots/.config/quickshell/ii/scripts/deps/deps.py
+index d218ab370eb2a371878a27e3bf5809816f2ebfc8..0be1bd51caa273540658ff58817d6cb07dabdb1b 100755
+--- a/dots/.config/quickshell/ii/scripts/deps/deps.py
++++ b/dots/.config/quickshell/ii/scripts/deps/deps.py
+@@ -101,8 +101,11 @@ def has_bin(names):
+ 
+ 
+ def has_python(module):
++    # A folder without the module in it still has a spec, but no origin: at-spi2-core
++    # leaves gi/overrides behind on a system that never had PyGObject.
+     try:
+-        return importlib.util.find_spec(module) is not None
++        spec = importlib.util.find_spec(module)
++        return spec is not None and spec.origin is not None
+     except (ImportError, ValueError):
+         return False
+ 

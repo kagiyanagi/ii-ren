@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 15:48:59 +0530
+Subject: [PATCH] fixes: a helper download that stalls ends by itself
+
+- 20 s without a byte, two more tries, then the next way: a dead connection held the whole install for good
+---
+ dots/.config/quickshell/ii/scripts/cpp-helpers.sh  | 4 ++--
+ dots/.config/quickshell/ii/scripts/rust-helpers.sh | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/dots/.config/quickshell/ii/scripts/cpp-helpers.sh b/dots/.config/quickshell/ii/scripts/cpp-helpers.sh
+index b25a9386c180ed96bd472df3c42b2fff1e66ef41..615b655f99e5c3363da6a25564a40ad09a5c4927 100755
+--- a/dots/.config/quickshell/ii/scripts/cpp-helpers.sh
++++ b/dots/.config/quickshell/ii/scripts/cpp-helpers.sh
+@@ -400,8 +400,8 @@ fetch_one() {
+     tmp="$(mktemp -d "${TMPDIR:-/tmp}/cpp-helpers.XXXXXX")" || return 1
+     TEMPS+=("$tmp")
+     local base="https://github.com/$RELEASES_REPO/releases/download/$tag"
+-    if ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 -o "$tmp/$name" "$base/$name-x86_64" ||
+-        ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
++    if ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 --speed-limit 1 --speed-time 20 -o "$tmp/$name" "$base/$name-x86_64" ||
++        ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 --speed-limit 1 --speed-time 20 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
+         printf 'cpp-helpers: no prebuilt %s for this source (%s) yet\n' "$name" "${hash:0:16}" >&2
+         return 1
+     fi
+diff --git a/dots/.config/quickshell/ii/scripts/rust-helpers.sh b/dots/.config/quickshell/ii/scripts/rust-helpers.sh
+index 5e4d723b07092bbc0f455a464625da90fbe5652e..1ce52c250dc63291e8e67b26fc771c9eb135fd14 100755
+--- a/dots/.config/quickshell/ii/scripts/rust-helpers.sh
++++ b/dots/.config/quickshell/ii/scripts/rust-helpers.sh
+@@ -316,8 +316,8 @@ fetch_one() {
+     }
+     base="https://github.com/$RELEASES_REPO/releases/download/$tag"
+     tmp="$(mktemp -d)" || return 1
+-    if ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 -o "$tmp/$name" "$base/$name-$arch" ||
+-        ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
++    if ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 --speed-limit 1 --speed-time 20 -o "$tmp/$name" "$base/$name-$arch" ||
++        ! curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 --speed-limit 1 --speed-time 20 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; then
+         rm -rf "$tmp"
+         printf 'rust-helpers: no prebuilt %s for these sources (%s) on %s yet\n' "$name" "${tag##*-}" "$arch" >&2
+         return 1

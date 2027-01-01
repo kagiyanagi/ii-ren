@@ -9,13 +9,16 @@ Subject: [PATCH] features: the Welcome is ii-ren's, with a page of its own
 ---
  .../welcome/WelcomeFeatureRegistry.qml        | 45 ++++++++++++++++++-
  .../ii/modules/welcome/WelcomeFinishPage.qml  |  2 +-
- .../ii/modules/welcome/WelcomeHelloPage.qml   |  6 +++
+ .../ii/modules/welcome/WelcomeHelloPage.qml   | 11 ++++-
+ .../welcome/WelcomeIntegrationCard.qml        |  2 +-
  .../welcome/WelcomeKeybindRegistry.qml        | 20 +++++++++
  .../modules/welcome/WelcomePageRegistry.qml   | 21 +++++++--
  .../ii/modules/welcome/WelcomeProfilePage.qml |  2 +-
  .../modules/welcome/WelcomeProjectLinks.qml   |  4 +-
  .../quickshell/ii/modules/welcome/qmldir      |  1 +
- 8 files changed, 92 insertions(+), 9 deletions(-)
+ .../tutorials/WelcomeIntegrationTutorial.qml  |  2 +-
+ .../welcome/tutorials/WelcomeTutorialPage.qml |  2 +-
+ 11 files changed, 98 insertions(+), 14 deletions(-)
 
 diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeFeatureRegistry.qml
 index e95dcd73230f83ecb399340e4d76a31485183145..309024ae98e01f783c15e6d0c7fbab5352adf777 100644
@@ -101,7 +104,7 @@ index 7096d28f173a23fdfb813587b53ae3b6429e8412..e7f0ba8b6ee2284018bf2f77a7337cf3
              font.pixelSize: Appearance.font.pixelSize.large
              horizontalAlignment: Text.AlignHCenter
 diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
-index ce55ad4cb214f9ec701f05911e5decdfbade3819..4a8d5673b527d67f7c71072bd828747e423b552e 100644
+index ce55ad4cb214f9ec701f05911e5decdfbade3819..0a6e5351581e5383b4b593ac64eec9bd7f6d121b 100644
 --- a/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
 +++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeHelloPage.qml
 @@ -2,6 +2,7 @@ import QtQuick
@@ -112,7 +115,22 @@ index ce55ad4cb214f9ec701f05911e5decdfbade3819..4a8d5673b527d67f7c71072bd828747e
  import qs.services
  
  Item {
-@@ -250,6 +251,11 @@ Item {
+@@ -13,11 +14,12 @@ Item {
+      * The greeting in the reader's own language first, then a few others as
+      * plain literals. "Bonjour" is not an English string awaiting a
+      * translation — running these through `tr()` asked every catalogue to
+-     * translate words that are already the point.
++     * translate words that are already the point. Latin letters only: a new system
++     * often has no font for more.
+      */
+     readonly property var greetings: {
+         const own = Translation.tr("Hi there");
+-        const others = ["Olá", "Bonjour", "Hola", "こんにちは"];
++        const others = ["Olá", "Bonjour", "Hola", "Ciao"];
+         return [own, ...others.filter(greeting => greeting !== own)];
+     }
+     property int greetingIndex: 0
+@@ -250,6 +252,11 @@ Item {
  
          Item { Layout.fillHeight: true }
  
@@ -124,6 +142,19 @@ index ce55ad4cb214f9ec701f05911e5decdfbade3819..4a8d5673b527d67f7c71072bd828747e
          AnimatedStyledText {
              Layout.fillWidth: true
              text: root.greetings[root.greetingIndex]
+diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeIntegrationCard.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeIntegrationCard.qml
+index 72efc4f2aa0c08664304a1f0d99cac6dbe773986..4f52198e332bc4030df24405d8ae22ec39e8530e 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/WelcomeIntegrationCard.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/WelcomeIntegrationCard.qml
+@@ -134,7 +134,7 @@ RippleButton {
+         // Description
+         StyledText {
+             Layout.fillWidth: true
+-            text: root.description
++            text: WelcomePageRegistry.named(root.description)
+             color: Appearance.colors.colOnLayer2
+             font.pixelSize: root.hero
+                 ? Appearance.font.pixelSize.small
 diff --git a/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml b/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml
 index 6b48a0b0e3376716b53c0473f17f4054ae6dac51..a59a297e33e4dd624c4969fe7569ddf84541486e 100644
 --- a/dots/.config/quickshell/ii/modules/welcome/WelcomeKeybindRegistry.qml
@@ -250,3 +281,29 @@ index de760fdabdd7c87613f5ab81ca0fe3020b35bef5..cec59e025a0a8f2d53948f5fd92a24e6
  WelcomeAppsPage 1.0 WelcomeAppsPage.qml
  WelcomeSystemPage 1.0 WelcomeSystemPage.qml
  WelcomeDisplaysPage 1.0 WelcomeDisplaysPage.qml
+diff --git a/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeIntegrationTutorial.qml b/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeIntegrationTutorial.qml
+index a5b52103d3681475444a9653cd54ff96e5822733..44342e117e4047c2dc443cc72f366dcdbd35d32a 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeIntegrationTutorial.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeIntegrationTutorial.qml
+@@ -120,7 +120,7 @@ Item {
+ 
+                 StyledText {
+                     Layout.fillWidth: true
+-                    text: root.subtitle
++                    text: WelcomePageRegistry.named(root.subtitle)
+                     wrapMode: Text.WordWrap
+                     font.pixelSize: Appearance.font.pixelSize.smaller
+                     color: Appearance.colors.colOnLayer2
+diff --git a/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeTutorialPage.qml b/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeTutorialPage.qml
+index a67c80bfc8899a299e66a9572bade013f37c4fb4..79c7cf8838a7df502348b7d487fe45305dca93bb 100644
+--- a/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeTutorialPage.qml
++++ b/dots/.config/quickshell/ii/modules/welcome/tutorials/WelcomeTutorialPage.qml
+@@ -86,7 +86,7 @@ Item {
+                     StyledText {
+                         Layout.fillWidth: true
+                         text: root.tutorial
+-                            ? Translation.tr(root.tutorial.descriptionKey)
++                            ? WelcomePageRegistry.named(Translation.tr(root.tutorial.descriptionKey))
+                             : Translation.tr("Choose a tutorial from the catalog.")
+                         color: Appearance.colors.colOnLayer2
+                         font.pixelSize: Appearance.font.pixelSize.normal

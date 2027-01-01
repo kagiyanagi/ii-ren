@@ -290,3 +290,7 @@ features/a-fresh-config-starts-with-ii-ren-s-own-look.patch
 fixes/the-colours-come-from-the-wallpaper-on-the-first-start.patch
 fixes/the-volume-dialog-survives-the-sound-server-going-away.patch
 features/the-welcome-is-ii-ren-s-with-a-page-of-its-own.patch
+fixes/the-installer-sees-when-python-gobject-is-missing.patch
+fixes/a-helper-download-that-stalls-ends-by-itself.patch
+fixes/the-installer-says-what-comes-next.patch
+fixes/no-nan-ghz-on-a-virtual-machine.patch

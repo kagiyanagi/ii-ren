@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kagiyanagi <123186924+kagiyanagi@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 15:48:59 +0530
+Subject: [PATCH] fixes: the installer says what comes next
+
+- Asks for a reboot when the base install replaced the running kernel
+- The PATH line in the syntax of the user's own shell, not always fish's
+- A long step keeps its progress bar, and gives up the end of its name instead
+---
+ setup-ii-p3drovfx.sh | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/setup-ii-p3drovfx.sh b/setup-ii-p3drovfx.sh
+index 581e24e66b6b1e80db6e69dce521b1c19f163d80..0ce35090e4afe291605453afe976736679de7146 100755
+--- a/setup-ii-p3drovfx.sh
++++ b/setup-ii-p3drovfx.sh
+@@ -383,8 +383,8 @@ ui_glyphset() {
+     BAR_P=()
+     case "$UI_GLYPHS" in
+         nerd)
+-            G_OK=$'' G_ERR=$'' G_WARN=$'' G_STEP=$''
+-            G_DOT=$'' G_ARROW=$'' G_SEP="·" G_W=1
++            G_OK=$'\uf00c' G_ERR=$'\uf00d' G_WARN=$'\uf071' G_STEP=$'\uf0da'
++            G_DOT=$'\uf111' G_ARROW=$'\uf061' G_SEP="·" G_W=1
+             G_PART=$'\uf042'
+             RULE="─" ELLIPSIS="…"
+             BAR_L="▕" BAR_R="▏" BAR_F="█" BAR_E="░"
+@@ -776,8 +776,11 @@ ui_progress() {
+         ((pct == UI_PROG_PCT)) && return 0
+         UI_PROG_PCT=$pct
+         ui_bar "$pct"
+-        local line
+-        line="$(printf '%-*s %s/%s  %s %3s%%' "$UI_LABELCOL" "$UI_STEP_LABEL" "$cur" "$total" "$UI_BAR" "$pct")"
++        # A long label gives way, never the bar: without it a long build looks hung.
++        local line label tail
++        tail="$(printf ' %s/%s  %s %3s%%' "$cur" "$total" "$UI_BAR" "$pct")"
++        label="$(ui_trunc "$UI_STEP_LABEL" $((UI_WIDTH - 3 - G_W - ${#tail})))"
++        line="$(printf '%-*s%s' "$UI_LABELCOL" "$label" "$tail")"
+         printf '\r\033[K  %s%-*s%s %s' "$C_STEP" "$G_W" "$(ui_spin_frame)" "$C_RST" "$(ui_trunc "$line" $((UI_WIDTH - 3 - G_W)))"
+         UI_LIVE=true
+     else
+@@ -3302,7 +3305,11 @@ install_cli() {
+     ln -sfn "$script" "$BIN_DIR/$CLI_ALIAS"
+     if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+         ui_warn "$(tilde "$BIN_DIR") is not on PATH."
+-        ui_note "Add to your shell rc:  set -gx PATH \$HOME/.local/bin \$PATH"
++        if [[ "${SHELL:-}" == */fish ]]; then
++            ui_note "Add to your shell rc:  set -gx PATH \$HOME/.local/bin \$PATH"
++        else
++            ui_note "Add to your shell rc:  export PATH=\"\$HOME/.local/bin:\$PATH\""
++        fi
+     fi
+     return 0
+ }
+@@ -3749,6 +3756,12 @@ apply_config() {
+         open_welcome_after_start
+     fi
+ 
++    # The base install updates the system. Once that replaced the running kernel, no
++    # module loads any more: no USB stick, no Bluetooth, no virtual keyboard.
++    if [[ -d /usr/lib/modules && ! -d "/usr/lib/modules/$(uname -r)" ]]; then
++        ui_warn "The kernel was updated: reboot now."
++    fi
++
+     local summary="$fork/$branch${head:+ @ ${head:0:8}}"
+     [[ -n "$LOCAL_SRC" ]] && summary="local $G_ARROW $(tilde "$LOCAL_SRC")"
+     ui_result ok "$verb complete $G_SEP $(ui_elapsed)" \
