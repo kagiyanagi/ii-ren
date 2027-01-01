@@ -87,7 +87,8 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   look at it on each bump.
 - The periodic table's data is generated: `tools/gen-periodic-table.py` (network), then `./ren build`
   and `tools/check-periodic-table.py`. Never edit `elements/periodic_table.js` by hand.
-- Nothing goes upstream: no PRs, issues or comments to p3. No bot bumps the pin.
+- Nothing goes to p3 (a PR, a push to the fork, a comment) except by "Pull requests to p3" below.
+  No bot bumps the pin.
 - Nothing is ported from `legacy` until the owner says so, one feature at a time. The sidebar's
   agent came over on 2026-12-31; the `iiren` CLI waits for the go.
 - The agent (`services/AgentService.qml`, `scripts/agent/`) runs the owner's own signed-in program:
@@ -116,6 +117,30 @@ the rest), then `./ren export`. Commit `upstream` and `patches` together. To bac
   no ref in the checkout. After a change to it or to `.active-ren`, run `tools/check-ren-updates.py`.
 - Shell commands: never splice a value into `sh -c` text; pass it as `"$1"` after the
   script (`["sh", "-c", 'cmd "$1"', "sh", value]`).
+
+## Pull requests to p3: the strictest job here
+
+It is someone else's repository, and the owner's name is on every PR. A wrong one costs more than
+none: in doubt, there is no PR. There is no room for a mistake, and no hurry.
+
+1. **Discuss it first, one PR at a time.** Show the owner the problem, how to see it on their own
+   screen, why it is worth p3's time, the full diff, the exact title and text, and what could go
+   wrong. Push and open only after the owner has confirmed the problem and said yes to that PR.
+   A yes to an idea or a list is not a yes to each PR.
+2. **Prove it on today's `dev`.** Fetch first. The problem is reproduced there and gone with the
+   fix, in a running shell for anything seen or pressed (a separate instance or the VM; installing
+   is the owner's call). Reading the code, or the patch working in our build, is not proof.
+   Not reproduced: no PR.
+3. **Look for what it breaks.** Read every caller, try the neighbouring cases and the settings that
+   change them, and run p3's tests on `dev` with and without the fix, on that branch alone.
+4. **Check it is still wanted.** Not fixed in `dev`, not in an open PR or issue or another branch,
+   and not something p3 did on purpose. A matter of taste is not a fix.
+5. **Keep it clean.** From the owner's fork onto `dev`: one fix, one commit, the smallest diff, in
+   p3's style and PR template. Nothing of ours in it: look, legacy features, wording, AI trailers.
+6. **Write only what was checked.** Short and plain: the problem, the change, how it was tested.
+   Each sentence is a fact the owner can defend. If it would have to say "not tested", it is not ready.
+7. **Afterwards**, bring reviews to the owner with a proposed answer, and reply, push or close only
+   on their yes. A merged fix leaves `patches/` at the bump that brings it.
 
 ## Performance: only for code the shell runs
 
