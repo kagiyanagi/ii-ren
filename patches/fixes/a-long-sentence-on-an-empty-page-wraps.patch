@@ -5,13 +5,36 @@ Subject: [PATCH] fixes: a long sentence on an empty page wraps
 
 - its column is centred at its text's own width, so the sentence ran off both sides of a narrow page
 ---
- .../ii/modules/common/widgets/PagePlaceholder.qml           | 6 ++----
- 1 file changed, 2 insertions(+), 4 deletions(-)
+ .../kdeConnect/KdeConnectDialogContent.qml             |  2 +-
+ .../ii/modules/common/widgets/PagePlaceholder.qml      | 10 ++++------
+ 2 files changed, 5 insertions(+), 7 deletions(-)
 
+diff --git a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/kdeConnect/KdeConnectDialogContent.qml b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/kdeConnect/KdeConnectDialogContent.qml
+index 51e428d2a211b1ca5048089802d7ce2f3dd0ac12..0a2b546311a544d71a2c383a2aa04518e5fb3547 100644
+--- a/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/kdeConnect/KdeConnectDialogContent.qml
++++ b/dots/.config/quickshell/ii/modules/common/quickToggleDialogs/kdeConnect/KdeConnectDialogContent.qml
+@@ -141,7 +141,7 @@ StyledFlickable {
+         Item {
+             id: noPairedState
+             Layout.fillWidth: true
+-            Layout.preferredHeight: 210
++            Layout.preferredHeight: 260
+             visible: KdeConnectService.available && KdeConnectService.serviceEnabled && !root.hasPairedDevices
+             ColumnLayout {
+                 anchors.fill: parent
 diff --git a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
-index b1e4537d5d455348ae61a7bc31dfaf5134c3a582..d71e33fbf5b0e99f7b4e3682233aad0219d4ced2 100755
+index b1e4537d5d455348ae61a7bc31dfaf5134c3a582..000c6991f6b5c6e1835389943434c076b84ac1a5 100755
 --- a/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
 +++ b/dots/.config/quickshell/ii/modules/common/widgets/PagePlaceholder.qml
+@@ -14,7 +14,7 @@ Item {
+     property alias title: widgetNameText.text
+     property alias description: widgetDescriptionText.text
+     property alias shape: shapeWidget.shape
+-    property alias descriptionHorizontalAlignment: widgetDescriptionText.horizontalAlignment
++    property int descriptionHorizontalAlignment: Text.AlignHCenter
+     property bool animateIconOnShow: false
+     // Touch hosts render the same placeholder larger without forking it.
+     property real sizeScale: 1.0
 @@ -200,10 +200,8 @@ Item {
      ColumnLayout {
          id: contentColumn
@@ -25,3 +48,12 @@ index b1e4537d5d455348ae61a7bc31dfaf5134c3a582..d71e33fbf5b0e99f7b4e3682233aad02
          spacing: 5
          scale: root.fitToParent && implicitHeight > 0 && root.height > 0
              ? Math.min(1.0, root.height / implicitHeight)
+@@ -318,7 +316,7 @@ Item {
+             Layout.alignment: Qt.AlignHCenter
+             font.pixelSize: Math.round(root.descriptionPixelSize * root.sizeScale)
+             color: Appearance.m3colors.m3outline
+-            horizontalAlignment: root.descriptionHorizontalAlignment ?? Text.AlignHCenter
++            horizontalAlignment: root.descriptionHorizontalAlignment
+             wrapMode: Text.Wrap
+ 
+             QtObject {
