@@ -59,6 +59,11 @@ I also spent some time on performance, mostly so the shell does less while idle 
 
 ## Install
 
+> [!WARNING]
+> ii-ren is vibe coded, meaning AI writes most of the code. I change it all the time, and an update can break something that worked the day before.
+>
+> I also maintain it alone, so I miss bugs, and fixes can take a while. If you need a desktop you can rely on every day, this may not be for you. Install it at your own risk, and read [Going back](#go-back) first so you know how to undo it.
+
 Arch only. You need **git**, **python** and a running **NetworkManager**. `--fresh` installs everything else. If you already have Hyprland or Matugen, they need to be at least 0.56.1 and 4.1.0.
 
 ```bash
